@@ -21,7 +21,7 @@ Everything asked of the instrument so far is the same thing, a modifier on one f
 | Velocity sensitivity | Velocity | Level |
 | Keyfollow | Key | Any |
 
-Wired by hand, each row is its own parameters, its own code in the voice and its own controls. `ChipInstrumentVoice` has two envelopes and ten parameters for the first two rows, the roadmap's LFO alone is four more pairings, and `module-import.md` plans a second voice implementation beside the first for steps. As lines, every row is data for one player, and a new pairing needs no code.
+Wired by hand, each row is its own parameters, its own code in the voice and its own controls. `ChipInstrumentVoice` has two envelopes and ten parameters for the first two rows, the roadmap's LFO alone is four more pairings, and a tracker's sample would be a second voice implementation beside the first. As lines, every row is data for one player, and a new pairing needs no code.
 
 ## The model
 
@@ -158,7 +158,7 @@ Each of these needs something that a function of one note and its age does not h
 - **Code.** `ChipPatch`, `PatchLine` and `PatchPlayer` in `src/chip/`, beside `NoteFrame`: no JUCE, tested frame in and frame out, and they go wherever the mixer goes ([Where the stages run](midi-ay-pipeline.md#where-the-stages-run)). The player's state for a voice is its age, the frame its gate closed, and a running sum for each steps line that accumulates.
 - **Slot 0**, the plugin's own patch, is today's ten parameters: its lines read them each time a note starts, as `updateParams` does now. Knobs and automation do not change.
 - **A palette slot** holds a patch as a tree in the project, once step 3 of `midi-editor.md` builds the palette. The `.uzx` format version is decided there, as `module-import.md` says.
-- **A PT3 sample with its ornament** is a patch of steps lines: the sample's lines share its loop, and the ornament's line has its own. This replaces the two voice implementations `module-import.md` plans, an ADSR patch and a step patch, with one patch type and one player. Steps need one thing more for it: a step can add its value to a running sum, as a sample's tone and noise offsets and its volume slide do.
+- **A PT3 sample with its ornament** is a patch of steps lines: the sample's lines share its loop, and the ornament's line has its own. One patch type and one player then serve the ADSR instrument and an imported module, as `module-import.md` plans. Steps need one thing more for it: a step can add its value to a running sum, as a sample's tone and noise offsets and its volume slide do.
 
 ## What the code has today
 

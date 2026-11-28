@@ -54,7 +54,7 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
 - [ ] Tests on ChipInstrumentVoice and everything else
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
-- [ ] Modifiers: ADSR, LFO, Random, MIDI CC, Keyfollow, Sidechain
+- [ ] Modifiers: ADSR, LFO, Random, MIDI CC, Keyfollow, Sidechain; the design is in [chip-patch.md](design/chip-patch.md)
 - [ ] Keyfollow modifier for pitchBendRange (chord starts out of tune, then goes to tune)
 
 ## MIDI to PSG Plugin

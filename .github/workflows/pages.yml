@@ -38,6 +38,19 @@ jobs:
             source:
               branch: develop
           YAML
+          # Google Analytics in every page's head, which the theme takes from this file
+          mkdir site/_includes
+          cat > site/_includes/head-custom.html <<'HTML'
+          <!-- Google Analytics, which keeps no cookies: its storage is denied. -->
+          <script async src="https://www.googletagmanager.com/gtag/js?id=G-4QQYBQ6M01"></script>
+          <script>
+          window.dataLayer = window.dataLayer || [];
+          function gtag() { dataLayer.push(arguments); }
+          gtag("consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" });
+          gtag("js", new Date());
+          gtag("config", "G-4QQYBQ6M01");
+          </script>
+          HTML
           # Links to code and test files, which aren't published, go to GitHub at this commit
           sed -i -E "s#\]\(\.\./(src|tests)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/\1/#g" site/docs/*.md
 

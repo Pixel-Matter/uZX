@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Website
+- pixelmatter.org/uZX counts its visits with Google Analytics, with its storage denied, so it keeps no cookies
+
 ### Community
 - Fixed: the README's Discord link and the issue form's support link opened only for people already in the server; they are an invite link
 

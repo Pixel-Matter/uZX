@@ -118,7 +118,7 @@ public:
                          String("62 65 64"), "and comes back on the one that frees");
         }
 
-        beginTest("A panned voice takes the chip channel that sounds nearest, the better voice first");
+        beginTest("A panned voice plays on the chip channel that sounds nearest, or not at all when a better one asks");
         {
             ChipMixer mixer;  // A left, B centre, C right
             const auto panned = [&](int channel, int key, float pan, int priority = 0) {
@@ -130,7 +130,7 @@ public:
             expectEquals(keys(mixer.mix(frameOf({panned(1, 60, 1.0f), voice(1, 62), panned(1, 64, 0.4f)}), *tuning)),
                          String("62 64 60"), "one without a pan takes what is left");
             expectEquals(keys(mixer.mix(frameOf({panned(1, 60, 1.0f), panned(1, 65, 0.9f, 5)}), *tuning)),
-                         String("60 . 65"), "a better voice asks for the same place, and the other moves");
+                         String(". . 65"), "a better voice asks for the same place, and the other is silent");
 
             mixer.setChannelPans({0.0, 1.0, 0.5});  // the chip's ACB layout
             expectEquals(keys(ChipMixer(mixer).mix(frameOf({panned(1, 60, 1.0f)}), *tuning)), String(". 60 ."));

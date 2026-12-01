@@ -60,8 +60,8 @@ classDiagram
     }
 
     class ChipInstrumentVoice {
-        -te::LinEnvelope ampAdsr
-        -te::LinEnvelope pitchAdsr
+        -LinearAdsr ampAdsr
+        -LinearAdsr pitchAdsr
         -double pitchDepth
         -bool triggerNote
         +noteStarted()

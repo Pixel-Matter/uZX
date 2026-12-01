@@ -186,4 +186,71 @@ private:
 
 static ChipInstrumentFxTests chipInstrumentFxTests;
 
+//==============================================================================
+/** LinearAdsr gives, frame for frame, the values of tracktion::LinEnvelope, which the instrument used before. */
+class LinearAdsrTests : public juce::UnitTest
+{
+public:
+    LinearAdsrTests() : UnitTest("LinearAdsr", "MoTool") {}
+
+    void runTest() override {
+        beginTest("A note held, released and played again equals tracktion::LinEnvelope in every frame");
+
+        const float times[] = {0.0f, 0.02f, 0.04f, 0.06f, 0.1f, 0.14f, 0.98f, 1.3f};
+        const float sustains[] = {0.0f, 0.3f, 0.5f, 1.0f};
+        String firstMismatch;
+
+        for (auto attack : times)
+            for (auto decay : times)
+                for (auto sustain : sustains)
+                    for (auto release : times)
+                        for (int held : {0, 1, 3, 40, 200})
+                            if (firstMismatch.isEmpty())
+                                firstMismatch = mismatch({attack, decay, sustain, release}, held);
+
+        expect(firstMismatch.isEmpty(), firstMismatch);
+    }
+
+private:
+    /** Where the two first differ over a note of `heldFrames`, its release, the note again and its end. */
+    static String mismatch(const Adsr& adsr, int heldFrames) {
+        tracktion::LinEnvelope theirs;
+        theirs.setSampleRate(noteFrameRate);
+        theirs.setParameters({adsr.attack, adsr.decay, adsr.sustain, adsr.release});
+        LinearAdsr ours;
+        ours.setParameters(adsr, noteFrameRate);
+
+        String result;
+        int frame = 0;
+        const auto play = [&](int frames) {
+            for (int i = 0; i < frames; ++i, ++frame) {
+                theirs.getNextSample();
+                ours.advance();
+                if (result.isEmpty()
+                    && (!exactlyEqual(theirs.getEnvelopeValue(), ours.value())
+                        || static_cast<int>(theirs.getState()) != static_cast<int>(ours.state())))
+                    result = "A " + String(adsr.attack) + " D " + String(adsr.decay) + " S " + String(adsr.sustain)
+                             + " R " + String(adsr.release) + ", held " + String(heldFrames) + ", frame "
+                             + String(frame) + ": " + String(theirs.getEnvelopeValue()) + " and " + String(ours.value());
+            }
+        };
+
+        theirs.noteOn();
+        ours.noteOn();
+        play(heldFrames);
+        theirs.noteOff();
+        ours.noteOff();
+        play(10);  // into the release
+        theirs.noteOn();  // again, while it may still have a level
+        ours.noteOn();
+        play(heldFrames);
+        theirs.noteOff();
+        ours.noteOff();
+        play(120);  // to its end
+        return result;
+    }
+};
+
+static LinearAdsrTests linearAdsrTests;
+
 }  // namespace MoTool::Tests

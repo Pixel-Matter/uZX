@@ -1,6 +1,8 @@
 #include "ChipOscillatorControls.h"
 #include "ChipInstrument.h"
 
+#include <initializer_list>
+
 namespace MoTool::uZX {
 
 ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
@@ -8,6 +10,8 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
                                                int oscNumber)
     : ampGroup("ampGroup", "Amp")
     , pitchGroup("pitchGroup", "Pitch")
+    , vibratoGroup("vibratoGroup", "Vibrato")
+    , tremoloGroup("tremoloGroup", "Tremolo")
     , ampLevelSlider(*plugin, params.ampLevel)
     , adsrAttackSlider(*plugin, params.ampAttack)
     , adsrDecaySlider(*plugin, params.ampDecay)
@@ -18,9 +22,16 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
     , pitchDecaySlider(*plugin, params.pitchDecay)
     , pitchSustainSlider(*plugin, params.pitchSustain)
     , pitchReleaseSlider(*plugin, params.pitchRelease)
+    , vibratoRateSlider(*plugin, params.vibratoRate)
+    , vibratoDepthSlider(*plugin, params.vibratoDepth)
+    , vibratoDelaySlider(*plugin, params.vibratoDelay)
+    , tremoloRateSlider(*plugin, params.tremoloRate)
+    , tremoloDepthSlider(*plugin, params.tremoloDepth)
 {
     addAndMakeVisible(ampGroup);
     addAndMakeVisible(pitchGroup);
+    addAndMakeVisible(vibratoGroup);
+    addAndMakeVisible(tremoloGroup);
 
     addAndMakeVisible(ampLevelSlider);
     addAndMakeVisible(adsrAttackSlider);
@@ -33,6 +44,13 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
     addAndMakeVisible(pitchDecaySlider);
     addAndMakeVisible(pitchSustainSlider);
     addAndMakeVisible(pitchReleaseSlider);
+
+    addAndMakeVisible(vibratoRateSlider);
+    addAndMakeVisible(vibratoDepthSlider);
+    addAndMakeVisible(vibratoDelaySlider);
+
+    addAndMakeVisible(tremoloRateSlider);
+    addAndMakeVisible(tremoloDepthSlider);
 }
 
 void ChipOscillatorControls::paint(Graphics&) {
@@ -40,55 +58,42 @@ void ChipOscillatorControls::paint(Graphics&) {
 }
 
 void ChipOscillatorControls::resized() {
-    auto r = getLocalBounds();
     static constexpr int knobSize = 32;
     static constexpr int spacing = 8;
-    static constexpr int groupSpacing = 8;
     static constexpr int groupPadding = 8;
     static constexpr int groupHeaderHeight = spacing;
 
-    // Calculate group dimensions
-    auto groupHeight = groupHeaderHeight + groupPadding + knobSize + ampLevelSlider.getLabelHeight() + groupPadding;
-    auto groupWidth = groupPadding + (knobSize + spacing) * 5 - spacing + groupPadding;
+    const auto groupHeight = groupHeaderHeight + groupPadding * 2 + knobSize + ampLevelSlider.getLabelHeight();
 
-    // Amplitude group (left side)
-    auto ampGroupBounds = r.removeFromLeft(groupWidth);
-    ampGroupBounds.setHeight(groupHeight);
-    ampGroup.setBounds(ampGroupBounds);
+    // Puts a group at the left of the row, as wide as its knobs in a line, and takes it and the gap after it
+    // off the row
+    const auto place = [groupHeight](Rectangle<int>& row, GroupComponent& group,
+                                     std::initializer_list<LabeledSlider*> knobs) {
+        const auto width = groupPadding * 2 + (knobSize + spacing) * static_cast<int>(knobs.size()) - spacing;
+        const auto bounds = row.removeFromLeft(width).withHeight(groupHeight);
+        row.removeFromLeft(spacing);
+        group.setBounds(bounds);
 
-    // Position amp controls within the group - Level, Attack, Decay, Sustain, Release
-    auto ampArea = ampGroupBounds.reduced(groupPadding, groupPadding);
-    ampArea.removeFromTop(groupHeaderHeight);
-    ampLevelSlider.setBounds(ampArea.removeFromLeft(knobSize));
-    ampArea.removeFromLeft(spacing);
-    adsrAttackSlider.setBounds(ampArea.removeFromLeft(knobSize));
-    ampArea.removeFromLeft(spacing);
-    adsrDecaySlider.setBounds(ampArea.removeFromLeft(knobSize));
-    ampArea.removeFromLeft(spacing);
-    adsrSustainSlider.setBounds(ampArea.removeFromLeft(knobSize));
-    ampArea.removeFromLeft(spacing);
-    adsrReleaseSlider.setBounds(ampArea.removeFromLeft(knobSize));
+        auto area = bounds.reduced(groupPadding);
+        area.removeFromTop(groupHeaderHeight);
+        for (auto* knob : knobs) {
+            knob->setBounds(area.removeFromLeft(knobSize));
+            area.removeFromLeft(spacing);
+        }
+    };
 
-    r.removeFromLeft(groupSpacing);
+    // The envelopes in the first row, the LFOs in the second
+    auto rows = getLocalBounds();
+    auto row = rows.removeFromTop(groupHeight);
+    place(row, ampGroup,
+          {&ampLevelSlider, &adsrAttackSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
+    place(row, pitchGroup,
+          {&pitchDepthSlider, &pitchAttackSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
 
-    // Pitch group (right side) - single row with Depth first
-    auto pitchGroupBounds = r.removeFromLeft(groupWidth);
-    pitchGroupBounds.setHeight(groupHeight);
-    pitchGroup.setBounds(pitchGroupBounds);
-
-    // Position pitch controls within the group - Depth, Attack, Decay, Sustain, Release
-    auto pitchArea = pitchGroupBounds.reduced(groupPadding, groupPadding);
-    pitchArea.removeFromTop(groupHeaderHeight);
-
-    pitchDepthSlider.setBounds(pitchArea.removeFromLeft(knobSize));
-    pitchArea.removeFromLeft(spacing);
-    pitchAttackSlider.setBounds(pitchArea.removeFromLeft(knobSize));
-    pitchArea.removeFromLeft(spacing);
-    pitchDecaySlider.setBounds(pitchArea.removeFromLeft(knobSize));
-    pitchArea.removeFromLeft(spacing);
-    pitchSustainSlider.setBounds(pitchArea.removeFromLeft(knobSize));
-    pitchArea.removeFromLeft(spacing);
-    pitchReleaseSlider.setBounds(pitchArea.removeFromLeft(knobSize));
+    rows.removeFromTop(spacing);
+    row = rows.removeFromTop(groupHeight);
+    place(row, vibratoGroup, {&vibratoRateSlider, &vibratoDepthSlider, &vibratoDelaySlider});
+    place(row, tremoloGroup, {&tremoloRateSlider, &tremoloDepthSlider});
 }
 
 }  // namespace MoTool::uZX

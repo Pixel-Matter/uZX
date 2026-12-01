@@ -18,7 +18,7 @@ About two thirds of the work is prerequisites `midi-editor.md` and `midi-ay-pipe
 | A parser to read them with | zxtune's `Formats::Chiptune::ProTracker3::Builder`: `Parse` calls it with every sample, ornament, position and cell. PT3 and VT2 text share it. Each of the other 13 formats has its own builder and its own sample layout; the pattern model (`Cell`, `Command`) is common |
 | The player's rules | `Module::Vortex::DataRenderer` in `vortex.cpp`: about 200 lines, the reference for the instrument |
 | Import entry | `Helpers::importPsgFiles` in `src/util/Helpers.cpp`: reads, makes tracks, sets the chip, the tuning, the tempo grid and the loop in one function |
-| Instrument | `ChipInstrumentVoice`: two ADSRs. No timbre, no steps, one patch per plugin, fixed 50 Hz (`noteFrameRate`) |
+| Instrument | `ChipInstrumentVoice` plays each note through `PatchPlayer` in `src/chip/`: a patch of ADSR and LFO lines on pitch and level. No timbre, no steps, one patch per plugin, fixed 50 Hz (`noteFrameRate`) |
 | Instrument per note | Nothing. Palette and controller 102 are designed in `midi-editor.md` |
 | Note wire | `NoteVoice`: pitch in semitones, level 0..1, timbre switches, noise period. `NoteEncoder` always sends on channels 2 to 16 |
 | Mixer | `ChipMixer::render`: period from `tuning.midiNoteToPeriod(pitch)`, volume `round(level * 15)` |
@@ -115,11 +115,10 @@ Refactor first, then change behaviour.
 No step here changes what a user sees or hears. Each is its own commit with the existing tests passing.
 
 1. **Split `importPsgFiles`.** Move it out of `src/util/Helpers.cpp` into `src/models/import/TuneImport.*` as separate functions: read a file, apply a chip's clock and type, choose the tuning, apply the tempo grid, set the loop range. The notes import calls the last four as they are. `Helpers.test.cpp`'s import tests move with it.
-2. **Voice logic out of the MPE template.** `ChipInstrumentVoice` mixes ADSR math with JUCE's MPE note. Extract a plain function into `src/chip/`: the note's state and age in, `NoteVoice` fields out, with a linear ADSR of its own in place of `tracktion::LinEnvelope`. This is step 1 of the order of work in `chip-patch.md`, done once for both, and the shape `midi-ay-pipeline.md` asks of every stage.
-3. **Frame rate as a value.** Replace the `noteFrameRate` constant with the project's frame rate, passed to the instrument and the mixer. Modules at 48.8 Hz or a VT2 `IntFreq` need it. At 50 fps nothing changes.
-4. **`NoteEncoder` takes its channel range.** Default 2 to 16, as now.
-5. **`createPlaybackMidiSequence` for note clips** moves from `ExtEngineBehaviour` in `Behavior.h` into a function of its own, `NoteClipSequence`, still returning Tracktion's default sequence. The selector is added there later.
-6. **Fork: `PlayToLoop` keeps what it sees.** `Tune` gains `Positions` (pattern number and first frame of each order position). `RowStarts` and `LoopFrame` stay.
+2. **Frame rate as a value.** Replace the `noteFrameRate` constant with the project's frame rate, passed to the instrument and the mixer. Modules at 48.8 Hz or a VT2 `IntFreq` need it. At 50 fps nothing changes.
+3. **`NoteEncoder` takes its channel range.** Default 2 to 16, as now.
+4. **`createPlaybackMidiSequence` for note clips** moves from `ExtEngineBehaviour` in `Behavior.h` into a function of its own, `NoteClipSequence`, still returning Tracktion's default sequence. The selector is added there later.
+5. **Fork: `PlayToLoop` keeps what it sees.** `Tune` gains `Positions` (pattern number and first frame of each order position). `RowStarts` and `LoopFrame` stay.
 
 ### Behaviour
 
@@ -133,7 +132,7 @@ In order. Steps 2 to 4 are useful without the import: they are step 3 of `midi-e
 
     If the first fails, the fallback is one track per chip with overlapping clips and an instrument that reads four zones; the plan after step 4 does not change.
 2. **Read the song.** Fork: `UzxAY::Read(data, size)` returns plain structs, no zxtune types: positions, patterns as rows of three cells (note or rest, sample, ornament, volume, commands), samples, ornaments, version, initial speed. It implements `ProTracker3::Builder` inside `uzx/`, so zxtune's own sources are not patched. μZX: `readTrackerSong` in `src/formats/tracker/TrackerSong.*` converts it to `TrackerSong`. Empty for formats without a reader, and the caller falls back to PSG.
-3. **Steps in the patch.** The Steps modifier of `chip-patch.md`, step 4 of its order of work: steps with a loop, steps that add to a running sum, and the volume law, following `Vortex::DataRenderer`. It needs `ChipPatch` and `PatchPlayer` from step 2 there, so a sample with its ornament is played by the player that plays the ADSR patch, not by a second voice implementation. How a sample's level and its volume slide go through the volume law is an open question there, left to this step's test. With it:
+3. **Steps in the patch.** The Steps modifier of `chip-patch.md`, step 1 of its order of work: steps with a loop, steps that add to a running sum, and the volume law, following `Vortex::DataRenderer`. They are added to `ChipPatch` and `PatchPlayer`, which the instrument already plays through, so a sample with its ornament is played by the player that plays the ADSR patch, not by a second voice implementation. How a sample's level and its volume slide go through the volume law is an open question there, left to this step's test. With it:
     - `NoteVoice::periodOffset`, its controller on the note wire, and `ChipMixer` adding it after the tuning, wrapped to 12 bits as PT3 does.
     - `TuningTable` interpolates between neighbouring periods for a fractional pitch.
     - The voice's noise period includes the patch's offset.

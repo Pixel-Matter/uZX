@@ -52,7 +52,6 @@ set(SHARED_SOURCES
     plugins/uZX/notes_to_psg/NotesToPsgPlugin.cpp
     plugins/uZX/midi_effects/NoteFrame.cpp
     plugins/uZX/instrument/ChipInstrument.cpp
-    plugins/uZX/instrument/ChipInstrumentVoice.cpp
     plugins/uZX/instrument/ChipInstrumentPlugin.cpp
     plugins/uZX/scope/ScopePlugin.cpp
 )

@@ -291,7 +291,7 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 | 96–111 | Attack, then silent | `/___` |
 | 112–127 | Decay, then full | `\‾‾‾` |
 
-**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes and sends it on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch. It plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. The controllers above still go to the instrument on the channel the notes are played on: they apply to those notes, and a note's priority is that channel's number.
+**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo, and sends it on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch. **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. The controllers above still go to the instrument on the channel the notes are played on: they apply to those notes, and a note's priority is that channel's number.
 
 **PSG output channels** in the device's menu are the four MIDI channels MIDI to PSG sends the chip's controllers on; set them to the AY chip's **MIDI channel range**. No MIDI on any channel passes through MIDI to PSG.
 

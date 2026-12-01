@@ -35,10 +35,10 @@ void ChipInstrumentUI::paint(Graphics&) {
 void ChipInstrumentUI::resized() {
     auto r = getLocalBounds().reduced(8, 4);
 
-    // Position oscillator controls at the top
-    // Height: 8 (header) + 8 (padding) + 32 (knob) + ~12 (label) + 8 (padding) ≈ 68px
-    auto oscRow = r.removeFromTop(68);
-    oscillatorControls.setBounds(oscRow);
+    // Position oscillator controls at the top: two rows of groups with 8px between them
+    // A row's height: 8 (header) + 8 (padding) + 32 (knob) + ~12 (label) + 8 (padding) ≈ 68px
+    auto oscRows = r.removeFromTop(68 + 8 + 68);
+    oscillatorControls.setBounds(oscRows);
 
     // Future: Add 3 more oscillator control rows here
 }

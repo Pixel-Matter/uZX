@@ -18,4 +18,8 @@ if(BUILD_TESTING)
     add_executable(uzx_psg_render_tests ../../tests/chip/PsgRenderTest.cpp)
     target_link_libraries(uzx_psg_render_tests PRIVATE uzx_chip)
     add_test(NAME PsgRender COMMAND uzx_psg_render_tests)
+
+    add_executable(uzx_patch_player_tests ../../tests/chip/PatchPlayerTest.cpp)
+    target_link_libraries(uzx_patch_player_tests PRIVATE uzx_chip)
+    add_test(NAME PatchPlayer COMMAND uzx_patch_player_tests)
 endif()

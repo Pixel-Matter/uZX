@@ -133,6 +133,26 @@ int main() {
         expectChannels(voices, {60, -1, -1}, "silence releases the previous slot for the same voice");
     }
 
+    {
+        // Two voices that ask for A and one for B outrank the one that asks for C, which still plays
+        ChipAllocator allocator;
+        const auto panned = [](int key, int priority, float pan) {
+            auto v = voice(key, key, priority);
+            v.pan = pan;
+            return v;
+        };
+        auto loser = panned(60, 5, 0.0f);
+        loser.timbre.noise = true;
+        auto frame = frameOf({loser, panned(62, 5, 0.0f), panned(64, 5, 0.5f), panned(65, 3, 1.0f)});
+        auto voices = allocator.allocate(frame);
+        expectChannels(voices, {62, 64, 65}, "a pan's loser is silent");
+        check(voices.noise == nullptr, "a voice without a channel should not drive noise");
+
+        frame = frameOf({panned(60, 0, 0.5f), voice(1, 62, 9), voice(2, 64, 8), voice(3, 65, 7)});
+        voices = allocator.allocate(frame);
+        expectChannels(voices, {62, 60, 64}, "voices without a pan take the channels left");
+    }
+
     std::cout << "ChipAllocatorTest: all checks passed\n";
     return EXIT_SUCCESS;
 }

@@ -10,9 +10,10 @@ namespace MoTool::uZX {
     Allocates the chip's channels and generators for a frame. Higher priority wins, with the later voice in the
     frame winning ties.
 
-    The first three voices with tone, noise or envelope enabled get channels. They ask for the channel nearest
-    their pan if they have one, then keep their previous channel if free, then take the lowest free channel.
-    The first allocated voice with noise enabled drives the noise generator. The highest-ranked envelope driver controls the
+    A voice with a pan, and with tone, noise or envelope enabled, plays on the channel nearest its pan or not at
+    all: the best voice that asks for a channel gets it. The best voices without a pan share the channels left:
+    each keeps its previous channel if free, then takes the lowest free channel. The best voice that has a
+    channel and noise enabled drives the noise generator. The highest-ranked envelope driver controls the
     envelope generator, even when it has no channel.
 */
 class ChipAllocator

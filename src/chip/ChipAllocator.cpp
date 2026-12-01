@@ -18,33 +18,39 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
     });
 
     Voices voices;
-    std::array<const NoteVoice*, numToneChannels> playing{};  // those that get a channel, best first
-    std::size_t numPlaying = 0;
+    const auto sounds = [](const NoteVoice& voice) {
+        return voice.timbre.tone || voice.timbre.noise || voice.timbre.envelope;
+    };
+    // A voice with a pan plays on the channel nearest to it or not at all: the best one that asks gets it
+    std::size_t numFree = numToneChannels;
     for (std::size_t i = 0; i < count; ++i) {
         const auto* voice = best[i];
-        const auto& timbre = voice->timbre;
-        if (voices.envelope == nullptr && timbre.drivesEnvelope)
+        if (voices.envelope == nullptr && voice->timbre.drivesEnvelope)
             voices.envelope = voice;
-        if (numPlaying == numToneChannels || !(timbre.tone || timbre.noise || timbre.envelope))
+        if (!voice->pan || !sounds(*voice))
             continue;
-        playing[numPlaying++] = voice;
-        if (voices.noise == nullptr && timbre.noise)
-            voices.noise = voice;
+        const auto nearest = std::min_element(pans_.begin(), pans_.end(), [&](double a, double b) {
+            return std::abs(a - double(*voice->pan)) < std::abs(b - double(*voice->pan));
+        });
+        auto& channel = voices.channels[static_cast<std::size_t>(nearest - pans_.begin())];
+        if (channel == nullptr) {
+            channel = voice;
+            --numFree;
+        }
     }
+
+    // The best voices without a pan share the channels left
+    std::array<const NoteVoice*, numToneChannels> playing{};
+    std::size_t numPlaying = 0;
+    for (std::size_t i = 0; i < count && numPlaying < numFree; ++i)
+        if (!best[i]->pan && sounds(*best[i]))
+            playing[numPlaying++] = best[i];
 
     const auto idOf = [](const NoteVoice& voice) { return VoiceId{voice.channel, voice.key}; };
     const auto place = [&](std::size_t i, std::size_t n) {
         if (playing[i] != nullptr && voices.channels[n] == nullptr)
             voices.channels[n] = std::exchange(playing[i], nullptr);
     };
-    // Where it asks to sound
-    for (std::size_t i = 0; i < numPlaying; ++i)
-        if (const auto pan = playing[i]->pan) {
-            const auto nearest = std::min_element(pans_.begin(), pans_.end(), [&](double a, double b) {
-                return std::abs(a - double(*pan)) < std::abs(b - double(*pan));
-            });
-            place(i, static_cast<std::size_t>(nearest - pans_.begin()));
-        }
     // The channel it had
     for (std::size_t i = 0; i < numPlaying; ++i)
         for (std::size_t n = 0; n < numToneChannels; ++n)
@@ -54,6 +60,12 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
     for (std::size_t i = 0; i < numPlaying; ++i)
         for (std::size_t n = 0; n < numToneChannels; ++n)
             place(i, n);
+
+    // The best voice with a channel and noise
+    for (std::size_t i = 0; i < count && voices.noise == nullptr; ++i)
+        if (best[i]->timbre.noise
+            && std::find(voices.channels.begin(), voices.channels.end(), best[i]) != voices.channels.end())
+            voices.noise = best[i];
 
     for (std::size_t n = 0; n < numToneChannels; ++n)
         held_[n] = voices.channels[n] != nullptr ? idOf(*voices.channels[n]) : VoiceId{};

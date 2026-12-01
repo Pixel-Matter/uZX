@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### MIDI to PSG
+- Fixed: a note with a pan that lost its chip channel to a better note took another channel, and cut a note that played there; it is silent until its channel frees, and notes without a pan play on the channels left
+
 ### Website
 - pixelmatter.org/uZX counts its visits with Google Analytics, with its storage denied, so it keeps no cookies
 

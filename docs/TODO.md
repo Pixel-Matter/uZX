@@ -50,11 +50,11 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
   - [ ] Envelope visualization/editing (ADSR, Steps, LFO)
   - [ ] ampVelocity
   - [ ] Snap to envelope period (tune2env)
-  - [ ] LFO for pitch, amp, noise, shape
-- [ ] Tests on ChipInstrumentVoice and everything else
+  - [ ] LFO for noise, shape (pitch and amp are the vibrato and the tremolo)
+- [ ] Tests on the instrument's plugin and its controls (the voice and its patch are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
-- [ ] Modifiers: ADSR, LFO, Random, MIDI CC, Keyfollow, Sidechain; the design is in [chip-patch.md](design/chip-patch.md)
+- [ ] Modifiers: Steps, Random, MIDI CC, Keyfollow, Sidechain, and targets beyond pitch and level (ADSR and LFO are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)
 - [ ] Keyfollow modifier for pitchBendRange (chord starts out of tune, then goes to tune)
 
 ## MIDI to PSG Plugin

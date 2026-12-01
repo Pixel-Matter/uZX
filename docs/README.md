@@ -14,7 +14,7 @@
 | Design | [design/just-intonation-on-ay.md](design/just-intonation-on-ay.md) | Essay: why just intonation suits the AY chip |
 | Design | [design/psg-timing.md](design/psg-timing.md) | Frame indexes, `framesPerBeat`, and what tempo changes do |
 | Design | [design/midi-ay-pipeline.md](design/midi-ay-pipeline.md) | Partly implemented: note domain and PSG domain, instrument → chip effects → chip mixer → chip, the PSG controller wire, running on real hardware |
-| Design | [design/chip-patch.md](design/chip-patch.md) | Proposal: a chip instrument's patch as a list of lines, each a modifier (ADSR, LFO, steps) on one field of a voice, played by one function in instruments and chip effects |
+| Design | [design/chip-patch.md](design/chip-patch.md) | Partly implemented: a chip instrument's patch as a list of lines, each a modifier (ADSR, LFO, steps) on one field of a voice, played by one function in instruments and chip effects |
 | Design | [design/midi-editor.md](design/midi-editor.md) | Not implemented: editing notes in place on the timeline, an instrument per note as its colour, the project's instrument palette and its selector controller |
 | Design | [design/module-import.md](design/module-import.md) | Not implemented: a tracker module opened as notes, a MIDI track per AY channel with a clip per pattern, samples and ornaments as palette instruments, and the order of work |
 | Design | [design/parameter-binding.md](design/parameter-binding.md) | Parameter definitions, automation bridge, widget bindings |

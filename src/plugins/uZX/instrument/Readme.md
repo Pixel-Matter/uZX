@@ -60,15 +60,22 @@ classDiagram
     }
 
     class ChipInstrumentVoice {
-        -te::LinEnvelope ampAdsr
-        -te::LinEnvelope pitchAdsr
-        -double pitchDepth
+        -PatchPlayer player
+        -float ampLevel
         -bool triggerNote
         +noteStarted()
         +noteStopped()
         +renderFrame(NoteFrame)
-        +computeCurrentLevel()
-        +computeCurrentNotePitch()
+    }
+
+    class PatchPlayer {
+        <<src/chip, no JUCE>>
+        -ChipPatch patch
+        -LinearAdsr adsrs
+        +noteOn(ChipPatch, frameRate)
+        +noteOff()
+        +render(NoteVoice)
+        +isFinished()
     }
 
     class MPEEffectVoice~Derived~ {
@@ -141,6 +148,7 @@ classDiagram
     MPEInstrumentFx *-- VoiceManager : contains
     MPEInstrumentFx *-- MPEInstrument : contains
     VoiceManager *-- ChipInstrumentVoice : manages multiple
+    ChipInstrumentVoice *-- PatchPlayer : plays its patch with
 
     %% Usage relationships
     MidiFxPluginBase ..> MidiBufferContext : uses
@@ -156,7 +164,9 @@ classDiagram
 
     note for VoiceManager "Voice allocation & stealing\nPolyphony management\nThread-safe voice access"
 
-    note for ChipInstrumentVoice "Individual note rendering\nADSR envelope processing\nMIDI output generation\nChiptune-specific synthesis"
+    note for ChipInstrumentVoice "The MPE side of a note:\nits pitch, velocity and pressure\ngo through the patch into a frame"
+
+    note for PatchPlayer "Plays the instrument's patch:\nlines of a modifier on one field\nof the voice, a frame at a time"
 ```
 
 ## Architecture Overview
@@ -167,7 +177,7 @@ The ChipInstrumentPlugin follows a layered architecture:
 2. **MIDI Effect Layer**: `ChipInstrumentFx` wraps the MPE instrument functionality
 3. **MPE Processing Layer**: `MPEInstrumentFx` handles MPE events and voice management
 4. **Voice Management Layer**: `VoiceManager` manages polyphonic voice allocation
-5. **Voice Rendering Layer**: `ChipInstrumentVoice` renders individual notes with chiptune-specific synthesis
+5. **Voice Rendering Layer**: `ChipInstrumentVoice` gives each note's pitch and velocity to a `PatchPlayer`, which plays the instrument's patch on it; the patch is built from the parameters when a note starts (`OscParameters::patch`). See `docs/design/chip-patch.md`
 
 ## Key Design Patterns
 

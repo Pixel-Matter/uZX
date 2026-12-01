@@ -70,6 +70,19 @@ public:
         ParameterValue<float> pitchRelease {{"pitchRelease",IDs::pitchRelease,"R", "Pitch Release Time", 0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> pitchDepth   {{"pitchDepth",  IDs::pitchDepth,  "Depth", "Pitch Depth",    0.0f,  {-48.0f, 48.0f}, "st"}};
 
+        /** The instrument's own patch, from the parameters as they are now. */
+        ChipPatch patch() const {
+            ChipPatch result;
+            result.add({.target = PatchTarget::Level,
+                        .modifier = Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
+                                          ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()}});
+            result.add({.target = PatchTarget::Pitch,
+                        .modifier = Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
+                                          pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()},
+                        .amount = pitchDepth.getLiveValue()});
+            return result;
+        }
+
         template<typename Visitor>
         void visit(Visitor&& visitor) {
             visitor(ampAttack);

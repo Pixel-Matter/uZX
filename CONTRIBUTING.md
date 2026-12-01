@@ -1,17 +1,17 @@
 # Contributing to μZX
 
-Thank you for your interest in contributing! μZX currently targets AY-3-8910/YM2149-based platforms (ZX Spectrum, Amstrad CPC, MSX, Atari ST, etc.), but the architecture is designed to support additional sound chips in the future. This guide will help you get started.
+Thank you for your interest in contributing! μZX currently targets AY-3-8910/YM2149-based platforms (ZX Spectrum, Amstrad CPC, MSX, Atari ST, etc.), and the architecture is designed to take other sound chips later.
 
 ## Building from Source
 
 ### Prerequisites
 
-- **CMake** 3.22+
-- **C++23** compiler (Clang, GCC, or MSVC)
-- **JUCE** dependencies (included via submodules)
-- **macOS**: Xcode command line tools
-- **Linux**: ALSA, X11, and related development packages
-- **Windows**: Visual Studio 2019+
+- CMake 3.22+
+- C++23 compiler (Clang, GCC, or MSVC)
+- JUCE dependencies (included via submodules)
+- macOS: Xcode command line tools
+- Linux: ALSA, X11, and related development packages
+- Windows: Visual Studio 2019+
 
 ### Setup
 
@@ -31,8 +31,8 @@ cmake --build build
 
 | Target | Command                                  | Description          |
 |--------|------------------------------------------|----------------------|
-| Studio | `cmake --build build --target uZX`       | Full-featured editor |
-| Player | `cmake --build build --target uZXPlayer` | Lightweight playback |
+| Studio | `cmake --build build --target uZX`       | The editor           |
+| Player | `cmake --build build --target uZXPlayer` | The player           |
 | Tuning | `cmake --build build --target uZXTuning` | Tuning table editor  |
 | Tests  | `cmake --build build --target uZXTests`  | Unit tests           |
 
@@ -108,17 +108,17 @@ New source files must be added to `src/sources.cmake`:
 
 MoTool is built on [Tracktion Engine](https://github.com/Tracktion/tracktion_engine/) and [JUCE](https://juce.com/). The source layout is described in [AGENTS.md](AGENTS.md). Design notes are in `docs/design/`, indexed in [docs/README.md](docs/README.md):
 
-- `docs/design/parameter-binding.md` — parameter binding system
-- `docs/design/tuning.md` — tuning model and detection
-- `docs/design/psg-timing.md` — PSG frame timing
+- `docs/design/parameter-binding.md`: parameter binding system
+- `docs/design/tuning.md`: tuning model and detection
+- `docs/design/psg-timing.md`: PSG frame timing
 
 ## Submitting Changes
 
 ### Branching Model
 
-- **`develop`** — active development branch. Protected: changes land through squash-merged PRs with green CI. Maintainers may push commits that touch only `docs/` directly; docs-only PRs skip the build.
-- **`main`** — stable branch. Protected: only PRs from `develop`, merge commit only, green CI. No direct pushes.
-- **Feature branches** — branch off `develop`, merge back into `develop` via PR.
+- **`develop`**: active development branch. Protected: changes land through squash-merged PRs with green CI. Maintainers may push commits that touch only `docs/` directly; docs-only PRs skip the build.
+- **`main`**: stable branch. Protected: only PRs from `develop`, merge commit only, green CI. No direct pushes.
+- **Feature branches**: branch off `develop`, merge back into `develop` via PR.
 
 ### Workflow
 
@@ -147,14 +147,14 @@ Releases are triggered by pushing a tag. Each app ships from its own tags and ha
 The flows below show Studio; for Player, bump `UZX_PLAYER_VERSION` and prefix the tag with `player-`.
 
 Tags can be created on either `develop` or `main`:
-- **`develop`** — alpha/dev pre-releases (tagged with `-alpha`, `-dev`, etc.)
-- **`main`** — stable releases only (tagged without suffix)
+- **`develop`**: alpha/dev pre-releases (tagged with `-alpha`, `-dev`, etc.)
+- **`main`**: stable releases only (tagged without suffix)
 
 The `main` branch is protected, so changes must go through a PR.
 
 ### Alpha/Pre-release (from `develop`)
 
-1. **Bump the version** on `develop`:
+1. Bump the version on `develop`:
    ```bash
    git checkout develop
    # Edit versions.cmake — update PROJECT_CORE_VERSION
@@ -163,17 +163,17 @@ The `main` branch is protected, so changes must go through a PR.
    git push origin develop
    ```
 
-2. **Tag `develop` HEAD** and push:
+2. Tag `develop` HEAD and push:
    ```bash
    git tag v0.4.9-alpha
    git push origin v0.4.9-alpha
    ```
 
-No PR to `main` needed — this triggers the full release pipeline directly from `develop`.
+No PR to `main` is needed: the tag triggers the full release pipeline from `develop`.
 
 ### Stable Release (from `main`)
 
-1. **Bump the version** on `develop`:
+1. Bump the version on `develop`:
    ```bash
    git checkout develop
    # Edit versions.cmake — update PROJECT_CORE_VERSION
@@ -182,16 +182,16 @@ No PR to `main` needed — this triggers the full release pipeline directly from
    git push origin develop
    ```
 
-2. **Create a PR** from `develop` to `main`:
+2. Create a PR from `develop` to `main`:
    ```bash
    gh pr create --base main --head develop \
      --title "Release v0.5.0" \
      --body "Stable release v0.5.0."
    ```
 
-3. **Wait for CI**, then merge the PR.
+3. Wait for CI, then merge the PR.
 
-4. **Tag the merged commit** on `main`:
+4. Tag the merged commit on `main`:
    ```bash
    git fetch origin main
    git tag v0.5.0 origin/main

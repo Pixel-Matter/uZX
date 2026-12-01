@@ -109,6 +109,10 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Tuning and key
 - **Tuning and Key…** has a **Tuning Tables…** button, which closes it and opens the Tuning Tables window
+- Fixed: Tuning Tables spelled the fourth "Forth" in its modulation choices
+
+### Messages
+- The Audio Problem message ends with "Nothing plays until an audio device works."
 
 ### Look
 - Tuning Tables: a sharp note's name tints toward the app's blue and a flat one's toward its red, where they were pure blue and red
@@ -244,7 +248,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ## [v0.5.0-alpha] - 2026-10-29
 
 ### Added
-- PSG frame hover: rest the mouse on a PSG clip for 2 s to see the frame's full state as a table — period, Hz (from the AY clock), volume and tone/noise/envelope flags per channel, envelope shape, period and Hz, noise period. Values this frame changed are bright, the rest dimmed. Optional hex periods and volumes (clip context menu, saved globally)
+- PSG frame hover: rest the mouse on a PSG clip for 2 s to see the frame's full state as a table: period, Hz (from the AY clock), volume and tone/noise/envelope flags per channel, envelope shape, period and Hz, noise period. Values this frame changed are bright, the rest dimmed. Optional hex periods and volumes (clip context menu, saved globally)
 - Clip view menu: Notes / Registers
 - Beats+frames timeline: grid and ruler follow the timecode format, one zoom-level ladder, subdivision patterns (including swing such as 6-7-6-7) in the DIV control, FPB control
 - Playhead snaps to the visible grid (toggle in the View and ruler menus)

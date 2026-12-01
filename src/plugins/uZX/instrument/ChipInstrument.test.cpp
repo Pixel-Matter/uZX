@@ -63,6 +63,33 @@ public:
                                                    "960 Pitch wheel 8192 Channel 2");
         }
 
+        beginTest("The vibrato waits for its delay, then swings the pitch wheel its depth each way");
+        {
+            Rig rig;
+            rig.fx.oscParams.vibratoRate.setStoredValue(12.5f);  // a quarter of the sine a frame
+            rig.fx.oscParams.vibratoDepth.setStoredValue(1.0f);
+            rig.fx.oscParams.vibratoDelay.setStoredValue(0.04f);  // two frames
+            rig.play(6, {{0, on(60)}});
+            expectEquals(rig.take(),
+                         start(0, 2) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 100 Channel 2; "
+                                       "2880 Pitch wheel 8362 Channel 2; 3840 Pitch wheel 8192 Channel 2; "
+                                       "4800 Pitch wheel 8021 Channel 2",
+                         "a semitone up, back, and a semitone down, from the frame after the delay");
+        }
+
+        beginTest("The tremolo takes its depth off the level at its lowest");
+        {
+            Rig rig;
+            rig.fx.oscParams.tremoloRate.setStoredValue(12.5f);
+            rig.fx.oscParams.tremoloDepth.setStoredValue(50.0f);
+            rig.play(5, {{0, on(60)}});
+            expectEquals(rig.take(),
+                         start(0, 2) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 75 Channel 2; "
+                                       "960 Channel pressure 100 Channel 2; 1920 Channel pressure 75 Channel 2; "
+                                       "2880 Channel pressure 50 Channel 2; 3840 Channel pressure 75 Channel 2",
+                         "it starts in the middle, three quarters of the level, and swings between all and half");
+        }
+
         beginTest("A note that starts between frames goes out at the next frame");
         {
             Rig rig;

@@ -56,8 +56,6 @@ public:
 
     /** Plays the next frame on a voice that comes with its played pitch and level. */
     void render(NoteVoice& voice) noexcept {
-        const auto seconds = age_ / frameRate_;
-
         for (std::size_t i = 0; i < patch_.numLines; ++i) {
             const auto& line = patch_.lines[i];
 
@@ -65,7 +63,7 @@ public:
             float value = 0.0f;
             float share = 0.0f;
             if (const auto* lfo = std::get_if<Lfo>(&line.modifier)) {
-                value = lfoValue(*lfo, seconds);
+                value = lfoValue(*lfo);
                 share = 0.5f * (value + 1.0f);
             } else {
                 value = share = adsrs_[i].advance();
@@ -101,9 +99,12 @@ private:
         return line < patch_.numLines ? std::get_if<Adsr>(&patch_.lines[line].modifier) : nullptr;
     }
 
-    static float lfoValue(const Lfo& lfo, double seconds) noexcept {
-        const auto running = seconds - lfo.delay;
-        return running < 0.0 ? 0.0f : static_cast<float>(std::sin(2.0 * std::numbers::pi * lfo.rate * running));
+    /** The sine at this frame. Its delay is in whole frames, so it starts at zero in the frame the delay ends. */
+    float lfoValue(const Lfo& lfo) const noexcept {
+        const auto running = age_ - static_cast<int>(std::lround(lfo.delay * frameRate_));
+        if (running < 0)
+            return 0.0f;
+        return static_cast<float>(std::sin(2.0 * std::numbers::pi * lfo.rate * (running / frameRate_)));
     }
 
     ChipPatch patch_{};

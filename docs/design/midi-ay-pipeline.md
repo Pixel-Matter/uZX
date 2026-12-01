@@ -182,7 +182,7 @@ What this asks of the design:
 
 | Target role | Today | Gap |
 | --- | --- | --- |
-| Chip instrument | `ChipInstrumentPlugin`, `ChipInstrumentVoice` on `MPEInstrumentFx` | No timbre parameters of its own; fixed 50 Hz (`noteFrameRate`) |
+| Chip instrument | `ChipInstrumentPlugin`, `ChipInstrumentVoice` on `MPEInstrumentFx`, each note played through its patch by `PatchPlayer` ([chip-patch.md](chip-patch.md)) | No timbre parameters of its own; fixed 50 Hz (`noteFrameRate`) |
 | Chip effects | None | |
 | Chip mixer | `NotesToPsgPlugin`, `NotesToPsgMapper`, `ChipMixer` | It follows the chip's stored stereo layout, not an automated one |
 | PSG codec | `PsgCC`, `PsgEncoder` | None |

@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### μZX Instrument
+- **Vibrato** and **Tremolo** knobs: a vibrato bends each note's pitch by its depth at its rate, after its delay, and a tremolo lowers the level by its depth at its rate. Both are off at a depth of zero
+
 ### MIDI to PSG
 - Fixed: a note with a pan that lost its chip channel to a better note took another channel, and cut a note that played there; it is silent until its channel frees, and notes without a pan play on the channels left
 

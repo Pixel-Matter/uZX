@@ -22,6 +22,11 @@ namespace IDs {
     DECLARE_ID(pitchSustain)
     DECLARE_ID(pitchRelease)
     DECLARE_ID(pitchDepth)
+    DECLARE_ID(vibratoRate)
+    DECLARE_ID(vibratoDepth)
+    DECLARE_ID(vibratoDelay)
+    DECLARE_ID(tremoloRate)
+    DECLARE_ID(tremoloDepth)
     #undef DECLARE_ID
 }
 
@@ -48,13 +53,14 @@ public:
          */
         // shape (square, saw, triangle, noise)
         // [x] amp adsr
-        // amp lfo, steps, etc
+        // [x] amp lfo: tremolo
+        // amp steps, etc
         // amp level
         // pan, adsr, lfo, steps
         // coarse and fine tune
         // snap to envelope period
         // [x] pitch envelope
-        // pitch lfo
+        // [x] pitch lfo: vibrato
         // AY env shape, retrigger
         // unison voices, detune
 
@@ -69,6 +75,12 @@ public:
         ParameterValue<float> pitchSustain {{"pitchSustain",IDs::pitchSustain,"S", "Pitch Sustain Level",0.0f,  {0.0f, 100.0f}, "%"}};
         ParameterValue<float> pitchRelease {{"pitchRelease",IDs::pitchRelease,"R", "Pitch Release Time", 0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> pitchDepth   {{"pitchDepth",  IDs::pitchDepth,  "Depth", "Pitch Depth",    0.0f,  {-48.0f, 48.0f}, "st"}};
+        // A depth of zero is no vibrato and no tremolo, which is what a project saved before them has
+        ParameterValue<float> vibratoRate  {{"vibratoRate", IDs::vibratoRate, "Rate",  "Vibrato Rate",   6.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
+        ParameterValue<float> vibratoDepth {{"vibratoDepth",IDs::vibratoDepth,"Depth", "Vibrato Depth",  0.0f,  {0.0f, 12.0f, 0.01f, 0.5f}, "st"}};
+        ParameterValue<float> vibratoDelay {{"vibratoDelay",IDs::vibratoDelay,"Delay", "Vibrato Delay",  0.0f,  {0.0f, 2.0f, 0.02f}, "s"}};
+        ParameterValue<float> tremoloRate  {{"tremoloRate", IDs::tremoloRate, "Rate",  "Tremolo Rate",   4.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
+        ParameterValue<float> tremoloDepth {{"tremoloDepth",IDs::tremoloDepth,"Depth", "Tremolo Depth",  0.0f,  {0.0f, 100.0f}, "%"}};
 
         /** The instrument's own patch, from the parameters as they are now. */
         ChipPatch patch() const {
@@ -80,6 +92,12 @@ public:
                         .modifier = Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
                                           pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()},
                         .amount = pitchDepth.getLiveValue()});
+            result.add({.target = PatchTarget::Pitch,
+                        .modifier = Lfo {.rate = vibratoRate.getLiveValue(), .delay = vibratoDelay.getLiveValue()},
+                        .amount = vibratoDepth.getLiveValue()});
+            result.add({.target = PatchTarget::Level,
+                        .modifier = Lfo {.rate = tremoloRate.getLiveValue()},
+                        .amount = tremoloDepth.getLiveValue() / 100.0f});
             return result;
         }
 
@@ -96,6 +114,11 @@ public:
             visitor(pitchSustain);
             visitor(pitchRelease);
             visitor(pitchDepth);
+            visitor(vibratoRate);
+            visitor(vibratoDepth);
+            visitor(vibratoDelay);
+            visitor(tremoloRate);
+            visitor(tremoloDepth);
         }
 
     private:

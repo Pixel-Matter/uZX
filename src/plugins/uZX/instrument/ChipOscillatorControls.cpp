@@ -10,6 +10,8 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
                                                int oscNumber)
     : ampGroup("ampGroup", "Amp")
     , pitchGroup("pitchGroup", "Pitch")
+    , vibratoGroup("vibratoGroup", "Vibrato")
+    , tremoloGroup("tremoloGroup", "Tremolo")
     , ampLevelSlider(*plugin, params.ampLevel)
     , adsrAttackSlider(*plugin, params.ampAttack)
     , adsrDecaySlider(*plugin, params.ampDecay)
@@ -20,9 +22,16 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
     , pitchDecaySlider(*plugin, params.pitchDecay)
     , pitchSustainSlider(*plugin, params.pitchSustain)
     , pitchReleaseSlider(*plugin, params.pitchRelease)
+    , vibratoRateSlider(*plugin, params.vibratoRate)
+    , vibratoDepthSlider(*plugin, params.vibratoDepth)
+    , vibratoDelaySlider(*plugin, params.vibratoDelay)
+    , tremoloRateSlider(*plugin, params.tremoloRate)
+    , tremoloDepthSlider(*plugin, params.tremoloDepth)
 {
     addAndMakeVisible(ampGroup);
     addAndMakeVisible(pitchGroup);
+    addAndMakeVisible(vibratoGroup);
+    addAndMakeVisible(tremoloGroup);
 
     addAndMakeVisible(ampLevelSlider);
     addAndMakeVisible(adsrAttackSlider);
@@ -35,6 +44,13 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
     addAndMakeVisible(pitchDecaySlider);
     addAndMakeVisible(pitchSustainSlider);
     addAndMakeVisible(pitchReleaseSlider);
+
+    addAndMakeVisible(vibratoRateSlider);
+    addAndMakeVisible(vibratoDepthSlider);
+    addAndMakeVisible(vibratoDelaySlider);
+
+    addAndMakeVisible(tremoloRateSlider);
+    addAndMakeVisible(tremoloDepthSlider);
 }
 
 void ChipOscillatorControls::paint(Graphics&) {
@@ -66,11 +82,18 @@ void ChipOscillatorControls::resized() {
         }
     };
 
-    auto row = getLocalBounds();
+    // The envelopes in the first row, the LFOs in the second
+    auto rows = getLocalBounds();
+    auto row = rows.removeFromTop(groupHeight);
     place(row, ampGroup,
           {&ampLevelSlider, &adsrAttackSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
     place(row, pitchGroup,
           {&pitchDepthSlider, &pitchAttackSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
+
+    rows.removeFromTop(spacing);
+    row = rows.removeFromTop(groupHeight);
+    place(row, vibratoGroup, {&vibratoRateSlider, &vibratoDepthSlider, &vibratoDelaySlider});
+    place(row, tremoloGroup, {&tremoloRateSlider, &tremoloDepthSlider});
 }
 
 }  // namespace MoTool::uZX

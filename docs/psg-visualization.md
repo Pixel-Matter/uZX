@@ -71,7 +71,7 @@ The next sheet shows envelope ownership, noise alone, and noise around tones for
 
 ![All seven channel groups: envelope ownership, noise alone, and noise outside tones](images/psg-visualization/ownership.png)
 
-**Ambiguity:** when channels share the envelope, one that uses it with tone and noise both off leaves no mark of its own, so the purple E mark alone does not say which channels use it. They do not directly show individual owners as clearly as the channel-colored noise rectangles do.
+**Ambiguity:** when channels share the envelope, one that uses it with tone and noise both off leaves no mark of its own, so the purple E mark alone does not say which channels use it. It does not show individual owners the way the channel-colored noise rectangles do.
 
 ## Matching and different pitches
 

@@ -67,8 +67,8 @@ struct ModulationEnum {
         "+12 Octave Up",
         "-7 Fifth Down",
         "+7 Fifth Up",
-        "-5 Forth Down",
-        "+5 Forth Up"
+        "-5 Fourth Down",
+        "+5 Fourth Up"
     };
 
     static inline constexpr std::string_view shortLabels[] {

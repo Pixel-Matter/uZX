@@ -398,7 +398,7 @@ void TuningPreviewComponent::handleExportButtonClick() {
         } else {
             AlertWindow::showMessageBox(AlertWindow::WarningIcon,
                                         "Export Failed",
-                                        "Failed to save file:\n" + selectedFile.getFullPathName());
+                                        "Could not save the file:\n" + selectedFile.getFullPathName());
         }
     }
 }

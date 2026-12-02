@@ -258,8 +258,7 @@ void AppController::reportAudioDeviceProblem(const String& error) {
     AlertWindow::showMessageBoxAsync(
         AlertWindow::WarningIcon,
         "Audio Problem",
-        error + "\n\nPlayback will not advance until a working audio device is configured. "
-                "Please check your audio settings.",
+        error + "\n\nNothing plays until an audio device works.",
         "Open Audio Settings",
         nullptr,
         ModalCallbackFunction::create([](int) {

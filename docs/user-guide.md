@@ -4,8 +4,6 @@
 
 The screenshots show the macOS build using the [Guide demo project](../tests/fixtures/Guide%20demo.uzx).
 
----
-
 ## Applications
 
 | App | Description |
@@ -34,11 +32,7 @@ Unpack the `.tar.gz` and run `./install.sh` in the folder it makes. It copies th
 
 **Help → Check for Updates...** (on macOS, in the app menu under **About**) asks GitHub for the releases of the app you are in and compares the newest with yours. When there is a newer one, the window links to its release page, where the notes and downloads are; when yours is the latest, it links to the list of all releases. The Player and Studio are released apart, so each looks only for its own. Nothing is downloaded or installed for you, and the app looks only when you ask.
 
----
-
 ## μZX Player
-
-A minimal player for listening to PSG chip music files.
 
 ![μZX Player](uzx-player.gif)
 
@@ -76,8 +70,6 @@ A `.uzx` project you open takes your changes in the same way, written to the fil
 
 ### Transport Bar
 
-Located at the top of the window.
-
 <!-- guide-figure:player-overview -->
 ![Player transport and timeline](images/user-guide/player-overview.png)
 
@@ -94,7 +86,7 @@ Rest the pointer on a readout or its unit to see what it is and how to change it
 | Follow | The view follows the playhead during playback while lit, by scroll (an arrow) or by page (an arrow to a bar); dim while scrolling by hand has suspended it, and a click follows again. Right-click to choose by page or by scroll (see [Timeline](#timeline)) |
 | Position readout (pos) | Current time in the ruler's timecode format: Bars.Beats.Frames (`1.2.05`), Minutes:Seconds:Frames (`01:05:12`; frames take three digits at 200 fps, `01:05:024`), or Frames (`3262`). Click and type a position to seek there. You can leave parts off: in Bars.Beats.Frames `5` is bar 5; in Minutes:Seconds:Frames `5:20` is 5 seconds 20 frames and `1.5` is 1.5 seconds |
 | Tempo (bpm) | Tempo in BPM. Click and type another; it snaps to the nearest tempo at which a beat lasts a whole number of frames. Importing a PSG into an empty project sets it from the detected tracker speed, together with the frames-per-beat grid; a dump whose rows hold no one grid, with a row a frame longer now and then or a groove that varies, gets the tempo of the beat it repeats at, and for its groove the rows inside that beat where stretches of the tune agree on them (`7 8 8 8` for rows of 4-4-4-4-4-4-4-3 frames, or a swing as wide as 4-7); when its pulse is clear and a beat holds several, the first pulse is taken as a downbeat, and the clip is placed by it as below; dumps with neither a row grid nor such a beat keep the current tempo. A tracker module needs no detection of its rows: the tempo follows the speed most of its rows play at, or the repeating pattern of speeds when the module alternates them for a swing, also when an intro at another speed comes first or the pattern varies now and then, and its first row starts bar 1, unless most of the tune's patterns start elsewhere in the bar. How many rows make a beat, and the meter, are still detected, but a beat and a bar always fill the module's patterns, which start on bar lines; when the rows follow no pattern at all, a beat lasts as long as that many rows usually do. Files imported together, such as the chips of a Turbo Sound tune, are detected as one tune. If a dump starts a few frames before its first tracker row, the clip is trimmed so that row starts bar 1, or, when those frames are not silent, it stays at bar 1 and begins with rests, so that row starts bar 2; the clips of a tune get the same rests. A module with a pickup, or an intro of an odd length, is placed the same way by its patterns: the bar lines fall where the patterns holding two thirds of the tune start, so a pickup of one beat ends bar 1 and the first full pattern starts bar 2 |
-| Frames per beat (fpb) | How many frames a beat lasts at the project's frame rate. Click and type a number from 4 to 150: the tempo becomes the one at which a beat lasts that many frames, and the groove the default for them (see Groove). The PSG clips keep playing at the same times: the grid moves, not the tune |
+| Frames per beat (fpb) | How many frames a beat lasts at the project's frame rate. Click and type a number from 4 to 150: the tempo becomes the one at which a beat lasts that many frames, and the groove the default for them (see Groove). The PSG clips keep playing at the same times; only the grid moves |
 | Groove | Frame counts of the grid groups within one beat, such as 6 6 6 6, or 7 6 7 6 for a swing; a single number, the frames per beat, when the beat has no groups. Without a groove of its own, the beat is split into 4, 2, 3, 5 or 7 equal groups of at least 2 frames, the first that fits, such as 5 5 5 5 5 at 25 fpb; a prime, such as 23, stays whole. Click and type your own. Importing a PSG into an empty project sets it from the detected rows, grouped four to a beat (three or five where the beat divides that way) |
 | Time signature (sig) | Click and type a new one, such as 3/4 or 6/8; a bare number keeps the denominator. PSG clips keep playing at the same times. Importing a PSG into an empty project sets 3/4 when its drum and bass patterns clearly repeat every three beats, 4/4 when they clearly repeat every four, and otherwise leaves it as is |
 | Frame rate (fps) | Frames a second of the project's timecode and grid. Click it to pick another rate: the PSG clips that played at the old one play at the new one (see [Opening Files](#opening-files)), and clips at their own rate keep it. A clip's own rate is under **Frame Rate** in its right-click menu, which changes all the clips of its tune; a clip at another rate than the project's shows a warning such as `⚠ 50 @ 200 fps` |
@@ -152,12 +144,12 @@ For a moment after you enter Viz mode or press either key, the top of the screen
 
 Each track ends on the right in its own AY chip and level meter, so a Turbo Sound tune shows one chip per track. Drag the gap to the left of the chips to make them wider, for wider scopes, or back down to their narrowest. Here you can adjust:
 
-- **Chip clock frequency** — affects pitch of the whole output
-- **Volume** — the chip's output volume in dB. At 0 dB, where a chip starts, its loudest peaks stay just under full scale; the knob goes from silence to +6 dB, which clips unless the tune is quiet. Double-click it, or any knob, to return to the default
-- **Stereo mode** — mono, ABC, ACB, or custom channel panning. The Player remembers the layout and width last chosen and gives them to every PSG file it opens next; a saved `.uzx` file keeps its own
+- **Chip clock frequency**: affects pitch of the whole output
+- **Volume**: the chip's output volume in dB. At 0 dB, where a chip starts, its loudest peaks stay just under full scale; the knob goes from silence to +6 dB, which clips unless the tune is quiet. Double-click it, or any knob, to return to the default
+- **Stereo mode**: mono, ABC, ACB, or custom channel panning. The Player remembers the layout and width last chosen and gives them to every PSG file it opens next; a saved `.uzx` file keeps its own
 - Channel-level output settings: T, N and E turn a channel's tone, noise and envelope on or off. Each of A, B and C is on, muted (red) or soloed (emerald): a click mutes a channel that is on and turns a muted or soloed one back on; `Option`+click (`Alt`+click on Windows and Linux) solos it, a muted one too, or unsolos it. Several channels can be soloed, on any chips: while any is, only the soloed channels play. Soloing doesn't change the other buttons, and it isn't a step in Undo
 
-The level meter to the right of the chip shows the track's level on the same scale and in the same colours as the transport's (see [Transport Bar](#transport-bar)): red is a level over 0 dB. A track over 0 dB is harmless by itself; what counts is the transport's meter, the sum of all tracks after the master volume.
+The level meter to the right of the chip shows the track's level on the same scale and in the same colours as the transport's (see [Transport Bar](#transport-bar)): red is a level over 0 dB. A track over 0 dB does no harm by itself: the output clips only when the transport's meter, the sum of all tracks after the master volume, goes over 0 dB.
 
 The A, B and C scopes show each channel as the chip outputs it, before the stereo mix and the volume. Each scope centres its channel on half the level the channel's volume reaches, or half the full scale while the envelope drives it, so the waveform holds still as it plays; at Gain 1 a channel at volume 15 fills the scope's height, and a silent one is a line across the middle. When playback stops, the scopes keep the last frame that played; while you hold a frame under the playhead (see [Timeline](#timeline)), they show it. If a refresh overlaps a sample update, the scopes hold the previous frame until the next successful refresh. Their trigger is Chip Sync unless you pick another in a scope's right-click menu: each picture is centred on a rise of its channel's tone, or of its envelope when the tone is off, so noise and the envelope don't shake it; a channel with only noise runs free. A channel a timer effect drives is centred where the timer's pattern starts over instead, so a pulse-width or sync-buzzer wave holds still; a timer slower than 20 repeats a second, and one playing a sample, leave the trigger to the tone and the envelope.
 
@@ -176,8 +168,6 @@ A track is never shorter than its AY chip needs to show every control. When the 
 
 Chip type and clock, stereo controls, the three channel strips, and the track's level meter.
 <!-- /guide-figure:player-ay-panel -->
-
----
 
 ## μZX Studio
 
@@ -225,7 +215,7 @@ The timeline contains **tracks** stacked vertically. Each track has a **header**
 
 #### Clips
 
-Clips appear in the track body as colored blocks. PSG clips visualize chip register activity as miniature graphics inside each block.
+Clips appear in the track body as coloured blocks. PSG clips visualize chip register activity as miniature graphics inside each block.
 
 Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers (see [Timeline](#timeline)). When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
 
@@ -240,7 +230,7 @@ A `?` after the label means the detection was a close call. Right-click the clip
 - **The grid map** has a column for every few seconds of the tune and a row for every grid from 2 to 40 frames; a cell is brighter the more of that stretch's row evidence is on one such grid. A tune at one speed is a bright line across, with its multiples under it. A line that stops, or moves to another row, is a part at another speed; a line that fades and returns is a row that slips a frame. The colours run up to the map's own brightest cell, whose share is named under the map (**Brightest**), so a tune no grid holds still shows its faint lines: a groove of many rows is one, at the frames its round lasts.
 - **The phase map** takes the grid map's place while **Phase map** is on, as it is when no row grid was found. It is the tune folded at the beat cursor: a column for every four beats, a row for every frame of the beat, brighter the more of that stretch's row evidence starts on that frame. The rows of the beat are bright lines across, and the gaps between them are the groove: lines at frames 0, 7, 15 and 23 of 31 are 7-8-8-8. A line that steps down is a row a frame longer than the beat allows; lines that slope all through the tune are a beat that is not a whole number of frames. Ticks at its left edge mark the rows detected.
 - **The evidence strip** shows a few seconds around the playhead frame by frame: what channels A, B and C say for a row starting on each frame (warm) or against (cool), what the chip's envelope and noise say (**E+N**: an envelope restart, a change of the envelope's period or of the noise period, which belong to no one channel), and in the **Sum** row their sum where it makes a row start probable. Marks above it are the detected rows, longer where a detected beat starts; marks below are the beats of the cursor. Lines through it are the project's beat lines, a bar line brighter: the metronome clicks on these, so a click that comes before a long mark is a project grid that is ahead of the detected beats.
-- **The repeat plot** shows a repeat score for every lag in frames, up to four beats: a high score means the row evidence repeats after that many frames. The band is the beat lengths the 80–170 BPM range permits; the dashed line is the minimum score for a beat when no row grid holds. A triangle marks the beat detected.
+- **The repeat plot** shows a repeat score for every lag in frames, up to four beats: a high score means the row evidence repeats after that many frames. The band is the beat lengths the 80 to 170 BPM range permits; the dashed line is the minimum score for a beat when no row grid holds. A triangle marks the beat detected.
 - **The bars** right of the repeat plot show the share of the whole tune's row evidence on each uniform row grid, of 2 to 16 frames a row, against the 80% a grid must have; the detected grid's bar is lit.
 - **The beats table** lists the beats that were weighed, with how well drums and bass, the rows' accents and the row evidence (**Repeat**) repeat at each.
 
@@ -254,8 +244,8 @@ A time ruler runs along the top of the timeline. The display format switches bet
 
 #### Zoom and Scroll
 
-- **Wheel** over the tracks — scroll tracks vertically when they don't fit
-- Horizontal scroll and zoom work as in the Player — see [Keyboard and Mouse](#keyboard-and-mouse).
+- **Wheel** over the tracks: scroll tracks vertically when they don't fit
+- Horizontal scroll and zoom work as in the Player; see [Keyboard and Mouse](#keyboard-and-mouse).
 - Drag the resizable edge on the track header area to resize the header column.
 - Drag the bottom edge of a track row to resize track height.
 
@@ -267,8 +257,8 @@ The panel below the timeline is tabbed. Available tabs depend on what is selecte
 
 When a PSG clip is selected, the parameter editor appears. It shows an automation curve for a chosen PSG parameter over time.
 
-- **Parameter list** — left sidebar lists available parameters (Tone Period A/B/C, Noise Period, Envelope Period, Volume, etc.). Click to switch.
-- **Curve area** — shows the value of the parameter across the clip duration. Click to add points; drag points to edit.
+- **Parameter list**: left sidebar lists available parameters (Tone Period A/B/C, Noise Period, Envelope Period, Volume, etc.). Click to switch.
+- **Curve area**: shows the value of the parameter across the clip duration. Click to add points; drag points to edit.
 - The curve aligns with the timeline grid.
 - On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
 
@@ -315,8 +305,6 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 Selecting the track reveals its devices, including the AY chip emulator.
 <!-- /guide-figure:studio-devices -->
 
----
-
 ## μZX Tuning
 
 An editor for generating and previewing AY chip tuning tables, in a window of its own.
@@ -359,14 +347,14 @@ Selects the base tuning system (e.g., equal temperament, Pythagorean, various ju
 
 #### Key / Scale
 
-- **Key** — root note (C, C#, D … B)
-- **Scale** — scale type (chromatic, major, minor, pentatonic, various microtonal scales)
+- **Key**: root note (C, C#, D … B)
+- **Scale**: scale type (chromatic, major, minor, pentatonic, various microtonal scales)
 
 The tuning grid updates to show only the notes in the selected scale.
 
 #### Play Controls
 
-Allows auditioning notes directly through the AY chip emulator.
+Audition notes through the AY chip emulator.
 
 | Control | Description |
 |---------|-------------|
@@ -385,11 +373,9 @@ Click **Export to CSV** to save the current tuning table as a `.csv` file for us
 
 ### Tuning Grid
 
-The main grid displays the computed AY period register values for each note across multiple octaves. Columns are notes, rows are octaves. The cell color indicates the tuning error relative to the ideal frequency (cents deviation). Envelope periods are those of the chosen **Envelope Shape**, as the preview plays them: a triangle's period at a note is half a sawtooth's, and a tone keeps in step with it when its period is a multiple of 32, where a sawtooth needs 16.
+The main grid displays the computed AY period register values for each note across multiple octaves. Columns are notes, rows are octaves. The cell colour shows the tuning error relative to the ideal frequency (cents deviation). Envelope periods are those of the chosen **Envelope Shape**, as the preview plays them: a triangle's period at a note is half a sawtooth's, and a tone keeps in step with it when its period is a multiple of 32, where a sawtooth needs 16.
 
 Click a cell to preview the note through the AY emulator using the current play control settings.
-
----
 
 ## Keyboard and Mouse
 
@@ -466,16 +452,14 @@ Click a cell to preview the note through the AY emulator using the current play 
 | Click | Level meter in the transport bar | Clear the red LED that a clipped output leaves lit |
 | Drop `.psg` files | Anywhere in the window | Player: open them together, each on its own track (or drop a `.uzx` project to open it); Studio: add each on a new track |
 
----
-
 ## File Formats
 
 | Extension | Description |
 |-----------|-------------|
-| `.psg` | Raw PSG register dump — standard format for AY chip music |
+| `.psg` | Raw PSG register dump, the standard format for AY chip music |
 | `.taym` | TAYM: an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
 | `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.txt`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr`, `.ftc` | ZX Spectrum tracker modules, opened and imported as PSG register dumps with their title, note table and rows (see [Tracker Modules](#tracker-modules)) |
-| `.uzx` | μZX project format — a timeline with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one: it says so and leaves the file untouched |
+| `.uzx` | μZX project: a timeline with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one: it says so and leaves the file untouched |
 
 ### Tracker Modules
 
@@ -509,10 +493,8 @@ When play starts, lands or resumes inside a timer effect, the effect plays from 
 - **A tune plays two or four times too slowly.** It was written for 100 or 200 Hz, which most PSG files don't record: pick its rate under **fps** (see [Opening Files](#opening-files)).
 - **The app doesn't start.** On macOS the first launch needs **Open Anyway** ([Installing on macOS](#installing-on-macos)); on Windows, **More info → Run anyway** ([Installing on Windows](#installing-on-windows)).
 
----
-
 ## See Also
 
-- [ROADMAP.md](ROADMAP.md) — planned features and release milestones
-- [Tuning systems](design/tuning.md) — background on tuning theory used in μZX Tuning
-- [Vision](motool/vision.md) — long-term project vision
+- [ROADMAP.md](ROADMAP.md): planned features and release milestones
+- [Tuning systems](design/tuning.md): background on tuning theory used in μZX Tuning
+- [Vision](motool/vision.md): long-term project vision

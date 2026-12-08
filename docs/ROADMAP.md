@@ -12,7 +12,7 @@ Open work only, highest priority first. Finished work goes to [CHANGELOG.md](../
 
 ## μZX Player
 
-Current release: `player-v0.7.1-alpha`, the alpha for testers (ad-hoc signed builds for macOS, unsigned for Windows and Linux).
+Current release: `player-v0.8.0-alpha`, the alpha for testers (ad-hoc signed builds for macOS, unsigned for Windows and Linux).
 
 ### Next up
 

@@ -61,6 +61,8 @@ void Settings::load(juce::PropertiesFile& p) {
     codec = loadEnum(p, "codec", codec, Codec::av1);
     quality = loadEnum(p, "quality", quality, Quality::nearLossless);
     audio = loadEnum(p, "audio", audio, Audio::alac);
+    zoom = loadEnum(p, "zoom", zoom, Zoom::bars);
+    normalize = p.getBoolValue(key("normalize"), normalize);
     ffmpeg = loadFile(p, "ffmpeg");
     folder = loadFile(p, "folder");
 }
@@ -72,8 +74,43 @@ void Settings::save(juce::PropertiesFile& p) const {
     p.setValue(key("codec"), (int) codec);
     p.setValue(key("quality"), (int) quality);
     p.setValue(key("audio"), (int) audio);
+    p.setValue(key("zoom"), (int) zoom);
+    p.setValue(key("normalize"), normalize);
     p.setValue(key("ffmpeg"), ffmpeg.getFullPathName());
     p.setValue(key("folder"), folder.getFullPathName());
+}
+
+//==============================================================================
+juce::Array<juce::Range<double>> playedSections(double end, juce::Range<double> loop, int loops) {
+    const auto tail = (double) Settings::tailSeconds;
+    if (loops <= 0 || loop.getStart() < 0.0 || loop.getLength() <= 0.0)
+        return {juce::Range<double>(0.0, end + tail)};
+
+    juce::Array<juce::Range<double>> sections{juce::Range<double>(0.0, loop.getEnd())};
+    for (int i = 0; i < loops; ++i)
+        sections.add(loop);
+    sections.add({loop.getEnd(), juce::jmax(end, loop.getEnd()) + tail});
+    return sections;
+}
+
+float normalizeGain(float peak) {
+    return peak > 1.0e-6f ? juce::Decibels::decibelsToGain(Settings::normalizePeakDb) / peak : 1.0f;
+}
+
+double playedLength(const juce::Array<juce::Range<double>>& sections) {
+    double length = 0.0;
+    for (const auto& section : sections)
+        length += section.getLength();
+    return length;
+}
+
+double timelineTimeAt(const juce::Array<juce::Range<double>>& sections, double seconds) {
+    for (const auto& section : sections) {
+        if (seconds < section.getLength())
+            return section.getStart() + seconds;
+        seconds -= section.getLength();
+    }
+    return sections.isEmpty() ? 0.0 : sections.getLast().getEnd();
 }
 
 //==============================================================================

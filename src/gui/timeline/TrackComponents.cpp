@@ -18,13 +18,15 @@ TrackHeaderComponent::TrackHeaderComponent(EditViewState& evs, te::Track::Ptr t)
     , track(t)
 {
     ::Helpers::addAndMakeVisible(*this, { &trackName, &armButton, &muteButton, &soloButton, &inputButton });
+    for (auto* button : {&armButton, &muteButton, &soloButton, &inputButton})
+        button->setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
 
     armButton.setColour( TextButton::buttonOnColourId, Colors::Theme::muted);
     muteButton.setColour(TextButton::buttonOnColourId, Colors::Theme::muted);
     soloButton.setColour(TextButton::buttonOnColourId, Colors::Theme::soloed);
 
     // TODO move to L&f for Label font
-    trackName.setFont(trackName.getFont().withPointHeight(12.0f).withExtraKerningFactor(0.03f));
+    trackName.setFont(trackName.getFont().withPointHeight(Fonts::body).withExtraKerningFactor(0.03f));
 
     trackName.setText(t->getName(), dontSendNotification);
     trackName.setEditable(false, true, true);
@@ -46,9 +48,9 @@ TrackHeaderComponent::TrackHeaderComponent(EditViewState& evs, te::Track::Ptr t)
                 for (auto instance : at->edit.getAllInputDevices()) {
                     if (instance->getTargets().contains(at->itemID)) {
                         auto currentMode = instance->getInputDevice().getMonitorMode();
-                        m.addItem(1000, "Monitoring off", true, currentMode == te::InputDevice::MonitorMode::off);
-                        m.addItem(1001, "Monitoring auto", true, currentMode == te::InputDevice::MonitorMode::automatic);
-                        m.addItem(1002, "Monitoring on", true, currentMode == te::InputDevice::MonitorMode::on);
+                        m.addItem(1000, "Monitoring Off", true, currentMode == te::InputDevice::MonitorMode::off);
+                        m.addItem(1001, "Monitoring Auto", true, currentMode == te::InputDevice::MonitorMode::automatic);
+                        m.addItem(1002, "Monitoring On", true, currentMode == te::InputDevice::MonitorMode::on);
 
                         m.addSeparator();
                         break;
@@ -216,18 +218,14 @@ void TrackHeaderComponent::mouseDown (const MouseEvent&) {
 }
 
 void TrackHeaderComponent::resized() {
-    auto r = getLocalBounds().reduced(4, 0);
+    auto r = getLocalBounds().reduced(Space::inset, 0);
     trackName.setBounds(r.removeFromTop(8 + roundToInt(trackName.getFont().getHeight())));
     int w = 20;
     r.setHeight(w);
-    inputButton.setBounds(r.removeFromLeft(w));
-    r.removeFromLeft(2);
-    armButton.setBounds(r.removeFromLeft(w));
-    r.removeFromLeft(2);
-    muteButton.setBounds(r.removeFromLeft(w));
-    r.removeFromLeft(2);
-    soloButton.setBounds(r.removeFromLeft(w));
-    r.removeFromLeft(2);
+    for (auto* button : {&inputButton, &armButton, &muteButton, &soloButton}) {
+        button->setBounds(r.removeFromLeft(w));
+        r.removeFromLeft(Space::tight);
+    }
 }
 
 //==============================================================================
@@ -432,6 +430,28 @@ void TrackBodyComponent::buildRecordClips() {
 }
 
 //==============================================================================
+VizScopesGap::VizScopesGap(EditViewState& evs) : editViewState(evs) {
+    setMouseCursor(MouseCursor::UpDownResizeCursor);
+}
+
+void VizScopesGap::paint(Graphics& g) {
+    if (editViewState.isVizClassic()) {
+        g.setColour(Colors::VizClassic::rule);
+        g.fillRect(0, getHeight() / 2, getWidth(), 1);
+    }
+}
+
+void VizScopesGap::mouseDrag(const MouseEvent& e) {
+    // The scopes take the row from the pointer down; every row follows (EditComponent lays them out again)
+    if (auto* row = getParentComponent(); row != nullptr && row->getHeight() > 0) {
+        const auto y = e.getEventRelativeTo(row).position.y + (float) getHeight() / 2.0f;
+        const auto share = roundToInt(100.0f * ((float) row->getHeight() - y) / (float) row->getHeight());
+        editViewState.vizScopesShare =
+            jlimit(EditViewState::minVizScopesShare, EditViewState::maxVizScopesShare, share);
+    }
+}
+
+//==============================================================================
 TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t)
     : header(evs, t)
     , body(evs, g, t)
@@ -444,10 +464,15 @@ TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Tr
     addAndMakeVisible(body);
     addAndMakeVisible(resizer);
 
+    body.setVisible(editViewState.showsNotes());
     if (editViewState.showFooters && editViewState.vizMode) {
         if (auto* chip = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>()) {
-            footer = std::make_unique<uZX::AYScopes>(*chip);
+            footer = std::make_unique<uZX::AYScopes>(
+                *chip, uZX::AYScopes::Look{.classic = editViewState.isVizClassic(),
+                                           .sideBySide = editViewState.vizOptions.areScopesSideBySide()});
             addAndMakeVisible(*footer);
+            addChildComponent(scopesGap);
+            scopesGap.setVisible(editViewState.areVizScopesUnderNotes());
         }
     } else if (editViewState.showFooters) {
         auto devices = std::make_unique<TrackDevicesPanel>(editViewState, false);
@@ -455,9 +480,7 @@ TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Tr
         devices->setCurrentTrack(track.get());
         addAndMakeVisible(*devices);
         footer = std::move(devices);
-
-        auto& constrainer = trackViewState.getConstrainer();
-        constrainer.setMinimumHeight(jmax(constrainer.getMinimumHeight(), getMinimumHeight()));
+        updateMinimumHeight();
     }
 
     trackViewState.addListener(this);
@@ -473,12 +496,27 @@ int TrackRowComponent::getTrackHeight() const noexcept {
 
 int TrackRowComponent::getMinimumHeight() const {
     if (auto* devices = dynamic_cast<TrackDevicesPanel*>(footer.get()))
-        return devices->getMinimumHeight() + resizerHeight;
+        return devices->getMinimumHeight() + dividerHeight_;
     return 0;
 }
 
-void TrackRowComponent::setResizerVisible(bool visible) {
-    resizer.setVisible(visible);
+void TrackRowComponent::updateMinimumHeight() {
+    auto& constrainer = trackViewState.getConstrainer();
+    constrainer.setMinimumHeight(jmax(constrainer.getMinimumHeight(), getMinimumHeight()));
+}
+
+void TrackRowComponent::setDividerHeight(int height) {
+    dividerHeight_ = height;
+    resizer.setVisible(height > 0);
+    updateMinimumHeight();
+}
+
+void TrackRowComponent::paint(Graphics& g) {
+    // Classic colours draw a rule between rows, as between the scopes
+    if (editViewState.isVizClassic() && resizer.isVisible()) {
+        g.setColour(Colors::VizClassic::rule);
+        g.fillRect(resizer.getBounds().withTrimmedTop(resizer.getHeight() / 2).withHeight(1));  // mid-gap, as the column's
+    }
 }
 
 void TrackRowComponent::trackViewStateChanged() {
@@ -489,18 +527,30 @@ void TrackRowComponent::mouseDown(const MouseEvent&) {
     editViewState.selectionManager.selectOnly(track.get());
 }
 
+Rectangle<int> TrackRowComponent::takeFooterArea(Rectangle<int>& r) {
+    if (! editViewState.vizMode)
+        return r.removeFromRight(editViewState.getTrackFooterWidth());
+    if (! editViewState.showsNotes())
+        return footerPadding.subtractedFrom(r);  // the scopes alone take the whole row
+    if (editViewState.areVizScopesUnderNotes()) {
+        const auto band = r.removeFromBottom(editViewState.getVizScopesHeight(r.getHeight()));
+        scopesGap.setBounds(band.withHeight(scopesBandPadding.getTop()));
+        return scopesBandPadding.subtractedFrom(band);
+    }
+    return footerPadding.subtractedFrom(r.removeFromRight(editViewState.getTrackFooterWidth()));
+}
+
 void TrackRowComponent::resized() {
     trackViewState.setTrackHeight(getHeight());
 
     const int headerWidth = editViewState.getTrackHeaderWidth();
     auto r = getLocalBounds();
-    resizer.setBounds(r.removeFromBottom(resizerHeight));
+    resizer.setBounds(r.removeFromBottom(dividerHeight_));
 
     header.setBounds(r.removeFromLeft(headerWidth));
-    if (footer != nullptr) {
-        auto footerArea = r.removeFromRight(editViewState.getTrackFooterWidth());
-        footer->setBounds(editViewState.vizMode ? footerPadding.subtractedFrom(footerArea) : footerArea);
-    }
+    header.setVisible(headerWidth > 0);  // the Player's: 0 px wide, its name and buttons were still in the accessibility tree
+    if (footer != nullptr)
+        footer->setBounds(takeFooterArea(r));
     body.setBounds(r);
 
     // do not remove
@@ -557,6 +607,14 @@ TrackFooterOverlayComponent::~TrackFooterOverlayComponent() {
     editViewState.state.removeListener(this);
 }
 
+void TrackFooterOverlayComponent::paint(Graphics& g) {
+    // Classic colours draw the gap before the scopes as a rule, as between the scopes
+    if (editViewState.isVizClassic()) {
+        g.setColour(Colors::VizClassic::rule);
+        g.fillRect(TrackRowComponent::footerPadding.getLeft() / 2, 0, 1, getHeight());
+    }
+}
+
 void TrackFooterOverlayComponent::resized() {
     if (editViewState.showFooters && getWidth() > 0)
         (editViewState.vizMode ? editViewState.vizScopesWidth : editViewState.footersWidth) = getWidth();
@@ -586,7 +644,7 @@ TracksContainerComponent::TracksContainerComponent(te::Edit& e, EditViewState& e
     addAndMakeVisible(trackHeaderOverlay);
     trackHeaderOverlay.setAlwaysOnTop(true);
     trackHeaderOverlay.addComponentListener(this);
-    if (editViewState.showFooters) {
+    if (hasFooterGap()) {
         addAndMakeVisible(trackFooterOverlay);
         trackFooterOverlay.setAlwaysOnTop(true);
         trackFooterOverlay.addComponentListener(this);
@@ -673,7 +731,7 @@ void TracksContainerComponent::resized() {
     r = getLocalBounds();
 
     trackHeaderOverlay.setBounds(r.withWidth(headerWidth));
-    if (editViewState.showFooters) {
+    if (hasFooterGap()) {
         constexpr int minNotesWidth = 160;
         const int minWidth = editViewState.vizMode ? EditViewState::minVizScopesWidth : EditViewState::footerWidth;
         trackFooterOverlay.setMaximumWidth(jmax(minWidth, getWidth() - headerWidth - minNotesWidth));
@@ -728,20 +786,36 @@ void TracksContainerComponent::resized() {
     );
 }
 
+Array<Rectangle<int>> TracksContainerComponent::getScopesBands() const {
+    Array<Rectangle<int>> bands;
+    if (! editViewState.areVizScopesUnderNotes())
+        return bands;
+    for (auto* row : trackRows)
+        if (row->footer != nullptr) {
+            const auto top = row->footer->getY() - TrackRowComponent::scopesBandPadding.getTop();
+            bands.add(row->footer->getBounds().withTop(top).withBottom(row->getHeight()) + row->getPosition());
+        }
+    return bands;
+}
+
 void TracksContainerComponent::paint(Graphics& g) {
     // g.setColour(Colors::Theme::backgroundAlt);
     // g.fillRect(gridSpace);
+    if (! editViewState.showsNotes())
+        return;  // no timeline under the scopes alone
+    for (auto band : getScopesBands())
+        g.excludeClipRegion(band);
     auto ticks = grid.getTicks();
     MoToolApp::getApp().getLookAndFeel().drawTimelineGrid(g, gridRect, ticks);
 }
 
 void TracksContainerComponent::valueTreeChildAdded(juce::ValueTree&, juce::ValueTree& c) {
-    if (te::TrackList::isTrack(c))
+    if (te::TrackList::isTrack(c) || (editViewState.vizMode && te::Clip::isClipState(c)))
         markAndUpdate(updateTracks);
 }
 
 void TracksContainerComponent::valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree& c, int) {
-    if (te::TrackList::isTrack(c))
+    if (te::TrackList::isTrack(c) || (editViewState.vizMode && te::Clip::isClipState(c)))
         markAndUpdate(updateTracks);
 }
 
@@ -779,6 +853,9 @@ void TracksContainerComponent::buildTracks() {
     for (auto t : getAllTracks(edit)) {
         if (t->isMasterTrack() || t->isTempoTrack() || t->isMarkerTrack() || t->isChordTrack() || t->isArrangerTrack())
             continue;  // only the content tracks are shown
+        auto* clipTrack = dynamic_cast<te::ClipTrack*>(t);
+        if (editViewState.vizMode && (clipTrack == nullptr || clipTrack->getClips().isEmpty()))
+            continue;  // Viz mode displays the tune: an empty track would only be a blank band
 
         auto* c = new TrackRowComponent(editViewState, grid, t);
         trackRows.add(c);
@@ -788,8 +865,9 @@ void TracksContainerComponent::buildTracks() {
 
     if (autoFitTrackHeights_) {
         lastFitHeight_ = 0;
+        // Rows apart on the Player's grid, none under the last
         for (int i = 0; i < trackRows.size(); ++i)
-            trackRows[i]->setResizerVisible(i < trackRows.size() - 1);
+            trackRows[i]->setDividerHeight(i < trackRows.size() - 1 ? TrackRowComponent::playerDividerHeight : 0);
     }
 
     markAndUpdate(needsResize);

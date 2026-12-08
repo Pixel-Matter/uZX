@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "LookAndFeel.h"
+
 namespace MoTool {
 
 namespace te = tracktion;
@@ -20,11 +22,12 @@ namespace te = tracktion;
 class AudioSettingsComponent : public Component,
                                private ChangeListener {
 public:
-    explicit AudioSettingsComponent(juce::AudioDeviceManager& dm)
+    /** Without inputs, the audio inputs and MIDI ports are left out, for an app that only plays. */
+    AudioSettingsComponent(juce::AudioDeviceManager& dm, bool withInputs)
         : deviceManager_(dm)
     {
         selector_ = std::make_unique<AudioDeviceSelectorComponent>(
-            deviceManager_, 0, 512, 1, 512, true, true, true, false);
+            deviceManager_, 0, withInputs ? 512 : 0, 1, 512, withInputs, withInputs, true, false);
         addAndMakeVisible(*selector_);
 
         // Remember the starting configuration as the baseline to revert to.
@@ -133,7 +136,7 @@ private:
     std::unique_ptr<AudioDeviceSelectorComponent> selector_;
     juce::AudioDeviceManager::AudioDeviceSetup lastValidSetup_;
     bool reverting_ = false;
-    static constexpr int verticalPadding_ = 8;
+    static constexpr int verticalPadding_ = Space::dialog;
     static constexpr int contentWidth_ = 500;
 };
 

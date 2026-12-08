@@ -5,7 +5,7 @@
 namespace te = tracktion;
 
 namespace MoTool { class PsgClip; }
-namespace MoTool::uZX { class PsgFile; class AYChipPlugin; }
+namespace MoTool::uZX { class AYChipPlugin; }
 
 namespace MoTool::Helpers {
 
@@ -21,16 +21,23 @@ te::AudioTrack* addAndSelectAudioTrack(te::Edit& edit, te::SelectionManager& sel
 // te::AutomationTrack* addAutomationTrackAfter(te::Edit& edit, te::Track* track);
 // te::AutomationTrack* addAndSelectAutomationTrack(te::Edit& edit, te::SelectionManager& selectionManager);
 
-/** Reads the file; shows an error and returns false if it holds no playable PSG data. */
-bool readPsgOrShowError(uZX::PsgFile&);
+/** Whether the file's extension is one of a tune uZX imports: a PSG register dump or a tracker
+    module (see uZX::getTrackerModuleExtensions). */
+bool isTuneFile(const File& file);
+/** The same extensions as a file chooser wildcard: "*.psg;*.taym;*.pt3;...". */
+String getTuneFileWildcard();
 
 /** The track's AY chip, added first if the track has none. */
 uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track);
 
-/** Adds each PSG at `start` on a new track named after it, the first one on `firstTrack` instead
-    when given; skips unreadable files with an error. The files play together as one tune (the
-    chips of a Turbo Sound tune): their tempo is detected together (see PsgTempo::applyToEdit),
-    and so are their tuning and key (see PsgClip::linkAsOneTune). Returns the clips added. */
+/** Adds each PSG file or tracker module at `start` on a new track named after it, the first one
+    on `firstTrack` instead when given; skips unreadable files with an error. A module adds a track
+    per AY chip (two for Turbo Sound) named after its title, else its file. The files play
+    together as one tune (the chips of a Turbo Sound tune): their tempo is detected together (see
+    PsgTempo::applyToEdit), and so are their tuning and key (see PsgClip::linkAsOneTune). A
+    module's note table, when uZX has it, is chosen for the tune, its rows set the tempo
+    grid, and a loop that goes back past its start sets the loop range, from there to the end of
+    the clip. Returns the clips added. */
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start = {},
                                te::AudioTrack* firstTrack = nullptr);
 
@@ -45,6 +52,15 @@ void importAudioAsClip(te::Edit& edit, te::SelectionManager& selectionManager, b
 void removeUnusedRenderFiles(te::Edit& edit);
 File getFreezeFileForTrack(const te::AudioTrack& track);
 te::AudioTrack* renderSelectedTracksToAudioTrack(te::Edit& edit, te::SelectionManager& selectionManager);
+
+/** True if the selected track has MIDI to PSG, whose output a render to PSG keeps. */
+bool canRenderSelectedTrackToPsg(te::SelectionManager& selectionManager);
+
+/** Plays the selected track as a render to audio does and keeps what its MIDI to PSG tells the chip: as a
+    .psg file in the project's Renders folder, and as a PSG clip on a new track with an AY chip at the clock
+    the notes were tuned for. Mutes the source and selects the new track, which it returns; nothing is
+    changed and null returned if the render fails or is cancelled. */
+te::AudioTrack* renderSelectedTrackToPsgTrack(te::Edit& edit, te::SelectionManager& selectionManager);
 
 // CSV export directory persistence
 File getLastCsvExportDirectory();

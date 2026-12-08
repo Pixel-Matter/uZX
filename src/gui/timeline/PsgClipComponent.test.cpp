@@ -7,6 +7,8 @@
 #include "TuningPickerComponent.h"
 #include "../common/LookAndFeel.h"
 #include "../../formats/psg/PsgData.h"
+#include "../../models/TimerTestBank.h"
+#include "../../formats/taym/TaymFile.h"
 
 namespace MoTool {
 
@@ -56,10 +58,41 @@ public:
         beginTest("Envelope-driven noise remains visible with zero fixed volume");
         expect(! isBlank(render(0x37, 16, 0)));
 
+        beginTest("A tone fades with its volume as the chip's DAC does, not evenly");
+        {
+            const auto mostOpaque = [] (const Image& drawn) {
+                uint8 most = 0;
+                for (int y = 0; y < drawn.getHeight(); ++y)
+                    for (int x = 0; x < drawn.getWidth(); ++x)
+                        most = jmax(most, drawn.getPixelAt(x, y).getAlpha());
+                return static_cast<int>(most);
+            };
+            const auto tone = [&] (uint8_t volume) {
+                return mostOpaque(renderData({{{{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, volume},
+                                                {uZX::PsgRegType::TonePeriodFineA, 200}}},
+                                              {50.0, 1}}));
+            };
+            const auto loud = tone(15), softer = tone(12), quiet = tone(3);
+            expect(softer * 3 < loud * 2, "three steps down is well fainter: " + String(softer) + " of " + String(loud));
+            expect(quiet > 0 && quiet < softer, "and quiet is fainter still, yet drawn: " + String(quiet));
+        }
+
         beginTest("Noise bands follow envelope-pattern level of detail");
-        expect(isBlank(render(0x37, 15, 0, 0, false, 5)), "Hide noise below six pixels per frame");
-        expect(! isBlank(render(0x37, 15, 0, 0, false, 6)), "Show noise at six pixels per frame");
+        expect(isBlank(render(0x37, 15, 0, 0, false, 2)), "Hide noise below three pixels per frame");
+        expect(! isBlank(render(0x37, 15, 0, 0, false, 3)), "Show noise at three pixels per frame");
         expect(isBlank(render(0x37, 15, 0, 0, false, 100, 100)), "Hide noise when note rows are too short");
+
+        beginTest("Viz mode's Always decorations draw the noise band at any zoom");
+        {
+            const uZX::PsgData noise {{{{uZX::PsgRegType::Mixer, 0x37}, {uZX::PsgRegType::NoisePeriod, 16},
+                                        {uZX::PsgRegType::VolumeA, 15}}},
+                                      {50.0, 1}};
+            const auto inViz = [&](VizOptions::Decorations decorations) {
+                return Tests::renderPsgClip(engine, noise, 2, 300, {}, false, {}, VizOptions{.decorations = decorations});
+            };
+            expect(isBlank(inViz(VizOptions::Decorations::automatic)), "Auto hides it below three pixels per frame");
+            expect(! isBlank(inViz(VizOptions::Decorations::always)), "Always draws it");
+        }
 
         auto withTones = [](int toneMask, int noiseMask, int envMask = 0) {
             uZX::PsgRegsFrame frame;
@@ -215,7 +248,7 @@ public:
         expect(equalImages(expanded.getClippedImage(noiseDamage), repainted.getClippedImage(noiseDamage)));
 
         beginTest("Noise fringe follows envelope-pattern LOD");
-        expect(equalImages(renderData(withTones(7, 7), 5), renderData(withTones(7, 0), 5)));
+        expect(equalImages(renderData(withTones(7, 7), 2), renderData(withTones(7, 0), 2)));
 
         beginTest("Noise on a channel without a silhouette does not decorate another channel's note");
         const auto unrelatedNoise = renderData(withTones(1, 2));
@@ -225,7 +258,14 @@ public:
                 if (! noteBounds.contains(x, y))
                     expect(unrelatedNoise.getPixelAt(x, y).getFloatAlpha() <= 0.3f);
 
-        beginTest("Noise fringe stops before a neighboring hollow envelope note");
+        const auto hasEnvelopeFill = [](const Image& image, int y, Colour fill = Colors::PSG::Env) {
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y) == fill)
+                    return true;
+            return false;
+        };
+
+        beginTest("Noise fringe stops before a neighboring envelope note");
         auto neighbors = withTones(1, 0, 2);
         neighbors.frames[0].setTonePeriod(0, 512);
         neighbors.frames[0].setEnvelopePeriod(34);
@@ -234,7 +274,7 @@ public:
         const auto noisyNeighbors = renderData(neighbors);
         int envelopeRows = 0;
         for (int y = 0; y < plainNeighbors.getHeight(); ++y) {
-            if (plainNeighbors.getPixelAt(0, y) != Colors::PSG::B)
+            if (! hasEnvelopeFill(plainNeighbors, y, Colors::PSG::B))  // B plays the envelope alone
                 continue;
             ++envelopeRows;
             for (int x = 0; x < plainNeighbors.getWidth(); ++x)
@@ -247,7 +287,66 @@ public:
         twoFrames.frames.push_back(twoFrames.frames.front());
         const auto whole = Tests::renderPsgClip(engine, twoFrames, 200, 300);
         const auto cropped = Tests::renderPsgClip(engine, twoFrames, 100, 300, {1, 2});
-        expect(equalImages(whole.getClippedImage({100, 0, 100, 300}), cropped));
+        // The noise band is one blit over both frames, and the renderer rounds the first pixel of a blit's
+        // row, here at the crop's edge, apart from those inside it: by a level of the stored bytes
+        const auto wholeRight = whole.getClippedImage({100, 0, 100, 300});
+        bool samePattern = true;
+        {
+            const Image::BitmapData pa(wholeRight, Image::BitmapData::readOnly);
+            const Image::BitmapData pb(cropped, Image::BitmapData::readOnly);
+            for (int y = 0; y < 300; ++y)
+                for (int x = 0; x < 100; ++x)
+                    for (int byte = 0; byte < pa.pixelStride; ++byte)
+                        samePattern = samePattern
+                            && std::abs(int(pa.getPixelPointer(x, y)[byte]) - int(pb.getPixelPointer(x, y)[byte])) <= 1;
+        }
+        expect(samePattern);
+
+        beginTest("A note shorter than a pixel is drawn a pixel wide, in its own opacity");
+        {
+            // 400 frames in 100 px: a quarter of a pixel a frame
+            const auto silent = withTones(1, 0).frames.front();
+            uZX::PsgData shortNote {{}, {50.0, 1}};
+            for (int i = 0; i < 400; ++i) {
+                auto frame = silent;
+                frame.setVolumeAndEnvMod(0, i == 202 ? 15 : 0, false);
+                frame.setVolumeAndEnvMod(1, 0, false);
+                frame.setVolumeAndEnvMod(2, 0, false);
+                shortNote.frames.push_back(frame);
+            }
+            const auto image = renderData(shortNote, 100);
+            int opaqueColumns = 0, paintedColumns = 0;
+            for (int x = 0; x < image.getWidth(); ++x) {
+                float alpha = 0.0f;
+                for (int y = 0; y < image.getHeight(); ++y)
+                    alpha = jmax(alpha, image.getPixelAt(x, y).getFloatAlpha());
+                paintedColumns += alpha > 0.0f ? 1 : 0;
+                opaqueColumns += alpha > 0.99f ? 1 : 0;
+            }
+            expectEquals(opaqueColumns, 1, "volume 15 is opaque");
+            expectEquals(paintedColumns, 1, "on one whole pixel");
+
+            // A held note's stretches tile: a change on another channel in every frame does not add them up
+            uZX::PsgData held {{}, {50.0, 1}};
+            for (int i = 0; i < 400; ++i) {
+                auto frame = silent;
+                frame.setVolumeAndEnvMod(0, 9, false);
+                frame.setVolumeAndEnvMod(1, 0, false);
+                frame.setVolumeAndEnvMod(2, 0, false);
+                frame.setTonePeriod(1, static_cast<uint16_t>(100 + i));
+                held.frames.push_back(frame);
+            }
+            auto steady = held;
+            for (auto& frame : steady.frames)
+                frame.setTonePeriod(1, 100);
+            const auto heldImage = renderData(held, 100), steadyImage = renderData(steady, 100);
+            bool sameOpacity = true;
+            for (int y = 0; y < heldImage.getHeight(); ++y)
+                for (int x = 1; x < heldImage.getWidth() - 1; ++x)
+                    sameOpacity = sameOpacity
+                        && std::abs(heldImage.getPixelAt(x, y).getAlpha() - steadyImage.getPixelAt(x, y).getAlpha()) <= 2;
+            expect(sameOpacity);
+        }
 
         beginTest("Noise uses rectangular marks large enough to span two logical pixels");
         const auto rectangles = renderData(withTones(1, 1), 6);
@@ -270,7 +369,7 @@ public:
         const auto noNoiseDual = renderData(withTones(2, 0, 2));
         int envTop = 300, envBottom = 0;
         for (int y = 150; y < 300; ++y) {
-            if (noNoiseDual.getPixelAt(0, y) == Colors::PSG::B) {
+            if (hasEnvelopeFill(noNoiseDual, y)) {
                 envTop = jmin(envTop, y);
                 envBottom = y + 1;
             }
@@ -279,7 +378,7 @@ public:
         for (int y = envTop - 10; y < envBottom + 10; ++y) {
             if (y >= envTop && y < envBottom)
                 continue;
-            for (int x = 0; x < 100; ++x)
+            for (int x = 1; x < 100; ++x)  // column 0: the frame writes the shape, so the envelope's restart tick
                 expect(dualImage.getPixelAt(x, y).getFloatAlpha() <= 0.3f,
                        "Only the faint gray band remains outside the envelope silhouette");
         }
@@ -290,7 +389,7 @@ public:
         for (int y = envTop - 10; y < envBottom + 10; ++y) {
             if (y >= envTop && y < envBottom)
                 continue;
-            for (int x = 0; x < 100; ++x) {
+            for (int x = 1; x < 100; ++x) {  // past the restart tick, as above
                 const auto color = sharedNoise.getPixelAt(x, y);
                 if (color.getFloatAlpha() > 0.3f) {
                     expect(color.getGreen() > color.getRed() && color.getGreen() > color.getBlue());
@@ -299,6 +398,40 @@ public:
             }
         }
         expect(greenFringe > 0);
+
+        beginTest("Noise on a channel a timer plays is dotted around the timer's note, not in the band");
+        {
+            // A's tone off, its noise on at period 16: the band about row 230. B's tone at period 444, and a timer
+            // on A's volume at its pitch: one lane, in the middle of the clip's range
+            const auto noiseOnA = [&](uint8_t mixer, bool timer) {
+                std::vector<uZX::PsgRegsFrame> frames(20);
+                frames[0] = {{uZX::PsgRegType::Mixer, mixer}, {uZX::PsgRegType::NoisePeriod, 16},
+                             {uZX::PsgRegType::VolumeA, 15}, {uZX::PsgRegType::VolumeB, 15},
+                             {uZX::PsgRegType::TonePeriodFineB, 0xbc}, {uZX::PsgRegType::TonePeriodCoarseB, 1}};
+                return Tests::renderPsgClip(engine, {frames, {50.0, 1}}, 100, 300, {}, false, {}, {},
+                    [&] (PsgClip& clip) {
+                        if (timer)
+                            clip.getTimers().set(Tests::makeTestTaym(), 0, {{0, 0, Tests::timerStart(222, 0)}}, nullptr);
+                    });
+            };
+            // A's dots: opaque in A's hue where nothing is drawn without the noise, in the band or elsewhere
+            const auto dotsOfA = [&](bool timer) {
+                const auto drawn = noiseOnA(0x35, timer), noiseless = noiseOnA(0x3d, timer);
+                std::pair<int, int> inBandAndOut;
+                for (int y = 0; y < drawn.getHeight(); ++y)
+                    for (int x = 5; x < drawn.getWidth(); ++x)  // past the timer's start tick
+                        if (const auto c = drawn.getPixelAt(x, y); noiseless.getPixelAt(x, y).isTransparent()
+                            && c.getFloatAlpha() > 0.5f && std::abs(c.getHue() - Colors::PSG::A.getHue()) < 0.03f)
+                            ++(y >= 200 ? inBandAndOut.first : inBandAndOut.second);
+                return inBandAndOut;
+            };
+            const auto [bandAlone, outAlone] = dotsOfA(false);
+            expect(bandAlone > 0 && outAlone == 0, "without a note of A, its dots are in the band: "
+                                                       + String(bandAlone) + " in it, " + String(outAlone) + " out");
+            const auto [bandTimer, aroundTimer] = dotsOfA(true);
+            expect(bandTimer == 0 && aroundTimer > 0, "with a timer's, around that: " + String(bandTimer)
+                                                          + " in the band, " + String(aroundTimer) + " around it");
+        }
 
         beginTest("Low envelope period draws an owner-outlined envelope-colored bottom arrow");
         auto lowEnvelope = withTones(2, 0, 2);
@@ -355,27 +488,77 @@ public:
         expect(hasEnvelopeColor, "Envelope pitch uses the shared envelope color");
         expect(hasChannelColor, "Envelope-controlled tone keeps channel B's color");
 
-        beginTest("Envelope-only channel B retains a green outline around envelope-colored hatching");
-        const uZX::PsgData envelopeOnlyData {
+        beginTest("An envelope several channels play is envelope-colored, not a tint of theirs");
+        const auto envelopeB = renderData({
             {{{uZX::PsgRegType::Mixer, 0x3f}, {uZX::PsgRegType::VolumeB, 16},
               {uZX::PsgRegType::EnvelopePeriodFine, 100}, {uZX::PsgRegType::EnvelopeShape, 8}}},
             {50.0, 1}
-        };
-        const auto envelopeOnlyImage = renderData(envelopeOnlyData);
-        bool hasOutline = false, hasHatching = false;
-        for (int y = 0; y < envelopeOnlyImage.getHeight(); ++y) {
-            const auto edge = envelopeOnlyImage.getPixelAt(0, y);
-            if (! edge.isTransparent()) {
-                expect(edge == Colors::PSG::B, "The envelope note outline identifies channel B");
-                hasOutline = true;
+        });
+        const auto envelopeAC = renderData({
+            {{{uZX::PsgRegType::Mixer, 0x3f}, {uZX::PsgRegType::VolumeA, 16}, {uZX::PsgRegType::VolumeC, 16},
+              {uZX::PsgRegType::EnvelopePeriodFine, 100}, {uZX::PsgRegType::EnvelopeShape, 8}}},
+            {50.0, 1}
+        });
+        bool hasFill = false, hasHatching = false, hasChannelFill = false;
+        for (int y = 0; y < envelopeAC.getHeight(); ++y) {
+            for (int x = 0; x < envelopeAC.getWidth(); ++x) {
+                const auto color = envelopeAC.getPixelAt(x, y);
+                hasFill = hasFill || color == Colors::PSG::Env;
+                hasHatching = hasHatching || color.getGreen() > Colors::PSG::Env.getGreen() + 16;
+                hasChannelFill = hasChannelFill || envelopeB.getPixelAt(x, y) == Colors::PSG::B;
             }
-            for (int x = 1; x < envelopeOnlyImage.getWidth() - 1; ++x)
-                hasHatching = hasHatching || envelopeOnlyImage.getPixelAt(x, y) == Colors::PSG::Env;
         }
-        expect(hasOutline, "Tone-off must not hide envelope channel ownership");
-        expect(hasHatching, "Envelope hatching keeps the envelope color");
+        expect(hasFill, "The envelope note is filled with the envelope color");
+        expect(hasHatching, "The envelope note keeps its brighter hatching");
+        expect(hasChannelFill, "An envelope B plays alone, with no tone of its own, is B's sound: in B's colour");
 
-        beginTest("Legend shows A/B/C colors and a padded outlined envelope swatch");
+        beginTest("A channel a few cents above another shares its lane above it at every height");
+        {
+            // C's period one below A's: about 5 cents higher, under a pixel at these heights
+            const uZX::PsgData detuned {
+                {{{uZX::PsgRegType::Mixer, 0x3a}, {uZX::PsgRegType::VolumeA, 15}, {uZX::PsgRegType::VolumeC, 15},
+                  {uZX::PsgRegType::TonePeriodFineA, 64}, {uZX::PsgRegType::TonePeriodCoarseA, 1},
+                  {uZX::PsgRegType::TonePeriodFineC, 63}, {uZX::PsgRegType::TonePeriodCoarseC, 1}}},
+                {50.0, 1}
+            };
+            StringArray aOnTop;
+            for (int height = 100; height < 160; ++height) {
+                const auto image = renderData(detuned, 100, height);
+                int top = 0;
+                while (top < height && image.getPixelAt(50, top).isTransparent())
+                    ++top;
+                if (top == height || image.getPixelAt(50, top) != Colors::PSG::C)
+                    aOnTop.add(String(height));
+            }
+            expect(aOnTop.isEmpty(), "C not on top at heights " + aOnTop.joinIntoString(", "));
+        }
+
+        beginTest("The envelope's stripes run on unchanged across the stretches a held note is drawn in");
+        {
+            // A on the envelope, held for 7 frames: once in one stretch, once in 7, split by noise periods
+            // that change nothing drawn, the noise being off
+            const auto held = [&](bool split) {
+                std::vector<uZX::PsgRegsFrame> frames(7);
+                frames[0] = {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, 16},
+                             {uZX::PsgRegType::TonePeriodFineA, 64}, {uZX::PsgRegType::TonePeriodCoarseA, 1},
+                             {uZX::PsgRegType::EnvelopePeriodFine, 100}, {uZX::PsgRegType::EnvelopeShape, 8}};
+                for (size_t i = 1; split && i < frames.size(); ++i)
+                    frames[i] = {{uZX::PsgRegType::NoisePeriod, static_cast<uint8_t>(i)}};
+                return renderData({frames, {50.0, 1}});
+            };
+            // The same strokes, cut at other edges, antialias a level or two differently
+            const auto one = held(false), seven = held(true);
+            int worst = 0;
+            for (int y = 0; y < one.getHeight(); ++y)
+                for (int x = 0; x < one.getWidth(); ++x) {
+                    const auto a = one.getPixelAt(x, y), b = seven.getPixelAt(x, y);
+                    worst = std::max({worst, std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()),
+                                      std::abs(a.getBlue() - b.getBlue()), std::abs(a.getAlpha() - b.getAlpha())});
+                }
+            expect(worst <= 2, "Stretches 14 or 15 px wide stripe as one 100 px wide, off by up to " + String(worst));
+        }
+
+        beginTest("Legend shows A/B/C colors and a padded filled envelope swatch");
         const auto header = render(0x3f, 0, 0, 0, true);
         const std::array<Colour, 3> colors {Colors::PSG::A, Colors::PSG::B, Colors::PSG::C};
         for (int ch = 0; ch < 3; ++ch) {
@@ -383,21 +566,19 @@ public:
             expect(header.getPixelAt(x, 14) == colors[static_cast<size_t>(ch)]);
             expect(header.getPixelAt(x, 15).isTransparent());
         }
-        expect(header.getPixelAt(42, 14) == Colors::PSG::Env, "E outline matches the envelope pitch color");
         expect(header.getPixelAt(42, 15).isTransparent(), "E keeps bottom padding");
-        bool hasUnfilledInterior = false;
-        bool hasEnvelopeHatching = false;
+        bool hasLegendFill = false, hasEnvelopeHatching = false;
         for (int y = 4; y < 14; ++y) {
             for (int x = 43; x < 53; ++x) {
                 const auto color = header.getPixelAt(x, y);
-                hasUnfilledInterior = hasUnfilledInterior || color.isTransparent();
+                expect(! color.isTransparent(), "E is filled");
+                hasLegendFill = hasLegendFill || color == Colors::PSG::Env;
                 hasEnvelopeHatching = hasEnvelopeHatching
-                    || (color.getFloatAlpha() > 0.0f && color.getFloatAlpha() < 0.4f
-                        && color.getRed() > color.getGreen() && color.getBlue() > color.getGreen());
+                    || color.getGreen() > Colors::PSG::Env.getGreen() + 16;
             }
         }
-        expect(hasUnfilledInterior, "E interior stays unfilled behind its label and hatching");
-        expect(hasEnvelopeHatching, "E uses colored envelope hatching behind its label");
+        expect(hasLegendFill, "E is filled with the envelope pitch color");
+        expect(hasEnvelopeHatching, "E keeps the brighter envelope hatching");
         beginTest("N legend uses the band color with vertical fading and bottom padding");
         const auto noiseCenter = header.getPixelAt(55, 9);
         expect(noiseCenter.getFloatAlpha() > 0.7f);
@@ -439,18 +620,442 @@ public:
         expect(unchangedB != runs.end() && unchangedB->second == Colors::PSG::B.withMultipliedAlpha(0.5f),
                "Unchanged values use the half-alpha legend colour");
 
-        beginTest("Clock warning: the tuning's clock @ the track's, and how far the notes sound off");
+        beginTest("With a tuning, the frame hover names each pitch's nearest note and its cents off it");
         {
-            using Clock = uZX::ChipClockEnum;
-            const double zx = Clock::clockValues[Clock::ZX_Spectrum_1_77_MHz];
-            const double pentagon = Clock::clockValues[Clock::Pentagon_1_75_MHz];
-            const double st = Clock::clockValues[Clock::Atari_ST_2_MHz];
-            const String warn = String::fromUTF8("\xE2\x9A\xA0 "), cent = String::fromUTF8("\xC2\xA2");
-            expectEquals(getClockMismatchText(pentagon, zx), warn + "Pentagon @ ZX Spectrum +23" + cent);
-            expectEquals(getClockMismatchText(st, zx), warn + "Atari ST @ ZX Spectrum -208" + cent);
-            expectEquals(getClockMismatchText(pentagon, 1.79 * uZX::MHz), warn + "Pentagon @ 1.7900 MHz +39" + cent);
-            expect(getClockMismatchText(zx, zx).isEmpty());
-            expect(getClockMismatchText(zx, 1.7734 * uZX::MHz).isEmpty(), "the AY plugin's MHz must still match");
+            const auto grid = makeEqualTemperamentGrid(440.0, 1773400.0);  // A4 at period 252
+            expect(getNearestNote(grid, 252.0) == std::pair<String, int> {"A4", 0});
+            expect(getNearestNote(grid, 126.0) == std::pair<String, int> {"A5", 0});
+            expect(getNearestNote(grid, 254.0) == std::pair<String, int> {"A4", -14}, "a longer period is flat");
+            expect(getNearestNote(grid, 250.0) == std::pair<String, int> {"A4", 14}, "a shorter one sharp");
+            expect(getNearestNote(grid, 8.0).first == "A9", "past the table's top, by octaves: " + getNearestNote(grid, 8.0).first);
+            expect(getNearestNote({}, 252.0).first.isEmpty(), "no tuning, no name");
+
+            expectEquals(marked(formatPsgFrame(frame, 1773400.0, false, grid)),
+                         String::fromUTF8("[A    ]  [ 254]  [436.4Hz]  [A4  -14\xC2\xA2]  15  T--\n"
+                                          "[B    ]  1000  110.8Hz  A2  +14\xC2\xA2  [ 8]  ---\n"
+                                          "[C    ]  4095   27.1Hz  A0  -28\xC2\xA2   0  --[E]\n"
+                                          "[Env  ]   120   57.7Hz  A#1 -16\xC2\xA2  shape [E]\n"
+                                          "Noise     5"));
+        }
+
+        beginTest("The frame hover opens with where the frame is, in each of the timeline's timecodes");
+        {
+            // Frame 75 of a 50 Hz clip at the start of an edit at 120 bpm: a second and a half in, the fourth beat
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(100), {50.0, 1}};
+            data.frames[0] = {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, 15}, {uZX::PsgRegType::TonePeriodFineA, 252}};
+            data.frames[99] = {{uZX::PsgRegType::VolumeA, 0}};
+            auto clip = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], data,
+                                          {{te::TimePosition(), te::TimeDuration::fromSeconds(2.0)}, {}});
+            const auto runs = describePsgClipFrame(*clip, te::TimePosition::fromSeconds(1.505), false);
+            String header;
+            for (const auto& [text, colour] : runs) {
+                if (text == "\n")
+                    break;
+                header << (colour == Colors::Theme::textPrimary ? "[" + text + "]" : text);  // values bright, names dimmed
+            }
+            expectEquals(header, String("Time   [00:01:25]   Frame [75]   Bar [1.4.00]"));
+            expect(describePsgClipFrame(*clip, te::TimePosition::fromSeconds(-1.0), false).empty(), "before the clip's first frame");
+        }
+
+        beginTest("The frame hover stays when a modifier key sends a move to where the mouse already is");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(100), {50.0, 1}};
+            data.frames[0] = {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, 15}, {uZX::PsgRegType::TonePeriodFineA, 252}};
+            auto clip = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], data,
+                                          {{te::TimePosition(), te::TimeDuration::fromSeconds(2.0)}, {}});
+            te::SelectionManager selection(engine);
+            EditViewState view(*edit, selection);
+            view.zoom.setViewWidthPx(400);
+            view.zoom.setRange({te::TimePosition(), te::TimeDuration::fromSeconds(2.0)});
+            TimelineGrid grid(view);
+            Component top;
+            top.setSize(400, 200);
+            PsgClipComponent component(view, grid, clip);
+            top.addAndMakeVisible(component);
+            component.setBounds(0, 0, 400, 200);
+            const auto moveTo = [&] (Point<float> pos) {
+                const auto now = Time::getCurrentTime();
+                component.mouseMove({Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys {},
+                                     MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
+                                     MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX,
+                                     MouseInputSource::defaultTiltY, &component, &component, now, pos, now, 0, false});
+            };
+            moveTo({100.0f, 50.0f});
+            component.timerCallback();  // the pointer rested
+            expectEquals(top.getNumChildComponents(), 2, "the hover opens");
+            moveTo({100.0f, 50.0f});  // as JUCE sends for a modifier key
+            expectEquals(top.getNumChildComponents(), 2, "a move to where the mouse is keeps it");
+            moveTo({120.0f, 50.0f});
+            expectEquals(top.getNumChildComponents(), 1, "a move elsewhere hides it");
+        }
+
+        beginTest("Frame hover lists the timers running at the frame: what each drives, its pitch, duty and values");
+        {
+            juce::ValueTree clipState {"PSGCLIP"};
+            ClipTimers timers {clipState};
+            TaymMods faster {};
+            faster.command = TAYM_CMD_MODULATE;
+            faster.base_timer_value = 100;
+            faster.timer_lane_ref = TAYM_TLAN_UNCHANGED;
+            auto otherLane = faster;  // R8 from lane 1 (3, 0)
+            otherLane.base_timer_value = 0;
+            otherLane.first_action = 2;
+            otherLane.action_count = 1;
+            timers.set(Tests::makeTestTaym(), 0, {
+                {10, 0, Tests::timerStart(222, 0)},   // R8 from lane 0 (15, 9): 3552 cycles an expiry
+                {12, 1, Tests::timerStart(222, 4)},   // R13, always 0x0C
+                {20, 0, faster},
+                {25, 0, otherLane},
+            }, nullptr);
+
+            expectEquals(marked(formatTimerFrame(timers, 9, 1773400.0, false)), String(), "no timer runs yet");
+            expectEquals(marked(formatTimerFrame(timers, 10, 1773400.0, false)),
+                         String("[T1   ] [start]  [249.6Hz]  [duty 50%]\n"
+                                "      [interval          222]\n"
+                                "      [A vol     lane 0   15    9]"));
+            expectEquals(marked(formatTimerFrame(timers, 15, 1773400.0, false)),
+                         String("T1           249.6Hz  duty 50%\n"
+                                "      interval          222\n"
+                                "      A vol     lane 0   15    9\n"
+                                "T2           499.3Hz\n"
+                                "      interval   222\n"
+                                "      env shape   12"));
+            expectEquals(marked(formatTimerFrame(timers, 20, 1773400.0, true)),
+                         String("[T1   ] [mod  ]  [554.2Hz]  [duty 50%]\n"
+                                "      [interval          0064]\n"
+                                "      A vol     lane 0    0F    09\n"
+                                "T2           499.3Hz\n"
+                                "      interval   00DE\n"
+                                "      env shape    0C"));
+            // A modulate's rows are bright where it changed them: here its base, then its volume's lane
+            expectEquals(marked(formatTimerFrame(timers, 25, 1773400.0, false)),
+                         String("[T1   ] [mod  ]  [554.2Hz]  [duty 50%]\n"
+                                "      interval          100\n"
+                                "      [A vol     lane 1    3    0]\n"
+                                "T2           499.3Hz\n"
+                                "      interval   222\n"
+                                "      env shape   12"));
+            const auto runs = formatTimerFrame(timers, 15, 1773400.0, false);
+            expect(runs.front().second == Colors::PSG::A.withMultipliedAlpha(0.5f), "a timer on A's volume is in A's colour");
+            expect(runs.back().second == Colors::PSG::Env.withMultipliedAlpha(0.5f), "one on the envelope's shape in the envelope's");
+            // With the clip's tuning, the timer's pitch is named too: a repeat of 3552 cycles is a tone of period 222,
+            // and the grid's B4 is 224
+            const auto grid = makeEqualTemperamentGrid(440.0, 1773400.0);
+            const auto named = marked(formatTimerFrame(timers, 15, 1773400.0, false, grid));
+            expect(named.contains(String::fromUTF8("\nT2           499.3Hz  B4 +16\xC2\xA2\n")), named);
+
+            // Under a chip's rows the pitch and the note stand in their columns: right of periods 4 wide, the
+            // Hz right-aligned in 8, the note's name in 3 and its cents in 5
+            const auto aligned = marked(formatTimerFrame(timers, 15, 1773400.0, false, grid, {4, 8, 3, 5}));
+            expect(aligned.contains(String::fromUTF8("\nT2            499.3Hz  B4   +16\xC2\xA2\n")), aligned);
+        }
+
+        beginTest("A frame that restarts the envelope marks its notes with a tick, as a timer's start");
+        {
+            // A plays the envelope alone; frames 0, 10 and 20 write its shape, 20 the same one again
+            using R = uZX::PsgRegType;
+            std::vector<uZX::PsgRegsFrame> frames(30);
+            frames[0] = {{R::Mixer, 0x3f}, {R::VolumeA, 0x10}, {R::EnvelopePeriodFine, 0x40}, {R::EnvelopeShape, 8}};
+            frames[10] = {{R::EnvelopeShape, 10}};
+            frames[20] = {{R::EnvelopeShape, 10}};
+            const auto image = Tests::renderPsgClip(engine, {frames, {50.0, 1}}, 120, 300, {}, false, {},
+                                                    VizOptions {.decorations = VizOptions::Decorations::always});
+            const auto topAt = [&](int x) {
+                for (int y = 0; y < image.getHeight(); ++y)
+                    if (! image.getPixelAt(x, y).isTransparent())
+                        return y;
+                return -1;
+            };
+            const int noteTop = topAt(60);  // frame 15: no restart
+            expect(noteTop > 2, "the envelope's note");
+            expectEquals(topAt(40), noteTop - 2, "frame 10's restart sticks out above the note");
+            expectEquals(topAt(80), noteTop - 2, "and frame 20's, the same shape again");
+            expectEquals(topAt(41), noteTop, "a line, one pixel wide");
+        }
+
+        beginTest("A timer is drawn as a note at the pitch of what it writes, from its start to its stop, in its channel's colour");
+        {
+            // Fifty silent frames, and a timer on A's volume from frame 10 to 30: 15 and 9 turn about, 7104
+            // cycles a repeat, the pitch of a tone of period 444
+            const uZX::PsgData silent {
+                {{{uZX::PsgRegType::Mixer, 0x3f}}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                 {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+                 {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {{uZX::PsgRegType::VolumeB, 0}}},
+                {50.0, 1}
+            };
+            const auto withTimers = [&] (std::vector<TimerEvent> events, std::optional<VizOptions> viz = {}) {
+                return Tests::renderPsgClip(engine, silent, 100, 300, {}, false, {}, viz,
+                    [&] (PsgClip& clip) { clip.getTimers().set(Tests::makeTestTaym(), 0, events, nullptr); });
+            };
+            TaymMods stop {};
+            stop.command = TAYM_CMD_STOP;
+
+            expect(isBlank(renderData(silent)), "the frames alone draw nothing");
+            // Two pixels a frame leave the decorations out, unless they are drawn always, as the envelope's are
+            const auto image = withTimers({{10, 0, Tests::timerStart(222, 0)}, {30, 0, stop}},
+                                          VizOptions {.decorations = VizOptions::Decorations::always});
+            int left = image.getWidth(), right = -1, top = image.getHeight(), bottom = -1;
+            bool channelHue = true, dimBody = false, brightFill = false;
+            for (int y = 0; y < image.getHeight(); ++y) {
+                for (int x = 0; x < image.getWidth(); ++x) {
+                    const auto colour = image.getPixelAt(x, y);
+                    if (colour.isTransparent())
+                        continue;
+                    left = jmin(left, x); right = jmax(right, x); top = jmin(top, y); bottom = jmax(bottom, y);
+                    channelHue = channelHue && std::abs(colour.getHue() - Colors::PSG::A.getHue()) < 0.03f;
+                    dimBody = dimBody || colour.getAlpha() < 160;
+                    brightFill = brightFill || colour.getAlpha() > 200;
+                }
+            }
+            expectEquals(left, 20, "from the start's frame: two pixels a frame");
+            expectEquals(right, 59, "to the stop's");
+            expect(channelHue, "in channel A's colour");
+            expect(dimBody && brightFill, "a dim body between bright edges, and a bright fill");
+            expect(bottom - top <= 30, "one note, with its start's tick: rows " + String(top) + " to " + String(bottom));
+
+            // At a duty of 50% the bottom half of the note is filled, away from the tick; above the fill, the
+            // bright top edge
+            int noteRows = 0, brightRows = 0;
+            bool fromBottom = true;
+            for (int y = 0; y < image.getHeight(); ++y)
+                if (const auto colour = image.getPixelAt(40, y); ! colour.isTransparent()) {
+                    if (noteRows++ == 0)
+                        continue;  // the top edge
+                    const bool bright = colour.getAlpha() > 200;
+                    fromBottom = fromBottom && (bright || brightRows == 0);  // no dim row under a bright one
+                    brightRows += bright ? 1 : 0;
+                }
+            expect(noteRows >= 8, "tall enough for the fill: " + String(noteRows));
+            expect(fromBottom, "the fill rises from the note's bottom");
+            expect(std::abs(brightRows - noteRows / 2) <= 1,
+                   "a fill of " + String(brightRows) + " rows in a note of " + String(noteRows));
+            bool plain = true;
+            const auto undecorated = withTimers({{10, 0, Tests::timerStart(222, 0)}, {30, 0, stop}});
+            for (int y = 0; y < undecorated.getHeight(); ++y)
+                for (int x = 0; x < undecorated.getWidth(); ++x)
+                    if (const auto colour = undecorated.getPixelAt(x, y); ! colour.isTransparent())
+                        plain = plain && colour.getAlpha() > 200;
+            expect(plain, "without the decorations, a timer at volume 15 is filled as a tone at it");
+
+            // A timer is as opaque as the loudest volume it writes, as a tone at it is
+            const auto mostOpaque = [] (const Image& drawn) {
+                uint8 most = 0;
+                for (int y = 0; y < drawn.getHeight(); ++y)
+                    for (int x = 0; x < drawn.getWidth(); ++x)
+                        most = jmax(most, drawn.getPixelAt(x, y).getAlpha());
+                return most;
+            };
+            const auto quiet = withTimers({{10, 0, Tests::timerStart(222, 2)}, {30, 0, stop}});  // R8 from lane 1: 3, 0
+            expect(mostOpaque(quiet) > 0, "a quiet timer is drawn");
+            expect(mostOpaque(quiet) < mostOpaque(image) / 2,
+                   "at 3 fainter than at 15: " + String(mostOpaque(quiet)) + " and " + String(mostOpaque(image)));
+
+            // Two timers in one clip: on A's volume, and twice as fast on B's
+            const auto both = withTimers({{10, 0, Tests::timerStart(222, 0)}, {10, 1, Tests::timerStart(111, 3)}});
+            const auto topOf = [&] (Colour channel) {
+                for (int y = 0; y < both.getHeight(); ++y)
+                    for (int x = 30; x < 50; ++x)
+                        if (const auto colour = both.getPixelAt(x, y);
+                            ! colour.isTransparent() && std::abs(colour.getHue() - channel.getHue()) < 0.03f)
+                            return y;
+                return -1;
+            };
+            const int slower = topOf(Colors::PSG::A), faster = topOf(Colors::PSG::B);
+            expect(slower >= 0 && faster >= 0, "each in its channel's colour");
+            // The clip's pitch range has every tone period over the height: an octave is a twelfth or so of it
+            expect(faster < slower - 10, "a timer twice as fast is drawn higher: rows " + String(faster) + " and " + String(slower));
+
+            const auto shape = withTimers({{10, 1, Tests::timerStart(222, 4)}});  // R13, never stopped
+            bool envelopeHue = false, toTheEnd = false;
+            for (int y = 0; y < shape.getHeight(); ++y)
+                for (int x = 0; x < shape.getWidth(); ++x)
+                    if (const auto colour = shape.getPixelAt(x, y); ! colour.isTransparent()) {
+                        envelopeHue = envelopeHue || std::abs(colour.getHue() - Colors::PSG::Env.getHue()) < 0.03f;
+                        toTheEnd = toTheEnd || x == shape.getWidth() - 1;
+                    }
+            expect(envelopeHue, "a timer on the envelope's shape is in the envelope's colour");
+
+            // Each register a timer holds is decorated as a frame's notes show it, drawn always here
+            const VizOptions always {.decorations = VizOptions::Decorations::always};
+            const auto middleRow = [] (const Image& drawn, int x) {
+                int top = -1, bottom = -1;
+                for (int y = 0; y < drawn.getHeight(); ++y)
+                    if (drawn.getPixelAt(x, y).getAlpha() > 0) {
+                        top = top < 0 ? y : top;
+                        bottom = y;
+                    }
+                return (top + bottom) / 2;
+            };
+            // A's tone period from lane 0 (15, 9): thin vertical lines every third pixel, in A's colour
+            const auto periodNote = withTimers({{10, 0, Tests::timerStart(222, 6)}, {30, 0, stop}}, always);
+            const int toneRow = middleRow(periodNote, 40);
+            std::vector<uint8> row;
+            for (int x = 24; x < 56; ++x)
+                row.push_back(periodNote.getPixelAt(x, toneRow).getAlpha());
+            bool everyThird = *std::max_element(row.begin(), row.end()) > *std::min_element(row.begin(), row.end());
+            for (size_t i = 3; i < row.size(); ++i)
+                everyThird = everyThird && row[i] == row[i - 3];
+            expect(everyThird, "a tone period's lines, every third pixel");
+            expect(std::abs(periodNote.getPixelAt(40, toneRow).getHue() - Colors::PSG::A.getHue()) < 0.03f, "in A's colour");
+
+            // The noise period and the mixer belong to no channel: grey, the noise period hatched as a tone's
+            const auto isGrey = [] (const Image& drawn) {
+                bool grey = true, any = false;
+                for (int y = 0; y < drawn.getHeight(); ++y)
+                    for (int x = 0; x < drawn.getWidth(); ++x)
+                        if (const auto colour = drawn.getPixelAt(x, y); colour.getAlpha() > 0) {
+                            any = true;
+                            grey = grey && colour.getSaturation() < 0.05f;
+                        }
+                return any && grey;
+            };
+            const auto noiseNote = withTimers({{10, 1, Tests::timerStart(222, 7)}, {30, 1, stop}}, always);
+            expect(isGrey(noiseNote), "a timer on the noise period is grey");
+            const int noiseRow = middleRow(noiseNote, 40);
+            expect(noiseNote.getPixelAt(40, noiseRow) != noiseNote.getPixelAt(41, noiseRow)
+                       || noiseNote.getPixelAt(41, noiseRow) != noiseNote.getPixelAt(42, noiseRow),
+                   "and hatched");
+            expect(isGrey(withTimers({{10, 1, Tests::timerStart(222, 5)}, {30, 1, stop}}, always)),
+                   "a timer on the mixer is grey");
+
+            // The envelope's shape C restarted: rising stripes, brighter than the note
+            const auto restarts = withTimers({{10, 1, Tests::timerStart(222, 4)}, {30, 1, stop}}, always);
+            const int restartsRow = middleRow(restarts, 40);
+            int faintest = 255, strongest = 0;
+            for (int x = 22; x < 58; ++x) {
+                const int alpha = restarts.getPixelAt(x, restartsRow).getAlpha();
+                faintest = jmin(faintest, alpha);
+                strongest = jmax(strongest, alpha);
+            }
+            expect(strongest > faintest + 50, "the envelope's stripes on a timer that restarts it, across its middle");
+
+            // Where B plays the envelope alone, the envelope and the timer that restarts it are B's sound
+            auto onB = silent;
+            onB.frames[0] = {{uZX::PsgRegType::Mixer, 0x3f}, {uZX::PsgRegType::VolumeB, 16},
+                             {uZX::PsgRegType::EnvelopePeriodFine, 22}, {uZX::PsgRegType::EnvelopeShape, 12}};
+            onB.frames.back() = {};  // B keeps the envelope to the end
+            const auto shapeOnB = Tests::renderPsgClip(engine, onB, 100, 300, {}, false, {}, {}, [&] (PsgClip& clip) {
+                clip.getTimers().set(Tests::makeTestTaym(), 0, {{10, 1, Tests::timerStart(222, 4)}}, nullptr);
+            });
+            int drawnAfterStart = 0;
+            bool allB = true;
+            for (int y = 0; y < shapeOnB.getHeight(); ++y)
+                for (int x = 0; x < shapeOnB.getWidth(); ++x)
+                    if (const auto colour = shapeOnB.getPixelAt(x, y); colour.getAlpha() > 100) {
+                        allB = allB && std::abs(colour.getHue() - Colors::PSG::B.getHue()) < 0.03f;
+                        drawnAfterStart += x >= 20 ? 1 : 0;
+                    }
+            expect(drawnAfterStart > 0 && allB, "the envelope's note and the timer's, both in B's colour");
+            expect(toTheEnd, "a timer nothing stops runs to the clip's end");
+
+            // A tone the frames leave at volume 0 sounds where a timer writes its channel's volume: it is drawn
+            // there, and counted for the tuning
+            auto tone = silent;
+            tone.frames[0] = {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::TonePeriodFineA, 200},
+                              {uZX::PsgRegType::TonePeriodCoarseA, 0}, {uZX::PsgRegType::VolumeA, 0}};
+            int counted = -1;
+            const auto underTimer = Tests::renderPsgClip(engine, tone, 100, 300, {}, false, {}, {}, [&] (PsgClip& clip) {
+                clip.getTimers().set(Tests::makeTestTaym(), 0, {{10, 0, Tests::timerStart(222, 0)}, {30, 0, stop}}, nullptr);
+                const auto& histogram = clip.getPitchHistogram();
+                counted = histogram.tone.contains(200) ? histogram.tone.at(200) : 0;
+            });
+            expectEquals(counted, 20, "the frames from the timer's start to its stop");
+            const auto notesAt = [&] (int x) {
+                int notes = 0;
+                for (int y = 0; y < underTimer.getHeight(); ++y)
+                    if (! underTimer.getPixelAt(x, y).isTransparent() && (y == 0 || underTimer.getPixelAt(x, y - 1).isTransparent()))
+                        ++notes;
+                return notes;
+            };
+            expectEquals(notesAt(10), 0, "before the timer the tone is silent");
+            expectEquals(notesAt(40), 2, "under it, the tone and the timer's own note");
+            expectEquals(notesAt(80), 0, "after its stop, silent again");
+
+            // A tone at the timer's pitch shares its lane, as two tones do: the tone above, the timer below
+            auto samePitch = silent;
+            samePitch.frames[0] = {{uZX::PsgRegType::Mixer, 0x3d}, {uZX::PsgRegType::TonePeriodFineB, 444 & 0xFF},
+                                   {uZX::PsgRegType::TonePeriodCoarseB, 444 >> 8}, {uZX::PsgRegType::VolumeB, 15}};
+            const auto shared = Tests::renderPsgClip(engine, samePitch, 100, 300, {}, false, {}, {}, [&] (PsgClip& clip) {
+                clip.getTimers().set(Tests::makeTestTaym(), 0, {{10, 0, Tests::timerStart(222, 0)}, {30, 0, stop}}, nullptr);
+            });
+            int toneTop = -1, toneBottom = -1, timerTop = -1, timerBottom = -1;
+            for (int y = 0; y < shared.getHeight(); ++y) {
+                const auto colour = shared.getPixelAt(40, y);
+                if (colour.isTransparent())
+                    continue;
+                const bool isTone = std::abs(colour.getHue() - Colors::PSG::B.getHue()) < 0.03f;
+                const bool isTimer = std::abs(colour.getHue() - Colors::PSG::A.getHue()) < 0.03f;
+                expect(isTone || isTimer, "no row of one drawn over the other: row " + String(y));
+                auto& first = isTone ? toneTop : timerTop;
+                (isTone ? toneBottom : timerBottom) = y;
+                if (first < 0)
+                    first = y;
+            }
+            expect(toneTop >= 0 && timerTop >= 0, "both are drawn");
+            expect(toneBottom < timerTop, "the tone's half above the timer's: rows " + String(toneTop) + "-" + String(toneBottom)
+                                              + " and " + String(timerTop) + "-" + String(timerBottom));
+        }
+
+        // To look at the frame hover on a real tune, the fixtures' example:
+        //     UZX_SNAPSHOT_FRAME_HOVER=<file.png> uZXTests PsgClipPainting
+        // UZX_SNAPSHOT_FRAME=<n> picks the frame (3072: a timer on two registers); a second file, -hex, has hex values.
+        if (const juce::File out(juce::SystemStats::getEnvironmentVariable("UZX_SNAPSHOT_FRAME_HOVER", {})); out != juce::File()) {
+            juce::MemoryBlock bytes;
+            juce::File(UZX_FIXTURES_DIR).getChildFile("taym/atarized.taym").loadFileAsData(bytes);
+            if (const auto tune = uZX::readTaymModule(bytes)) {
+                auto edit = te::Edit::createSingleTrackEdit(engine);
+                auto data = tune->chips[0].psg;
+                auto clip = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], data,
+                                              {{te::TimePosition(), te::TimeDuration::fromSeconds(data.getLengthSeconds())}, {}});
+                clip->getTimers().set(tune->chips[0].timers.bank, 0, tune->chips[0].timers.events, nullptr);
+                const int frame = juce::SystemStats::getEnvironmentVariable("UZX_SNAPSHOT_FRAME", "3072").getIntValue();
+                for (bool hex : {false, true}) {
+                    const auto hover = createPsgFrameHover(describePsgClipFrame(*clip, te::TimePosition::fromSeconds((frame + 0.25) / 50.0), hex));
+                    const auto file = hex ? out.getSiblingFile(out.getFileNameWithoutExtension() + "-hex.png") : out;
+                    file.deleteFile();
+                    juce::FileOutputStream stream(file);
+                    juce::PNGImageFormat().writeImageToStream(hover->createComponentSnapshot(hover->getLocalBounds(), true, 2.0f), stream);
+                }
+            }
+        }
+
+        beginTest("A held note has no seams between frames at a fractional frame width");
+        {
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, 15},
+                                          {uZX::PsgRegType::TonePeriodFineA, 200}};
+            const auto image = renderData({{tone, tone, tone}, {50.0, 1}});  // 33⅓ px a frame
+            int row = -1;
+            for (int y = 0; y < image.getHeight() && row < 0; ++y)
+                if (image.getPixelAt(1, y).isOpaque())
+                    row = y;
+            expect(row >= 0, "the note must be painted");
+            for (int x = 0; row >= 0 && x < image.getWidth(); ++x)
+                expect(image.getPixelAt(x, row) == image.getPixelAt(1, row), "seam at x = " + String(x));
+
+            // Narrower than a pixel, a frame is not snapped to one: a lone note would round away
+            const uZX::PsgRegsFrame silence {{uZX::PsgRegType::Mixer, 0x3f}, {uZX::PsgRegType::VolumeA, 0}};
+            std::vector<uZX::PsgRegsFrame> frames(300, silence);
+            frames[152] = tone;  // x 50.67..51: rounded, no pixel
+            expect(! isBlank(renderData({frames, {50.0, 1}})), "a note a third of a pixel wide must still show");
+        }
+
+        beginTest("A note holds through frames that change nothing, also scrolled past its start");
+        {
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, 15},
+                                          {uZX::PsgRegType::TonePeriodFineA, 200}};
+            const uZX::PsgData held {{tone, {}, {}, {}}, {50.0, 1}};  // empty frames are not stored
+            const auto image = renderData(held, 400);
+            int row = -1;
+            for (int y = 0; y < image.getHeight() && row < 0; ++y)
+                if (image.getPixelAt(1, y).isOpaque())
+                    row = y;
+            expect(row >= 0, "the note must be painted");
+            for (int x = 0; row >= 0 && x < image.getWidth(); x += 50)
+                expect(image.getPixelAt(x, row) == image.getPixelAt(1, row), "gap at x = " + String(x));
+            const auto scrolled = Tests::renderPsgClip(engine, held, 200, 300, {2, 4});
+            expect(equalImages(image.getClippedImage({200, 0, 200, 300}), scrolled));
         }
     }
 };

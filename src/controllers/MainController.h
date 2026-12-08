@@ -53,6 +53,7 @@ private:
     /** Drops a saved input device that differs from the output device (unplayable on macOS). */
     void sanitizeAudioInputDevice();
     void showAboutDialog();
+    void showUpdateDialog();
 
     /** Returns an error description if the audio output device is not usable, or an empty
         string when audio is working. When requireRunning is true, a device whose callback is
@@ -68,6 +69,15 @@ private:
     te::SelectionManager selectionManager_ {engine_};
 
     std::unique_ptr<TuningController> tuningController_;
+
+    /** Moves the playhead for the arrow keys. Stopped, the step sounds the frame it lands on and holds it
+        while an arrow is down, as dragging the playhead does. */
+    void stepPlayhead(CommandID commandID);
+
+    /** Ends the scrub of an arrow key step once no arrow is down. */
+    struct ArrowScrubRelease : Timer {
+        void timerCallback() override;
+    } arrowScrubRelease_;
 
     // Called when the selection changes
     void changeListenerCallback(ChangeBroadcaster*) override;
@@ -95,19 +105,33 @@ public:
 
     void bringWindowToFront();
 
+    /** Opens the files a command line names, or that Finder hands over, as openFiles() does, and names
+        those it can't find or open. */
+    void handleOpenCommandLine(const String& commandLine);
+
     void zoomHorizontal(float increment);
     virtual void zoomToSelection() {}
-    void zoomToFitHorizontally();
+    void zoomToFitHorizontally(bool rememberZoom = true);
 
 protected:
     virtual std::unique_ptr<te::Edit> createOrLoadStartupEdit() = 0;
+    /** Nullptr, so setEdit() keeps the current edit, for a file that is unreadable (reported) or already open. */
     virtual std::unique_ptr<te::Edit> createOrLoadEdit(File editFile);
-    virtual void setEdit(std::unique_ptr<te::Edit> edit, bool savePrev = false) = 0;
+    /** Replaces edit_, keeping the current edit when edit is null (unreadable, already reported).
+        Saves the old edit if asked and releases everything referring to it (window content,
+        selection, releaseEditDependents(), view and playback state) before destroying it and its
+        temp folder; then prepares and saves the new edit, gives it a view state and calls showEdit().
+        The window keeps its size. */
+    virtual void setEdit(std::unique_ptr<te::Edit> edit, bool savePrev = false);
+    /** Drops the app's own references to edit_ before it is replaced; editViewState_ is still alive. */
+    virtual void releaseEditDependents() {}
+    /** Builds the app's own state for the new edit_, the window content and the title. */
+    virtual void showEdit() = 0;
     virtual void devicesChanged() {}
-
-    /** Master volume is an app setting, not part of the file: applies the saved level to edit_
-        and saves the knob from now on. Call from setEdit() once edit_ is replaced. */
-    void useGlobalMasterVolume();
+    /** Whether the app opens this kind of file, from a command line or Finder. */
+    virtual bool canOpen(const File&) const { return false; }
+    /** Opens files that canOpen(), all of them existing. */
+    virtual void openFiles(const Array<File>&) {}
 
     te::Engine& engine_;
     MainWindow window_ {engine_};
@@ -119,6 +143,10 @@ private:
     // Called when the selection changes
     void changeListenerCallback(ChangeBroadcaster*) override;
     void valueChanged(Value&) override;
+
+    /** Master volume is an app setting, not part of the file: applies the saved level to edit_
+        and saves the knob from now on. */
+    void useGlobalMasterVolume();
 
     Value masterVolume_;  // edit_'s master volume slider position
 };
@@ -143,10 +171,12 @@ public:
 
 private:
     std::unique_ptr<te::Edit> createOrLoadStartupEdit() override;
-    void setEdit(std::unique_ptr<te::Edit> edit, bool savePrev = false) override;
-    void createTracksAndAssignInputs();
+    void showEdit() override;
 
     void devicesChanged() override;
+    bool canOpen(const File& file) const override;
+    /** Opens the first project; Studio registers only projects as its documents. */
+    void openFiles(const Array<File>& files) override;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ArrangerController)
 };

@@ -1,11 +1,18 @@
 #include "Helpers.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/psg/TurboSound.h"
+#include "../formats/taym/TaymFile.h"
+#include "../formats/tracker/TrackerModule.h"
+#include "../models/EditUtilities.h"
 #include "../models/PsgClip.h"
 #include "../models/PsgTempoDetector.h"
 
+#include <algorithm>
+#include <atomic>
 #include <list>
+#include <optional>
 #include "../plugins/uZX/aychip/AYPlugin.h"
+#include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 #include "../gui/common/Utilities.h"
 #include "../util/FileOps.h"
 
@@ -74,6 +81,9 @@ te::TimeRange getEffectiveClipsTimeRange(te::Edit& edit) {
 te::AudioTrack* addAudioTrackAfter(te::Edit& edit, te::Track* track) {
     auto insertPoint = (track != nullptr) ? track : getAllTracks(edit).getLast();
     edit.getTransport().stopIfRecording();
+    // Tracktion makes the scene list on first use, undoably, and a new audio track is that use: inside the
+    // track's own insertion, so the two undo in the wrong order. Made here, it is no part of the undo.
+    edit.state.getOrCreateChildWithName(te::IDs::SCENES, nullptr);
     return edit.insertNewAudioTrack(te::TrackInsertPoint(nullptr, insertPoint), nullptr).get();
 }
 
@@ -109,15 +119,66 @@ te::AudioTrack* addAndSelectAudioTrack(te::Edit& edit, te::SelectionManager& sel
 //     return added;
 // }
 
-bool readPsgOrShowError(uZX::PsgFile& psgFile) {
-    if (psgFile.ensureRead())
-        return true;
+namespace {
+
+const StringArray psgExtensions {"psg"};  // not .ay: AYEmul files are Z80 code, which needs an emulator to play
+
+/** Reads a PSG file, else a TAYM, else a tracker module; shows an error and returns nothing when the
+    file is none of them or holds no music. A PSG file reads as a module of one chip without a title,
+    table or rows. */
+std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
+    uZX::PsgFile psg(file);
+    if (psg.ensureRead()) {
+        uZX::TrackerModule tune;
+        tune.chips.emplace_back().psg = std::move(psg.getData());
+        return tune;
+    }
+
+    // The largest Vortex Tracker text modules are a few hundred KB. A TAYM has a command for every timer
+    // in every frame: a megabyte or two for a long tune.
+    constexpr int64 maxModuleSize = 4 * 1024 * 1024;
+    constexpr int64 maxTaymSize = 64 * 1024 * 1024;
+    MemoryBlock bytes;
+    if (file.getSize() <= maxTaymSize && file.loadFileAsData(bytes)) {
+        if (uZX::looksLikeTaym(bytes)) {
+            if (auto tune = uZX::readTaymModule(bytes)) {
+                const bool unplayable = std::any_of(tune->chips.begin(), tune->chips.end(),
+                                                    [](const auto& chip) { return chip.timers.unplayable; });
+                if (unplayable)
+                    AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+                        "Timer Effects Left Out",
+                        "'" + file.getFileName() + "' has more timers on a chip, or more timer lanes or actions, "
+                        "than can be played here. It opens without those timer effects.",
+                        "OK");
+                return tune;
+            }
+        } else if (bytes.getSize() <= static_cast<size_t>(maxModuleSize)) {
+            if (auto module = uZX::readTrackerModule(bytes))
+                return module;
+        }
+    }
 
     AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-        "Can't Open PSG File",
-        "'" + psgFile.getFile().getFileName() + "' is not a PSG file or contains no music.",
+        "Can't Open File",
+        "'" + file.getFileName() + "' is not a PSG file, a TAYM file or a tracker module, or contains no music.",
         "OK");
-    return false;
+    return {};
+}
+
+}  // namespace
+
+bool isTuneFile(const File& file) {
+    return file.hasFileExtension(psgExtensions.joinIntoString(";") + ";"
+                                 + uZX::getTaymExtensions().joinIntoString(";") + ";"
+                                 + uZX::getTrackerModuleExtensions().joinIntoString(";"));
+}
+
+String getTuneFileWildcard() {
+    StringArray patterns;
+    for (const auto* extensions : {&psgExtensions, &uZX::getTaymExtensions(), &uZX::getTrackerModuleExtensions()})
+        for (const auto& extension : *extensions)
+            patterns.add("*." + extension);
+    return patterns.joinIntoString(";");
 }
 
 uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
@@ -131,29 +192,81 @@ uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start,
                                te::AudioTrack* firstTrack) {
     Array<PsgClip*> clips;
-    std::list<uZX::PsgFile> psgFiles;  // their data, for the tempo detection below
+    std::list<uZX::TrackerModule> tunes;  // their data, for the tempo detection below
     std::vector<const uZX::PsgData*> chips;
+    std::vector<uZX::AYChipPlugin*> newChips;  // on tracks that were empty: their settings are the tune's
+    std::optional<double> tuneClock;  // the first clip's, when its file states the clock
     for (const auto& f : files) {
-        auto& psgFile = psgFiles.emplace_back(f);
-        if (! readPsgOrShowError(psgFile))
+        auto read = readTuneOrShowError(f);
+        if (! read)
             continue;
 
-        auto* track = clips.isEmpty() && firstTrack != nullptr ? firstTrack : addAudioTrackAfter(edit, nullptr);
-        if (track->getClips().isEmpty())
-            track->setName(f.getFileNameWithoutExtension());
+        auto& tune = tunes.emplace_back(std::move(*read));
+        const auto name = tune.title.isNotEmpty() ? tune.title : f.getFileNameWithoutExtension();
+        for (size_t i = 0; i < tune.chips.size(); ++i) {
+            const auto& tuneChip = tune.chips[i];
+            auto& data = tune.chips[i].psg;
+            const auto chipName = tune.chips.size() > 1 ? name + " " + String((int) i + 1) : name;
+            auto* track = clips.isEmpty() && firstTrack != nullptr ? firstTrack : addAudioTrackAfter(edit, nullptr);
+            const bool emptyTrack = track->getClips().isEmpty();
+            if (emptyTrack)
+                track->setName(chipName);
 
-        te::ClipPosition pos = {{start, te::TimeDuration::fromSeconds(psgFile.getData().getLengthSeconds())}, {}};
-        // TODO make it ThreadBackgroundJob
-        if (auto clip = PsgClip::insertTo(*track, psgFile, pos)) {
-            track->changed();
-            ensureAYPluginOnTrack(*track);
-            clips.add(clip.get());
-            chips.push_back(&psgFile.getData());
+            te::ClipPosition pos = {{start, te::TimeDuration::fromSeconds(data.getLengthSeconds())}, {}};
+            // TODO make it ThreadBackgroundJob
+            if (auto clip = PsgClip::insertTo(*track, data, pos, chipName)) {
+                track->changed();
+                setProjectFps(edit, data.getFrameRate());
+                auto& chip = ensureAYPluginOnTrack(*track);
+                // The clock a module was written for, on a track no other clip plays at its own clock
+                if (emptyTrack && tuneChip.clock)
+                    chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);
+                if (emptyTrack && tuneChip.type)
+                    chip.staticParams.chipType.setStoredValue(*tuneChip.type);
+                if (emptyTrack)
+                    newChips.push_back(&chip);
+                // Timer effects, part of the same undo step as the clip
+                if (const auto& timers = tuneChip.timers; ! timers.events.empty())
+                    clip->getTimers().set(timers.bank, timers.chipIndex, timers.events, &edit.getUndoManager());
+                if (clips.isEmpty())
+                    tuneClock = tuneChip.clock;
+                clips.add(clip.get());
+                chips.push_back(&data);
+            }
         }
     }
-    if (clips.size() > 1)
+    if (clips.isEmpty())
+        return clips;
+    if (clips.size() > 1) {
         PsgClip::linkAsOneTune(clips);
-    PsgTempo::applyToEdit(clips, chips);
+        // The chips of a Turbo Sound tune add up: each plays lower, so together they don't clip the output
+        for (auto* chip : newChips)
+            chip->dynamicParams.volume.setStoredValue(uZX::AYChipPlugin::defaultVolumeFor(clips.size()));
+    }
+
+    // Files imported together are one tune: the first that states a tuning, and the first that states rows,
+    // stand for it.
+    const auto module = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return ! t.rowStarts.empty(); });
+    const auto tuned = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.table || t.fit; });
+    if (tuned != tunes.end() && tuned->table)
+        clips.getFirst()->chooseTuningTable(*tuned->table);
+    else if (tuned != tunes.end())
+        clips.getFirst()->chooseFit(*tuned->fit);
+    // A fitted tuning only guesses the clock; a tune that states it was written for that one
+    else if (const auto& fit = clips.getFirst()->getTuning().fit; fit && tuneClock)
+        clips.getFirst()->chooseFit(atClock(*fit, *tuneClock));
+    if (module != tunes.end())
+        PsgTempo::applyToEdit(clips, chips, module->rowStarts, module->patternStarts);
+    else
+        PsgTempo::applyToEdit(clips, chips);
+
+    // A tune that loops back past its start loops there; the frames keep their times through the tempo above
+    const auto looped = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.loopFrame > 0; });
+    if (looped != tunes.end()) {
+        auto& first = *clips.getFirst();
+        const auto loopStart = PsgList::getEditTime(first, (int) looped->loopFrame);  // wherever the clip put it
+        edit.getTransport().setLoopRange({loopStart, first.getPosition().getEnd()});
+    }
     return clips;
 }
 
@@ -281,67 +394,242 @@ File getFreezeFileForTrack(const te::AudioTrack& track) {
     return file;
 }
 
-te::AudioTrack* renderSelectedTracksToAudioTrack(te::Edit& edit, te::SelectionManager& selectionManager) {
-    auto sel = selectionManager.getSelectedObject(0);
-    auto track = dynamic_cast<te::AudioTrack*>(sel);
-    if (track == nullptr) {
-        edit.engine.getUIBehaviour().showWarningMessage("No track selected");
-        return nullptr;
+namespace {
+
+class TrackRenderTask : public te::Renderer::RenderTask
+{
+public:
+    enum class Outcome { Incomplete, Succeeded, Failed };
+
+    TrackRenderTask(const String& description, const te::Renderer::Parameters& parameters)
+        : RenderTask(description, parameters, nullptr, nullptr) {}
+
+    bool canCancel() const override { return true; }
+    Outcome getOutcome() const { return outcome_.load(); }
+
+    float getCurrentTaskProgress() override {
+        // Tracktion's progress can reach 100% while the render tail is still running.
+        return getOutcome() == Outcome::Incomplete ? std::min(0.99f, RenderTask::getCurrentTaskProgress()) : 1.0f;
     }
 
-    // render selected tracks to added track
+    JobStatus runJob() override {
+        const auto status = RenderTask::runJob();
+        // The progress dialog also signals exit when closing after a successful run.
+        if (status == jobHasFinished && !shouldExit())
+            outcome_.store(errorMessage.isEmpty() ? Outcome::Succeeded : Outcome::Failed);
+        return status;
+    }
 
-    const bool shouldBeMuted = track->isMuted(true);
-    track->setMute(false);
+private:
+    std::atomic<Outcome> outcome_{Outcome::Incomplete};
+};
 
-    auto freezeFile = getFreezeFileForTrack(*track);
-    // DBG("Freeze file: " << freezeFile.getFullPathName());
+struct ScopedTrackUnmute
+{
+    explicit ScopedTrackUnmute(te::AudioTrack& source) : track(source), wasMuted(source.isMuted(false)) {
+        track.setMute(false);
+    }
+    ~ScopedTrackUnmute() { track.setMute(wasMuted); }
 
+    te::AudioTrack& track;
+    const bool wasMuted;
+};
+
+te::Renderer::Parameters makeTrackRenderParameters(te::AudioTrack& track, const File& destination) {
+    auto& edit = track.edit;
     auto& dm = edit.engine.getDeviceManager();
-    juce::Array<te::EditItemID> trackIDs { track->itemID };
+    juce::Array<te::EditItemID> trackIDs { track.itemID };
 
-    juce::BigInteger trackNum;
-    trackNum.setBit(track->getIndexInEditTrackList());
-
-    te::Renderer::Parameters r (edit);
-    r.tracksToDo = trackNum;
-    r.destFile = freezeFile;
+    te::Renderer::Parameters r(edit);
+    r.tracksToDo.setBit(track.getIndexInEditTrackList());
+    r.destFile = destination;
     r.audioFormat = edit.engine.getAudioFileFormatManager().getDefaultFormat();
     r.blockSizeForAudio = dm.getBlockSize();
     r.sampleRateForAudio = dm.getSampleRate();
-    r.time = { {}, track->getLengthIncludingInputTracks() };
+    r.time = { {}, track.getLengthIncludingInputTracks() };
     r.endAllowance = te::RenderOptions::findEndAllowance(edit, &trackIDs, nullptr);
     r.checkNodesForAudio = false;
     r.canRenderInMono = true;
     r.mustRenderInMono = false;
     r.usePlugins = true;
     r.useMasterPlugins = false;
+    return r;
+}
 
-    const te::Edit::ScopedRenderStatus srs (edit, true);
-    const auto desc = String("Rendering track \"") + track->getName() + "\" to audio";
-
-    if (getProjectForEdit(edit) != nullptr) {
-        te::Renderer::renderToProjectItem(desc, r, te::ProjectItem::Category::frozen);
-    } else {
-        te::Renderer::renderToFile(desc, r);
+bool renderTrackToFile(te::AudioTrack& track, const te::Renderer::Parameters& parameters, const String& what = "audio") {
+    auto& edit = track.edit;
+    auto& ui = edit.engine.getUIBehaviour();
+    const auto samples = te::toSamples(parameters.time.getLength(), parameters.sampleRateForAudio);
+    if (samples <= 0) {
+        ui.showWarningMessage("This track has no audio to render.");
+        return false;
     }
 
-    if (!r.destFile.existsAsFile()) {
-        edit.engine.getUIBehaviour().showWarningMessage("Render failed");
-        track->setMute(shouldBeMuted);
+    const te::Edit::ScopedRenderStatus renderStatus(edit, true);
+    const ScopedTrackUnmute unmute(track);
+    te::TransportControl::stopAllTransports(edit.engine, false, true);
+    TrackRenderTask task(String("Rendering track \"") + track.getName() + "\" to " + what, parameters);
+    ui.runTaskWithProgressBar(task);
+    if (task.getOutcome() == TrackRenderTask::Outcome::Incomplete)
+        return false;
+
+    if (task.getOutcome() == TrackRenderTask::Outcome::Failed) {
+        ui.showWarningMessage(task.errorMessage);
+        return false;
+    }
+
+    std::unique_ptr<juce::AudioFormatReader> reader(
+        te::AudioFileUtils::createReaderFor(edit.engine, parameters.destFile));
+    if (reader == nullptr || reader->lengthInSamples < samples) {
+        ui.showWarningMessage("The render did not produce a complete audio file.");
+        return false;
+    }
+
+    return true;
+}
+
+/** Keeps the edit's undo transaction open until the messages queued by now have run. Tracktion sorts a track's
+    children after a clip is added, later and as an undoable change, and starts a new transaction 350 ms after
+    the last change: on a slow machine the sort would be an undo step of its own, and the first undo after a
+    render would undo only that. */
+void keepUndoTransactionForQueuedMessages(te::Edit& edit) {
+    juce::MessageManager::callAsync([inhibitor = te::Edit::UndoTransactionInhibitor(edit)] {});
+}
+
+}  // namespace
+
+te::AudioTrack* renderSelectedTracksToAudioTrack(te::Edit& edit, te::SelectionManager& selectionManager) {
+    auto& ui = edit.engine.getUIBehaviour();
+    const te::AudioTrack::Ptr track(dynamic_cast<te::AudioTrack*>(selectionManager.getSelectedObject(0)));
+    if (track == nullptr || !te::containsTrack(edit, *track)) {
+        ui.showWarningMessage("Select an audio track to render.");
         return nullptr;
     }
 
-    // add audio file to added track (name, file, position, deleteExistingClips)
-    auto added = addAudioTrackAfter(edit, track);
-    auto clip = added->insertWaveClip(String("Frozen ") + track->getName(), freezeFile, {r.time, {}}, true);
-    if (clip != nullptr) {
-        clip->setAutoTempo(false);
-        clip->setAutoPitch(false);
+    const auto freezeFile = getFreezeFileForTrack(*track);
+    if (!freezeFile.getParentDirectory().isDirectory()) {
+        ui.showWarningMessage("Could not create the folder for rendered audio.");
+        return nullptr;
     }
 
-    track->setMute(true);  // mute original track
+    const juce::TemporaryFile staging(freezeFile, juce::TemporaryFile::useHiddenFile);
+    const auto parameters = makeTrackRenderParameters(*track, staging.getFile());
+    if (!renderTrackToFile(*track, parameters))
+        return nullptr;
+
+    if (!te::containsTrack(edit, *track)) {
+        ui.showWarningMessage("The source track was removed during rendering.");
+        return nullptr;
+    }
+
+    if (freezeFile.exists() || !staging.getFile().moveFileTo(freezeFile)) {
+        ui.showWarningMessage("Could not save the rendered audio file.");
+        return nullptr;
+    }
+
+    auto& undo = edit.getUndoManager();
+    undo.beginNewTransaction("Render to Audio");
+    auto* added = addAudioTrackAfter(edit, track.get());
+    auto clip = added != nullptr
+        ? added->insertWaveClip(String("Frozen ") + track->getName(), freezeFile, {parameters.time, {}}, false)
+        : te::WaveAudioClip::Ptr{};
+    if (clip == nullptr) {
+        undo.undoCurrentTransactionOnly();
+        if (freezeFile.deleteFile())
+            ui.showWarningMessage("Could not add the rendered audio to a new track.");
+        else
+            ui.showWarningMessage("Could not add the rendered audio to a new track. "
+                                  "The audio file is still in the Renders folder.");
+        return nullptr;
+    }
+
+    clip->setAutoTempo(false);
+    clip->setAutoPitch(false);
+    track->state.setProperty(te::IDs::mute, true, &undo);
     selectionManager.select({added});
+    keepUndoTransactionForQueuedMessages(edit);
+    return added;
+}
+
+static uZX::NotesToPsgPlugin* findMixerOnSelectedTrack(te::SelectionManager& selectionManager) {
+    auto* track = dynamic_cast<te::AudioTrack*>(selectionManager.getSelectedObject(0));
+    return track != nullptr ? track->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>() : nullptr;
+}
+
+bool canRenderSelectedTrackToPsg(te::SelectionManager& selectionManager) {
+    return findMixerOnSelectedTrack(selectionManager) != nullptr;
+}
+
+te::AudioTrack* renderSelectedTrackToPsgTrack(te::Edit& edit, te::SelectionManager& selectionManager) {
+    auto& ui = edit.engine.getUIBehaviour();
+    const te::AudioTrack::Ptr track(dynamic_cast<te::AudioTrack*>(selectionManager.getSelectedObject(0)));
+    const uZX::NotesToPsgPlugin::Ptr mixer(findMixerOnSelectedTrack(selectionManager));
+    if (mixer == nullptr || !te::containsTrack(edit, *track)) {
+        ui.showWarningMessage("Select a track with MIDI to PSG to render.");
+        return nullptr;
+    }
+
+    auto rendersDir = EditFileOps::getRendersDirectory(edit);
+    rendersDir.createDirectory();
+    if (!rendersDir.isDirectory()) {
+        ui.showWarningMessage("Could not create the folder for rendered files.");
+        return nullptr;
+    }
+
+    // The track plays as for a render to audio, which runs its plugins offline; the audio is thrown away and
+    // what MIDI to PSG writes on the way is kept
+    const juce::TemporaryFile audio(rendersDir.getChildFile("psg.wav"), juce::TemporaryFile::useHiddenFile);
+    const auto parameters = makeTrackRenderParameters(*track, audio.getFile());
+    PsgRecorder recorder(uZX::noteFrameRate);
+    mixer->setRecorder(&recorder);
+    const bool rendered = renderTrackToFile(*track, parameters, "PSG");
+    mixer->setRecorder(nullptr);
+    if (!rendered)
+        return nullptr;
+
+    if (!te::containsTrack(edit, *track)) {
+        ui.showWarningMessage("The source track was removed during rendering.");
+        return nullptr;
+    }
+
+    auto data = recorder.finish(parameters.time.getLength().inSeconds());
+    if (std::all_of(data.frames.begin(), data.frames.end(), [](const auto& frame) { return frame.isEmpty(); })) {
+        ui.showWarningMessage("The track sent nothing to the chip, so there is no PSG to render.");
+        return nullptr;
+    }
+
+    const auto psgFile = te::getNonExistentSiblingWithIncrementedNumberSuffix(
+        rendersDir.getChildFile(File::createLegalFileName(track->getName()) + ".psg"), false);
+    {
+        uZX::PsgFile file(psgFile);
+        file.getData() = data;
+        FileOutputStream stream(psgFile);
+        if (!stream.openedOk() || !file.writeTo(stream)) {
+            stream.flush();
+            psgFile.deleteFile();
+            ui.showWarningMessage("Could not save the PSG file.");
+            return nullptr;
+        }
+    }
+
+    auto& undo = edit.getUndoManager();
+    undo.beginNewTransaction("Render to PSG");
+    auto* added = addAudioTrackAfter(edit, track.get());
+    const te::ClipPosition position {{te::TimePosition(), te::TimeDuration::fromSeconds(data.getLengthSeconds())}, {}};
+    auto clip = added != nullptr ? PsgClip::insertTo(*added, data, position, track->getName()) : PsgClip::Ptr {};
+    if (clip == nullptr) {
+        undo.undoCurrentTransactionOnly();
+        ui.showWarningMessage("Could not add the rendered PSG to a new track. The file is in the Renders folder: "
+                              + psgFile.getFileName());
+        return nullptr;
+    }
+
+    added->setName(track->getName() + " PSG");
+    // The periods were made for the clock MIDI to PSG played at
+    ensureAYPluginOnTrack(*added).staticParams.chipClock.setStoredValue(mixer->getChipClock() / uZX::MHz);
+    track->state.setProperty(te::IDs::mute, true, &undo);
+    selectionManager.select({added});
+    keepUndoTransactionForQueuedMessages(edit);
     return added;
 }
 

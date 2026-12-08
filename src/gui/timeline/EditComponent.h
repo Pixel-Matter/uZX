@@ -6,6 +6,7 @@
 #include "DetailsPanelComponent.h"
 #include "Ruler.h"
 #include "PlayheadComponent.h"
+#include "LoopLinesComponent.h"
 #include "TimelineGrid.h"
 
 namespace MoTool {
@@ -57,7 +58,9 @@ private:
 
     class ZoomableViewport : public Viewport {
     public:
-        ZoomableViewport(EditViewState& evs) : editViewState(evs) {}
+        ZoomableViewport(EditViewState& evs) : editViewState(evs) {
+            setWantsKeyboardFocus(false);  // the arrows step the playhead, not scroll
+        }
         void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
         void mouseMagnify(const MouseEvent& e, float scale) override;
         bool fittedTracks = false;  // the tracks fit the height, and scroll only when they can't
@@ -66,6 +69,7 @@ private:
     };
 
     PlayheadComponent playhead {edit, editViewState, grid};
+    LoopLinesComponent loopLines {edit, editViewState};
     RulerComponent ruler {edit, editViewState, grid};
     TracksContainerComponent tracksContainer {edit, editViewState, grid};
     ZoomableViewport trackViewport {editViewState};
@@ -86,12 +90,13 @@ private:
 
     TimeScrollBar timeScrollBar {editViewState.zoom, ruler};
 
-    // Without clip headers (the Player): the legend once over the tracks, and the tune's
-    // tuning and key in the corner above the track devices
+    // Without clip headers (the Player): the legend once over the tracks
     std::unique_ptr<PsgLegendComponent> legend;
-    std::unique_ptr<PsgSetInfoComponent> setInfo;
+    /** The Player with nothing to play: how to open a tune, in place of the legend. */
+    std::unique_ptr<Label> emptyHint;
+    void updateEmptyHint();
 
-    bool updateSizes = false, updateScrollRange = false;
+    bool updateSizes = false, updateScrollRange = false, updateEmpty = false;
     bool middleDragging = false;
 
     // The display's frame clock: the playhead, the view and everything drawn from them move once per frame

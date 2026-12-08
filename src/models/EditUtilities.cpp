@@ -9,6 +9,18 @@ namespace te = tracktion;
 
 namespace MoTool::Helpers {
 
+bool hasClips(te::Edit& edit) {
+    for (auto* track : te::getTracksOfType<te::ClipTrack>(edit, true))
+        if (! track->getClips().isEmpty())
+            return true;
+    return false;
+}
+
+te::TimePosition getHeardPosition(te::Edit& edit) {
+    const auto latency = te::TimeDuration::fromSeconds(edit.engine.getDeviceManager().getOutputLatencySeconds());
+    return edit.getTransport().getPosition() - latency;
+}
+
 TimecodeDisplayMode getTimecodeDisplayMode(te::Edit& edit) {
     if (edit.state.hasProperty(IDs::timecodeDisplayMode))
         return VariantConverter<TimecodeDisplayMode>::fromVar(edit.state[IDs::timecodeDisplayMode]);
@@ -60,12 +72,11 @@ std::vector<int> getDefaultGridSubdivisionPattern(int framesPerBeat) {
     if (framesPerBeat < 6)
         return {};
 
-    if (framesPerBeat % 4 == 0)
-        return std::vector<int>(4, framesPerBeat / 4);
-
-    if (framesPerBeat % 2 == 0)
-        return std::vector<int>(2, framesPerBeat / 2);
-
+    // An odd beat in thirds, fifths or sevenths, as rows of 3, 5 or 7 frames make it; a group of
+    // one frame would only repeat the frame grid
+    for (int groups : {4, 2, 3, 5, 7})
+        if (framesPerBeat % groups == 0 && framesPerBeat / groups >= 2)
+            return std::vector<int>((size_t) groups, framesPerBeat / groups);
     return {};
 }
 
@@ -150,33 +161,15 @@ void setGridSubdivisionPattern(te::Edit& edit, const std::vector<int>& pattern) 
 }
 
 SnapLadder makeSnapLadder(te::Edit& edit, te::TimePosition tempoAt) {
+    return makeSnapLadder(edit, tempoAt, getTimecodeDisplayMode(edit));
+}
+
+SnapLadder makeSnapLadder(te::Edit& edit, te::TimePosition tempoAt, TimecodeDisplayMode mode) {
     const auto fps = getProjectFps(edit);
     const auto& tempo = edit.tempoSequence.getTempoAt(tempoAt);
     const auto framesPerBeat = jmax(1, roundToInt(fps * tempo.getApproxBeatLength().inSeconds()));
 
-    return SnapLadder(getTimecodeDisplayMode(edit), fps, framesPerBeat, getGridSubdivisionPattern(edit, framesPerBeat));
-}
-
-juce::PopupMenu buildTimecodeFormatMenu(te::Edit& edit) {
-    const auto current = getTimecodeDisplayMode(edit);
-
-    // The menu picks a display *mode* only; the frame rate stays the project fps
-    // (changed separately via the transport fps readout).
-    int nextId = 1;
-    auto item = [&edit, current, &nextId](const String& name, TimecodeDisplayMode mode) {
-        PopupMenu::Item it;
-        it.itemID = nextId++;
-        it.text = name;
-        it.isTicked = (current == mode);
-        it.action = [&edit, mode] { setTimecodeDisplayMode(edit, mode); };
-        return it;
-    };
-
-    PopupMenu menu;
-    menu.addItem(item("Bars.Beats.Frames", TimecodeDisplayMode::barsBeatsFrames));
-    menu.addItem(item("Minutes:Seconds:Frames", TimecodeDisplayMode::seconds));
-    menu.addItem(item("Frames", TimecodeDisplayMode::framesOnly));
-    return menu;
+    return SnapLadder(mode, fps, framesPerBeat, getGridSubdivisionPattern(edit, framesPerBeat));
 }
 
 }  // namespace MoTool::Helpers

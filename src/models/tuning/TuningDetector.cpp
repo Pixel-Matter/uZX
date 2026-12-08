@@ -247,6 +247,14 @@ String getClockName(double chipClock) {
     return named != std::end(tuningClocks) ? String(named->name) : String(chipClock / 1.0e6, 4) + " MHz";
 }
 
+String getClockMismatchText(double tuningClock, double chipClock) {
+    const int cents = roundToInt(1200.0 * std::log2(chipClock / tuningClock));
+    if (cents == 0)
+        return {};
+    return String::fromUTF8("\xE2\x9A\xA0 ") + getClockName(tuningClock) + " @ " + getClockName(chipClock)  // ⚠
+         + String::formatted(" %+d", cents) + String::fromUTF8("\xC2\xA2");                                  // ¢
+}
+
 /** " Pentagon" after a label for a grid at that clock; nothing at the ZX clock. */
 static String getClockSuffix(double chipClock) {
     return exactlyEqual(chipClock, tuningGridClock) ? String() : " " + getClockName(chipClock);
@@ -437,13 +445,14 @@ String TuningDetection::getTableLabel() const {
 /** Tracker tables with near-identical grids merged; the later registry entry names a
     group (PT #3 absorbs PT #0, the same list a semitone away). The tables the registry
     computes (12TET, just intonations) are composing presets, not lists a tracker plays:
-    equal temperament is fitted instead. Data-independent. */
+    equal temperament is fitted instead. Sound Tracker's table is PT #1 but for two notes:
+    a tracker module names it, detection leaves the group to PT #1. Data-independent. */
 static const std::vector<BuiltinTuningType>& getCandidateTables() {
     static const auto candidates = [] {
         std::vector<BuiltinTuningType> reps;
         for (int i = 0; i < static_cast<int>(BuiltinTuningType::size()); ++i) {
             const BuiltinTuningType table(i);
-            if (! isTrackerTable(table))
+            if (! isTrackerTable(table) || table == BuiltinTuningType::CustomST)
                 continue;
             auto same = std::find_if(reps.begin(), reps.end(), [&](auto rep) {
                 return gridOverlap(getBuiltinPeriodGrid(rep), getBuiltinPeriodGrid(table)) > 0.9f;

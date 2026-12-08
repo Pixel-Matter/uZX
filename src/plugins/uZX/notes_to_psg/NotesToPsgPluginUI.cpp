@@ -2,6 +2,7 @@
 #include "../../../gui/common/LookAndFeel.h"
 #include "../../../gui/devices/PluginUIAdapterRegistry.h"
 #include "../../../models/tuning/TemperamentSystem.h"
+#include "../../../models/tuning/TuningDetector.h"
 
 namespace MoTool::uZX {
 
@@ -14,7 +15,7 @@ NotesToPsgPluginUI::TuningGroup::TuningGroup(NotesToPsgPluginUI& ui)
 {
     label.setText("Tuning preset:", dontSendNotification);
     label.setJustificationType(Justification::centredLeft);
-    label.setFont(FontOptions().withPointHeight(11.0f));
+    label.setFont(Fonts::ui(Fonts::caption));
     label.setColour(Label::textColourId, Colors::Theme::textSecondary);
 
     ui.addAndMakeVisible(label);
@@ -34,17 +35,17 @@ NotesToPsgPluginUI::InfoGroup::InfoGroup(NotesToPsgPluginUI& ui)
 {
     plugin.staticParams.tuningTable.addListener(this);
 
-    tuningType.setFont(FontOptions().withPointHeight(11.0f));
+    tuningType.setFont(Fonts::ui(Fonts::caption));
     tuningType.setColour(Label::textColourId, Colors::Theme::textSecondary);
 
     chipClockLabel.setText("Chip clock:", dontSendNotification);
     chipClockLabel.setJustificationType(Justification::centredLeft);
-    chipClockLabel.setFont(FontOptions().withPointHeight(11.0f));
+    chipClockLabel.setFont(Fonts::ui(Fonts::caption));
     chipClockLabel.setColour(Label::textColourId, Colors::Theme::textSecondary);
 
     a4FrequencyLabel.setText("A4 frequency:", dontSendNotification);
     a4FrequencyLabel.setJustificationType(Justification::centredLeft);
-    a4FrequencyLabel.setFont(FontOptions().withPointHeight(11.0f));
+    a4FrequencyLabel.setFont(Fonts::ui(Fonts::caption));
     a4FrequencyLabel.setColour(Label::textColourId, Colors::Theme::textSecondary);
 
     ui.addAndMakeVisible(tuningType);
@@ -89,7 +90,10 @@ void NotesToPsgPluginUI::InfoGroup::update() {
 
     tuningType.setText(String(tuning.getType().getLongLabel().data()) + " to:", dontSendNotification);
     refTuning.setText(referenceTuning->getType().getLongLabel().data(), dontSendNotification);
-    chipClock.setText(String(tuning.getClockFrequency() / MHz, 4) + " MHz", dontSendNotification);
+    // The chip's clock, or how far a tracker table made for another clock sounds off on it
+    const auto mismatch = getClockMismatchText(tuning.getClockFrequency(), plugin.getChipClock());
+    chipClock.setText(mismatch.isNotEmpty() ? mismatch : String(plugin.getChipClock() / MHz, 4) + " MHz",
+                      dontSendNotification);
     a4Frequency.setText(String(referenceTuning->getA4Frequency(), 2) + " Hz", dontSendNotification);
 
     bool isRationalTuning = dynamic_cast<RationalTuning*>(referenceTuning) != nullptr;

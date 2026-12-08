@@ -4,6 +4,7 @@
 #include "../devices/TrackDevicesPanel.h"
 #include "../devices/LevelMeterUI.h"
 #include "../../plugins/uZX/aychip/AYPluginEditor.h"
+#include "PlayheadComponent.h"
 #include "PsgClipComponent.h"
 #include "../../util/Helpers.h"
 #include "../../util/TestHelpers.h"
@@ -22,6 +23,7 @@ public:
         runMinimumHeightTests(engine);
         runPlayerOverlayTests(engine);
         runVizModeTests(engine);
+        runLoopLinesTests(engine);
 
         auto edit = te::Edit::createSingleTrackEdit(engine);
         te::getAudioTracks(*edit)[0]->insertMIDIClip({0_tp, 10_tp}, nullptr);
@@ -153,23 +155,135 @@ private:
         expect(!edit->getUndoManager().canUndo());
         EditViewState studioView(*edit, selectionManager);
         expectEquals(studioView.getTrackHeaderWidth(), EditViewState::minHeadersWidth);
+
+        beginTest("The Player's track header is hidden, and no track button or viewport takes the keys");
+        {
+            EditViewState playerView(*edit, selectionManager);
+            playerView.showHeaders = false;
+            playerView.showFooters = true;
+            EditComponent player(*edit, playerView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            player.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            auto* header = findDescendant<TrackHeaderComponent>(player);
+            expect(header != nullptr && ! header->isVisible(), "its name and buttons stay out of the accessibility tree");
+
+            EditComponent studio(*edit, studioView, {.showDetailsPanel = false});
+            studio.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            int buttons = 0;
+            for (auto* root : {(Component*) &player, (Component*) &studio})
+                for (auto* c : KeyboardFocusTraverser().getAllComponents(root)) {
+                    expect(dynamic_cast<Button*>(c) == nullptr, "a button: " + c->getName());
+                    expect(dynamic_cast<Viewport*>(c) == nullptr, "a viewport");
+                }
+            if (auto* studioHeader = findDescendant<TrackHeaderComponent>(studio))
+                for (auto* c : studioHeader->getChildren())
+                    if (dynamic_cast<Button*>(c) != nullptr)
+                        ++buttons;
+            expect(buttons >= 3, "M, S and I are there");
+        }
+    }
+
+    void runLoopLinesTests(te::Engine& engine) {
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        te::getAudioTracks(*edit)[0]->insertMIDIClip({0_tp, 10_tp}, nullptr);
+        te::SelectionManager selectionManager(engine);
+        EditViewState view(*edit, selectionManager);
+        EditComponent component(*edit, view, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+        component.setSize(view.getTrackHeaderWidth() + 1000, 300);
+        TestHelpers::flushMessageQueue();
+        auto& transport = edit->getTransport();
+        transport.setLoopRange({2_tp, 4_tp});
+        transport.looping = false;
+        view.zoom.setRange({0_tp, 10_td});
+
+        auto* lines = findChild<LoopLinesComponent>(component);
+        auto* ruler = findChild<RulerComponent>(component);
+        auto* tracks = findChild<Viewport>(component);
+
+        beginTest("Loop lines run down the tracks, under the ruler's loop strip");
+        expect(lines != nullptr && lines->isVisible());
+        expectEquals(lines->getX(), ruler->getX());
+        expectEquals(lines->getRight(), ruler->getRight());
+        expectEquals(lines->getY(), ruler->getBottom());
+        expectEquals(lines->getBottom(), tracks->getBottom());
+
+        beginTest("A line at each end of the loop range, over the clips: grey, and in the loop's colour while looping");
+        const auto pixelAt = [&](te::TimePosition time) {  // of the whole view, as drawn
+            return component.createComponentSnapshot(component.getLocalBounds(), false, 1.0f)
+                .getPixelAt(lines->getX() + roundToInt(view.zoom.timeToX(time)), lines->getBounds().getCentreY());
+        };
+        const auto isLine = [](Colour c) {
+            return c == Colors::Timeline::loopEndOn || c == Colors::Timeline::loopEndOff;
+        };
+        expect(pixelAt(2_tp) == Colors::Timeline::loopEndOff);
+        expect(pixelAt(4_tp) == Colors::Timeline::loopEndOff);
+        expect(! isLine(pixelAt(3_tp)), "nothing between them");
+        transport.looping = true;
+        expect(pixelAt(2_tp) == Colors::Timeline::loopEndOn);
+        expect(pixelAt(4_tp) == Colors::Timeline::loopEndOn);
+        transport.setLoopRange({2_tp, 6_tp});
+        expect(pixelAt(6_tp) == Colors::Timeline::loopEndOn && ! isLine(pixelAt(4_tp)), "they follow the range");
+
+        beginTest("The loop strip on the ruler ends on the pixels of the loop lines, not beside them");
+        {
+            // Ends between grid lines, so no tick is drawn over them, and between pixels
+            const auto start = te::TimePosition::fromSeconds(2.033), end = te::TimePosition::fromSeconds(4.067);
+            transport.setLoopRange({start, end});
+            const auto image = component.createComponentSnapshot(component.getLocalBounds(), false, 1.0f);
+            const int startX = lines->getX() + roundToInt(view.zoom.timeToX(start));
+            const int endX = lines->getX() + roundToInt(view.zoom.timeToX(end));
+            const int strip = ruler->getY() + ruler->getHeight() * 3 / 4, tracksY = lines->getBounds().getCentreY();
+            expect(image.getPixelAt(startX, tracksY) == Colors::Timeline::loopEndOn, "the start line");
+            expect(image.getPixelAt(startX, strip) == Colors::Timeline::loopEndOn, "the strip starts on its pixel");
+            expect(image.getPixelAt(startX - 1, strip) == Colors::Theme::background, "and not before it");
+            expect(image.getPixelAt(endX, tracksY) == Colors::Timeline::loopEndOn, "the end line");
+            expect(image.getPixelAt(endX, strip) == Colors::Timeline::loopEndOn, "the strip ends on its pixel");
+            expect(image.getPixelAt(endX + 1, strip) == Colors::Theme::background, "and not after it");
+        }
+
+        auto* playhead = findChild<PlayheadComponent>(component);
+
+        beginTest("The playhead line is grabbed on the upper ruler and the tracks, but not on the loop strip");
+        {
+            // Where a click puts it, so the second click of a double-click on the strip is the ruler's too,
+            // and so is a press on a loop edge the line is on
+            component.setVisible(true);  // getComponentAt finds nothing in a hidden component
+            transport.setPosition(3_tp);
+            view.zoom.setRange({1_tp, 8_td});
+            TestHelpers::flushMessageQueue();
+            const int x = ruler->getX() + roundToInt(view.zoom.timeToX(3_tp));
+            const int upperHalf = ruler->getY() + ruler->getHeight() / 4;
+            const int strip = ruler->getY() + ruler->getHeight() * 3 / 4;
+            expect(component.getComponentAt(x, upperHalf) == playhead, "upper half of the ruler");
+            expect(component.getComponentAt(x, strip) == ruler, "loop strip");
+            expect(component.getComponentAt(x, lines->getBounds().getCentreY()) == playhead, "tracks");
+        }
+
+        beginTest("The loop lines let the mouse through, and the playhead line still passes a swipe to the tracks");
+        const auto overTracks = lines->getBounds().getCentre();
+        expect(component.getComponentAt(overTracks) != lines);
+        const auto onPlayhead = playhead->getLocalPoint(&component, overTracks).toFloat();
+        view.zoom.setRange({4_tp, 2_td});
+        playhead->mouseWheelMove(mouseEventFor(*playhead, onPlayhead, onPlayhead), wheel(0.5f, 0.0f));
+        expect(view.zoom.getStart() != 4_tp, "the timeline scrolled");
     }
 
     void runVizModeTests(te::Engine& engine) {
         beginTest("Viz mode: no ruler or scrollbar, and each track row ends in its chip's scopes");
         auto edit = te::Edit::createSingleTrackEdit(engine);
-        Helpers::ensureAYPluginOnTrack(*te::getAudioTracks(*edit)[0]);
+        auto* track = te::getAudioTracks(*edit)[0];
+        Helpers::ensureAYPluginOnTrack(*track);
+        track->insertMIDIClip({te::TimePosition(), te::TimeDuration::fromSeconds(1.0)}, nullptr);
         te::SelectionManager selectionManager(engine);
         EditViewState vizView(*edit, selectionManager);
-        vizView.showHeaders = false;  // as the Player does
-        vizView.showFooters = true;
-        vizView.showClipHeaders = false;
-        vizView.vizMode = true;
+        vizView.showAsPlayer(true, {});
         EditComponent viz(*edit, vizView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
         viz.setSize(1000, 400);
         TestHelpers::flushMessageQueue();
 
         expect(! findChild<RulerComponent>(viz)->isVisible(), "no ruler");
+        expect(! findChild<LoopLinesComponent>(viz)->isVisible(), "no loop lines");
         expect(! findChild<ScrollBar>(viz)->isVisible(), "no scrollbar");
         expect(findChild<Viewport>(viz)->getBounds() == viz.getLocalBounds(), "the tracks fill the view");
         auto* row = findDescendant<TrackRowComponent>(viz);
@@ -182,6 +296,98 @@ private:
             expectEquals(row->body.getRight(), row->getWidth() - 400, "the notes end where the scopes' column starts");
             expectEquals(row->footer->getX(), row->getWidth() - 400 + TrackRowComponent::footerPadding.getLeft(),
                          "the scopes start after the gap");
+        }
+
+        beginTest("Viz mode leaves out tracks without clips, and shows one once it gets a clip");
+        {
+            auto* empty = edit->insertNewAudioTrack(te::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
+            TestHelpers::flushMessageQueue();
+            expectEquals(countDescendants<TrackRowComponent>(viz), 1, "the empty track is left out");
+            EditViewState studioView(*edit, selectionManager);
+            EditComponent studio(*edit, studioView, {});
+            TestHelpers::flushMessageQueue();
+            expectEquals(countDescendants<TrackRowComponent>(studio), 2, "outside Viz mode it is shown");
+            empty->insertMIDIClip({te::TimePosition(), te::TimeDuration::fromSeconds(1.0)}, nullptr);
+            TestHelpers::flushMessageQueue();
+            expectEquals(countDescendants<TrackRowComponent>(viz), 2, "with a clip it is shown");
+            edit->deleteTrack(empty);
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("Viz mode showing the notes alone: no scopes and no gap, the notes fill the row");
+        {
+            EditViewState notesView(*edit, selectionManager);
+            notesView.showAsPlayer(true, {VizOptions::Layout::notes});
+            EditComponent notes(*edit, notesView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            notes.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            auto* notesRow = findDescendant<TrackRowComponent>(notes);
+            expect(notesRow != nullptr && notesRow->footer == nullptr, "no scopes");
+            if (notesRow != nullptr)
+                expectEquals(notesRow->body.getRight(), notesRow->getWidth(), "the notes reach the right edge");
+            expect(findDescendant<TrackFooterOverlayComponent>(notes) == nullptr, "no gap to drag");
+        }
+
+        beginTest("Viz mode showing the scopes alone: they fill the row, with no notes, playhead or legend");
+        {
+            EditViewState scopesView(*edit, selectionManager);
+            scopesView.showAsPlayer(true, {VizOptions::Layout::scopes});
+            EditComponent scopes(*edit, scopesView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            scopes.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            auto* scopesRow = findDescendant<TrackRowComponent>(scopes);
+            expect(scopesRow != nullptr && scopesRow->footer != nullptr && ! scopesRow->body.isVisible(),
+                   "scopes only");
+            if (scopesRow != nullptr && scopesRow->footer != nullptr) {
+                const auto& pad = TrackRowComponent::footerPadding;
+                expectEquals(scopesRow->footer->getX(), pad.getLeft(), "from the left");
+                expectEquals(scopesRow->footer->getRight(), scopesRow->getWidth() - pad.getRight(), "to the right");
+            }
+            expect(findDescendant<TrackFooterOverlayComponent>(scopes) == nullptr, "no gap to drag");
+            expect(! findChild<PlayheadComponent>(scopes)->isVisible(), "no playhead");
+            expect(findChild<PsgLegendComponent>(scopes) == nullptr, "no legend");
+        }
+
+        beginTest("Scopes side by side: under each row's notes, A | B | C, the notes across the whole width");
+        {
+            EditViewState bandView(*edit, selectionManager);
+            bandView.showAsPlayer(true, {.scopes = VizOptions::Scopes::sideBySide});
+            bandView.vizScopesShare = 40;
+            EditComponent band(*edit, bandView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            band.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            auto* bandRow = findDescendant<TrackRowComponent>(band);
+            expect(bandRow != nullptr && bandRow->footer != nullptr, "scopes");
+            if (bandRow != nullptr && bandRow->footer != nullptr) {
+                expectEquals(bandRow->body.getRight(), bandRow->getWidth(), "the notes reach the right edge");
+                expect(bandRow->footer->getY() > bandRow->body.getBottom(), "the scopes under the notes");
+                expectEquals(bandRow->footer->getRight(), bandRow->getWidth() - 8, "apart from the window edge");
+                const auto& scopes = bandRow->footer->getChildren();
+                expect(scopes.size() == 3 && scopes[0]->getY() == scopes[2]->getY()
+                           && scopes[0]->getRight() < scopes[1]->getX(), "A | B | C");
+
+                const int scopesTop = bandRow->footer->getY();
+                bandView.vizScopesShare = 60;  // what dragging the gap above the scopes does
+                expect(bandRow->footer->getY() < scopesTop, "a bigger share raises the scopes");
+            }
+            expect(findDescendant<TrackFooterOverlayComponent>(band) == nullptr, "no column gap");
+            expect(findChild<PlayheadComponent>(band)->getCoveredAreas != nullptr, "the playhead keeps off the scopes");
+        }
+
+        beginTest("Classic colours: the scopes are drawn on black");
+        {
+            EditViewState classicView(*edit, selectionManager);
+            classicView.showAsPlayer(true, {VizOptions::Layout::scopes, VizOptions::Colours::classic});
+            EditComponent classic(*edit, classicView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            classic.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            auto* scope = findDescendant<uZX::WaveformDisplay>(classic);
+            expect(scope != nullptr, "a scope");
+            if (scope != nullptr) {
+                const auto image = scope->createComponentSnapshot(scope->getLocalBounds(), true, 1.0f);
+                const auto pixel = image.getPixelAt(image.getWidth() - 1, image.getHeight() - 1);
+                expect(pixel == Colours::black, pixel.toDisplayString(true));
+            }
         }
     }
 
@@ -216,8 +422,8 @@ private:
         auto* chip = findDescendant<uZX::AYPluginUI>(*devices);
         expect(chip != nullptr && chip->getMinimumHeight() > 0);
         const int minimum = row->getMinimumHeight();
-        expectEquals(minimum, chip->getMinimumHeight() + TitleBar::height + 2 * ClipComponent::ringWidth
-                                  + TrackRowComponent::resizerHeight);
+        expectEquals(minimum, chip->getMinimumHeight() + TrackRowComponent::playerDividerHeight,
+                     "the chip at the track's full height, then the divider: the first of two rows");
 
         player.setSize(1000, 300);  // two rows can't fit
         TestHelpers::flushMessageQueue();
@@ -250,15 +456,14 @@ private:
     }
 
     void runPlayerOverlayTests(te::Engine& engine) {
-        beginTest("Without clip headers the notes start at the top, with one legend and the tune's key");
+        beginTest("Without clip headers the notes start at the top, with one legend");
         auto edit = te::Edit::createSingleTrackEdit(engine);
         edit->ensureNumberOfAudioTracks(2);
-        Array<PsgClip*> clips;
         for (auto* track : te::getAudioTracks(*edit)) {
             const uZX::PsgRegsFrame tone {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::TonePeriodFineA, 0xfc},
                                           {uZX::PsgRegType::VolumeA, 15}};
             uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
-            clips.add(PsgClip::insertTo(*track, data, {{0_tp, 1_td}, {}}, "PSG").get());
+            PsgClip::insertTo(*track, data, {{0_tp, 1_td}, {}}, "PSG");
         }
         te::SelectionManager selectionManager(engine);
         EditViewState playerView(*edit, selectionManager);
@@ -277,14 +482,32 @@ private:
             legends += dynamic_cast<PsgLegendComponent*>(child) != nullptr ? 1 : 0;
         expectEquals(legends, 1);
 
-        auto* setInfo = findChild<PsgSetInfoComponent>(player);
-        expect(setInfo != nullptr);
-        const auto together = detectTuningTogether(clips);
-        expect(together.hasNotes);
-        if (setInfo != nullptr && together.hasNotes) {
-            expect(setInfo->getText().startsWith(together.getTableLabel()), setInfo->getText());
-            expect(setInfo->getText().contains(together.keys.front().getName()), setInfo->getText());
-            expectEquals(setInfo->getX(), findChild<RulerComponent>(player)->getRight(), "in the corner above the devices");
+        auto* hint = findChild<Label>(player);
+        expect(hint != nullptr && ! hint->isVisible(), "no hint to open a file while there is a tune");
+
+        beginTest("With nothing to play, the Player says how to open a tune, and shows no legend until then");
+        {
+            auto empty = te::Edit::createSingleTrackEdit(engine);
+            EditViewState emptyView(*empty, selectionManager);
+            emptyView.showHeaders = false;
+            emptyView.showClipHeaders = false;
+            EditComponent emptyPlayer(*empty, emptyView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            emptyPlayer.setSize(1000, 600);
+            TestHelpers::flushMessageQueue();
+
+            auto* emptyHint = findChild<Label>(emptyPlayer);
+            auto* legend = findChild<PsgLegendComponent>(emptyPlayer);
+            expect(emptyHint != nullptr && emptyHint->isVisible());
+            expect(emptyHint != nullptr && emptyHint->getText().contains("Drop"));
+            expect(emptyHint != nullptr && ! emptyHint->getBounds().isEmpty());
+            expect(legend != nullptr && ! legend->isVisible());
+
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::VolumeA, 15}};
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
+            PsgClip::insertTo(*te::getAudioTracks(*empty)[0], data, {{0_tp, 1_td}, {}}, "PSG");
+            TestHelpers::flushMessageQueue();
+            expect(! emptyHint->isVisible(), "the hint goes once a tune is open");
+            expect(legend->isVisible(), "and the legend comes");
         }
     }
 
@@ -297,6 +520,14 @@ private:
                 return c;
         }
         return nullptr;
+    }
+
+    template <typename T>
+    static int countDescendants(Component& parent) {
+        int count = 0;
+        for (auto* child : parent.getChildren())
+            count += (dynamic_cast<T*>(child) != nullptr ? 1 : 0) + countDescendants<T>(*child);
+        return count;
     }
 
     template <typename T>

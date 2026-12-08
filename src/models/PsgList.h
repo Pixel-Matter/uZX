@@ -2,7 +2,7 @@
 
 #include <JuceHeader.h>
 
-#include "../formats/psg/PsgFile.h"
+#include "../formats/psg/PsgData.h"
 #include "PsgParameter.h"
 
 #include <algorithm>
@@ -91,23 +91,13 @@ public:
 
     static juce::ValueTree createPsgList();
 
-    /** Clears the current list and copies the others contents and properties. */
-    void copyFrom(const PsgList&, juce::UndoManager*);
-
-    /** Clears the current list and moves the others contents and properties. */
-    void moveFrom(PsgList&, juce::UndoManager*);
-
-    /** Adds copies of the events in another list to this one. */
-    void addFrom(const PsgList&, juce::UndoManager*);
-
-    /** Loads from Psg data. */
-    void loadFrom(const uZX::PsgData &data, te::Edit& edit, juce::UndoManager*);
-
-    /** Loads from Psg file. */
-    void loadFrom(const uZX::PsgFile &psgFile, te::Edit& edit, juce::UndoManager*);
+    /** Loads from Psg data, for a clip starting at clipStart: its frames per beat follow the tempo there. */
+    void loadFrom(const uZX::PsgData &data, te::Edit& edit, te::TimePosition clipStart, juce::UndoManager*);
 
     //==============================================================================
-    /** Returns the frames sorted array. No copy made */
+    /** Returns the frames sorted array, each frame holding the accumulated register
+        state. No copy made. Any change to the frame trees, undo/redo included, is
+        picked up here. */
     const juce::Array<PsgParamFrame*>& getFrames() const;
 
     template <typename Visitor>
@@ -117,7 +107,8 @@ public:
     }
 
     //==============================================================================
-    int getDataVersion() const noexcept                             { return dataVersion_; }
+    /** Advances whenever the frame data changes; restarts with each new list. */
+    int getDataVersion() const                                      { getFrames(); return dataVersion_; }
 
     //==============================================================================
     /** Source machine frame rate (Hz) the frame indices came from. 0 if unknown
@@ -151,13 +142,6 @@ public:
     /** Gives the list a channel number that it'll use when generating real midi messages. Value is 1 to 16. */
     void setMidiChannel(te::MidiChannel chanNum);
 
-    /** If the data was pulled from a PSG file then this may have a useful name describing its purpose. */
-    juce::String getImportedPsgTrackName() const noexcept           { return importedName; }
-
-    /** Set the imported file name if you want it to appear on the clip */
-    juce::String getImportedFileName() const noexcept               { return importedFileName; }
-    void setImportedFileName (const juce::String& n)                { importedFileName = n; }
-
     //==============================================================================
     bool isEmpty() const noexcept                                   { return state.getNumChildren() == 0; }
 
@@ -169,15 +153,30 @@ public:
     PsgParamFrame* getFrame(int index) const                  { return getFrames()[index]; }
     const PsgParamFrame* getFrameAtIndex(int frameIndex) const;
 
-    PsgParamFrame* addFrameEvent(const PsgParamFrame&, juce::UndoManager*);
     PsgParamFrame* addFrameEvent(int frameIndex, const PsgParamFrameData&, juce::UndoManager*);
-    PsgParamFrame* addFrameEvent(int frameIndex, const uZX::PsgRegsFrame&, juce::UndoManager*);
-
-    void removeFrameEvent(PsgParamFrame&, juce::UndoManager*);
-    void removeAllFrames(juce::UndoManager*);
 
     /** Get time according to MIDI timing */
     double getTimeInBase(const PsgParamFrame& frame, PsgClip& clip, te::MidiList::TimeBase timeBase) const;
+
+    //==============================================================================
+    // Where a machine frame of the clip's list plays, by its index: for frames, and for anything else that
+    // is on the list's frame grid.
+    static te::BeatPosition getFrameBeatPosition(const PsgClip&, int frameIndex);
+    static te::BeatPosition getRawEditBeats(const PsgClip&, int frameIndex);
+    static te::BeatPosition getEditBeats(const PsgClip&, int frameIndex);
+    static te::TimePosition getEditTime(const PsgClip&, int frameIndex);
+
+    /** The other way round: the frame of the clip's list that an edit time falls in, with the part of
+        the frame that has passed (quantising aside). Below 0 before the tune's first frame. */
+    static double getFramePosition(const PsgClip&, te::TimePosition);
+
+    /** A frame's time in a playback sequence's time base. */
+    static double getFrameTimeInBase(int frameIndex, const PsgClip&, te::MidiList::TimeBase);
+
+    /** True if the frame is before the clip's start: trimmed off, or the earlier part of a split. In the
+        time bases counted from the clip's start such a frame has no time of its own. (In raw beats Tracktion
+        takes the offset off and chases the controllers itself.) */
+    static bool isFrameBeforeClip(int frameIndex, const PsgClip&, te::MidiList::TimeBase);
 
     /** Creates a juce::MidiMessageSequence from the list in order to be played back
         The sequence will be in terms of edit time, either in seconds or beats
@@ -201,13 +200,11 @@ private:
     juce::CachedValue<te::MidiChannel> midiChannel;
     juce::CachedValue<double> frameRate_;
     juce::CachedValue<double> framesPerBeat_;
-    int dataVersion_ = 0;
+    mutable int dataVersion_ = 0;
 
-    juce::String importedFileName;
-    juce::String importedName;
 
     void initialise(juce::UndoManager*);
-    void recomputeAccumulatedState();
+    void recomputeAccumulatedState(const juce::Array<PsgParamFrame*>&) const;
 
     template<typename EventType>
     struct EventDelegate {
@@ -240,14 +237,16 @@ private:
         bool isSuitableType(const juce::ValueTree& v) const override   { return EventDelegate<EventType>::isSuitableType(v); }
         EventType* createNewObject(const juce::ValueTree& v) override  { return new EventType (v); }
         void deleteObject(EventType* m) override                       { delete m; }
-        void newObjectAdded(EventType*) override                       { triggerSort(); }
-        void objectRemoved(EventType* m) override                      { EventDelegate<EventType>::removeFromSelection(m); triggerSort(); }
+        void newObjectAdded(EventType*) override                       { triggerSort(); dataChanged = true; }
+        void objectRemoved(EventType* m) override                      { EventDelegate<EventType>::removeFromSelection(m); triggerSort(); dataChanged = true; }
         void objectOrderChanged() override                             { triggerSort(); }
 
         void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i) override {
-            if (auto e = getEventFor(v))
+            if (auto e = getEventFor(v)) {
+                dataChanged = true;
                 if (EventDelegate<EventType>::updateObject(*e, i))
                     triggerSort();
+            }
         }
 
         void triggerSort() {
@@ -270,6 +269,7 @@ private:
         }
 
         bool needsSorting = true;
+        bool dataChanged = true;  // the owning list rebuilds derived state; message thread only
         juce::Array<EventType*> sortedEvents;
         juce::CriticalSection lock;
 

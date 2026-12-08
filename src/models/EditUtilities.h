@@ -9,6 +9,9 @@ namespace te = tracktion;
 
 namespace MoTool::Helpers {
 
+/** True when a track has a clip: in the Player, a tune is open. */
+bool hasClips(te::Edit& edit);
+
 /** The frame rates the project fps may take. */
 inline constexpr double kAllowedProjectFps[] = {24, 25, 30, 48, 50, 60, 100, 200};
 
@@ -30,8 +33,14 @@ double getProjectFps(te::Edit& edit);
 
 void setProjectFps(te::Edit& edit, double fps);
 
-/** Default frame subdivision pattern for a frames-per-beat value:
-    quarters when divisible by 4, halves when divisible by 2, otherwise empty. */
+/** Where the edit is heard now: the transport's position less the output device's latency. Tracktion
+    already takes the graph's own latency off the transport position, but the device sounds each
+    block only after its output latency (buffer, driver, Bluetooth...). What a playhead drawn against
+    the sound stands at during playback. */
+te::TimePosition getHeardPosition(te::Edit& edit);
+
+/** Default frame subdivision pattern for a frames-per-beat value: quarters when divisible by 4,
+    halves by 2, else thirds, fifths or sevenths of at least 2 frames each; otherwise empty. */
 std::vector<int> getDefaultGridSubdivisionPattern(int framesPerBeat);
 
 /** Parses positive integers from any non-digit-delimited text and adjusts the
@@ -56,7 +65,7 @@ void setGridSubdivisionPattern(te::Edit& edit, const std::vector<int>& pattern);
 /** The grid/snap ladder for the edit's timecode mode, fps and subdivision
     pattern, with frames per beat taken from the tempo at the given time. */
 SnapLadder makeSnapLadder(te::Edit& edit, te::TimePosition tempoAt);
-
-juce::PopupMenu buildTimecodeFormatMenu(te::Edit& edit);
+/** Uses an explicit mode without changing the edit's ruler format. */
+SnapLadder makeSnapLadder(te::Edit& edit, te::TimePosition tempoAt, TimecodeDisplayMode mode);
 
 }  // namespace MoTool::Helpers

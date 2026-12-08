@@ -51,7 +51,7 @@ public:
                 colours.add(PsgClip::colourForTrackIndex(i));
             for (const auto colour : colours)
                 for (const bool selected : {false, true})
-                    expect(contrast(ClipHeader::getFill(colour, selected).overlaidWith(ClipHeader::textColour),
+                    expect(contrast(ClipHeader::getFill(colour, selected).overlaidWith(Colors::Theme::dark),
                                     ClipHeader::getFill(colour, selected)) >= 4.5f,
                            colour.toDisplayString(false) + (selected ? " selected" : " unselected"));
         }
@@ -129,6 +129,25 @@ public:
         expect(selection.isSelected(clip.get()));
         expectEquals(transport.getPosition().inSeconds(), 0.25);
 
+        beginTest("Clicking a clip's body moves the playhead and selects nothing");
+        {
+            TimelineGrid grid(view);
+            PsgClipComponent body(view, grid, clip);
+            body.setBounds(0, 0, 400, 100);
+            selection.deselectAll();
+            const auto now = Time::getCurrentTime();
+            const Point<float> pos {200.0f, 50.0f};
+            body.mouseDown({Desktop::getInstance().getMainMouseSource(), pos, ModifierKeys::leftButtonModifier,
+                            MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
+                            MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX,
+                            MouseInputSource::defaultTiltY, &body, &body, now, pos, now, 1, false});
+            expect(! selection.isSelected(clip.get()), "only the header selects the clip");
+            expect(std::abs(transport.getPosition().inSeconds() - grid.playheadTimeAtX(200).inSeconds()) < 1e-9
+                       && std::abs(transport.getPosition().inSeconds() - 0.25) > 1e-3,
+                   "the playhead moves to the click: " + String(transport.getPosition().inSeconds()));
+            transport.setPosition(te::TimePosition::fromSeconds(0.25));
+        }
+
         beginTest("The Player, where clips cannot be selected, always shows the legend");
         selection.deselectAll();
         view.disableClipSelection = true;
@@ -151,6 +170,7 @@ public:
         beginTest("Grid lines cross a clip's empty part and pass under an opaque note");
         auto& engine = *te::Engine::getEngines()[0];
         auto edit = te::Edit::createSingleTrackEdit(engine);
+        edit->tempoSequence.getTimeSig(0)->numerator = 2;  // a bar line mid-view, so ticks of every level show
         // Channel A at full volume, an opaque note, for two seconds of 50 fps frames
         uZX::PsgData data {{}, {50.0, 1}};
         for (int i = 0; i < 100; ++i)

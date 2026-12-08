@@ -26,6 +26,9 @@ public:
     virtual bool canHasPlusButtonAfter() { return true; }
     virtual bool hasDeviceMenu() const { return false; }
     virtual void populateDeviceMenu(juce::PopupMenu& /*menu*/) {}
+    /** Told in the Player's track devices, which can't be edited: the device leaves out what the
+        Player's tracks don't have. */
+    virtual void showForPlayer() {}
 
 protected:
     tracktion::Plugin::Ptr plugin;
@@ -39,18 +42,5 @@ protected:
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginDeviceUI)
 };
-
-// Forward declaration
-namespace uZX {
-    struct ScopeSettings;
-}
-
-/**
- * Helper function to populate scope settings menu.
- * Can be used by any plugin that has scope displays.
- */
-void addScopeSettingsMenu(juce::PopupMenu& parentMenu,
-                          uZX::ScopeSettings& settings,
-                          const juce::String& title = "Scope Settings");
 
 }  // namespace MoTool

@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <array>
 
+#include "../../controllers/MainCommands.h"
 #include "../../models/Ids.h"
 #include "../common/LookAndFeel.h"
+#include "../common/Utilities.h"
 
 namespace MoTool {
 
@@ -27,20 +29,20 @@ public:
     void paint(Graphics& g) override {
         auto area = getLocalBounds().toFloat();
         auto labels = area.removeFromBottom(14.0f);
-        g.setColour(Colours::black.withAlpha(0.3f));
+        g.setColour(Colors::Theme::dark.withAlpha(0.3f));
         g.fillRoundedRectangle(area, 3.0f);
         if (bins_.empty())
             return;
 
         const float binWidth = area.getWidth() / static_cast<float>(bins_.size());
-        g.setFont(Font(FontOptions(11.0f)));
+        g.setFont(Fonts::ui(Fonts::caption));
         for (int pc = 0; pc < 12; ++pc) {
             const float x = area.getX() + static_cast<float>(pc * binsPerSemitone) * binWidth + binWidth * 0.5f;
             const bool isTonic = pc == tonic_;
             const bool inKey = inKey_[static_cast<size_t>(pc)];
-            g.setColour(Colours::white.withAlpha(isTonic ? 0.7f : inKey ? 0.4f : 0.1f));
+            g.setColour(Colors::Theme::light.withAlpha(isTonic ? 0.7f : inKey ? 0.4f : 0.1f));
             g.drawVerticalLine(roundToInt(x), area.getY(), area.getBottom());
-            g.setColour(Colours::white.withAlpha(isTonic ? 0.95f : inKey ? 0.75f : 0.3f));
+            g.setColour(Colors::Theme::light.withAlpha(isTonic ? 0.95f : inKey ? 0.75f : 0.3f));
             g.drawText(String::fromUTF8(Scale::Tonic(pc).getLongLabel().data()),
                        Rectangle<float>(x - 12.0f, labels.getY(), 24.0f, labels.getHeight()),
                        Justification::centred,
@@ -52,7 +54,7 @@ public:
                 continue;
             const float x = area.getX() + static_cast<float>(i) * binWidth;
             const bool onGrid = i % binsPerSemitone == 0;
-            g.setColour((onGrid ? Colours::white : Colors::Theme::warning).withAlpha(0.85f));
+            g.setColour((onGrid ? Colors::Theme::light : Colors::Theme::warning).withAlpha(0.85f));
             g.fillRect(x + 0.5f, area.getBottom() - 2.0f - h, jmax(1.0f, binWidth - 1.0f), h);
         }
     }
@@ -96,9 +98,18 @@ TuningPickerComponent::TuningPickerComponent(PsgClip& clip)
             c->clearTuningChoice();
     };
 
+    // This window is modal: it would stay in front of the Tuning window and keep its clicks, so it closes first
+    tablesButton_.onClick = [this] {
+        auto* c = clip_.get();
+        auto* manager = c != nullptr ? c->edit.engine.getUIBehaviour().getApplicationCommandManager() : nullptr;
+        close();
+        if (manager != nullptr)
+            manager->invokeDirectly(Commands::MainAppCommands::settingsTuningTables, true);
+    };
+
     for (auto* c : std::initializer_list<Component*>{
              &tableLabel_, &tableBox_, &detectedButton_, &clockLabel_, &clockBox_, &a4Label_, &keyLabel_, &keyBox_,
-             histogramView_.get()})
+             histogramView_.get(), &tablesButton_})
         addAndMakeVisible(c);
 
     clip.addSelectableListener(this);
@@ -115,16 +126,16 @@ TuningPickerComponent::~TuningPickerComponent() {
 
 void TuningPickerComponent::show(PsgClip& clip) {
     DialogWindow::LaunchOptions o;
-    o.dialogTitle = "Tuning and key: " + clip.getName();
+    o.dialogTitle = "Tuning and Key: " + clip.getName();
     o.dialogBackgroundColour = Colors::Theme::background;
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = true;
     o.useBottomRightCornerResizer = true;
     auto* content = new TuningPickerComponent(clip);
-    content->setSize(560, 370);
+    content->setSize(560, 400);  // the Tuning Tables button under the histogram
     o.content.setOwned(content);
-    o.launchAsync();
+    Helpers::launchDialogAsync(o);
 }
 
 void TuningPickerComponent::selectableObjectAboutToBeDeleted(te::Selectable*) {
@@ -145,21 +156,26 @@ void TuningPickerComponent::close() {
 }
 
 void TuningPickerComponent::resized() {
-    auto area = getLocalBounds().reduced(10);
-    auto row = area.removeFromTop(24);
-    tableLabel_.setBounds(row.removeFromLeft(90));
-    detectedButton_.setBounds(row.removeFromRight(110));
-    tableBox_.setBounds(row.reduced(4, 0));
-    area.removeFromTop(6);
-    row = area.removeFromTop(24);
-    clockLabel_.setBounds(row.removeFromLeft(90));
-    clockBox_.setBounds(row.removeFromLeft(220).reduced(4, 0));
+    constexpr int labelWidth = 90, buttonWidth = 110;
+    auto area = getLocalBounds().reduced(Space::dialog);
+    auto row = area.removeFromTop(Controls::height);
+    tableLabel_.setBounds(row.removeFromLeft(labelWidth));
+    detectedButton_.setBounds(row.removeFromRight(buttonWidth));
+    tableBox_.setBounds(row.reduced(Space::tight, 0));
+    area.removeFromTop(Space::related);
+    row = area.removeFromTop(Controls::height);
+    clockLabel_.setBounds(row.removeFromLeft(labelWidth));
+    clockBox_.setBounds(row.removeFromLeft(220).reduced(Space::tight, 0));
     a4Label_.setBounds(row);
-    area.removeFromTop(6);
-    row = area.removeFromTop(24);
-    keyLabel_.setBounds(row.removeFromLeft(90));
-    keyBox_.setBounds(row.reduced(4, 0));
-    area.removeFromTop(10);
+    area.removeFromTop(Space::related);
+    row = area.removeFromTop(Controls::height);
+    keyLabel_.setBounds(row.removeFromLeft(labelWidth));
+    keyBox_.setBounds(row.reduced(Space::tight, 0));
+
+    // The histogram, then the way to the tables themselves under it
+    tablesButton_.setBounds(area.removeFromBottom(Controls::height).removeFromRight(buttonWidth));
+    area.removeFromBottom(Space::related);
+    area.removeFromTop(Space::apart);
     histogramView_->setBounds(area);
 }
 
@@ -167,14 +183,14 @@ void TuningPickerComponent::handleAsyncUpdate() {
     auto* c = clip_.get();
     if (c == nullptr)
         return;
-    if (listedDataVersion_ != c->getPsg().getDataVersion())
+    if (listedDetectionRevision_ != c->getTuningDetectionRevision())
         rebuildLists(*c);
     refresh();
 }
 
 void TuningPickerComponent::rebuildLists(const PsgClip& clip) {
     const auto& detection = clip.getTuningDetection();
-    listedDataVersion_ = clip.getPsg().getDataVersion();
+    listedDetectionRevision_ = clip.getTuningDetectionRevision();
 
     // Detection ranks one tracker table per group of near-identical grids. The tables it
     // merged away (PT #0, a semitone from PT #3) are listed after, so a tune written for

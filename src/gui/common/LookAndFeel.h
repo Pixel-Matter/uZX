@@ -10,8 +10,10 @@ namespace Colors {
     lightness and chroma, so only its hue sets it apart and none outshines
     another. L 0.68, C 0.168 is about the most chroma the PSG channel hues
     share in sRGB: indigo caps it. */
+inline constexpr float accentLightness = 0.68f;
+
 inline Colour accent(float hue) {
-    return Oklch::toColour({0.68f, 0.168f, hue});
+    return Oklch::toColour({accentLightness, 0.168f, hue});
 }
 
 // Tailwind CSS color palette
@@ -94,6 +96,11 @@ struct Theme {
     inline static const Colour textSecondary = Palette::slate400;  // Secondary text
     inline static const Colour textDisabled  = Palette::slate500;  // Disabled text
 
+    // The neutral extremes, for what is drawn over the accents and the dark lanes; callers set the alpha.
+    // Literal values: copying juce::Colours here could run before they are set up
+    inline static const Colour light = Colour(0xffffffff);  // marks and text on the lanes, white keys
+    inline static const Colour dark  = Colour(0xff000000);  // text on accent fills, black keys, shadows
+
     // Border and separator colors
     inline static const Colour borderLight   = Palette::slate500;  // Lighter borders
     inline static const Colour border        = Palette::slate600;  // Normal borders
@@ -110,6 +117,9 @@ struct Theme {
     inline static const Colour muted         = error;
     // A yellow at accent lightness reads as olive, so highlights stay light
     inline static const Colour highlight     = Oklch::toColour({0.85f, 0.168f, 100.0f});
+    // Behind selected text, under textPrimary: the primary's hue, dark as macOS's selection in dark mode.
+    // JUCE halves it in an editor without the keyboard focus, which only darkens it under the light text
+    inline static const Colour selection     = Oklch::toColour({0.45f, 0.12f, 240.4f});
 };
 
 // Level meter zones
@@ -118,6 +128,14 @@ struct Meter {
     inline static const Colour low  = Theme::success;
     inline static const Colour mid  = Theme::highlight;
     inline static const Colour high = Theme::error;
+};
+
+/** Viz mode's Classic colours, as on an oscilloscope: white traces on black, thin grey rules between. */
+struct VizClassic {
+    // Literal values: copying juce::Colours here could run before they are set up
+    inline static const Colour background = Colour(0xff000000);
+    inline static const Colour trace      = Colour(0xffffffff);
+    inline static const Colour rule       = Colour(0xff404040);
 };
 
 // Timeline specific colors
@@ -134,6 +152,12 @@ struct Timeline {
     inline static const Colour cursor       = Theme::primary;
     inline static const Colour clipBg       = Colour::fromString("#FF3B82F6"); // blue-500
     inline static const Colour clipSelected = Colour::fromString("#FF2563EB"); // blue-600
+    /** The loop range on the ruler, and the marks of its ends, triangles on the ruler and lines down the tracks:
+        lit while looping, dim while not. */
+    inline static const Colour loopOn       = Theme::primary.withAlpha(0.45f);
+    inline static const Colour loopOff      = Palette::slate700;
+    inline static const Colour loopEndOn    = Theme::primary;
+    inline static const Colour loopEndOff   = Palette::slate400;
 
     // Track colors array
     static inline const std::array<Colour, 8> trackColors = {
@@ -148,9 +172,9 @@ struct Timeline {
     };
 
     static inline const std::array<Colour, 3> trackGridTickColors = {
-        Palette::slate500.withAlpha(0.1f),
-        Palette::slate500.withAlpha(0.33f),
-        Palette::slate500.withAlpha(0.66f),
+        Palette::slate400.withAlpha(0.1f),
+        Palette::slate400.withAlpha(0.33f),
+        Palette::slate400.withAlpha(0.66f),
     };
 
     static inline const std::array<Colour, 3> trackGridLabelColors = {
@@ -176,9 +200,57 @@ struct PSG {
 
     inline static const auto Env = accent(307.1f);
     inline static const auto Mix = Palette::slate500;
+
+    // What no channel owns that a timer writes, the mixer and the noise period: the accents' lightness, no hue
+    inline static const auto Grey = Oklch::toColour({accentLightness, 0.0f, 0.0f});
 };
 
 } // namespace Colors
+
+/** The type scale, in point heights, which set the em. FontOptions(h) sets ascent plus descent
+    instead, so its sizes fall between these. At caption, body and title Inter's caps and x-height
+    land on pixel edges on macOS, on Retina screens and at 1x; 14 blurs its caps. */
+namespace Fonts {
+inline constexpr float caption = 10.5f;   // legends, clip headers, rulers, labels of grids and meters
+                                          // (not "small": Windows headers #define small as char)
+inline constexpr float body    = 12.0f;   // dialogs, tooltips, buttons
+inline constexpr float menu    = 13.25f;  // popup menus, where 12 reads small; sharp on Retina screens
+inline constexpr float title   = 16.0f;   // the empty window's hint
+inline constexpr float readout = 15.8f;   // the transport's numbers, Iosevka Aile Semibold
+inline constexpr float mono    = 11.75f;  // Iosevka Fixed as tall as body text
+inline constexpr float monoSmall = 9.2f;  // Iosevka Fixed in the register lanes, its one size sharp at 1x and 2x
+
+/** Inter, the UI's font, at a point height of the scale. */
+inline FontOptions ui(float pointHeight) { return FontOptions().withPointHeight(pointHeight); }
+
+/** The largest step of the scale no taller than pointHeight, for text sized by its control;
+    below caption, pointHeight itself, so a squeezed control still fits its text. */
+inline float fit(float pointHeight) {
+    for (float step : {title, body, caption})
+        if (pointHeight >= step)
+            return step;
+    return pointHeight;
+}
+} // namespace Fonts
+
+/** Gaps by what they separate, on a 4 px grid: the closer two things belong, the smaller the gap
+    between them, so the layout shows the hierarchy. Name the relationship, not the size. */
+namespace Space {
+inline constexpr int inset   = 4;   // text and icons from their own control's edge
+inline constexpr int tight   = 4;   // a label to its value; the parts of one control
+inline constexpr int related = 8;   // siblings in a group: transport buttons, a panel's rows, devices
+inline constexpr int apart   = 12;  // items that each stand alone in a row: the transport's readouts
+inline constexpr int group   = 24;  // groups within a bar
+inline constexpr int margin  = 8;   // a panel's edges and between panels; a popup's padding
+inline constexpr int dialog  = 16;  // a dialog's or window's content from its edges
+} // namespace Space
+
+/** Sizes of controls, so rows of them line up from window to window. */
+namespace Controls {
+inline constexpr int height       = 24;   // combo boxes, text boxes and buttons in a row of controls
+inline constexpr int actionHeight = 28;   // a dialog's action buttons
+inline constexpr int actionWidth  = 100;
+} // namespace Controls
 
 class MoLookAndFeel : public LookAndFeel_V4 {
 public:
@@ -198,6 +270,7 @@ private:
     Typeface::Ptr interBoldTypeface_;
     Typeface::Ptr iosevkaRegularTypeface_;
     Typeface::Ptr iosevkaSemiBoldTypeface_;
+    Typeface::Ptr iosevkaFixedTypeface_;
 
 public:
 
@@ -233,7 +306,19 @@ public:
                                   int standardMenuItemHeight,
                                   int& idealWidth, int& idealHeight) override;
 
+    /** A button's text grows with its height, but past body only for a button marked with setLargeText:
+        a dialog's actions, the AY channels' letters. Buttons in a row of controls stay as small as the
+        labels beside them. */
     Font getTextButtonFont(TextButton&, int buttonHeight) override;
+
+    /** A label at JUCE's default height, 15, which nothing asks for on purpose, is body text. */
+    Font getLabelFont(Label& label) override;
+
+    /** JUCE's tick box, with its text at body size or smaller. */
+    void drawToggleButton(Graphics& g, ToggleButton& button, bool shouldDrawButtonAsHighlighted,
+                          bool shouldDrawButtonAsDown) override;
+    static void setLargeText(Button& button) { button.getProperties().set(largeTextProperty, true); }
+    static constexpr const char* largeTextProperty = "largeText";
 
     void drawButtonText(Graphics& g,
                         TextButton& button,
@@ -244,6 +329,8 @@ public:
                  bool isSelected, const Colour& clipColor);
 
     static TextLayout layoutTooltipText(TypefaceMetricsKind metrics, const String& text, Colour colour) noexcept;
+    /** A tooltip's text from its edges: a popup's padding across, a control's inset down, for one line. */
+    static constexpr int tooltipPadX = Space::margin, tooltipPadY = Space::inset;
 
     Rectangle<int> getTooltipBounds(const String& tipText, Point<int> screenPos, Rectangle<int> parentArea) override;
 
@@ -261,8 +348,18 @@ public:
     void drawGroupComponentOutline(Graphics& g, int width, int height,
                                    const String& text, const Justification& position, GroupComponent& group) override;
 
+    // Tabs: flat, the front one in its page's colour with an accent on its outer edge
+    int getTabButtonOverlap(int) override { return 0; }
+    int getTabButtonBestWidth(TabBarButton& button, int tabDepth) override;
+    Font getTabButtonFont(TabBarButton&, float height) override;
+    void drawTabButton(TabBarButton& button, Graphics& g, bool isMouseOver, bool isMouseDown) override;
+    void drawTabAreaBehindFrontButton(TabbedButtonBar&, Graphics&, int, int) override {}
+
     // Custom tooltip drawing
     void drawTooltip(Graphics& g, const String& text, int width, int height) override;
+
+    void drawProgressBar(Graphics& g, ProgressBar& bar, int width, int height, double progress,
+                         const String& textToShow) override;
 
     // Timeline specific drawing methods
     void drawTimelineCursor(Graphics& g, float position, int height);

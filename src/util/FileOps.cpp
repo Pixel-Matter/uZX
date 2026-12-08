@@ -1,6 +1,7 @@
 #include "FileOps.h"
 
 #include "../controllers/App.h"
+#include "../controllers/PropertyStorage.h"
 
 namespace MoTool::EditFileOps {
 
@@ -9,10 +10,13 @@ namespace te = tracktion;
 namespace {
     static inline constexpr auto MOTOOL_EDIT_FILE_SUFFIX = ".motool";
     static inline constexpr auto UZX_EDIT_FILE_SUFFIX = ".uzx";
+    static inline constexpr auto RECENT_EDITS_KEY = "recentEdits";
+    static inline constexpr auto FORMAT_VERSION_ATTR = "uzxFormatVersion";
+    static inline constexpr auto TUNE_FILES_TIME_ATTR = "tuneFilesTime";
 }
 
 String getDefaultEditFileSuffix() {
-    switch (MoToolApp::getApp().getTarget()) {
+    switch (MoToolApp::getTarget()) {
         case MoToolApp::Target::uZXStudio:
         case MoToolApp::Target::uZXTuning:
         case MoToolApp::Target::uZXPlayer:
@@ -28,48 +32,93 @@ String getAppFileGlob() {
     return "*" + getDefaultEditFileSuffix();
 }
 
-static inline MoTool::PropertyStorage& getMoToolPropertyStorage() {
-    auto e = te::Engine::getEngines()[0];
-    jassert (e != nullptr);
-    auto casted = dynamic_cast<MoTool::PropertyStorage*>(&e->getPropertyStorage());
-    jassert(casted != nullptr);
-    return *casted;
-}
-
-File getRecentEditsDirectory() {
-    auto& storage = getMoToolPropertyStorage();
-    return storage.getDefaultLoadSaveDirectory("edits");
+File getRecentEditsDirectory(te::PropertyStorage& storage) {
+    // The nearest folder that exists: the default one is made only by a first Save As, and JUCE's own file
+    // dialog, which Linux uses without zenity or kdialog, puts a missing folder's name in its file name box
+    auto dir = storage.getDefaultLoadSaveDirectory("edits");
+    while (! dir.isDirectory() && dir.getParentDirectory() != dir)
+        dir = dir.getParentDirectory();
+    return dir;
 }
 
 static String getAppName() {
     return MoToolApp::getApp().getApplicationName();
 }
 
-static File getTempEditsLocation() {
-    auto d = File::getSpecialLocation(File::tempDirectory).getChildFile(getAppName() + " Edits");
+File getWorkingEditsLocation(te::PropertyStorage& storage) {
+    auto d = MoTool::PropertyStorage::getAppDataFolder(storage.getApplicationName()).getChildFile("Edits");
     d.createDirectory();
     return d;
 }
 
-void setRecentEditsDirectory(const File& fileOrDir) {
-    if (fileOrDir.isDirectory()) {
-        if(fileOrDir != getTempEditsLocation())
-            getMoToolPropertyStorage().setDefaultLoadSaveDirectory("edits", fileOrDir);
-    } else {
-        if (fileOrDir.getParentDirectory() != getTempEditsLocation())
-            getMoToolPropertyStorage().setDefaultLoadSaveDirectory("edits", fileOrDir.getParentDirectory());
-    }
+static bool isInWorkingEdits(te::PropertyStorage& storage, const File& f) {
+    const auto location = getWorkingEditsLocation(storage);
+    return f == location || f.isAChildOf(location);
 }
 
-bool isTempEdit(te::Edit& edit) {
-    return te::EditFileOperations(edit).getEditFile().getParentDirectory() == getTempEditsLocation();
+void setRecentEditsDirectory(te::PropertyStorage& storage, const File& fileOrDir) {
+    const auto dir = fileOrDir.isDirectory() ? fileOrDir : fileOrDir.getParentDirectory();
+    if (! isInWorkingEdits(storage, dir))
+        storage.setDefaultLoadSaveDirectory("edits", dir);
+}
+
+bool isWorkingEdit(te::Edit& edit) {
+    // Not through te::EditFileOperations: a temporary one re-reads the whole edit file, and the File menu asks this
+    return isInWorkingEdits(edit.engine.getPropertyStorage(), edit.editFileRetriever());
+}
+
+static File getTuneEditDir(te::PropertyStorage& storage, const Array<File>& tuneFiles) {
+    StringArray paths;
+    for (const auto& f : tuneFiles)
+        paths.add(f.getFullPathName());
+    paths.sort(false);
+    return getWorkingEditsLocation(storage).getChildFile(String::toHexString(paths.joinIntoString("\n").hashCode64()));
+}
+
+File getTuneEditFile(te::PropertyStorage& storage, const Array<File>& tuneFiles, const String& name) {
+    return getTuneEditDir(storage, tuneFiles).getChildFile(File::createLegalFileName(name) + getDefaultEditFileSuffix());
+}
+
+static int64 getNewestTime(const Array<File>& files) {
+    int64 newest = 0;
+    for (const auto& f : files)
+        newest = std::max(newest, f.getLastModificationTime().toMilliseconds());
+    return newest;
+}
+
+void stampTuneFiles(te::Edit& edit, const Array<File>& tuneFiles) {
+    // Not the edit file's own time: every open saves it
+    edit.state.setProperty(TUNE_FILES_TIME_ATTR, getNewestTime(tuneFiles), nullptr);
+}
+
+bool isTuneEditCurrent(const File& tuneEdit, const Array<File>& tuneFiles) {
+    if (! tuneEdit.existsAsFile())
+        return false;
+    auto root = XmlDocument(tuneEdit).getDocumentElement(true);
+    return root != nullptr
+           && root->getStringAttribute(TUNE_FILES_TIME_ATTR).getLargeIntValue() == getNewestTime(tuneFiles);
+}
+
+void pruneTuneEdits(te::PropertyStorage& storage, int keep) {
+    // By the edit inside: saving it in place may leave its folder's own time as it was
+    std::vector<std::pair<Time, File>> dirs;
+    for (const auto& dir : getWorkingEditsLocation(storage).findChildFiles(File::findDirectories, false)) {
+        Time newest;
+        for (const auto& f : dir.findChildFiles(File::findFiles, false))
+            newest = std::max(newest, f.getLastModificationTime());
+        dirs.emplace_back(newest, dir);
+    }
+    if (std::ssize(dirs) <= keep)
+        return;
+    std::ranges::sort(dirs, std::greater<>{}, &std::pair<Time, File>::first);
+    for (size_t i = static_cast<size_t>(keep); i < dirs.size(); ++i)
+        dirs[i].second.deleteRecursively();
 }
 
 File suffestSaveAsFileName(te::Edit& edit) {
-    auto efo = te::EditFileOperations(edit);
-    auto currentFile = efo.getEditFile();
+    auto currentFile = edit.editFileRetriever();
 
-    File defaultLocation = !isTempEdit(edit) && currentFile.existsAsFile()
+    File defaultLocation = !isWorkingEdit(edit) && currentFile.existsAsFile()
                                ? currentFile.getParentDirectory()
                                : File::getSpecialLocation(File::userDocumentsDirectory)
                                      .getChildFile(getAppName());
@@ -80,10 +129,9 @@ File suffestSaveAsFileName(te::Edit& edit) {
     return newEditName;
 }
 
-StringArray getRecentEdits() {
+StringArray getRecentEdits(te::PropertyStorage& storage) {
     StringArray files;
-    auto& storage = getMoToolPropertyStorage();
-    files.addTokens(storage.getCustomProperty("recentEdits").toString(), ";", {});
+    files.addTokens(storage.getPropertiesFile().getValue(RECENT_EDITS_KEY), ";", {});
     files.trim();
     files.removeEmptyStrings();
 
@@ -99,13 +147,17 @@ StringArray getRecentEdits() {
     return files;
 }
 
-void addToRecentEdits(const File& f) {
-    auto files = getRecentEdits();
+void addToRecentEdits(te::PropertyStorage& storage, const File& f) {
+    auto files = getRecentEdits(storage);
 
     files.removeString(f.getFullPathName());
     files.insert(0, f.getFullPathName());
 
-    getMoToolPropertyStorage().setCustomProperty("recentEdits", files.joinIntoString(";"));
+    storage.getPropertiesFile().setValue(RECENT_EDITS_KEY, files.joinIntoString(";"));
+}
+
+void clearRecentEdits(te::PropertyStorage& storage) {
+    storage.getPropertiesFile().removeValue(RECENT_EDITS_KEY);
 }
 
 File findRecentEditInDir(const File& dir, const String& fileGlob) {
@@ -118,8 +170,8 @@ File findRecentEditInDir(const File& dir, const String& fileGlob) {
     return {};
 }
 
-File getRecentEditFile() {
-    auto recent = getRecentEdits();
+static File getRecentEditFile(te::PropertyStorage& storage) {
+    auto recent = getRecentEdits(storage);
     // fins first existing file in recent edits
     for (auto& f : recent) {
         File file(f);
@@ -128,7 +180,7 @@ File getRecentEditFile() {
         }
     }
     // otherwise look in recent edits directory
-    auto f = findRecentEditInDir(getTempEditsLocation(), getAppFileGlob());
+    auto f = findRecentEditInDir(getWorkingEditsLocation(storage), getAppFileGlob());
 
     if (f.existsAsFile()) {
         return f;
@@ -137,14 +189,14 @@ File getRecentEditFile() {
     }
 }
 
-File getTempEditFile() {
-    return getTempEditsLocation().getNonexistentChildFile("Unnamed", getDefaultEditFileSuffix(), false);
+File getUnnamedEditFile(te::PropertyStorage& storage) {
+    return getWorkingEditsLocation(storage).getNonexistentChildFile("Unnamed", getDefaultEditFileSuffix(), false);
 }
 
-File getStartupEditFile() {
-    auto f = getRecentEditFile();
+File getStartupEditFile(te::PropertyStorage& storage) {
+    auto f = getRecentEditFile(storage);
     if (!f.existsAsFile()) {
-        f = getTempEditFile();
+        f = getUnnamedEditFile(storage);
     }
     return f;
 }
@@ -159,26 +211,53 @@ File getRendersDirectory(te::Edit& edit) {
     return rendersDir;
 }
 
+int readEditFormatVersion(const File& editFile) {
+    // The root element alone: the version sits on EDIT, no need to parse the whole edit
+    auto root = XmlDocument(editFile).getDocumentElement(true);
+    return root != nullptr ? root->getIntAttribute(FORMAT_VERSION_ATTR) : 0;
+}
+
+void stampEditFormatVersion(te::Edit& edit) {
+    edit.state.setProperty(FORMAT_VERSION_ATTR, editFormatVersion, nullptr);
+}
+
+static void makeMostRecent(te::Edit& edit, const File& file) {
+    addToRecentEdits(edit.engine.getPropertyStorage(), file);
+    setRecentEditsDirectory(edit.engine.getPropertyStorage(), file);
+}
+
 bool saveEdit(te::Edit& edit, bool warnOfFailure, bool forceSaveEvenIfNotModified, bool offerToDiscardChanges) {
     auto efo = te::EditFileOperations(edit);
-    if (efo.save(warnOfFailure, forceSaveEvenIfNotModified, offerToDiscardChanges)) {
-        addToRecentEdits(efo.getEditFile());
-        setRecentEditsDirectory(efo.getEditFile());
-        return true;
-    }
-    return false;
+    // ponytail: the callback runs before save() returns unless offerToDiscardChanges asks a
+    // question; no caller passes true. Make saveEdit take a callback if one ever does.
+    jassert(!offerToDiscardChanges);
+    bool saved = false;
+    efo.save(warnOfFailure, forceSaveEvenIfNotModified, offerToDiscardChanges, [&saved](bool ok) { saved = ok; });
+    if (saved)
+        makeMostRecent(edit, efo.getEditFile());
+    return saved;
+}
+
+void autoSaveEdit(te::Edit& edit) {
+    if (edit.editFileRetriever() == File())
+        return;
+    // Not save() with force off: it writes a temporary copy next to the file even when nothing changed
+    if (isWorkingEdit(edit) || edit.hasChangedSinceSaved())
+        saveEdit(edit, true, true, false);
+    else
+        makeMostRecent(edit, edit.editFileRetriever());
 }
 
 bool saveEditAs(te::Edit& edit, const File& file) {
     auto efo = te::EditFileOperations(edit);
-    if (efo.saveAs(file)) {
+    // Overwriting is forced: the file chooser has already asked, and the engine's own prompt is async.
+    bool saved = false;
+    efo.saveAs(file, true, [&saved](bool ok) { saved = ok; });
+    if (saved) {
         edit.editFileRetriever = [file] { return file; };
-
-        addToRecentEdits(file);
-        setRecentEditsDirectory(file);
-        return true;
+        makeMostRecent(edit, file);
     }
-    return false;
+    return saved;
 }
 
 bool saveEditAsWithDialog(te::Edit& edit) {
@@ -187,8 +266,7 @@ bool saveEditAsWithDialog(te::Edit& edit) {
     juce::FileChooser fc("Save As...", newEditName, getAppFileGlob());
     if (fc.browseForFileToSave(false)) {
         auto savedFile = fc.getResult().withFileExtension(getDefaultEditFileSuffix());
-        saveEditAs(edit, savedFile);
-        return true;
+        return saveEditAs(edit, savedFile);
     }
     return false;
 }

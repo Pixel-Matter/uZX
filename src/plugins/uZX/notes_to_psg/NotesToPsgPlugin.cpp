@@ -6,14 +6,65 @@ namespace MoTool::uZX {
 
 
 //==============================================================================
+/** The first AY chip after the plugin in its list, as its state in the edit, so a chip whose plugin
+    object is not created yet counts as well. Without one, a state that has nothing set. */
+static ValueTree findChipAfter(const ValueTree& pluginState) {
+    const auto list = pluginState.getParent();
+    for (int i = list.indexOf(pluginState) + 1; i < list.getNumChildren(); ++i)
+        if (const auto p = list.getChild(i);
+            p.hasType(te::IDs::PLUGIN) && p[te::IDs::type].toString() == AYChipPlugin::xmlTypeName)
+            return p;
+    return {};
+}
+
+static double clockOf(const ValueTree& chip) {
+    return static_cast<double>(chip.getProperty(IDs::clock, AYChipPlugin::defaultClockMhz)) * MHz;
+}
+
+// ponytail: the layout as stored; an automated layout is not followed until something needs it
+static std::array<double, 3> channelPansOf(const ValueTree& chip) {
+    return channelPans(chip.hasProperty(IDs::layout) ? VariantConverter<ChannelsLayout>::fromVar(chip[IDs::layout])
+                                                     : ChannelsLayout(AYChipPlugin::defaultLayout));
+}
+
+void NotesToPsgPlugin::ChipWatcher::watch(ValueTree newList) {
+    list.removeListener(this);
+    list = std::move(newList);
+    list.addListener(this);
+}
+
+void NotesToPsgPlugin::ChipWatcher::valueTreePropertyChanged(ValueTree&, const Identifier& id) {
+    if (id == IDs::clock || id == IDs::layout)
+        plugin.followChip();
+}
+
+void NotesToPsgPlugin::ChipWatcher::valueTreeChildAdded(ValueTree& parent, ValueTree&) {
+    if (parent == list)
+        plugin.followChip();
+}
+
+void NotesToPsgPlugin::ChipWatcher::valueTreeChildRemoved(ValueTree& parent, ValueTree&, int) {
+    if (parent == list)
+        plugin.followChip();
+}
+
+void NotesToPsgPlugin::ChipWatcher::valueTreeChildOrderChanged(ValueTree& parent, int, int) {
+    if (parent == list)
+        plugin.followChip();
+}
+
+//==============================================================================
 const char* NotesToPsgPlugin::xmlTypeName = "uzxmidi2psg";
 
 NotesToPsgPlugin::NotesToPsgPlugin(te::PluginCreationInfo info)
     : MidiFxPluginBase<NotesToPsgMapper>(info, transformer)
+    , chipClock_(clockOf(findChipAfter(state)))
 {
     staticParams.referTo(state, getUndoManager());
+    chipWatcher.watch(state.getParent());
 
     midiEffect.setBaseChannel(static_cast<int>(staticParams.baseMidiChannel.getStoredValue()));
+    midiEffect.setChannelPans(channelPansOf(findChipAfter(state)));
 }
 
 NotesToPsgPlugin::~NotesToPsgPlugin() {
@@ -32,7 +83,6 @@ void NotesToPsgPlugin::midiPanic() {
 }
 
 void NotesToPsgPlugin::reset() {
-    midiEffect.clearOutput();
     midiEffect.reset();
 }
 
@@ -49,6 +99,22 @@ void NotesToPsgPlugin::restorePluginStateFromValueTree(const ValueTree& v) {
 std::unique_ptr<te::Plugin::EditorComponent> NotesToPsgPlugin::createEditor() {
     return nullptr;
     // return std::make_unique<NotesToPsgPluginEditor>(NotesToPsgPlugin::Ptr(this));
+}
+
+void NotesToPsgPlugin::valueTreeParentChanged(ValueTree& v) {
+    MidiFxPluginBase<NotesToPsgMapper>::valueTreeParentChanged(v);
+    chipWatcher.watch(state.getParent());
+    followChip();
+}
+
+void NotesToPsgPlugin::followChip() {
+    const auto chip = findChipAfter(state);
+    midiEffect.setChannelPans(channelPansOf(chip));
+    const auto clock = clockOf(chip);
+    if (exactlyEqual(clock, chipClock_))
+        return;
+    chipClock_ = clock;
+    recreateTuningSystem();
 }
 
 void NotesToPsgPlugin::valueTreeChanged() {
@@ -72,11 +138,8 @@ void NotesToPsgPlugin::valueTreePropertyChanged(ValueTree& v, const Identifier& 
 }
 
 void NotesToPsgPlugin::updateParams() {
-    // first reset to clear state and to silence any hanging notes
-    reset();
+    // Silences any hanging notes as well
     midiEffect.setBaseChannel(static_cast<int>(staticParams.baseMidiChannel.getStoredValue()));
-    // then reset again to init
-    reset();
 }
 
 void NotesToPsgPlugin::recreateTuningSystem() {
@@ -89,7 +152,11 @@ void NotesToPsgPlugin::recreateTuningSystem() {
         // .scaleType = scaleType
     };
 
-    setTuningSystem(makeBuiltinTuning(options));
+    std::shared_ptr<TuningSystem> tuning = makeBuiltinTuning(options);
+    // A tuning by pitch is computed for the chip's clock; a tracker table's periods are the same on any clock
+    if (dynamic_cast<AutoTuning*>(tuning.get()) != nullptr)
+        tuning->setClockFrequency(chipClock_);
+    setTuningSystem(std::move(tuning));
 }
 
 TuningSystem& NotesToPsgPlugin::getTuningSystem() const {
@@ -99,12 +166,6 @@ TuningSystem& NotesToPsgPlugin::getTuningSystem() const {
 void NotesToPsgPlugin::setTuningSystem(std::shared_ptr<TuningSystem> tuningSystem) {
     jassert(tuningSystem != nullptr);
     midiEffect.setTuningSystem(std::move(tuningSystem));
-    auto& tuning = midiEffect.getTuningSystem();
-
-    // TODO maybe invert dependency?
-    if (auto* ayPlugin = findPluginAfter<AYChipPlugin>()) {
-        ayPlugin->staticParams.chipClock.setStoredValue(tuning.getClockFrequency() / MHz);
-    }
     sendChangeMessage();
 }
 

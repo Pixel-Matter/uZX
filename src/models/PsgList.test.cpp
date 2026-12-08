@@ -5,7 +5,7 @@
 #include "formats/psg/PsgData.h"
 #include "PsgClip.h"
 #include "PsgList.h"
-#include "PsgMidi.h"
+#include "PsgCC.h"
 #include "PsgParameter.h"
 
 namespace MoTool::Tests {
@@ -39,7 +39,7 @@ public:
 
             auto edit = Edit::createSingleTrackEdit(engine);
             PsgList psgList;
-            psgList.loadFrom(data, *edit, nullptr);
+            psgList.loadFrom(data, *edit, {}, nullptr);
 
             auto& frames = psgList.getFrames();
             expectEquals(int(frames.size()), 3, "Should have 3 non-empty frames");
@@ -97,7 +97,7 @@ public:
 
             auto edit = Edit::createSingleTrackEdit(engine);
             PsgList psgList;
-            psgList.loadFrom(data, *edit, nullptr);
+            psgList.loadFrom(data, *edit, {}, nullptr);
 
             auto& frames = psgList.getFrames();
             expectEquals(int(frames.size()), 2, "Should have 2 frames");
@@ -126,7 +126,7 @@ public:
 
             auto edit = Edit::createSingleTrackEdit(engine);
             PsgList psgList;
-            psgList.loadFrom(data, *edit, nullptr);
+            psgList.loadFrom(data, *edit, {}, nullptr);
 
             auto& frames = psgList.getFrames();
             expectEquals(int(frames.size()), 3, "Should have 3 non-empty frames");
@@ -158,7 +158,7 @@ public:
 
             auto edit = Edit::createSingleTrackEdit(engine);
             PsgList original;
-            original.loadFrom(data, *edit, nullptr);
+            original.loadFrom(data, *edit, {}, nullptr);
 
             // Copy the ValueTree state (simulates saving/loading a file)
             auto stateCopy = original.state.createCopy();
@@ -231,6 +231,81 @@ public:
                 expectEquals(int(f.getRaw(PsgParamType::VolumeB)), 8, "addFrame F2: VolumeB accumulated=8");
             }
         }
+
+        beginTest("Every parameter survives a text round trip; absent and unknown properties are ignored");
+        {
+            PsgParamFrameData all;
+            for (size_t t = 0; t < PsgParamType::size(); ++t)
+                all.set(PsgParamType(static_cast<int>(t)), static_cast<uint16>(t + 1));
+            PsgParamFrameData zeroB;
+            zeroB.set(PsgParamType::VolumeB, 0);
+
+            PsgList original;
+            original.addFrameEvent(0, all, nullptr);
+            original.addFrameEvent(1, zeroB, nullptr);
+
+            // XML turns every property into a string, as a saved project does.
+            auto reloaded = ValueTree::fromXml(original.state.toXmlString());
+            reloaded.getChild(1).setProperty("unknown", 7, nullptr);
+            PsgList loaded(reloaded, nullptr);
+
+            const auto& frames = loaded.getFrames();
+            expectEquals(frames.size(), 2);
+            for (size_t t = 0; t < PsgParamType::size(); ++t) {
+                const PsgParamType type(static_cast<int>(t));
+                const auto label = String(std::string(type.getLabel()));
+                expect(frames[0]->getData().isSet(type), label + " should be set");
+                expectEquals(int(frames[0]->getData().getRaw(type)), int(t) + 1, label);
+            }
+            const auto& s0 = frames[0]->state;
+            for (int i = 0; i < s0.getNumProperties(); ++i)
+                expect(! s0[s0.getPropertyName(i)].isString(), s0.getPropertyName(i).toString() + " should load as a number");
+
+            const auto& f1 = frames[1]->getData();
+            expect(f1.isSet(PsgParamType::VolumeB) && f1.getRaw(PsgParamType::VolumeB) == 0,
+                   "A zero value is stored, not dropped");
+            expect(! f1.isSet(PsgParamType::VolumeA), "An absent property stays unset");
+            expectEquals(int(f1.getRaw(PsgParamType::VolumeA)), 1, "An absent property inherits the previous value");
+        }
+
+        beginTest("Frame tree changes, undo included, rebuild accumulated state and advance the data version");
+        {
+            UndoManager um;
+            PsgList psg;
+            PsgParamFrameData volumeA, volumeB;
+            volumeA.set(PsgParamType::VolumeA, 10);
+            volumeB.set(PsgParamType::VolumeB, 8);
+            psg.addFrameEvent(0, volumeA, nullptr);
+            psg.addFrameEvent(2, volumeB, nullptr);
+            expectEquals(int(psg.getFrames()[1]->getData().getRaw(PsgParamType::VolumeA)), 10);
+
+            auto version = psg.getDataVersion();
+            expectEquals(psg.getDataVersion(), version, "Reading does not advance the version");
+
+            um.beginNewTransaction();
+            psg.state.removeChild(psg.getFrames()[0]->state, &um);
+            expect(psg.getDataVersion() != version, "Removing a frame advances the version");
+            expectEquals(psg.getNumFrames(), 1);
+            expectEquals(int(psg.getFrames()[0]->getData().getRaw(PsgParamType::VolumeA)), 0,
+                         "A removed frame's value is no longer inherited");
+
+            version = psg.getDataVersion();
+            um.undo();
+            expect(psg.getDataVersion() != version, "Undo advances the version");
+            expectEquals(psg.getNumFrames(), 2);
+            expectEquals(int(psg.getFrames()[1]->getData().getRaw(PsgParamType::VolumeA)), 10,
+                         "Undo restores the inherited value");
+
+            psg.getFrames()[0]->state.removeProperty(IDs::va, nullptr);
+            expect(! psg.getFrames()[0]->getData().isSet(PsgParamType::VolumeA), "A removed property is no longer set");
+            expectEquals(int(psg.getFrames()[1]->getData().getRaw(PsgParamType::VolumeA)), 0,
+                         "A removed property is no longer inherited");
+
+            psg.getFrames()[0]->state.setProperty(IDs::i, 5, nullptr);  // move the first frame after B
+            expect(psg.getFrames()[0]->getData().isSet(PsgParamType::VolumeB), "Moving a frame re-sorts the list");
+            expectEquals(int(psg.getFrames()[1]->getData().getRaw(PsgParamType::VolumeB)), 8,
+                         "The moved frame inherits from the frames now before it");
+        }
     }
 };
 
@@ -243,6 +318,33 @@ public:
 
     void runTest() override {
         auto& engine = *te::Engine::getEngines()[0];
+
+        beginTest("A clip's first frame sends the envelope shape without restarting the envelope");
+        {
+            // A clip cut from a tune where an envelope note sounds across the cut
+            PsgData data {
+                {
+                    {{PsgRegType::VolumeA, 16}},       // F0: no write of the shape
+                    {{PsgRegType::EnvelopeShape, 8}},  // F1: a write
+                },
+                {50.0, 1}
+            };
+            auto edit = Edit::createSingleTrackEdit(engine);
+            auto* clip = dynamic_cast<PsgClip*>(CustomClip::insertClipWithState(*te::getAudioTracks(*edit)[0], {}, {},
+                CustomClip::Type::psg, {{0_tp, 4_td}, {}}, te::DeleteExistingClips::no, false));
+            clip->getPsg().loadFrom(data, *edit, {}, nullptr);
+            const auto seq = clip->getPsg().exportToPlaybackMidiSequence(*clip, te::MidiList::TimeBase::seconds);
+
+            const int channel = clip->getPsg().getMidiChannel().getChannelNumber() + 3;
+            StringArray first, second;
+            for (auto* e : seq) {
+                const auto& m = e->message;
+                if (m.getChannel() == channel && (m.getControllerNumber() == 70 || m.getControllerNumber() == 83))
+                    (m.getTimeStamp() < 0.01 ? first : second).add(String(m.getControllerNumber()) + "=" + String(m.getControllerValue()));
+            }
+            expectEquals(first.joinIntoString(" "), String("70=0"), "the shape as a value");
+            expectEquals(second.joinIntoString(" "), String("70=8 83=1 83=0"), "a write restarts");
+        }
 
         beginTest("exportToPlaybackMidiSequence emits all params at time 0");
         {
@@ -264,7 +366,7 @@ public:
             auto* psgClip = dynamic_cast<PsgClip*>(clip);
             expect(psgClip != nullptr, "PsgClip created");
 
-            psgClip->getPsg().loadFrom(data, *edit, nullptr);
+            psgClip->getPsg().loadFrom(data, *edit, {}, nullptr);
 
             auto seq = psgClip->getPsg().exportToPlaybackMidiSequence(
                 *psgClip, te::MidiList::TimeBase::seconds);
@@ -348,6 +450,24 @@ public:
                                       "Frames per beat should match 50 fps at 120 BPM");
             expectWithinAbsoluteError(clip->getPsg().getEffectiveFps(*clip), 50.0, 1.0e-9,
                                       "Imported PSG should initially play at its source frame rate");
+        }
+
+        beginTest("A clip imported away from time zero takes its frames per beat from the tempo at its start");
+        {
+            auto edit = Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);
+            edit->tempoSequence.insertTempo(BeatPosition::fromBeats(8), 150.0, 0.0f);  // at 4 s
+
+            auto data = makeOffGridFrameData();
+            data.options.frameRate = 60.0;
+            auto track = getAudioTracks(*edit)[0];
+            auto early = PsgClip::insertTo(*track, data, {{0_tp, 4_td}, {}}, "early");
+            auto late = PsgClip::insertTo(*track, data, {{8_tp, 4_td}, {}}, "late");
+
+            expectWithinAbsoluteError(early->getPsg().getFramesPerBeat(), 30.0, 1.0e-9, "60 fps at 120 BPM");
+            expectWithinAbsoluteError(late->getPsg().getFramesPerBeat(), 24.0, 1.0e-9, "60 fps at 150 BPM");
+            expectWithinAbsoluteError(late->getPsg().getEffectiveFps(*late), 60.0, 1.0e-9,
+                                      "The clip plays at its source rate where it starts");
         }
 
         beginTest("Imported PSG frames store only frame indices");

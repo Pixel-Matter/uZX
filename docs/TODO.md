@@ -1,40 +1,40 @@
-# µZX Development TODO
+# μZX Development TODO
 
-Granular tasks and implementation notes for µZX Studio and the shared engine. Player priorities are in [ROADMAP.md](ROADMAP.md); finished work goes to [CHANGELOG.md](../CHANGELOG.md).
+Granular open tasks for μZX Studio and the shared engine. Player priorities are in [ROADMAP.md](ROADMAP.md). A finished task is deleted here; what it changed for users goes to [CHANGELOG.md](../CHANGELOG.md).
+
+## Refactoring
+
+No open findings. [refactoring.md](refactoring.md) holds the review's scope and its deferred notes; new findings are listed here by their number there.
+
+## Design tokens
+
+The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAndFeel.h`: colours by role, a type scale of point heights, gaps named by what they separate. Studio-only views and the dialogs still set their own numbers.
+
+- [ ] Spacing in Studio's views to `Space`: Tempo Inspector, the tuning picker (`TuningPickerComponent`, about 15 layout numbers), the PSG parameter editor and details panel, the NotesToPsg, ChipInstrument and Scope plugin UIs, the generic plugin adapters
+- [ ] Spacing and type in the dialogs and windows: Render Video, Audio Settings, Tuning (`TuningPreview`, `TuningPreviewGrid`), About, Update, Progress
+- [ ] Labels and text editors that set no font get JUCE's height 15 (em 12.4, between `body` and `menu`): give them `Fonts::body` through `MoLookAndFeel`
+- [ ] Fonts sized by layout instead of the scale: `LabeledSlider` and `ComboBox` labels (`withPointHeight(labelHeight)`), note-lane names (`jmin(11, noteHeight - 2)`, or 9), the progress bar's text (`height * 0.6`); snap them with `Fonts::fit` or give each a step
+- [ ] Studio's track header: the name row's `8 + font height` and the 20 px buttons, on the grid
+- [ ] Control heights: rows and buttons are 16, 18, 20, 24, 28, 32 or 40, chosen per file; name the few the UI needs next to `Space`
+- [ ] `gui/nodes`, not compiled, draws with JUCE's named colours and literal sizes: move it to the tokens when it comes back
 
 ## Arranger mode
 
-- [x] Bug with playhead in uZX Studio (not in uZX Player) — root cause: failed audio device freezes audible time; now detected with an error alert + Audio Settings
-- [x] Timecode switching (frames, seconds, bars/beats)
-- [x] Ruler respects timecode format
-- [x] Grid respect new timecode format with beats and frames
-- [x] FPS editing of timecode or of a separate edit FPS setting
-- [x] Ruler timecode is saved with the edit
-- [x] Grid level 0 subdivisions are strange
-- [x] Playhead snaps to grid
-- [x] Pos readout/editing in current timecode formats
 - [ ] Double timecode
 - [ ] Double ruler (second is below the timeline)
-- [x] Better BPM editing
-- [x] Clip names are visible on audio and MIDI clips (PSG clips show them)
 - [ ] Virtual MIDI keyboard (see audio plugin host)
-- [ ] Loop region and looped playback (Loop toggle exists, no range UI)
 - [ ] Track level knob/slider
 - [ ] Track devices intermediate level meters
 - [ ] Zoom slider
 - [ ] Moving clips around
 - [ ] Moving tracks around
 - [ ] BPM automation
-- [x] Time sig editing
 - [ ] Time sig automation
 
 ## Global
 
 - [ ] Icons (fontaudio, Font Awesome, octicons, nerd-fonts)
-- [x] CPU usage meters (DSP and GUI, in the transport bar)
-- [ ] Hide the MIDI Logger debug plugin from the plugin list in release builds
-- [ ] Reopening the project that is already open (Open Recent item 0, drop of the current .uzx) loses unsaved changes: `setEdit` saves the old edit, then force-saves the stale freshly loaded copy over it; both edits share a project ID, so deleting the old temp folder also wipes the new one's
-- [ ] A second Player instance fully initialises and saves the shared startup edit before quitting (`moreThanOneInstanceAllowed` is checked after the `MoToolApp` constructor)
+- [ ] Undoing a plugin deletion loses its MIDI CC mappings: the deletion removes them from `ParameterControlMappings` in memory, the restored plugin is a new object that is not mapped again, and the next save drops them from the project
 - [ ] Crash audit leftover, not exercised live: quit while a render progress dialog is up (Studio)
 - [ ] Device UIs register themselves from static objects (`REGISTER_PLUGIN_UI_ADAPTER`), which the linker drops from the `motool_common` static library unless each platform links all of it (`-force_load`, `/WHOLEARCHIVE`, `--whole-archive`; Linux lacked it until the level meter showed as a generic plugin). Replace the three flags with one of:
   - an OBJECT library: every object is always linked, no platform flags
@@ -50,33 +50,26 @@ Granular tasks and implementation notes for µZX Studio and the shared engine. P
   - [ ] Envelope visualization/editing (ADSR, Steps, LFO)
   - [ ] ampVelocity
   - [ ] Snap to envelope period (tune2env)
-  - [ ] LFO for pitch, amp, noise, shape
-- [ ] MPE on MIDI output: send pitch bend on note channel via MPEChannelAssigner
-- [ ] Tests on ChipInstrumentVoice and everything else
+  - [ ] LFO for noise, shape (pitch and amp are the vibrato and the tremolo)
+- [ ] Tests on the instrument's plugin and its controls (the voice and its patch are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
-- [ ] Modifiers: ADSR, LFO, Random, MIDI CC, Keyfollow, Sidechain
+- [ ] Modifiers: Steps, Random, MIDI CC, Keyfollow, Sidechain, and targets beyond pitch and level (ADSR and LFO are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)
 - [ ] Keyfollow modifier for pitchBendRange (chord starts out of tune, then goes to tune)
 
 ## MIDI to PSG Plugin
 
 - [ ] UI for MIDI to PSG plugin with tuning editor button
 - [ ] Sync tuning scale with Edit scales and keys
-- [ ] Thread safety (crash risk): `NotesToPsgMapper::setTuningSystem` / `reset` / `setBaseChannel` run on the message thread without a lock while the audio thread uses `tuning_`, `midiBuffer_` and `voices_[channel - baseChannel_]` — use-after-free of the old `TuningSystem`, concurrent `juce::Array` writes, out-of-range voice index. Easiest to hit in uZXTuning by changing root/A4/clock/table while a scale plays
-- [ ] Out-of-window MIDI is passed through with its timestamp and then merged again with an offset, roughly doubling it (`NotesToPsgMapper.cpp:298-299, 346, 352`); the AY plugin now clamps, but the mapper is still wrong
 
 ## PSG Clip / PSG data
 
-- [x] Send initial PSG state on play start (noise-on bug when not in PSG file)
-- [ ] PSG export
+- [ ] PSG export of PSG clips and whole projects (Track → Render to PSG covers a track with MIDI to PSG)
 - [ ] Route every tempo change through `PsgTiming::setTempoBpmRetimingFrames` — today only `PsgTiming::setFramesPerBeat` / `setBpmSnappedToFrames` (the transport bar's FPB and BPM boxes) rescale `framesPerBeat`; tempo edits from any other path (Tracktion tempo editing, future tempo track/automation) skip preserve-timing compensation
-- [ ] `PsgList::loadFrom` should not write edit-wide project fps (`Helpers::setProjectFps`) — move that decision to the import caller (clip/controller)
-- [ ] `PsgList::loadFrom` derives `framesPerBeat` from the beat length at 0, while migration uses the clip start — use the clip start in both
-- [ ] PSG pause runs (`FE xx`, up to 1,020 empty frames per 2 bytes) can exhaust memory on a crafted file of a few MB; past 2³¹ frames `static_cast<int>(i)` in `PsgList.cpp:533` overflows — cap total frames
 
 ## AY Chip Emulator plugin
 
-- [ ] Timer fx support (for TAYM import/export)
+- [ ] TAYM export, and timer effects as an instrument voice; what exists is in [timer-fx.md](design/timer-fx.md)
 
 ## Tuning System
 
@@ -87,6 +80,7 @@ Granular tasks and implementation notes for µZX Studio and the shared engine. P
 - [ ] Show defined notes in the grid
 - [ ] Show VT tracker notes range
 - [ ] Auto-tune to note (adjust A4 or clock frequency)
+- [ ] Custom note tables from Vortex Tracker modules: a `.vt2` can carry its own table (`CustomNoteTable=`, 96 periods, as Bitphase reads it; Vortex loads custom tables in its options). `TuningTable` holds any periods, but an edit stores only a `BuiltinTuningType` name, so a clip's table must be serialised with the edit first; then import sets it as the clip's table instead of detecting one.
 
 ## PSG Param Editor
 

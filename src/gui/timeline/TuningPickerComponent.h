@@ -37,7 +37,7 @@ private:
 
     te::SafeSelectable<PsgClip> clip_;
     juce::ValueTree clipState_;  // kept so the listener can be removed after the clip is gone
-    int listedDataVersion_ = -1;
+    int listedDetectionRevision_ = -1;
 
     Label tableLabel_{{}, "Tuning"};
     Label clockLabel_{{}, "Chip clock"};
@@ -47,6 +47,7 @@ private:
     ComboBox tableBox_;
     ComboBox keyBox_;
     TextButton detectedButton_{"Use detected"};
+    TextButton tablesButton_{"Tuning Tables..."};  // the tables themselves, in their own window
     std::unique_ptr<HistogramView> histogramView_;
 
     // Items are listed in detection order; the combo IDs below index into these copies,

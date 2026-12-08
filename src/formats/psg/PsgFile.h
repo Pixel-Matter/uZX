@@ -143,7 +143,7 @@ static Optional<PsgRegsFrame> readNextFrame(const uint8*& data, size_t& remainin
 
 //==============================================================================
 /**
- * PsgFile - Reader for PSG (Programmable Sound Generator) files
+ * PsgFile - Reader and writer for PSG (Programmable Sound Generator) files
  */
 class PsgFile {
 public:
@@ -153,6 +153,21 @@ public:
 
     const juce::File& getFile() const noexcept {
         return file_;
+    }
+
+    /** Frames read at most, four hours at 50 Hz: a pause adds up to 1,020 empty frames for
+        2 bytes, so a crafted file of a few MB would otherwise fill the memory. The rest is dropped. */
+    static constexpr size_t maxFrames = 4 * 60 * 60 * 50;
+
+    /** Frames a pause's count stands for: four, as the format has it. */
+    static constexpr int standardPauseFrames = 4;
+
+    /** Reads a PSG held in memory, such as one embedded in another file, in place of the file.
+        `pauseFrames` is how many frames each count of a pause stands for: some writers mean one.
+        Returns false if it holds nothing playable; a damaged tail is dropped as ensureRead() drops it. */
+    bool readFrom(const void* data, size_t size, int pauseFrames = standardPauseFrames) {
+        parse(static_cast<const uint8*>(data), size, pauseFrames);
+        return ! psgData_.isEmpty();
     }
 
     /** Reads the file once. Returns false if it holds nothing playable: missing, not a
@@ -190,9 +205,7 @@ private:
         @returns true if the stream was read successfully
     */
     bool read() {
-        psgData_.clear();
-
-        using namespace PsgFileHelpers;
+        psgData_ = {};
 
         FileInputStream sourceStream(file_);
         MemoryBlock data;
@@ -202,19 +215,28 @@ private:
         if (!sourceStream.readIntoMemoryBlock(data, maxSensibleMidiFileSize))
             return false;
 
-        auto remaining = data.getSize();
-        auto d = static_cast<const uint8*> (data.getData());
+        return parse(static_cast<const uint8*> (data.getData()), data.getSize());
+    }
+
+    /** Parses a PSG's bytes into the data. @returns true if all of them were read */
+    bool parse(const uint8* d, size_t remaining, int pauseFrames = standardPauseFrames) {
+        psgData_ = {};
+
+        using namespace PsgFileHelpers;
 
         const auto header = parsePsgHeader(d, remaining);
         if (!header.hasValue())
             return false;
 
         header_ = *header;
+        // Version 10 and later give the interrupt rate; older files play at 50 Hz
+        if (header->version >= 10 && header->interruptRate > 0)
+            psgData_.options.frameRate = header->interruptRate;
         d += header->bytesRead;
         remaining -= (size_t) header->bytesRead;
 
         bool expectFrame = false;
-        while (remaining > 0) {
+        while (remaining > 0 && psgData_.frames.size() < maxFrames) {
             if (expectFrame) {
                 // auto oldRemaining = remaining;
                 const auto frame = readNextFrame(d, remaining);
@@ -234,8 +256,8 @@ private:
                 const auto pause = tryRead<uint8>(d, remaining);
                 if (!pause.hasValue())
                     return false;
-                // add pause * 4 empty frames
-                for (int i = 0; i < *pause * 4; ++i) {
+                // a pause of that many empty frames
+                for (int i = 0; i < *pause * pauseFrames; ++i) {
                     psgData_.frames.push_back({});
                 }
                 // The next interrupt starts with its own 0xFF marker. Register pairs that
@@ -256,15 +278,47 @@ private:
                 return false;
             }
         }
-        return true;
+        psgData_.frames.resize(std::min(psgData_.frames.size(), maxFrames));  // a pause can overshoot
+        return remaining == 0;
     }
 
-    /** Writes the PSG data as a PSG file.
-        @param destStream        the destination stream
-        @returns true if the operation succeeded.
+public:
+    /** Writes the data as a PSG file of version 10, which carries the frame rate: each frame as its
+        marker and the registers it sets. Frames at the end that set nothing go as a marker each for up
+        to three and a pause for the rest, so the file never ends in a marker, which not every reader
+        takes for a frame.
+        @returns true if the stream took everything.
     */
-    // TODO implement
-    bool writeTo(OutputStream& destStream) const;
+    bool writeTo(OutputStream& destStream) const {
+        const auto& frames = psgData_.frames;
+        size_t used = frames.size();
+        while (used > 0 && frames[used - 1].isEmpty())
+            --used;
+
+        const auto put = [&](int byte) { return destStream.writeByte(static_cast<char>(byte)); };
+        bool ok = destStream.write("PSG\x1A", 4) && put(10) && put(jlimit(1, 255, roundToInt(psgData_.options.frameRate)));
+        for (int i = 0; i < 10; ++i)
+            ok = ok && put(0);
+
+        for (size_t f = 0; f < used; ++f) {
+            ok = ok && put(0xFF);
+            for (size_t reg = 0; reg < PsgRegsFrame::size(); ++reg)
+                if (frames[f].mask[reg])
+                    ok = ok && put(static_cast<int>(reg)) && put(frames[f].registers[reg]);
+        }
+
+        size_t empty = frames.size() - used;
+        if (empty == 0)
+            return ok;
+        for (; empty % 4 != 0; --empty)
+            ok = ok && put(0xFF);
+        do {
+            const auto pause = std::min(empty / 4, size_t(255));
+            ok = ok && put(0xFE) && put(static_cast<int>(pause));
+            empty -= pause * 4;
+        } while (empty > 0);
+        return ok;
+    }
 
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PsgFile)

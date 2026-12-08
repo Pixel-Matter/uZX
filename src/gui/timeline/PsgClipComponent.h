@@ -1,6 +1,9 @@
 #include <JuceHeader.h>
 
+#include <optional>
+
 #include "ClipComponents.h"
+#include "NoteLanes.h"
 #include "PsgParamEditorComponent.h"
 #include "../../models/PsgClip.h"
 #include "../common/GUIPaintMeasurer.h"
@@ -10,15 +13,41 @@ namespace MoTool {
 //==============================================================================
 /** Frame hover popup text as coloured runs: A/B/C, Env and Noise as a borderless
     table with right-aligned numbers, in legend colours, half-alpha unless this frame
-    changed the value. With hex, periods and volumes are zero-padded hex. */
-std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData&, double chipClockHz, bool hex);
+    changed the value. With hex, periods and volumes are zero-padded hex. With a tuning grid, a
+    column after the Hz names the grid's note nearest each pitch and how many cents the pitch is
+    above or below it, as `F#4 +12¢`. */
+std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData&, double chipClockHz, bool hex,
+                                                      const PeriodGrid& grid = {}, struct PsgFrameColumns* columns = nullptr);
+
+/** The widths, in characters, of the columns formatPsgFrame() laid its rows out in, for rows under them. */
+struct PsgFrameColumns
+{
+    int period = 4, hz = 0, note = 0, cents = 0;
+};
+
+/** The grid's note nearest a tone period and the cents the period sounds above it (below, if negative).
+    The grid is continued by octaves past the table's ends, as the note lanes are. An empty name if the
+    grid has no notes. */
+std::pair<String, int> getNearestNote(const PeriodGrid& grid, double tonePeriod);
+
+/** The frame hover's lines for a clip's timers at a frame, as coloured runs; empty when none runs there.
+    A line for each running timer: what began this stretch of it if it began at this frame (start or mod),
+    the pitch and duty of what it writes, its base value and timer lane; then a line for each register it
+    holds, with the lane or the one value it writes. In the colour of what the timer drives, half-alpha
+    unless its command is at this frame. A timer's pitch and note stand in `columns`, under the chip's. */
+std::vector<std::pair<String, Colour>> formatTimerFrame(const ClipTimers&, int frameIndex, double chipClockHz,
+                                                        bool hex, const PeriodGrid& grid = {},
+                                                        const PsgFrameColumns& columns = {});
+
+/** Everything the frame hover says of the clip's frame sounding at `time`: where the frame is, as
+    `Time mm:ss:ff   Frame n   Bar bar.beat.frame`; the chip's rows, with the notes of the clip's tuning; then
+    its timers'. Empty before the clip's first frame. */
+std::vector<std::pair<String, Colour>> describePsgClipFrame(PsgClip&, te::TimePosition time, bool hex);
+
+/** The frame hover's popup showing these runs, sized to them. */
+std::unique_ptr<Component> createPsgFrameHover(const std::vector<std::pair<String, Colour>>& runs);
 
 //==============================================================================
-/** The header's warning when a fitted tuning's clock is not the clock its track plays at,
-    e.g. "⚠ Pentagon @ ZX Spectrum +23¢": every note sounds that many cents off its name.
-    Empty when the clocks agree to within a cent. */
-String getClockMismatchText(double tuningClock, double trackClock);
-
 /** A PSG clip's warnings: its fps against the project's, and its tuning's clock against its track's. */
 StringArray getPsgClipWarnings(PsgClip&);
 /** A PSG clip's tuning table and key, "?" after a detection tie nobody settled. */
@@ -26,43 +55,10 @@ String getPsgClipInfo(const PsgClip&);
 /** The A B C E N channel legend: its width, then the swatches from area's left edge, area's height tall. */
 int getPsgLegendWidth();
 void paintPsgLegend(Graphics& g, Rectangle<int> area);
-/** The tuning table and key of an edit's PSG clips: one clip's own, or several detected
-    together, as the chips of a Turbo Sound tune. Empty without PSG clips or pitches. */
-String getPsgSetInfo(te::Edit&);
-
-/** One piano-roll lane of the Notes view: a grid note's band in normalized pitch,
-    bounded by the midpoints to its neighbours. */
-struct NoteLane
-{
-    float lo, hi;
-    int note;
-    String label;
-};
 
 /** Lanes for every note of a grid, lowest first, continued by octaves past the grid's
     ends to the limits of the tone range. */
 std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid);
-
-/** How much of the lanes the Notes view draws at a lane height (one semitone, in px). */
-struct LaneDetail
-{
-    enum Level { None, Tonic, All };
-    Level lines = None;
-    Level labels = None;
-};
-
-LaneDetail getLaneDetail(float noteHeight);
-
-/** Whether the Notes view draws note lanes (View > Note Lanes). An app setting rather than
-    an edit property: the Player opens every file into a fresh edit, where an edit property
-    would reset. Every PsgClipComponent repaints when the settings change. */
-bool areNoteLanesShown(te::Engine&);
-void setNoteLanesShown(te::Engine&, bool shouldShow);
-
-/** Whether the note lanes get a short piano keyboard over their left edge in the view
-    (View > Piano Keys). An app setting, like areNoteLanesShown(). */
-bool arePianoKeysShown(te::Engine&);
-void setPianoKeysShown(te::Engine&, bool shouldShow);
 
 //==============================================================================
 class PsgClipComponent : public MidiClipComponent,
@@ -123,8 +119,9 @@ private:
     void showFrameHover();
     void hideFrameHover();
 
-    class FrameHover;
-    std::unique_ptr<FrameHover> frameHover_;
+    std::unique_ptr<Component> frameHover_;
+    std::optional<Point<float>> hoverMouse_;  // where the mouse last moved to over the clip
+    friend class PsgClipPaintingTest;
 
     std::vector<NoteLane> lanes_;  // rebuilt when the clip's tuning revision changes
     int lanesRevision_ = -1;
@@ -195,28 +192,6 @@ class PsgLegendComponent : public Component {
 public:
     PsgLegendComponent();
     void paint(Graphics& g) override;
-};
-
-/** The tuning table and key of all PSG clips (getPsgSetInfo), for views without clip
-    headers (the Player); follows clips coming and going and their tuning choices. */
-class PsgSetInfoComponent : public Component,
-                            private juce::ValueTree::Listener,
-                            private juce::AsyncUpdater {
-public:
-    explicit PsgSetInfoComponent(te::Edit&);
-    ~PsgSetInfoComponent() override;
-
-    void paint(Graphics& g) override;
-    const String& getText() const noexcept { return text_; }
-
-private:
-    void handleAsyncUpdate() override;
-    void valueTreeChildAdded(juce::ValueTree&, juce::ValueTree&) override;
-    void valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree&, int) override;
-    void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;
-
-    te::Edit& edit_;
-    String text_;
 };
 
 }  // namespace MoTool

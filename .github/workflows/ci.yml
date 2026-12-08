@@ -6,7 +6,7 @@ permissions:
 on:
   push:
     branches: [main, develop]
-    tags: ['v*']
+    tags: ['v*', 'player-v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -97,6 +97,12 @@ jobs:
             configure-extra: -G Ninja
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    # One PR builds at a time: other PRs wait, and a newer waiting one cancels the older (it needs a rebase anyway).
+    # Pushes and tags get a group of their own and never wait.
+    concurrency:
+      group: >-
+        ${{ github.event_name == 'pull_request' && format('pr-build-{0}', matrix.os)
+        || format('build-{0}-{1}', github.run_id, matrix.os) }}
 
     steps:
       - name: Checkout
@@ -170,23 +176,29 @@ jobs:
 
   create-release:
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_type == 'tag'
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           draft: true
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') }}
 
+  # Each app ships from its own tags: v* releases Studio, player-v* releases Player.
   release-macos:
     runs-on: macos-15
     needs: create-release
     timeout-minutes: 90
     permissions:
       contents: write
+    env:
+      APP_TARGET: ${{ startsWith(github.ref_name, 'player-') && 'uZXPlayer' || 'uZX' }}
+      # Ad-hoc signs the whole bundle after the build (src/CMakeLists.txt), so a downloaded
+      # app gets Open Anyway in Privacy & Security instead of "is damaged"
+      CODESIGN_IDENTITY: "-"
 
     steps:
       - name: Checkout
@@ -211,15 +223,27 @@ jobs:
             build-cache-macos-15-${{ hashFiles('versions.cmake', 'src/sources.cmake') }}-
             build-cache-macos-15-
 
+      # player-v1.0.1-alpha -> VERSION=1.0.1-alpha, RELEASE_CHANNEL=alpha; v0.7.0 -> stable, empty channel.
+      - name: Version from tag
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#player-}"
+          VERSION="${VERSION#v}"
+          CHANNEL=""
+          if [[ "$VERSION" == *-* ]]; then CHANNEL="${VERSION#*-}"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
+
       - name: Configure
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=Release
+          -DPROJECT_CHANNEL=${{ env.RELEASE_CHANNEL }}
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build build --parallel 3 --target uZX --target uZXPlayer --target uZXTests
+        run: cmake --build build --parallel 3 --target ${{ env.APP_TARGET }} --target uZXTests
 
       - name: Show ccache stats
         run: ccache --show-stats
@@ -229,17 +253,21 @@ jobs:
 
       - name: Package and Upload to GitHub Release
         run: |
-          VERSION="${TAG_NAME#v}"
+          DMG="${APP_TARGET}-${VERSION}-macOS.dmg"
+          STAGE="${RUNNER_TEMP}/dmg"
+          mkdir "$STAGE"
+          cp -R "build/src/${APP_TARGET}_artefacts/Release/"*.app "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          APP=$(basename "$STAGE"/*.app)
+          codesign --verify --deep --strict "$STAGE/$APP"
 
-          cd build/src/uZX_artefacts/Release
-          zip -r "uZX-${VERSION}-macOS.zip" *.app
-          cd -
-          cd build/src/uZXPlayer_artefacts/Release
-          zip -r "uZXPlayer-${VERSION}-macOS.zip" *.app
-          cd -
-          gh release upload "${TAG_NAME}" \
-            "build/src/uZX_artefacts/Release/uZX-${VERSION}-macOS.zip" \
-            "build/src/uZXPlayer_artefacts/Release/uZXPlayer-${VERSION}-macOS.zip"
+          # hdiutil create sometimes fails with "Resource busy" on hosted runners
+          for i in 1 2 3; do
+            hdiutil create -volname "${APP%.app}" -srcfolder "$STAGE" -format UDZO -ov "$DMG" && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
+          gh release upload "${TAG_NAME}" "${DMG}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
@@ -250,6 +278,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+    env:
+      APP_TARGET: ${{ startsWith(github.ref_name, 'player-') && 'uZXPlayer' || 'uZX' }}
 
     steps:
       - name: Checkout
@@ -277,15 +307,27 @@ jobs:
             build-cache-ubuntu-24.04-${{ hashFiles('versions.cmake', 'src/sources.cmake') }}-
             build-cache-ubuntu-24.04-
 
+      # player-v1.0.1-alpha -> VERSION=1.0.1-alpha, RELEASE_CHANNEL=alpha; v0.7.0 -> stable, empty channel.
+      - name: Version from tag
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#player-}"
+          VERSION="${VERSION#v}"
+          CHANNEL=""
+          if [[ "$VERSION" == *-* ]]; then CHANNEL="${VERSION#*-}"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
+
       - name: Configure
         run: >
           cmake -S . -B build
           -DCMAKE_BUILD_TYPE=Release
+          -DPROJECT_CHANNEL=${{ env.RELEASE_CHANNEL }}
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
-        run: cmake --build build --parallel 3 --target uZX --target uZXPlayer --target uZXTests
+        run: cmake --build build --parallel 3 --target ${{ env.APP_TARGET }} --target uZXTests
 
       - name: Show ccache stats
         run: ccache --show-stats
@@ -295,19 +337,23 @@ jobs:
 
       - name: Package and Upload to GitHub Release
         run: |
-          VERSION="${TAG_NAME#v}"
-          mkdir -p staging
+          if [ "$APP_TARGET" = uZXPlayer ]; then
+            BIN="μZX Player"; ID=uzx-player; ICON=icon_player_big.png; CATEGORIES="AudioVideo;Audio;Player;"
+          else
+            BIN="μZX Studio"; ID=uzx-studio; ICON=icon_studio_big.png; CATEGORIES="AudioVideo;Audio;AudioVideoEditing;"
+          fi
 
-          cp "build/src/uZX_artefacts/Release/μZX Studio" staging/
-          tar -czf "uZX-${VERSION}-linux-x86_64.tar.gz" -C staging "μZX Studio"
-          rm staging/*
-
-          cp "build/src/uZXPlayer_artefacts/Release/μZX Player" staging/
-          tar -czf "uZXPlayer-${VERSION}-linux-x86_64.tar.gz" -C staging "μZX Player"
-
-          gh release upload "${TAG_NAME}" \
-            "uZX-${VERSION}-linux-x86_64.tar.gz" \
-            "uZXPlayer-${VERSION}-linux-x86_64.tar.gz"
+          # A folder: the binary under an ASCII name without spaces, its menu entry and icon, and
+          # install.sh, which puts them where the desktop finds them
+          DIR="${APP_TARGET}-${VERSION}-linux-x86_64"
+          mkdir "${DIR}"
+          cp "build/src/${APP_TARGET}_artefacts/Release/${BIN}" "${DIR}/${ID}"
+          cp "resources/${ICON}" "${DIR}/${ID}.png"
+          cp resources/linux/install.sh "${DIR}/"
+          printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=${BIN}" "Exec=${ID} %F" "Icon=${ID}" \
+            "Terminal=false" "Categories=${CATEGORIES}" > "${DIR}/${ID}.desktop"
+          tar -czf "${DIR}.tar.gz" "${DIR}"
+          gh release upload "${TAG_NAME}" "${DIR}.tar.gz"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
@@ -320,6 +366,7 @@ jobs:
       contents: write
     env:
       SCCACHE_GHA_ENABLED: "true"
+      APP_TARGET: ${{ startsWith(github.ref_name, 'player-') && 'uZXPlayer' || 'uZX' }}
 
     steps:
       - name: Checkout
@@ -338,43 +385,49 @@ jobs:
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
+      # player-v1.0.1-alpha -> VERSION=1.0.1-alpha, RELEASE_CHANNEL=alpha; v0.7.0 -> stable, empty channel.
+      - name: Version from tag
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#player-}"
+          VERSION="${VERSION#v}"
+          CHANNEL=""
+          if [[ "$VERSION" == *-* ]]; then CHANNEL="${VERSION#*-}"; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
+
       - name: Configure
         run: >
           cmake -S . -B build
           -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DPROJECT_CHANNEL=${{ env.RELEASE_CHANNEL }}
           -DCMAKE_C_COMPILER_LAUNCHER="${{ env.SCCACHE_PATH }}"
           -DCMAKE_CXX_COMPILER_LAUNCHER="${{ env.SCCACHE_PATH }}"
 
       - name: Build
-        run: cmake --build build --parallel 3 --target uZX --target uZXPlayer --target uZXTests
+        run: cmake --build build --parallel 3 --target ${{ env.APP_TARGET }} --target uZXTests
 
       - name: Run tests
         run: .\build\src\uZXTests_artefacts\Release\uZXTests.exe
 
       - name: Package and Upload to GitHub Release
         run: |
-          $version = $env:TAG_NAME -replace '^v', ''
+          $zip = "$env:APP_TARGET-$env:VERSION-windows-x64.zip"
 
-          Compress-Archive `
-            -Path "build\src\uZX_artefacts\Release\μZX Studio.exe" `
-            -DestinationPath "uZX-${version}-windows-x64.zip"
-
-          Compress-Archive `
-            -Path "build\src\uZXPlayer_artefacts\Release\μZX Player.exe" `
-            -DestinationPath "uZXPlayer-${version}-windows-x64.zip"
-
-          gh release upload "$env:TAG_NAME" `
-            "uZX-${version}-windows-x64.zip" `
-            "uZXPlayer-${version}-windows-x64.zip"
+          Compress-Archive -Path "build\src\$($env:APP_TARGET)_artefacts\Release\*.exe" -DestinationPath $zip
+          gh release upload "$env:TAG_NAME" $zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
 
+  # Waits for a reviewer of the `release` environment (repo settings → Environments): the draft, visible
+  # only to the repo's maintainers, has every platform's files to test before anyone else sees them
   publish-release:
     runs-on: ubuntu-latest
     needs: [release-macos, release-linux, release-windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref_type == 'tag'
+    environment: release
     timeout-minutes: 5
     permissions:
       contents: write
@@ -395,3 +448,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
+
+  # pixelmatter.org/uZX shows the README and docs of the Player release just published
+  pages:
+    needs: publish-release
+    if: startsWith(github.ref_name, 'player-v')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

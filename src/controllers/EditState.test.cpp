@@ -1,4 +1,6 @@
 #include "EditState.h"
+
+#include "../models/EditUtilities.h"
 #include "../util/TestHelpers.h"
 
 namespace MoTool {
@@ -50,6 +52,73 @@ public:
 static TrackViewStateTest trackViewStateTest;
 
 //==============================================================================
+class VizOptionsTest : public UnitTest
+{
+public:
+    VizOptionsTest() : UnitTest("VizOptions", "MoTool") {}
+
+    void runTest() override {
+        using Layout = VizOptions::Layout;
+        TemporaryFile file;
+        PropertiesFile settings(file.getFile(), {});
+
+        beginTest("Notes and scopes in Slate until chosen otherwise, and a choice is remembered");
+        expect(VizOptions::load(settings) == VizOptions{});
+        const VizOptions chosen{Layout::scopes, VizOptions::Colours::classic, VizOptions::Scopes::sideBySide,
+                                VizOptions::Decorations::always};
+        chosen.save(settings);
+        expect(VizOptions::load(settings) == chosen);
+
+        beginTest("A setting from a newer build, out of range, keeps the default");
+        settings.setValue("vizLayout", 7);
+        expect(VizOptions::load(settings).layout == Layout::notesAndScopes);
+
+        beginTest("The scopes switch between stacked and side by side");
+        VizOptions scopes;
+        scopes.scopes = scopes.otherScopes();
+        expect(scopes.areScopesSideBySide());
+        scopes.scopes = scopes.otherScopes();
+        expect(! scopes.areScopesSideBySide());
+
+        beginTest("Next layout goes round all three");
+        VizOptions o;
+        for (auto expected : {Layout::notes, Layout::scopes, Layout::notesAndScopes}) {
+            o.layout = o.nextLayout();
+            expect(o.layout == expected);
+        }
+
+        beginTest("The Player's view shows the scopes' column only in a layout with both notes and scopes");
+        auto edit = te::Edit::createSingleTrackEdit(*te::Engine::getEngines()[0]);
+        te::SelectionManager selectionManager(edit->engine);
+        EditViewState view(*edit, selectionManager);
+        view.showAsPlayer(false, {Layout::notes});
+        expect(view.showFooters && view.showsNotes() && ! view.isVizClassic(), "out of Viz mode: the devices");
+        view.showAsPlayer(true, {Layout::notes, VizOptions::Colours::classic});
+        expect(! view.showFooters && view.getTrackFooterWidth() == 0 && view.isVizClassic(), "notes");
+        view.showAsPlayer(true, {Layout::scopes});
+        expect(view.showFooters && ! view.showsNotes() && ! view.isVizClassic(), "scopes");
+
+        beginTest("Always decorations hold only in Viz mode");
+        view.showAsPlayer(false, {.decorations = VizOptions::Decorations::always});
+        expect(! view.areVizDecorationsAlways(), "the timeline decides by zoom");
+        view.showAsPlayer(true, {.decorations = VizOptions::Decorations::always});
+        expect(view.areVizDecorationsAlways());
+
+        beginTest("Scopes side by side go under the notes, taking a share of the row");
+        view.showAsPlayer(true, {.scopes = VizOptions::Scopes::sideBySide});
+        expect(view.areVizScopesUnderNotes() && view.getTrackFooterWidth() == 0, "no column at the right");
+        view.vizScopesShare = 50;
+        expectEquals(view.getVizScopesHeight(200), 100);
+        view.vizScopesShare = 99;  // as an edited file could hold
+        expectEquals(view.getVizScopesHeight(200), 200 * EditViewState::maxVizScopesShare / 100);
+        view.showAsPlayer(true, {Layout::scopes, VizOptions::Colours::slate, VizOptions::Scopes::sideBySide});
+        expect(! view.areVizScopesUnderNotes(), "the scopes alone take the whole row");
+    }
+};
+
+static VizOptionsTest vizOptionsTest;
+
+//==============================================================================
 class ZoomViewStateTest : public UnitTest
 {
 public:
@@ -67,15 +136,31 @@ public:
         zoom.setRange({1_tp, 2_td});
         expect(!undo.canUndo());
 
-        beginTest("Dragging the view scrolls sideways and zooms around the anchor");
+        beginTest("A drag locks to the axis it starts along: sideways scrolls, up or down zooms, diagonally both");
         zoom.setViewWidthPx(1000);
         zoom.setRange({10_tp, 10_td});  // 10 ms per pixel
         zoom.beginDrag();
-        zoom.dragBy(500, 100, 0);
+        zoom.dragBy(500, 5, 5);  // too short to tell which way
+        expectEquals(zoom.getStart().inSeconds(), 10.0);
+        zoom.dragBy(500, 100, 20);
+        zoom.dragBy(500, 100, 100);  // up and down no longer zoom
         expectWithinAbsoluteError(zoom.getStart().inSeconds(), 9.0, 1e-9);
-        zoom.dragBy(500, 0, 100);  // down zooms out 2x around the time under x = 500
+        expectWithinAbsoluteError(zoom.getViewSpan().inSeconds(), 10.0, 1e-9);
+        zoom.endDrag();
+
+        zoom.setRange({10_tp, 10_td});
+        zoom.beginDrag();
+        zoom.dragBy(500, 20, 100);   // down zooms out 2x around the time under x = 500
+        zoom.dragBy(500, 100, 100);  // sideways no longer scrolls
         expectWithinAbsoluteError(zoom.getViewSpan().inSeconds(), 20.0, 1e-9);
         expectWithinAbsoluteError(zoom.xToTime(500).inSeconds(), 15.0, 1e-9);
+        zoom.endDrag();
+
+        zoom.setRange({10_tp, 10_td});
+        zoom.beginDrag();
+        zoom.dragBy(500, 100, 100);  // the anchor time zooms and moves with the pointer
+        expectWithinAbsoluteError(zoom.getViewSpan().inSeconds(), 20.0, 1e-9);
+        expectWithinAbsoluteError(zoom.xToTime(600).inSeconds(), 15.0, 1e-9);
         zoom.endDrag();
 
         beginTest("Playback does not scroll the view while the user drags it, and follows again on release");
@@ -110,22 +195,268 @@ public:
         expectWithinAbsoluteError(zoom.getViewSpan().inSeconds(), 5.0, 1e-9);
         expectWithinAbsoluteError(zoom.timeToX(3_tp), 300.0f, 0.5f);
 
-        beginTest("After a wheel scroll, playback leaves the view alone for a moment, then follows again");
+        beginTest("A wheel scroll during playback suspends following, with Follow on, until a jump");
         MouseWheelDetails wheel {};
         wheel.deltaY = -0.5f;  // 100 px later
         zoom.setRange({100_tp, 10_td});
         zoom.scrollByWheel(wheel);
         expectWithinAbsoluteError(zoom.getStart().inSeconds(), 101.0, 1e-9);
-        transport.setPosition(1_tp);
-        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 101.0, 1e-9);
-        Thread::sleep(1100);
-        transport.setPosition(2_tp);
+        expect(zoom.isFollowSuspended());
+        expect(!zoom.isFollowingPlayhead(), "however long it has been");
+        transport.setPosition(2_tp);  // a seek, as is a loop wrap
+        expect(!zoom.isFollowSuspended());
         expectLessThan(zoom.getStart().inSeconds(), 2.0);
+
+        beginTest("A view drag suspends following; resuming, or stopping, follows again");
+        zoom.beginDrag();
+        zoom.dragBy(500, 100, 0);
+        zoom.endDrag();
+        expect(zoom.isFollowSuspended());
+        zoom.resumeFollow();  // the Follow button
+        expect(zoom.isFollowingPlayhead());
+        zoom.scrollByWheel(wheel);
         transport.stop(false, false);
+        expect(!zoom.isFollowSuspended());
+        zoom.scrollByWheel(wheel);
+        expect(!zoom.isFollowSuspended(), "stopped, there is nothing to suspend");
+        transport.play(false);
+
+        beginTest("With Follow off, playback leaves the view alone unless Viz mode forces it; on again, it follows");
+        expect(zoom.followsPlayback(), "on by default");
+        zoom.setFollowsPlayback(false);
+        zoom.setRange({100_tp, 10_td});
+        transport.setPosition(1_tp);
+        expect(! zoom.isFollowingPlayhead());
+        expectEquals(zoom.getStart().inSeconds(), 100.0);
+        zoom.setFollowForced(true);  // Viz mode
+        transport.setPosition(2_tp);
+        expectLessThan(zoom.getStart().inSeconds(), 2.0, "forced, it follows with Follow off");
+        zoom.setFollowsPlayback(true);
+        zoom.scrollByWheel(wheel);
+        expect(zoom.isFollowingPlayhead(), "forced, it follows while suspended");
+        zoom.setFollowForced(false);
+        zoom.setFollowsPlayback(true);
+        zoom.setRange({100_tp, 10_td});
+        transport.setPosition(3_tp);
+        expectLessThan(zoom.getStart().inSeconds(), 3.0);
+
+        beginTest("By page, the view stays until the playhead passes its edge, then starts at it; Viz mode scrolls");
+        zoom.setFollowsByPage(true);
+        zoom.setRange({0_tp, 10_td});  // 10 ms a pixel
+        transport.setPosition(5_tp);
+        expectEquals(zoom.getStart().inSeconds(), 0.0, "on the page; by scroll it would keep a third");
+        transport.setPosition(10.5_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 10.5, 0.011);
+        transport.setPosition(2_tp);  // back before the view, as a loop wrap
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 2.0, 0.011);
+        zoom.setFollowForced(true);
+        transport.setPosition(8_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 8.0 - 10.0 / 3.0, 0.011);
+        zoom.setFollowForced(false);
+        zoom.setFollowsByPage(false);  // an app setting: leave it as found
+        transport.stop(false, false);
+
+        beginTest("Paging to a time turns whole pages, either way, and stops at zero");
+        zoom.setRange({10_tp, 4_td});
+        zoom.pageToPosition(13_tp);
+        expectEquals(zoom.getStart().inSeconds(), 10.0, "in view: stays");
+        zoom.pageToPosition(14.1_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 14.0, 1e-9, "just past the right edge: next page");
+        zoom.pageToPosition(18_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 18.0, 1e-9, "on the right border: next page");
+        zoom.pageToPosition(17.9_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 14.0, 1e-9, "just before the left edge: page back");
+        zoom.pageToPosition(31_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 30.0, 1e-9, "far off: the page that holds it");
+        zoom.pageToPosition(1_tp);
+        expectEquals(zoom.getStart().inSeconds(), 0.0, "never before zero");
     }
 };
 
 static ZoomViewStateTest zoomViewStateTest;
+
+//==============================================================================
+class ZoomNavigationTest : public UnitTest
+{
+public:
+    ZoomNavigationTest() : UnitTest("ZoomNavigation", "MoTool") {}
+
+    void runTest() override {
+        using namespace tracktion::literals;
+        using Level = ZoomViewState::ZoomLevel;
+        auto edit = te::Edit::createSingleTrackEdit(*te::Engine::getEngines()[0]);
+        ZoomViewState zoom{*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
+        zoom.setViewWidthPx(1000);
+        auto& transport = edit->getTransport();
+        auto& tempo = *edit->tempoSequence.getTempo(0);
+        tempo.setBpm(120.0);
+        Helpers::setProjectFps(*edit, 50.0);
+
+        auto expectView = [&](double start, double timePerPixel) {
+            expectWithinAbsoluteError(zoom.getStart().inSeconds(), start, 1e-9);
+            expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), timePerPixel, 1e-12);
+        };
+        auto clearHistory = [&] {
+            while (zoom.canZoomBack())
+                zoom.zoomBack();
+        };
+
+        beginTest("A zoom level chosen again with the playhead in view leaves the view where it is");
+        {
+            transport.setPosition(20_tp);
+            const auto before = zoom.getTimePerPixel().inSeconds();
+            zoom.zoomToLevel(Level::beats);
+            const auto moved = zoom.getStart() + 1_td;  // followed the playhead since, which is still in view
+            zoom.setStart(moved);
+            zoom.zoomToLevel(Level::beats);
+            expectEquals(zoom.getStart().inSeconds(), moved.inSeconds(), "not re-centred on the playhead");
+            zoom.zoomBack();
+            expectEquals(zoom.getTimePerPixel().inSeconds(), before, "one step in the zoom history: the first press");
+            expect(! zoom.canZoomBack());
+            transport.setPosition(0_tp);
+        }
+
+        beginTest("Four musical scales are identical in all timecode modes");
+        for (auto mode :
+             {TimecodeDisplayMode::barsBeatsFrames, TimecodeDisplayMode::seconds, TimecodeDisplayMode::framesOnly}) {
+            Helpers::setTimecodeDisplayMode(*edit, mode);
+            for (auto level : {Level::frames, Level::rows, Level::beats, Level::bars}) {
+                // 25 frames a beat: rows of 5 frames, the default groove
+                const double intervals[]{0.02, 0.1, 0.5, 2.0}, pixels[]{16.0, 32.0, 16.0, 16.0};
+                zoom.zoomToLevel(level);
+                expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(),
+                                          intervals[(int) level] / pixels[(int) level], 1e-12);
+                expect(Helpers::getTimecodeDisplayMode(*edit) == mode, "zoom does not change the ruler format");
+            }
+        }
+
+        beginTest("Uneven groove rows use their average duration");
+        Helpers::setGridSubdivisionPattern(*edit, {6, 6, 6, 7});
+        zoom.zoomToLevel(Level::rows);
+        expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), 0.125 / 32.0, 1e-12);
+        Helpers::setGridSubdivisionPattern(*edit, {12, 13});
+        zoom.zoomToLevel(Level::rows);
+        expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), 0.25 / 32.0, 1e-12);
+
+        beginTest("Frames follow FPS; beats and bars follow the local tempo and meter");
+        Helpers::setProjectFps(*edit, 60.0);
+        zoom.zoomToLevel(Level::frames);
+        expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), 1.0 / 60.0 / 16.0, 1e-12);
+        edit->tempoSequence.insertTempo(te::BeatPosition::fromBeats(8.0), 60.0, 1.0f);
+        edit->tempoSequence.getTimeSig(0)->numerator = 3;
+        transport.setPosition(10_tp);
+        zoom.zoomToLevel(Level::beats);
+        expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), 1.0 / 16.0, 1e-12);
+        zoom.zoomToLevel(Level::bars);
+        expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), 3.0 / 16.0, 1e-12);
+
+        beginTest("Zoom back restores nested views and stays out of edit undo");
+        clearHistory();
+        edit->getUndoManager().clearUndoHistory();
+        zoom.setRange({2_tp, 10_td});
+        zoom.zoomToLevel(Level::frames);
+        const auto framesStart = zoom.getStart().inSeconds();
+        const auto framesScale = zoom.getTimePerPixel().inSeconds();
+        zoom.zoomToRange({20_tp, 5_td});
+        zoom.setViewWidthPx(800);  // restore scale, not the old window's duration
+        zoom.zoomBack();
+        expectView(framesStart, framesScale);
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+        expect(!zoom.canZoomBack());
+        expect(!edit->getUndoManager().canUndo());
+        expectWithinAbsoluteError(transport.getPosition().inSeconds(), 10.0, 1e-9);
+
+        beginTest("Fit still shows the whole range beyond the manual zoom limits");
+        zoom.zoomToRange({0_tp, 10000_td});
+        expectWithinAbsoluteError(zoom.getViewSpan().inSeconds(), 10000.0, 1e-9);
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+
+        beginTest("Repeating a preset does not add a history entry");
+        zoom.zoomToLevel(Level::frames);
+        zoom.zoomToLevel(Level::frames);
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+        expect(!zoom.canZoomBack());
+
+        beginTest("Wheel and pinch events are coalesced; scrolling separates gestures");
+        zoom.setViewWidthPx(1000);
+        zoom.setRange({2_tp, 10_td});
+        zoom.zoomAroundX(0.1, 100);
+        zoom.zoomAroundX(0.1, 100);
+        zoom.magnifyAroundX(1.2f, 100);
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+        expect(!zoom.canZoomBack());
+        zoom.zoomAroundX(0.1, 100);
+        zoom.scrollBy(20.0);
+        const auto scrolledStart = zoom.getStart().inSeconds();
+        const auto scrolledScale = zoom.getTimePerPixel().inSeconds();
+        zoom.zoomAroundX(0.1, 100);
+        zoom.zoomBack();
+        expectView(scrolledStart, scrolledScale);
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+        expect(!zoom.canZoomBack());
+
+        beginTest("A held zoom key is one step; a preset repeated off-screen recentres on the playhead");
+        zoom.zoomHorizontally(0.5);
+        zoom.zoomHorizontally(0.5);
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+        expect(!zoom.canZoomBack());
+        zoom.zoomToLevel(Level::beats);
+        const auto beatsStart = zoom.getStart().inSeconds();
+        zoom.scrollBy(5000.0);
+        zoom.zoomToLevel(Level::beats);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), beatsStart, 1e-9);
+        clearHistory();
+        zoom.setRange({2_tp, 10_td});
+
+        beginTest("A zooming drag records its original view once, a sideways one none");
+        zoom.beginDrag();
+        zoom.dragBy(500, 100, 0);
+        zoom.dragBy(500, 100, 50);
+        zoom.endDrag();
+        expect(!zoom.canZoomBack());
+        zoom.setRange({2_tp, 10_td});
+        zoom.beginDrag();
+        zoom.dragBy(500, 100, 50);
+        zoom.dragBy(500, 200, 100);
+        zoom.endDrag();
+        zoom.zoomBack();
+        expectView(2.0, 0.01);
+        expect(!zoom.canZoomBack());
+
+        beginTest("Empty fits, neutral gestures and zoom limits do not create history");
+        zoom.zoomToRange({2_tp, 0_td});
+        zoom.zoomAroundX(0.0, 100);
+        zoom.magnifyAroundX(1.0f, 100);
+        expect(!zoom.canZoomBack());
+        zoom.setRange({0_tp, ZoomViewState::MinTimePerPixel * 1000.0});
+        zoom.zoomAroundX(1.0, 0);
+        expect(!zoom.canZoomBack());
+
+        beginTest("Autoscrolling does not add history and back suspends following without seeking");
+        zoom.setRange({100_tp, 10_td});
+        zoom.zoomToRange({0_tp, 2_td});
+        transport.play(false);
+        transport.setPosition(20_tp);
+        zoom.zoomBack();
+        expectView(100.0, 0.01);
+        expect(!zoom.canZoomBack());
+        expect(zoom.isFollowSuspended());
+        expectEquals(transport.getPosition().inSeconds(), 20.0);
+        transport.stop(false, false);
+
+        beginTest("History belongs to a view, not to the saved project");
+        ZoomViewState other{*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
+        expect(!other.canZoomBack());
+    }
+};
+
+static ZoomNavigationTest zoomNavigationTest;
 
 //==============================================================================
 /** Plays through a hosted device that reports 0.25 s of output latency and checks the
@@ -186,7 +517,10 @@ public:
             zoom.advanceFrame(1.0);
             const auto latched = playhead();
             expectGreaterOrEqual(latched, heard() - 0.02);
-            expectLessThan(latched, heard() + 0.1);  // ahead by a frame or so, for the display
+            // Ahead by a frame for the display, and by the wall time since the last report: the clock runs on
+            // for up to maxExtrapolationMs, while this test renders the audio by hand, not in real time
+            expectLessThan(latched, heard() + PlayheadClock::maxExtrapolationMs / 1000.0
+                                        + ZoomViewState::frameLead / 60.0 + 0.01);
             expectGreaterThan(listener.calls, 0, "dispatched inside the frame, not later");
             expectLessThan(zoom.getStart().inSeconds(), latched, "the view follows the frame's playhead");
             TestHelpers::processBlocks(engine, 2);
@@ -228,6 +562,15 @@ public:
         expectLessThan(transport.getPosition().inSeconds(), 1.5);
         expectGreaterOrEqual(playhead(), 1.0);
         expectLessThan(playhead(), 1.5);
+
+        beginTest("Past the loop: frames show the playhead playing on, not held at the loop end");
+        transport.stop(false, false);
+        seek(2.5_tp);
+        transport.play(false);
+        MessageManager::getInstance()->runDispatchLoopUntil(250);
+        play(40);
+        zoom.advanceFrame(3.0);
+        expectGreaterThan(playhead(), 2.5);
 
         transport.stop(false, false);
         transport.looping = false;

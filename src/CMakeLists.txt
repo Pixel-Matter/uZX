@@ -29,6 +29,31 @@ juce_add_gui_app(${TUNING_TARGET_NAME}
     BUNDLE_ID "org.pixelmatter.${TUNING_TARGET_NAME}"
 )
 
+# The Player's file types on macOS. The rank tells Finder how strong its claim is: the default app
+# for .psg, .taym and tracker modules; for .uzx (Studio's), an alternate one, which opens them only when
+# no app claims them more strongly. Not
+# DOCUMENT_EXTENSIONS: JUCE gives all of those one entry ranked Default.
+# The modules are getTrackerModuleExtensions() (src/formats/tracker/TrackerModule.cpp) without
+# early Vortex Tracker's .txt, so that the Player isn't offered for every text file.
+set(PLAYER_MODULE_EXTENSIONS pt3 pt2 pt1 stc st1 st3 stp asc as0 sqt psc psm gtr ftc vt2)
+list(TRANSFORM PLAYER_MODULE_EXTENSIONS PREPEND "<string>")
+list(TRANSFORM PLAYER_MODULE_EXTENSIONS APPEND "</string>")
+list(JOIN PLAYER_MODULE_EXTENSIONS "" PLAYER_MODULE_EXTENSIONS)
+set(PLAYER_DOCUMENT_TYPES "<plist><dict><key>CFBundleDocumentTypes</key><array>
+  <dict><key>CFBundleTypeName</key><string>PSG File</string>
+    <key>CFBundleTypeExtensions</key><array><string>psg</string></array>
+    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
+  <dict><key>CFBundleTypeName</key><string>TAYM File</string>
+    <key>CFBundleTypeExtensions</key><array><string>taym</string></array>
+    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
+  <dict><key>CFBundleTypeName</key><string>Tracker Module</string>
+    <key>CFBundleTypeExtensions</key><array>${PLAYER_MODULE_EXTENSIONS}</array>
+    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
+  <dict><key>CFBundleTypeName</key><string>μZX Project</string>
+    <key>CFBundleTypeExtensions</key><array><string>uzx</string></array>
+    <key>CFBundleTypeRole</key><string>Editor</string><key>LSHandlerRank</key><string>Alternate</string></dict>
+</array></dict></plist>")
+
 # JUCE Player Application Setup
 juce_add_gui_app(${PLAYER_TARGET_NAME}
     VERSION "${UZX_PLAYER_VERSION}"
@@ -37,7 +62,7 @@ juce_add_gui_app(${PLAYER_TARGET_NAME}
     BUNDLE_ID "org.pixelmatter.${PLAYER_TARGET_NAME}"
     ICON_BIG "${CMAKE_SOURCE_DIR}/resources/icon_player_big.png"
     ICON_SMALL "${CMAKE_SOURCE_DIR}/resources/icon_player_small.png"
-    DOCUMENT_EXTENSIONS psg
+    PLIST_TO_MERGE "${PLAYER_DOCUMENT_TYPES}"
 )
 
 juce_add_console_app(${TEST_TARGET_NAME})
@@ -74,6 +99,7 @@ set_target_properties(${TEST_TARGET_NAME} PROPERTIES
 )
 
 include(sources.cmake)
+add_subdirectory(chip)
 
 add_library(motool_common STATIC)
 target_sources(motool_common PRIVATE
@@ -81,6 +107,10 @@ target_sources(motool_common PRIVATE
     ${GUI_SOURCES}
 )
 target_compile_features(motool_common PUBLIC cxx_std_23)
+# Tracker module import: only zxtune's uzx/ay_module.h is visible here.
+target_link_libraries(motool_common PRIVATE zxtune_aym uzx_chip)
+# TAYM: its headers are in the models' and the AY chip's own, so everything that includes those sees them.
+target_link_libraries(motool_common PUBLIC taym)
 target_include_directories(motool_common
     PUBLIC
         ${CMAKE_SOURCE_DIR}/src
@@ -127,6 +157,9 @@ target_sources(${TEST_TARGET_NAME} PRIVATE
     ${TEST_SOURCES}
     ${CMAKE_SOURCE_DIR}/tests/main.cpp
 )
+# zxtune's sample modules with its register dumps, for the TrackerModule tests.
+target_compile_definitions(${TEST_TARGET_NAME} PRIVATE
+    UZX_ZXTUNE_REGRESSION_DIR="${CMAKE_SOURCE_DIR}/third_party/zxtune/regression")
 
 set(PROJECT_DISCOVERY_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/DiscoverJuceTests.cmake")
 set(PROJECT_DISCOVERY_FILE "${CMAKE_CURRENT_BINARY_DIR}/${TEST_TARGET_NAME}_discovered.cmake")
@@ -196,11 +229,49 @@ add_custom_target(project_generate_juce_headers
 
 add_dependencies(motool_common project_generate_juce_headers)
 
-# AboutDialog.cpp (in motool_common) includes the generated version.h, so the
-# header must exist before motool_common compiles. Attaching the dependency to
-# motool_common covers every consumer (all app targets and uZXTests) — a clean
-# CI build otherwise fails with "version.h: No such file or directory".
-add_dependencies(motool_common generate_version_header)
+# Build metadata (git hash, dirty flag, build time) lives in a generated version.cpp in its own tiny library,
+# so a new stamp costs a relink, not a recompile. The stamp is rewritten only when the code (motool_common)
+# or git's HEAD changed, so a build with nothing to do stays a no-op.
+set(VERSION_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/version.cpp")
+set(_version_depends
+    ${CMAKE_SOURCE_DIR}/cmake/version.cpp.in
+    ${CMAKE_SOURCE_DIR}/cmake/GenerateVersion.cmake
+    ${CMAKE_SOURCE_DIR}/versions.cmake
+    motool_common
+)
+set(_version_command
+    ${CMAKE_COMMAND}
+    "-DPROJECT_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+    "-DINPUT_TEMPLATE=${CMAKE_SOURCE_DIR}/cmake/version.cpp.in"
+    "-DOUTPUT_FILE=${VERSION_SOURCE}"
+    "-DPROJECT_VERSION_BASE=${PROJECT_CORE_VERSION}"
+    "-DPROJECT_CHANNEL=${PROJECT_CHANNEL}"
+)
+if(GIT_EXECUTABLE)
+    list(APPEND _version_command "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}")
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} rev-parse --absolute-git-dir
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        OUTPUT_VARIABLE _git_dir
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    # Appended to on every commit, checkout and reset
+    if(_git_dir AND EXISTS "${_git_dir}/logs/HEAD")
+        list(APPEND _version_depends "${_git_dir}/logs/HEAD")
+    endif()
+endif()
+add_custom_command(
+    OUTPUT ${VERSION_SOURCE}
+    COMMAND ${_version_command} -P "${CMAKE_SOURCE_DIR}/cmake/GenerateVersion.cmake"
+    DEPENDS ${_version_depends}
+    COMMENT "Generating version.cpp"
+    VERBATIM
+)
+add_library(uzx_version STATIC ${VERSION_SOURCE})
+target_include_directories(uzx_version PRIVATE ${CMAKE_SOURCE_DIR}/src)
+unset(_version_command)
+unset(_version_depends)
 
 # Tracktion Utils
 # include("${CMAKE_CURRENT_SOURCE_DIR}/../third_party/tracktion_engine/tests/utils.cmake")
@@ -211,7 +282,9 @@ set(JUCE_DEFINITIONS
     JUCE_PLUGINHOST_AU=0
     JUCE_PLUGINHOST_LADSPA=0
     JUCE_PLUGINHOST_VST3=0
-    JUCE_USE_CURL=0
+    # Linux only: https for the update check, with libcurl loaded when first needed rather than linked
+    JUCE_USE_CURL=1
+    JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_LAME_AUDIO_FORMAT=0
     JUCE_USE_CDBURNER=0
@@ -281,10 +354,10 @@ target_compile_definitions(${PLAYER_TARGET_NAME} PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE UZX_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
 
-target_link_libraries(${STUDIO_TARGET_NAME} PRIVATE motool_common ${COMMON_APP_LINK_LIBS})
-target_link_libraries(${TUNING_TARGET_NAME} PRIVATE motool_common ${COMMON_APP_LINK_LIBS})
-target_link_libraries(${PLAYER_TARGET_NAME} PRIVATE motool_common ${COMMON_APP_LINK_LIBS})
-target_link_libraries(${TEST_TARGET_NAME}   PRIVATE motool_common ${COMMON_APP_LINK_LIBS})
+target_link_libraries(${STUDIO_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
+target_link_libraries(${TUNING_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
+target_link_libraries(${PLAYER_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
+target_link_libraries(${TEST_TARGET_NAME}   PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
 
 # Platform-Specific Settings
 if (${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
@@ -423,6 +496,7 @@ juce_add_binary_data(MoToolBinaryData SOURCES
     ${CMAKE_SOURCE_DIR}/resources/fonts/Inter-Bold.ttf
     ${CMAKE_SOURCE_DIR}/resources/fonts/IosevkaAile-Regular.ttf
     ${CMAKE_SOURCE_DIR}/resources/fonts/IosevkaAile-SemiBold.ttf
+    ${CMAKE_SOURCE_DIR}/resources/fonts/IosevkaFixed-Regular.ttf
 )
 
 target_link_libraries(motool_common PUBLIC MoToolBinaryData)

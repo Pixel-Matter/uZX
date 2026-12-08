@@ -2,26 +2,12 @@
 #include "TuningController.h"
 #include "PlayerController.h"
 #include "MainController.h"
+#include "../version.h"
 
 namespace MoTool {
 
 MoToolApp::MoToolApp() {
     juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel_);
-
-    appController_ = std::make_unique<AppController>();
-
-    if (target_ == Target::uZXPlayer) {
-        playerController_ = std::make_unique<PlayerController>(appController_->getEngine());
-    } else {
-        arrangerController_ = std::make_unique<ArrangerController>(appController_->getEngine());
-    }
-
-    appController_->initialize();
-
-    if (playerController_)
-        playerController_->initialize();
-    else
-        arrangerController_->initialize();
 }
 
 const String MoToolApp::getApplicationName() {
@@ -42,29 +28,57 @@ const char* MoToolApp::getTargetVersion() {
     return targetVersion_;
 }
 
+String MoToolApp::getReleaseVersion() {
+    const auto channel = String::fromUTF8(Build::channel);
+    return channel.isEmpty() ? String(targetVersion_) : targetVersion_ + ("-" + channel);
+}
+
+const char* MoToolApp::getReleaseTagPrefix() {
+    return target_ == Target::uZXPlayer ? "player-v" : "v";
+}
+
 bool MoToolApp::hasMidiControl() {
     return target_ != Target::uZXPlayer;
 }
 
 bool MoToolApp::moreThanOneInstanceAllowed()  {
+   #if JUCE_LINUX
+    // ponytail: JUCE can't hand a file to the running Player on Linux (MessageManager::broadcastMessage is
+    // a TODO there), so the file wouldn't open at all; each launch runs on its own instead. A socket or a
+    // watched file in the settings folder would let a second launch hand its files over.
+    return true;
+   #else
     return target_ != Target::uZXPlayer;
+   #endif
 }
 
 void MoToolApp::initialise(const String& commandLineParameters) {
-    if (target_ == Target::uZXPlayer && commandLineParameters.isNotEmpty()) {
-        // Handle file passed as command-line argument (e.g. double-click from Finder)
-        auto file = File(commandLineParameters.unquoted().trim());
-        if (file.existsAsFile())
-            playerController_->handleOpenFiles({file});
+    // Not in the constructor: a second launch that hands its files to the running Player never gets here,
+    // so it doesn't start an engine, or load and save the startup edit, only to quit
+    appController_ = std::make_unique<AppController>();
+
+    if (target_ == Target::uZXPlayer) {
+        playerController_ = std::make_unique<PlayerController>(appController_->getEngine());
+    } else {
+        arrangerController_ = std::make_unique<ArrangerController>(appController_->getEngine());
     }
+
+    appController_->initialize();
+
+    if (playerController_)
+        playerController_->initialize();
+    else
+        arrangerController_->initialize();
+
+    // Linux and Windows pass the files to open on the command line; macOS hands Finder's to anotherInstanceStarted
+    if (target_ != Target::uZXTuning)
+        getActiveController().handleOpenCommandLine(commandLineParameters);
 }
 
 void MoToolApp::anotherInstanceStarted(const String& commandLine) {
-    if (target_ == Target::uZXPlayer && commandLine.isNotEmpty()) {
-        auto file = File(commandLine.unquoted().trim());
-        if (file.existsAsFile())
-            playerController_->handleOpenFiles({file});
-        playerController_->bringWindowToFront();
+    if (target_ != Target::uZXTuning && commandLine.isNotEmpty()) {
+        getActiveController().handleOpenCommandLine(commandLine);
+        getActiveController().bringWindowToFront();
     }
 }
 

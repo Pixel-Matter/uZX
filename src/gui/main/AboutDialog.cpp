@@ -1,4 +1,6 @@
 #include "AboutDialog.h"
+
+#include <limits>
 #include "../../version.h"
 #include "controllers/App.h"
 #include <cmath>
@@ -134,13 +136,47 @@ void MultiLineTextComponent::invalidateLayout() {
     layout_ = TextLayout {};
 }
 
-AboutDialogComponent::AboutDialogComponent() {
+ScrollerComponent::ScrollerComponent(String text)
+    : text_(std::move(text)) {
+    setInterceptsMouseClicks(false, false);
+}
+
+void ScrollerComponent::advance(double timestampSec) {
+    static constexpr double pixelsPerSecond = 50.0, holdSec = 5.0;
+    if (startSec_ < 0.0)
+        startSec_ = timestampSec;
+    const auto elapsed = timestampSec - startSec_ - holdSec;
+    if (elapsed <= 0.0)
+        return;
+    offset_ = elapsed * pixelsPerSecond - fadeWidth;
+    repaint();
+}
+
+void ScrollerComponent::paint(Graphics& g) {
+    const auto bounds = getLocalBounds().toFloat();
+    const float loop = GlyphArrangement::getStringWidth(font_, text_) + bounds.getWidth() * 0.5f;
+    g.setFont(font_);
+    g.setColour(Colors::Theme::textPrimary);
+    for (auto left = -(float) std::fmod(offset_, (double) loop); left < bounds.getRight(); left += loop)
+        g.drawText(text_, bounds.withX(left).withWidth(loop), Justification::centredLeft, false);
+
+    const auto background = Colors::Theme::backgroundAlt;  // the dialog's
+    g.setGradientFill({background, 0.0f, 0.0f, background.withAlpha(0.0f), fadeWidth, 0.0f, false});
+    g.fillRect(bounds.withWidth(fadeWidth));
+    g.setGradientFill({background.withAlpha(0.0f), bounds.getRight() - fadeWidth, 0.0f,
+                       background, bounds.getRight(), 0.0f, false});
+    g.fillRect(bounds.withTrimmedLeft(bounds.getWidth() - fadeWidth));
+}
+
+AboutDialogComponent::AboutDialogComponent()
+    : greets_(String("Greets to diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar")
+              + " and all ZX Spectrum musicians and demosceners!") {
     setOpaque(true);
 
     companyLabel_.setText(String::fromUTF8(ProjectInfo::companyName), dontSendNotification);
     companyLabel_.setJustificationType(Justification::centred);
     companyLabel_.setColour(Label::textColourId, Colors::Theme::textPrimary);
-    companyLabel_.setFont(FontOptions(16.0f, Font::plain));
+    companyLabel_.setFont(Fonts::ui(Fonts::body));
     addAndMakeVisible(companyLabel_);
 
     titleLabel_.setText(JUCEApplication::getInstance()->getApplicationName(), dontSendNotification);
@@ -149,17 +185,15 @@ AboutDialogComponent::AboutDialogComponent() {
     titleLabel_.setColour(Label::textColourId, Colors::Theme::textPrimary);
     addAndMakeVisible(titleLabel_);
 
-    websiteLink_.setTooltip("https://pixelmatter.org");
-    websiteLink_.setColour(HyperlinkButton::textColourId, Colors::Theme::primary);
-    addAndMakeVisible(websiteLink_);
+    for (auto* link : {&websiteLink_, &githubLink_}) {
+        link->setTooltip(link->getURL().toString(false));
+        link->setColour(HyperlinkButton::textColourId, Colors::Theme::primary);
+        addAndMakeVisible(*link);
+    }
 
     StringArray infoLines;
-    auto version = String("Version ") + MoToolApp::getTargetVersion();
-
+    auto version = "Version " + MoToolApp::getReleaseVersion();
     auto channelStr = String::fromUTF8(MoTool::Build::channel);
-    if (channelStr.isNotEmpty()) {
-        version += "-" + channelStr;
-    }
 
     auto coreInfo = String("core ") + MoTool::Build::coreVersion;
     auto gitHash = String::fromUTF8(MoTool::Build::gitHash);
@@ -179,21 +213,19 @@ AboutDialogComponent::AboutDialogComponent() {
     }
 
     infoLines.add(String("Powered by ") + SystemStats::getJUCEVersion()
-                  + " and " + te::Engine::getVersion());
+                  + " and Tracktion Engine " + MoTool::Build::tracktionVersion);
     infoLines.add("Includes ayumi library by Peter Sovietov (true-grue)");
-    infoLines.add("");
-    infoLines.add("Greets to:");
-    infoLines.add("diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar");
-    infoLines.add("and all ZX Spectrum musicians and demosceners!");
+    infoLines.add("Opens tracker modules with zxtune by Vitamin/CAIG");
 
-    infoText_.setFont(Font(FontOptions(14.0f, Font::plain)));
+    infoText_.setFont(Fonts::ui(Fonts::body));
     infoText_.setColour(Colors::Theme::textPrimary);
     infoText_.setJustification(Justification::centred);
     infoText_.setLineSpacing(1.5f);
-    infoText_.setPadding(BorderSize<int>(2, 0, 0, 0));
+    infoText_.setPadding(BorderSize<int>(4, 0, 4, 0));
     auto infoContent = infoLines.joinIntoString("\n");
     infoText_.setText(infoContent);
     addAndMakeVisible(infoText_);
+    addAndMakeVisible(greets_);
 
     auto year = buildTimestamp.substring(0, 4);
     copyrightLabel_.setText(String::fromUTF8("© 2025–") + year + " "
@@ -203,6 +235,7 @@ AboutDialogComponent::AboutDialogComponent() {
     addAndMakeVisible(copyrightLabel_);
 
     closeButton_.setButtonText("Cool");
+    MoLookAndFeel::setLargeText(closeButton_);
     closeButton_.onClick = [this] {
         if (auto* window = findParentComponentOfClass<DialogWindow>())
             window->exitModalState(0);
@@ -211,42 +244,44 @@ AboutDialogComponent::AboutDialogComponent() {
     closeButton_.setColour(TextButton::textColourOffId, Colors::Theme::background);
     addAndMakeVisible(closeButton_);
 
-    setSize(420, 416);
+    setSize(420, layOut(420));  // as tall as its content
 }
 
 void AboutDialogComponent::paint(Graphics& g) {
     g.fillAll(Colors::Theme::backgroundAlt);
-
-    auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(Colors::Theme::border);
-    g.drawRoundedRectangle(bounds, 8.0f, 1.0f);
 }
 
 void AboutDialogComponent::resized() {
-    auto bounds = getLocalBounds().reduced(24);
+    layOut(getWidth());
+}
+
+int AboutDialogComponent::layOut(int width) {
+    // Each row is its text with about 4 px above and below, as the info lines' 1.5 spacing gives them; groups are
+    // `gap` apart, so the space between groups and around them reads as one 20 px.
+    static constexpr int gap = Space::apart;  // between sections, each standing alone
+    auto bounds = Rectangle<int>(width, std::numeric_limits<int>::max() / 2).reduced(Space::dialog);
 
     companyLabel_.setBounds(bounds.removeFromTop(24));
+    titleLabel_.setBounds(bounds.removeFromTop(56));
 
-    bounds.removeFromTop(4);
-    titleLabel_.setBounds(bounds.removeFromTop(48));
-
-    bounds.removeFromTop(4);
+    bounds.removeFromTop(gap);
     websiteLink_.setBounds(bounds.removeFromTop(24));
+    githubLink_.setBounds(bounds.removeFromTop(24));
 
-    bounds.removeFromTop(24);
-    auto infoHeight = infoText_.getPreferredHeight(bounds.getWidth());
-    infoHeight = jmax(infoHeight, 0);
-    infoText_.setBounds(bounds.removeFromTop(infoHeight));
+    bounds.removeFromTop(gap);
+    infoText_.setBounds(bounds.removeFromTop(jmax(infoText_.getPreferredHeight(bounds.getWidth()), 0)));
 
-    bounds.removeFromTop(12);
-    auto buttonArea = bounds.removeFromBottom(44);
-    bounds.removeFromBottom(12);
-    auto copyrightArea = bounds.removeFromBottom(24);
+    bounds.removeFromTop(gap);
+    greets_.setBounds(bounds.removeFromTop(22));
 
-    const auto buttonWidth = 120;
-    const auto buttonHeight = 32;
-    closeButton_.setBounds(Rectangle<int>(buttonWidth, buttonHeight).withCentre(buttonArea.getCentre()));
-    copyrightLabel_.setBounds(copyrightArea);
+    bounds.removeFromTop(gap);
+    copyrightLabel_.setBounds(bounds.removeFromTop(24));
+
+    bounds.removeFromTop(gap);
+    const auto buttonArea = bounds.removeFromTop(Controls::actionHeight);
+    closeButton_.setBounds(buttonArea.withSizeKeepingCentre(Controls::actionWidth, Controls::actionHeight));
+
+    return buttonArea.getBottom() + Space::dialog;
 }
 
 } // namespace MoTool

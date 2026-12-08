@@ -1,156 +1,93 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../../../models/tuning/TuningSystemBase.h"
-#include "../../../models/tuning/TuningRegistry.h"
-#include "../../../models/PsgMidi.h"
-#include "../midi_effects/MidiEffect.h"
 
 #include <array>
-#include <vector>
-#include <optional>
+#include <memory>
 
-namespace MoTool::Tests {
-class MidiToPsgConverterTests;
-}
+#include "../../../chip/ChipAllocator.h"
+#include "../../../models/PsgCC.h"
+#include "../../../models/PsgRecorder.h"
+#include "../../../models/tuning/TuningSystemBase.h"
+#include "../midi_effects/MidiEffect.h"
+#include "../midi_effects/NoteFrame.h"
 
 namespace MoTool::uZX {
 
 using namespace MoTool;
 
+//==============================================================================
 /**
- * Core converter class that processes MIDI note events and generates PSG MIDI CC messages.
- * This class is designed to be testable and reusable.
- */
-class NotesToPsgMapper : private MPEInstrument::Listener {
+    Turns the allocated voices of a frame into PSG parameters. The tuning turns pitch into periods, while
+    timbre determines the mixer and envelope switches. A channel without a voice is silenced.
+    See docs/design/midi-ay-pipeline.md.
+*/
+class ChipMixer
+{
 public:
-    struct ChannelState {
-        int period = 0;       // Period value for tone/noise
-        int volume = 0;       // Volume level 0-15
-        bool toneOn = false;
-        bool noiseOn = true;
-        bool envOn = false;   // Envelope is off by default
-        EnvShape envShape = EnvShape::DOWN_HOLD_BOTTOM_0;
-    };
+    static constexpr int numToneChannels = ChipAllocator::numToneChannels;
 
-    struct ChannelVoice {
-    private:
-        tracktion::MidiMessageArray& midiBuffer_;
-        std::shared_ptr<TuningSystem> tuning_ {};
-    public:
-        int midiChannel;
-        bool isEnvChannel = false;
-        tracktion::MPESourceID mpeSourceId_ = 0;
+    PsgParamFrameData mix(const NoteFrame& frame, const TuningSystem& tuning) noexcept;
 
-        MPENote mpeNote;
-        ChannelState state;
-        ChannelState lastState;
+    /** Where the chip's channels A, B and C sound, 0 left .. 1 right, which is what a voice's pan is matched to. */
+    void setChannelPans(const std::array<double, numToneChannels>& pans) noexcept { allocator_.setChannelPans(pans); }
 
-        ChannelVoice(tracktion::MidiMessageArray& buffer, int chan, bool isEnv = false);
+private:
+    ChipAllocator allocator_;
+};
 
-        void reset();
-        void setTuningSystem(std::shared_ptr<TuningSystem> tuning);
+//==============================================================================
+/**
+    The chip mixer as a MIDI effect. It reads the chip-note stream on every MIDI channel and writes PSG
+    controllers on four channels from its base channel. The note domain ends here: nothing that came in on a
+    channel goes further.
 
-        bool isActive() const;
-        int getEffectiveChipVolume() const;
-        int getEffectiveChipPeriod() const;
-
-        void noteOn(MPENote newNote);
-        void noteOff(MPENote offNote);
-        void aftertouch(MPENote changedNote);
-        void controllerChange(MidiCCType controller, int value);
-        void pitchbendChange(MPENote changedNote);
-
-        void emitControllerChange(MidiCCType controller, int value);
-        void emitVolume(int volume);
-        void emitPeriod(int period);
-        void emitToneSwitch(bool on);
-        void emitNoiseSwitch(bool on);
-        void emitEnvSwitch(bool on);
-
-        //==============================================================================
-        // Rendering
-        void updatePeriod();
-        void updateVolume();
-        void updateModulation();
-        void render();
-
-        void debug() const;
-    };
-
+    All MIDI state is in the decoder and the encoder. A frame is wherever the input has messages.
+*/
+class NotesToPsgMapper
+{
+public:
     NotesToPsgMapper();
-    ~NotesToPsgMapper() override;
-
-    // explicit NotesToPsgMapper(int baseChannel = 1, int numChannels = 3);
 
     // Configuration
     TuningSystem& getTuningSystem();
     void setTuningSystem(std::shared_ptr<TuningSystem> tuning);
-    void setBaseChannel(int channel);
-    void reset();
 
-    // MIDI processing
-    tracktion::MidiMessageArray takeOutputMessages();
-    void clearOutput() { midiBuffer_.clear(); }
-    void handleMidiMessage(const tracktion::MidiMessageWithSource& msg);
+    /** Where the chip after the mixer puts its channels A, B and C, 0 left .. 1 right. */
+    void setChannelPans(const std::array<double, ChipMixer::numToneChannels>& pans);
+
+    /** Moves the PSG output to the four channels from `channel`, silencing the chip on the ones it leaves. */
+    void setBaseChannel(int channel);
+
+    /** Gives the PSG it writes from now on to a recorder as well, at each message's time from the start of
+        the edit; null stops that. The caller keeps the recorder alive until it has set another or none. */
+    void setRecorder(PsgRecorder* recorder);
+
+    /** Forgets the held notes. The next block starts by silencing the chip, and what follows is sent whole. */
+    void reset();
 
     // MIDI fx processor callback
     void operator()(MidiBufferContext& c);
 
-    // For debugging
-    void debugChannelVoices() const;
-
-    friend struct ChannelVoice;
-    friend class MoTool::Tests::MidiToPsgConverterTests;
-
 private:
-    void setPassthruOutsideChannels(bool enable) { passthruOutsideChannels_ = enable; }
-    void setPassthruUnprocessedMIDI(bool enable) { passthruUnprocessedMIDI_ = enable; }
+    void render(tracktion::MidiMessageArray& out, double time);
 
-    // Helper methods
-    bool isChannelInRange(int channel) const;
-    const ChannelVoice& getVoice(int channel) const;
-    ChannelVoice& getVoice(int channel);
-
-    [[nodiscard]] te::MidiMessageArray renderVoices();
-
-    //==============================================================================
-    // MPEInstrument::Listener callbacks (connect MPE events to voice management)
-
-    /** Called when a new MPE note is added. */
-    void noteAdded(MPENote newNote) override;
-
-    /** Called when an MPE note is released. */
-    void noteReleased(MPENote finishedNote) override;
-
-    /** Called when an MPE note's pressure changes. */
-    void notePressureChanged(MPENote changedNote) override;
-
-    /** Called when an MPE note's pitchbend changes. */
-    void notePitchbendChanged(MPENote changedNote) override;
-
-    /** Called when an MPE note's timbre changes. */
-    void noteTimbreChanged(MPENote changedNote) override;
-
-    // Do not need key state changes for now
-    // /** Called when an MPE note's key state changes. */
-    // void noteKeyStateChanged(MPENote changedNote) override;
-
-    //==============================================================================
-
-    MPEInstrument mpeInstrument_;
-
+    NoteDecoder decoder_;
+    ChipMixer mixer_;
+    PsgEncoder encoder_;
     int baseChannel_ = 1;
-    tracktion::MPESourceID mpeSourceId_ = 0;
-    inline static constexpr int numChannels_ = 4;
-    std::array<ChannelVoice, numChannels_> voices_;
-    tracktion::MidiMessageArray midiBuffer_;
-    bool passthruOutsideChannels_ = true;
-    bool passthruUnprocessedMIDI_ = false;
+    tracktion::MidiMessageArray pending_;  // what a reset left for the start of the next block
+    PsgRecorder* recorder_ = nullptr;
 
-    std::shared_ptr<TuningSystem> tuningSystem_ {};
+    std::shared_ptr<TuningSystem> tuningSystem_{};
+
+    // Configuration runs on the message thread, operator() on the audio thread; both hold this, so a replaced
+    // tuning is destroyed by the thread replacing it, never under a rendering voice.
+    // ponytail: the audio thread can wait out a setter, as in AYChipPlugin; measured (2026-11) as a few microseconds
+    // at thousands of changes a second, so a block-boundary handoff only if a glitch is ever heard
+    juce::CriticalSection lock_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NotesToPsgMapper)
 };
 
-} // namespace MoTool::uZX
+}  // namespace MoTool::uZX

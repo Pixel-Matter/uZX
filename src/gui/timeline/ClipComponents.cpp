@@ -30,6 +30,8 @@ Rectangle<int> getShownArea(const Component& c) {
 }
 
 Colour getLaneColour(const EditViewState& evs, bool trackSelected) {
+    if (evs.isVizClassic())
+        return Colors::VizClassic::background;
     return evs.vizMode ? Colors::Timeline::vizLane : Colors::Timeline::lane(trackSelected);
 }
 
@@ -83,8 +85,7 @@ void ClipComponent::paint(Graphics& g) {
 void ClipComponent::mouseDown(const MouseEvent& e) {
     if (e.mods.isMiddleButtonDown())
         return;  // view navigation, see EditComponent
-    if (!editViewState.disableClipSelection)
-        editViewState.selectionManager.selectOnly(clip.get());
+    // Only seeks: the header selects the clip
     clip->edit.getTransport().setPosition(grid.playheadTimeAtX(e.x + getX()));
 }
 
@@ -115,19 +116,19 @@ Colour ClipHeader::getFill(Colour clipColour, bool selected) {
 }
 
 static Font getHeaderFont() {
-    return Font(FontOptions(11.0f));
+    return Fonts::ui(Fonts::caption);
 }
 
 int ClipHeader::getWarningWidth(const String& warning) {
-    return GlyphArrangement::getStringWidthInt(getHeaderFont(), warning) + 2 * pad;
+    return GlyphArrangement::getStringWidthInt(getHeaderFont(), warning) + 2 * padX;
 }
 
 void ClipHeader::paintWarning(Graphics& g, Rectangle<int> area, const String& warning) {
     g.setColour(Colors::Theme::warning.withAlpha(0.9f));
     g.fillRoundedRectangle(area.toFloat(), 2.0f);
-    g.setColour(Colours::black);
+    g.setColour(Colors::Theme::dark);
     g.setFont(getHeaderFont());
-    g.drawText(warning, area.reduced(pad, 0), Justification::centred, true);
+    g.drawText(warning, area.reduced(padX, 0), Justification::centred, true);
 }
 
 void ClipHeader::paint(Graphics& g) {
@@ -139,9 +140,9 @@ void ClipHeader::paint(Graphics& g) {
     g.setColour(getFill(clip->getColour(), selected));
     g.fillPath(shape);
 
-    auto row = getShownArea(*this).reduced(pad);
+    auto row = getShownArea(*this).reduced(padX, padY);
 
-    const Font nameFont(FontOptions(11.0f).withStyle("Bold"));
+    const Font nameFont(Fonts::ui(Fonts::caption).withStyle("Bold"));
     const Font font = getHeaderFont();
     const auto name = clip->getName();
     const auto warnings = getWarnings();
@@ -150,17 +151,17 @@ void ClipHeader::paint(Graphics& g) {
     // Each item with the gap before it; warnings are chips, with padding inside.
     std::vector<int> itemWidths;
     for (const auto& warning : warnings)
-        itemWidths.push_back(pad + getWarningWidth(warning));
+        itemWidths.push_back(gap + getWarningWidth(warning));
     if (info.isNotEmpty())
-        itemWidths.push_back(pad + GlyphArrangement::getStringWidthInt(font, info));
+        itemWidths.push_back(gap + GlyphArrangement::getStringWidthInt(font, info));
     const bool showLegend = selected || editViewState.disableClipSelection;
     const int legendWidth = showLegend ? getLegendWidth() : 0;
     const int nameWidth = GlyphArrangement::getStringWidthInt(nameFont, name);
-    const auto fitted = fit(row.getWidth(), nameWidth, itemWidths, legendWidth == 0 ? 0 : legendWidth + pad);
+    const auto fitted = fit(row.getWidth(), nameWidth, itemWidths, legendWidth == 0 ? 0 : legendWidth + gap);
 
     if (fitted.legend) {
         auto legend = row.removeFromRight(legendWidth);
-        row.removeFromRight(pad);
+        row.removeFromRight(gap);
         // The legend's envelope and noise swatches are see-through, drawn for the dark body.
         g.setColour(Colors::Theme::backgroundAlt);
         g.fillRoundedRectangle(legend.expanded(1).toFloat(), 2.0f);
@@ -170,19 +171,19 @@ void ClipHeader::paint(Graphics& g) {
     int itemsWidth = 0;
     for (size_t i = 0; i < fitted.items; ++i)
         itemsWidth += itemWidths[i];
-    g.setColour(textColour);
+    g.setColour(Colors::Theme::dark);
     g.setFont(nameFont);
     const auto nameArea = row.removeFromLeft(jmin(nameWidth, row.getWidth() - itemsWidth));
     g.drawText(name, nameArea, Justification::centredLeft, true);
 
     g.setFont(font);
     for (size_t i = 0; i < fitted.items; ++i) {
-        row.removeFromLeft(pad);
-        auto area = row.removeFromLeft(itemWidths[i] - pad);
+        row.removeFromLeft(gap);
+        auto area = row.removeFromLeft(itemWidths[i] - gap);
         if (i < (size_t) warnings.size()) {
             paintWarning(g, area, warnings[(int) i]);
         } else {
-            g.setColour(textColour);
+            g.setColour(Colors::Theme::dark);
             g.drawText(info, area, Justification::centredLeft, true);
         }
     }
@@ -206,7 +207,7 @@ void AudioClipComponent::paint(Graphics& g) {
 
     if (thumbnail != nullptr)
         drawWaveform(
-            g, *getWaveAudioClip(), *thumbnail, Colours::white.withAlpha(0.5f), getX(), getRight(), 0, getHeight(), 0);
+            g, *getWaveAudioClip(), *thumbnail, Colors::Theme::light.withAlpha(0.5f), getX(), getRight(), 0, getHeight(), 0);
 }
 
 void AudioClipComponent::drawWaveform(Graphics& g, te::AudioClipBase& c, te::SmartThumbnail& thumb, Colour colour,
@@ -236,6 +237,13 @@ void AudioClipComponent::drawWaveform(Graphics& g, te::AudioClipBase& c, te::Sma
 
     const bool usesTimeStretchedProxy = c.usesTimeStretchedProxy();
 
+    const auto activeChannels = c.getActiveChannelConfiguration().toChannelSet();
+    const auto isActive = [&](juce::AudioChannelSet::ChannelType type) {
+        return activeChannels.size() == 0 || activeChannels.getChannelIndexForType(type) != -1;
+    };
+    const bool leftActive = isActive(juce::AudioChannelSet::left);
+    const bool rightActive = isActive(juce::AudioChannelSet::right);
+
     const auto clipPos = c.getPosition();
     auto offset = clipPos.getOffset();
     auto speedRatio = c.getSpeedRatio();
@@ -251,8 +259,8 @@ void AudioClipComponent::drawWaveform(Graphics& g, te::AudioClipBase& c, te::Sma
                          thumb,
                          area,
                          region,
-                         c.isLeftChannelActive(),
-                         c.isRightChannelActive(),
+                         leftActive,
+                         rightActive,
                          gainL,
                          gainR);
         }
@@ -264,8 +272,8 @@ void AudioClipComponent::drawWaveform(Graphics& g, te::AudioClipBase& c, te::Sma
                      thumb,
                      area,
                      {t1, t2},
-                     c.isLeftChannelActive(),
-                     c.isRightChannelActive(),
+                     leftActive,
+                     rightActive,
                      gainL,
                      gainR);
     }
@@ -364,7 +372,7 @@ void MidiClipComponent::paint(Graphics& g) {
         // Map note position in the visible range (inverted since y=0 is at top)
         float y1 = (r.getHeight() - (noteNumber - minNote) * noteH);
 
-        g.setColour(Colours::white.withAlpha(static_cast<float>(n->getVelocity()) / 127.0f));
+        g.setColour(Colors::Theme::light.withAlpha(static_cast<float>(n->getVelocity()) / 127.0f));
         g.fillRect(t1, y1, t2 - t1, noteH);
     }
 }
@@ -393,11 +401,7 @@ void RecordingClipComponent::initialiseThumbnailAndPunchTime()
 
 void RecordingClipComponent::paint(Graphics& g) {
     g.fillAll(Colors::Theme::error.withAlpha(0.5f));
-    // no outline
-    // g.setColour(Colours::black);
-    // g.drawRect(getLocalBounds());
-
-    drawThumbnail(g, Colours::black.withAlpha(0.5f));
+    drawThumbnail(g, Colors::Theme::dark.withAlpha(0.5f));
 }
 
 void RecordingClipComponent::drawThumbnail(Graphics& g, Colour waveformColour) const {

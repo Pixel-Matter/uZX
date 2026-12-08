@@ -2,8 +2,10 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include <cstdint>
 
 #include <common/Utilities.h>  // from Tracktion
+#include "../../plugins/uZX/aychip/AYPlugin.h"
 #include "../../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 
 namespace MoTool {
@@ -14,17 +16,17 @@ public:
     ~MultitrackMidiPreview() override;
 
     // Playback methods
-    void playChord(const std::vector<int>& midiNotes, double noteLength = 0.5, bool enableTone = true, bool enableEnvelope = false, int envelopeShape = 0, int modulationSemitones = 0);
-    void playSingleNote(int midiNote, double noteLength = 0.5, bool enableTone = true, bool enableEnvelope = false, int envelopeShape = 0, int modulationSemitones = 0);
-    void playArpeggio(const std::vector<int>& midiNotes, double noteLength = 0.25, bool enableTone = true, bool enableEnvelope = false, int envelopeShape = 0, int modulationSemitones = 0);
+    void playChord(const std::vector<int>& midiNotes, double noteLength = 0.5, bool enableTone = true, bool enableEnvelope = false, uZX::EnvelopeShape envelopeShape = {}, int modulationSemitones = 0);
+    void playSingleNote(int midiNote, double noteLength = 0.5, bool enableTone = true, bool enableEnvelope = false, uZX::EnvelopeShape envelopeShape = {}, int modulationSemitones = 0);
+    void playArpeggio(const std::vector<int>& midiNotes, double noteLength = 0.25, bool enableTone = true, bool enableEnvelope = false, uZX::EnvelopeShape envelopeShape = {}, int modulationSemitones = 0);
 
-    void startPlayback(double duration);
     void stopPlayback();
 
     void setTuningSystem(std::shared_ptr<TuningSystem> ts);
 
     // Access to transport for state monitoring
     tracktion::TransportControl& getTransport() { return transport; }
+    bool hasPendingPlayback() const { return playbackPending_; }
 
     // // MIDI device management
     // void reassignInputs();
@@ -40,6 +42,9 @@ private:
     tracktion::AudioTrack* track;
     std::array<tracktion::MidiClip::Ptr, NUM_CHANNELS> channelClips;
     uZX::NotesToPsgPlugin::Ptr NotesToPsgPlugin { nullptr };
+    juce::ReferenceCountedObjectPtr<uZX::AYChipPlugin> chip;
+    std::uint64_t playbackRevision_ = 0;
+    bool playbackPending_ = false;
 
     // ChangeListener overrides
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
@@ -49,8 +54,9 @@ private:
     void setupTracksAndPlugins();
     void setupChannelClips();
     void clearAllChannelClips();
+    void startPlayback(double duration);
 
-    void placeNote(int channelIndex, int midiNote, double noteLength, double startTime = 0.0, bool enableTone = true, bool enableEnvelope = false, int envelopeShape = 0, int modulationSemitones = 0);
+    void placeNote(int channelIndex, int midiNote, double noteLength, double startTime = 0.0, bool enableTone = true, bool enableEnvelope = false, uZX::EnvelopeShape envelopeShape = {}, int modulationSemitones = 0);
 
     // Test access method
     friend class MultitrackMidiPreviewTest;

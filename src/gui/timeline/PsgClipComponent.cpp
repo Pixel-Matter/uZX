@@ -1,10 +1,14 @@
 #include <JuceHeader.h>
 
 #include "PsgClipComponent.h"
+#include "TempoInspector.h"
 #include "TuningPickerComponent.h"
 #include "../common/LookAndFeel.h"
+#include "../../controllers/MainCommands.h"
 #include "../../models/EditUtilities.h"
 #include "../../models/Ids.h"
+#include "../../models/PsgSoundingStates.h"
+#include "../../models/PsgTempoDetector.h"
 #include "../../plugins/uZX/aychip/AYPlugin.h"
 
 #include <algorithm>
@@ -70,13 +74,13 @@ const std::array<Colour, 14> RegColors = {
     Colors::PSG::Env   // purple-100
 };
 
+/** A sounding note as the Notes view draws it: its rows, and its colour. */
 struct FrameNote {
     float y;
     float height;
     float alpha;
-    uint8_t channelMask;
-    bool isEnvelopePitch;
-    bool hasEnvMod;
+    Colour colour {};
+    const PsgSoundingNote* sounding = nullptr;
 };
 
 Colour getChannelMaskColor(uint8_t channelMask) {
@@ -100,22 +104,6 @@ float noisePeriodToYNorm(int noisePeriod) {
 Range<float> getNoisePeriodYRange(int noisePeriod) {
     const float Y = noisePeriodToYNorm(noisePeriod);
     return { Y - 0.1f, Y + 0.1f };
-}
-
-std::array<float, 3> getNoiseChannelLevels(const PsgParamFrameData& data) {
-    std::array<float, 3> levels {};
-
-    for (int ch = 0; ch < 3; ++ch) {
-        const bool hasNoiseMod = data.getRaw(PsgParamType(PsgParamType::NoiseIsOnA + ch)) > 0;
-        if (! hasNoiseMod)
-            continue;
-
-        const auto rawVolume = data.getRaw(PsgParamType(PsgParamType::VolumeA + ch));
-        const bool hasEnvMod = data.getRaw(PsgParamType(PsgParamType::EnvelopeIsOnA + ch)) > 0;
-        levels[static_cast<size_t>(ch)] = hasEnvMod ? 1.0f : static_cast<float>(rawVolume) / 15.0f;
-    }
-
-    return levels;
 }
 
 void drawNoiseBand(Graphics& g, Rectangle<float> bounds, float alpha) {
@@ -263,71 +251,96 @@ struct ClipVisibility {
         return clipRange.getIntersectionWith({start, jmax(start, end)});
     }
 
+    /** A frame edge's x. Frames a pixel wide or wider snap to whole pixels, as the grid's ticks do:
+        each edge rounded from its own time alone, a frame ends exactly where the next one starts,
+        with no seam, and still keeps a pixel. Narrower frames would round away, so stay fractional. */
     float timeToX(te::TimePosition time) const {
-        return toX(time);
+        const float x = toX(time);
+        return pixelsPerFrame >= 1.0f ? std::round(x) : x;
     }
 
-    /** Calls fn(frameArrayIndex, frame, x) for every frame inside the visible range. */
+    /** Calls fn(frameArrayIndex, frame, x, width) for every stored frame inside the visible range, each
+        in its own frame's slot. */
     template <typename Fn>
     void forEachVisibleFrame(const juce::Array<PsgParamFrame*>& frames, const PsgClip& clip, Fn&& fn) const {
         for (int i = startIdx; i < frames.size(); ++i) {
             const auto& frame = *frames[i];
             const auto t = frame.getEditTime(clip);
+            const auto end = t + frameDur;
 
-            if (t < range.getStart())
+            if (end <= range.getStart())
                 continue;
             if (t >= range.getEnd())
                 break;
 
-            fn(i, frame, timeToX(t));
+            const float x = timeToX(t);
+            fn(i, frame, x, timeToX(end) - x);
+        }
+    }
+
+    /** Calls fn(frameArrayIndex, firstFrame, nextFrame, data, x, width) for every stretch inside the visible range in
+        which the chip's parameters and the running timers stay the same, as PsgClip::forEachSoundingState
+        has them. Only frames that change something are stored, so a frame lasts until the next stored one
+        or the clip's end, as the chip holds its state, unless a timer starts, changes or stops in between. */
+    template <typename Fn>
+    void forEachVisibleState(const juce::Array<PsgParamFrame*>& frames, const PsgClip& clip, Fn&& fn) const {
+        const auto& timers = clip.getTimers();
+        // A held frame starting before the range can still sound in it.
+        for (int i = jmax(0, startIdx - 1); i < frames.size(); ++i) {
+            const auto& frame = *frames[i];
+            if (frame.getEditTime(clip) >= range.getEnd())
+                break;
+            const int next = i + 1 < frames.size() ? frames[i + 1]->getFrameIndex() : TimerSpan::toTheEnd;
+            timers.forEachStretch(frame.getFrameIndex(), next, [&] (int from, int to) {
+                const auto start = PsgList::getEditTime(clip, from);
+                const auto end = to == TimerSpan::toTheEnd ? clipRange.getEnd()
+                                                           : jmin(PsgList::getEditTime(clip, to), clipRange.getEnd());
+                if (end <= range.getStart() || start >= range.getEnd())
+                    return;
+                auto data = frame.getData();
+                timers.applyVolumes(data, from);
+                const float x = timeToX(start);
+                fn(i, from, to, data, x, timeToX(end) - x);
+            });
         }
     }
 };
 
-/** Draw stripe pattern for envelope modulation based on envelope shape direction */
-void drawEnvelopeStripes(Graphics& g, float x, float y, float width, float height, uint8_t shape, Colour color) {
+/** Stripes for the envelope's shape over a note: //// rising first, \\\\ falling first, a zigzag for a
+    triangle. Laid from originX, not from the note's x, and never stretched to fit it, so they run on
+    unchanged across the stretches a note is drawn in, whatever their widths. */
+void drawEnvelopeStripes(Graphics& g, float x, float y, float width, float height, uint8_t shape, Colour color,
+                         float originX) {
     g.setColour(color);
     constexpr float nominalSpacing = 4.0f;
     constexpr float strokeWidth = 2.0f;
 
-    // Determine direction based on envelope shape:
     // Up-first shapes: 4-7, C-F (attack first)
     // Down-first shapes: 0-3, 8-B (decay first)
     // Triangle shapes: A (down-up), E (up-down)
     bool isUpFirst = (shape >= 4 && shape <= 7) || (shape >= 0xC);
     bool isTriangle = (shape == 0xA || shape == 0xE);
 
-    // For diagonal stripes, one period on x-axis = height (the line travels height pixels
-    // horizontally). Fit a whole number of periods into the note width.
-    // For zigzag, one V period = 2 * half-width on x.
-    float periodX = isTriangle ? nominalSpacing * 2.0f : height;
-    int numPeriods = jmax(1, roundToInt(width / periodX));
-    float adjustedPeriod = width / (float)numPeriods;
-
+    // A diagonal crosses the note at 45°: one period on x is the note's height. A zigzag's V is
+    // two spacings wide.
+    const float period = isTriangle ? nominalSpacing * 2.0f : height;
+    // From one period before the first that reaches x, to one starting within a stroke past the right edge:
+    // the ends of their strokes still show at the note's edges. Each start is counted from originX, not
+    // added up, so every stretch places a stripe alike.
     Path stripes;
-    if (isTriangle) {
-        float halfPeriod = adjustedPeriod * 0.5f;
-        for (int p = 0; p < numPeriods; ++p) {
-            float startX = x + (float)p * adjustedPeriod;
-            // Up stroke
-            stripes.startNewSubPath(startX, y + height);
-            stripes.lineTo(startX + halfPeriod, y);
-            // Down stroke
-            stripes.lineTo(startX + adjustedPeriod, y + height);
-        }
-    } else if (isUpFirst) {
-        // Forward stripes //// (attack) - one period = one diagonal line spanning height on x
-        for (int p = 0; p < numPeriods; ++p) {
-            float offset = (float)p * adjustedPeriod;
-            stripes.startNewSubPath(x + offset, y + height);
-            stripes.lineTo(x + offset + adjustedPeriod, y);
-        }
-    } else {
-        // Backward stripes \\\\ (decay)
-        for (int p = 0; p < numPeriods; ++p) {
-            float offset = (float)p * adjustedPeriod;
-            stripes.startNewSubPath(x + offset, y);
-            stripes.lineTo(x + offset + adjustedPeriod, y + height);
+    for (float k = std::floor((x - originX) / period) - 1.0f; originX + k * period < x + width + strokeWidth;
+         k += 1.0f) {
+        const float start = originX + k * period;
+        if (isTriangle) {
+            stripes.startNewSubPath(start, y + height);
+            stripes.lineTo(start + period * 0.5f, y);
+            stripes.lineTo(start + period, y + height);
+        } else if (isUpFirst) {
+            stripes.startNewSubPath(start, y + height);
+            stripes.lineTo(start + period, y);
+        } else {
+            stripes.startNewSubPath(start, y);
+            stripes.lineTo(start + period, y + height);
         }
     }
 
@@ -364,8 +377,10 @@ void drawLowEnvelopeArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, 
     if (drawDetails) {
         g.saveState();
         g.reduceClipRegion(arrow);
-        drawEnvelopeStripes(g, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), 8, color);
-        drawEnvelopeStripes(g, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), 12, color);
+        drawEnvelopeStripes(g, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), 8, color,
+                            bounds.getX());
+        drawEnvelopeStripes(g, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), 12, color,
+                            bounds.getX());
         g.restoreState();
     }
     g.setColour(getChannelMaskColor(owners));
@@ -389,37 +404,19 @@ bool isTuningProperty(const juce::Identifier& property) {
 
 /** Global app setting: show periods and volumes in hex in the frame hover. */
 constexpr auto hexHoverSetting = "psgHoverHexParams";
-constexpr auto noteLanesSetting = "showNoteLanes";
-constexpr auto pianoKeysSetting = "noteLanesAsPianoKeys";
 
 } // namespace
 
-bool areNoteLanesShown(te::Engine& engine) {
-    return engine.getPropertyStorage().getPropertiesFile().getBoolValue(noteLanesSetting, true);
-}
-
-void setNoteLanesShown(te::Engine& engine, bool shouldShow) {
-    // The settings file broadcasts the change; every PsgClipComponent repaints on it.
-    engine.getPropertyStorage().getPropertiesFile().setValue(noteLanesSetting, shouldShow);
-}
-
-bool arePianoKeysShown(te::Engine& engine) {
-    return engine.getPropertyStorage().getPropertiesFile().getBoolValue(pianoKeysSetting, false);
-}
-
-void setPianoKeysShown(te::Engine& engine, bool shouldShow) {
-    engine.getPropertyStorage().getPropertiesFile().setValue(pianoKeysSetting, shouldShow);
-}
-
-String getClockMismatchText(double tuningClock, double trackClock) {
-    const int cents = roundToInt(1200.0 * std::log2(trackClock / tuningClock));
-    if (cents == 0)
+/** A pitch as the grid's nearest note and the cents it is off it: the name, then the cents with their sign. */
+static std::pair<String, String> describeNote(const PeriodGrid& grid, double tonePeriod) {
+    const auto [name, cents] = getNearestNote(grid, tonePeriod);
+    if (name.isEmpty())
         return {};
-    return String::fromUTF8("\xE2\x9A\xA0 ") + getClockName(tuningClock) + " @ " + getClockName(trackClock)  // ⚠
-         + String::formatted(" %+d", cents) + String::fromUTF8("\xC2\xA2");                                  // ¢
+    return {name, (cents > 0 ? "+" : "") + String(cents) + String::fromUTF8("\xC2\xA2")};  // ¢
 }
 
-std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& data, double chipClockHz, bool hex) {
+std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& data, double chipClockHz, bool hex,
+                                                      const PeriodGrid& grid, PsgFrameColumns* columns) {
     using T = PsgParamType;
     std::vector<std::pair<String, Colour>> runs;
     Colour rowColour;
@@ -445,6 +442,22 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
     periods[3] = number(envPeriod, 4);
     freqs[3] = hz(envelopePeriodToTonePeriod(envPeriod));
     periods[4] = number(data.getRaw(T::NoisePeriod), 2);
+
+    // The note each pitch is nearest in the clip's tuning, and how far off: A, B, C and the envelope
+    std::array<std::pair<String, String>, 4> notes;
+    int noteWidth = 0, centsWidth = 0;
+    for (size_t row = 0; row < notes.size(); ++row) {
+        const int period = row < 3 ? data.getRaw(T(T::TonePeriodA + int(row))) : envelopePeriodToTonePeriod(envPeriod);
+        notes[row] = describeNote(grid, jmax(1, period));
+        noteWidth = jmax(noteWidth, notes[row].first.length());
+        centsWidth = jmax(centsWidth, notes[row].second.length());
+    }
+    const auto noteCell = [&] (size_t row, bool changed) {
+        if (noteWidth == 0)
+            return;
+        add("  ");
+        add(notes[row].first.paddedRight(' ', noteWidth) + " " + notes[row].second.paddedLeft(' ', centsWidth), changed);
+    };
     const auto widest = [] (const std::array<String, 5>& column) {
         int width = 0;
         for (const auto& text : column)
@@ -452,6 +465,8 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
         return width;
     };
     const int periodWidth = widest(periods), hzWidth = widest(freqs), volumeWidth = widest(volumes);
+    if (columns != nullptr)
+        *columns = {periodWidth, hzWidth, noteWidth, centsWidth};
     const auto cell = [&] (const String& text, int width, bool changed) {
         add("  ");
         add(text.paddedLeft(' ', width), changed);
@@ -469,6 +484,7 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
         label(String::charToString(juce_wchar('A' + ch)), rowChanged);
         cell(periods[ch], periodWidth, data.isSet(period));
         cell(freqs[ch], hzWidth, data.isSet(period));
+        noteCell(ch, data.isSet(period));
         cell(volumes[ch], volumeWidth, data.isSet(volume));
         add("  ");
         for (size_t i = 0; i < 3; ++i)
@@ -481,6 +497,7 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
     label("Env", shapeChanged || envPeriodChanged);
     cell(periods[3], periodWidth, envPeriodChanged);
     cell(freqs[3], hzWidth, envPeriodChanged);
+    noteCell(3, envPeriodChanged);
     add("  shape ");
     add(String::toHexString(data.getRaw(T::EnvelopeShape)).toUpperCase(), shapeChanged);
     add("\n");
@@ -491,17 +508,159 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
     return runs;
 }
 
+/** The colour of the envelope in a state: of the one channel that plays it, unless that channel's tone is
+    on at another pitch, so the two are told apart; the envelope's own when it plays on several channels, as
+    a tint of theirs would read as none of them, or on none. */
+static Colour getEnvelopeColour(const PsgSoundingState& state) {
+    return state.envelopeChannel >= 0 ? getChannelMaskColor(static_cast<uint8_t>(1u << state.envelopeChannel))
+                                      : Colors::PSG::Env;
+}
+
+/** The colour of what a timer drives: its channels', else the envelope's, else the grey of what no channel
+    owns, as the mixer and the noise period. */
+static Colour getTimerColour(const TimerSpan& span, Colour envelope = Colors::PSG::Env) {
+    if (span.channels != 0)
+        return getChannelMaskColor(span.channels);
+    return span.envelope ? envelope : Colors::PSG::Grey;
+}
+
+/** How opaque a note is drawn: as loud as it sounds, but never invisible. */
+static float getLevelAlpha(float level) {
+    return level * 0.8f + 0.2f;
+}
+
+std::vector<std::pair<String, Colour>> formatTimerFrame(const ClipTimers& timers, int frameIndex, double chipClockHz,
+                                                        bool hex, const PeriodGrid& grid, const PsgFrameColumns& columns) {
+    std::vector<std::pair<String, Colour>> runs;
+    const auto bank = timers.getBank();
+    if (bank == nullptr)
+        return runs;
+    const auto& tables = bank->getTables();
+    const auto number = [hex] (uint32_t value, int hexDigits) {
+        return hex ? String::toHexString(static_cast<int64>(value)).paddedLeft('0', hexDigits).toUpperCase() : String(value);
+    };
+    static const char* const registerNames[] {"A tone lo", "A tone hi", "B tone lo", "B tone hi", "C tone lo", "C tone hi",
+                                              "noise", "mixer", "A vol", "B vol", "C vol", "env lo", "env hi", "env shape"};
+    // A timer's rows stand in the chip's columns: what began it ends where the periods do, so its pitch and
+    // note come under theirs, and its steps start under it
+    constexpr int labelWidth = 5, wordWidth = 5;
+    const int indent = jmax(labelWidth, columns.period + 2);
+    constexpr uint32_t shown = 8;    // a lane's first steps: enough to tell a pulse from a wave, not a whole sample
+
+    /** A row of a timer's steps: what it is, where its values come from, and the values. */
+    struct Row {
+        String name, source;
+        StringArray values;
+        bool more = false;  // the lane goes on past what is shown
+    };
+    const auto laneRow = [&] (const String& name, const String& source, uint32_t offset, uint32_t length,
+                              uint8_t valueType, int hexDigits) {
+        Row row {name, source, {}, length > shown};
+        for (uint32_t step = 0; step < jmin(length, shown); ++step)
+            row.values.add(number(bank->getPoolValue(valueType, size_t {offset} + step), hexDigits));
+        return row;
+    };
+    // Its steps as a table, a column a step: the interval each lasts, and what each register gets
+    const auto rowsOf = [&] (const TimerSpan& span) {
+        std::vector<Row> rows;
+        if (span.timerLane >= 0 && static_cast<size_t>(span.timerLane) < tables.tlane_count) {
+            const auto& lane = tables.tlanes[span.timerLane];
+            rows.push_back(laneRow("interval", "lane " + String(span.timerLane), lane.value_offset, lane.length, TAYM_VT_U32, 4));
+        } else {
+            rows.push_back({"interval", {}, {number(span.base, 4)}, false});
+        }
+        for (size_t i = 0; i < span.numTargets; ++i) {
+            const auto& target = span.targets[i];
+            const String name = target.id <= 13 ? registerNames[target.id]
+                              : target.id == TAYM_TGT_SAMPLE_AMPLITUDE ? "amplitude" : "target";
+            if (target.lane >= 0 && static_cast<size_t>(target.lane) < tables.lane_count) {
+                const auto& lane = tables.lanes[target.lane];
+                rows.push_back(laneRow(name, "lane " + String(target.lane), lane.value_offset, lane.length, lane.value_type, 2));
+            } else {
+                rows.push_back({name, {}, {number(target.value, 2)}, false});
+            }
+        }
+        return rows;
+    };
+
+    for (int timer = 0; timer < timers.getNumTimers(); ++timer) {
+        const auto* span = timers.findSpan(timer, frameIndex);
+        if (span == nullptr)
+            continue;
+        const bool here = span->startFrame == frameIndex;
+        // A modulate here changes some of what ran before it; a start sets all of it
+        const auto* before = here && ! span->starts ? timers.findSpan(timer, frameIndex - 1) : nullptr;
+        const auto rowsBefore = before != nullptr ? rowsOf(*before) : std::vector<Row> {};
+        const auto isNew = [&] (const Row& row) {
+            return here && std::none_of(rowsBefore.begin(), rowsBefore.end(), [&] (const Row& old) {
+                return old.name == row.name && old.source == row.source && old.values == row.values;
+            });
+        };
+        const auto colour = getTimerColour(*span);
+        const auto add = [&] (const String& text, bool bright = false) {
+            runs.emplace_back(text, bright ? colour : colour.withMultipliedAlpha(0.5f));
+        };
+        if (! runs.empty())
+            add("\n");
+
+        // The timer's own line: what began this stretch if it began here, and what is heard
+        add(("T" + String(timer + 1)).paddedRight(' ', labelWidth), here);
+        add(String::repeatedString(" ", indent - labelWidth));
+        add(String(here ? (span->starts ? "start" : "mod") : "").paddedRight(' ', wordWidth), here);
+        if (span->loopCycles > 0.0) {
+            add("  ");
+            add((String(chipClockHz / span->loopCycles, 1) + "Hz").paddedLeft(' ', columns.hz), here);
+            // a tone of a sixteenth its repeat has the same pitch
+            if (const auto [name, cents] = describeNote(grid, span->loopCycles / 16.0); name.isNotEmpty()) {
+                add("  ");
+                add(name.paddedRight(' ', columns.note) + " " + cents.paddedLeft(' ', columns.cents), here);
+            }
+        }
+        if (span->duty >= 0.0f) {
+            add("  ");
+            add("duty " + String(roundToInt(span->duty * 100.0f)) + "%", here);
+        }
+
+        if (span->timerLane >= 0 && static_cast<size_t>(span->timerLane) < tables.tlane_count) {
+            add("  ");  // the lane's intervals stand for the base, or scale it
+            add("base " + number(span->base, 4), here && (before == nullptr || before->base != span->base));
+        }
+
+        // Then its steps, a row bright where this frame's command set it
+        const auto rows = rowsOf(*span);
+        int nameWidth = 0, sourceWidth = 0, valueWidth = 0;
+        for (const auto& row : rows) {
+            nameWidth = jmax(nameWidth, row.name.length());
+            sourceWidth = jmax(sourceWidth, row.source.length());
+            for (const auto& value : row.values)
+                valueWidth = jmax(valueWidth, value.length());
+        }
+        for (const auto& row : rows) {
+            String line = row.name.paddedRight(' ', nameWidth);
+            if (sourceWidth > 0)
+                line << "  " << row.source.paddedRight(' ', sourceWidth);
+            for (const auto& value : row.values)
+                line << "  " << value.paddedLeft(' ', valueWidth);
+            if (row.more)
+                line << "  " << String::fromUTF8("\xE2\x80\xA6");  // …
+            add("\n" + String::repeatedString(" ", indent));
+            add(line.trimEnd(), isNew(row));
+        }
+    }
+    return runs;
+}
+
 //==============================================================================
 /** Tooltip-styled popup showing formatPsgFrame() runs. */
-class PsgClipComponent::FrameHover : public Component {
+class PsgFrameHover : public Component {
 public:
-    FrameHover() {
+    PsgFrameHover() {
         setInterceptsMouseClicks(false, false);
         setAlwaysOnTop(true);
     }
 
     void setText(const std::vector<std::pair<String, Colour>>& runs) {
-        const Font font(FontOptions(Font::getDefaultMonospacedFontName(), 12.0f, Font::plain));
+        const Font font(FontOptions().withName(Font::getDefaultMonospacedFontName()).withPointHeight(Fonts::mono));
         AttributedString text;
         for (const auto& [run, colour] : runs)
             text.append(run, font, colour);
@@ -520,7 +679,7 @@ public:
     }
 
 private:
-    static constexpr int pad = 6;
+    static constexpr int pad = Space::margin;
     TextLayout layout_;
 };
 
@@ -704,9 +863,10 @@ void PsgClipComponent::paint(Graphics& g) {
     if (! editViewState.showClipHeaders)
         paintWarnings(g);
 
-   #if JUCE_DEBUG
-    paintMeasurer_.drawOverlay(g, getShownArea(*this));
-   #endif
+    // Paint timing overlay, opt-in: UZX_PAINT_STATS=1
+    static const bool showPaintStats = SystemStats::getEnvironmentVariable("UZX_PAINT_STATS", {}).getIntValue() != 0;
+    if (showPaintStats)
+        paintMeasurer_.drawOverlay(g, getShownArea(*this));
 }
 
 PsgClipComponent::PaintView PsgClipComponent::getViewPaintView() const {
@@ -729,7 +889,7 @@ void PsgClipComponent::paintContent(Graphics& g, const PaintView& view) {
 }
 
 /** The right-click menu of a PSG clip's body and header. */
-static void showPsgClipMenu(PsgClip& psgClip) {
+static void showPsgClipMenu(PsgClip& psgClip, const EditViewState& view) {
     const int mode = psgClip.state.getProperty(IDs::paintMode, 0);
 
     // The body repaints on the paint mode change.
@@ -741,6 +901,11 @@ static void showPsgClipMenu(PsgClip& psgClip) {
         clip->state.setProperty(IDs::paintMode, 1, nullptr);
     });
     auto& engine = psgClip.edit.engine;
+    if (auto* manager = engine.getUIBehaviour().getApplicationCommandManager()) {
+        m.addSeparator();
+        m.addSubMenu("Zoom", Commands::MainAppCommands::createZoomMenu(manager, !view.disableClipSelection));
+        m.addSeparator();
+    }
     m.addItem("Note Lanes", mode == 0, areNoteLanesShown(engine), [&engine] {
         setNoteLanesShown(engine, ! areNoteLanesShown(engine));
     });
@@ -749,15 +914,28 @@ static void showPsgClipMenu(PsgClip& psgClip) {
     });
     m.addSeparator();
     auto& settings = engine.getPropertyStorage().getPropertiesFile();
-    m.addItem("Hex params in hover", true, settings.getBoolValue(hexHoverSetting), [&settings] {
+    m.addItem("Show Hex Values on Hover", true, settings.getBoolValue(hexHoverSetting), [&settings] {
         settings.setValue(hexHoverSetting, ! settings.getBoolValue(hexHoverSetting));
     });
     m.addSeparator();
-    m.addItem("Tuning and key...", psgClip.getTuningDetection().hasNotes, false,
+    PopupMenu rates;
+    const auto clipFps = roundToInt(psgClip.getPsg().getEffectiveFps(psgClip));
+    for (double fps : Helpers::kAllowedProjectFps)
+        rates.addItem(String(roundToInt(fps)) + " fps", true, roundToInt(fps) == clipFps,
+                      [safeClip = te::SafeSelectable<PsgClip>(&psgClip), fps] {
+                          if (auto* c = safeClip.get())
+                              PsgTempo::setFrameRate(c->getTuneClips(), fps);
+                      });
+    m.addSubMenu("Frame Rate", rates);
+    m.addItem("Tuning and Key...", psgClip.getTuningDetection().hasNotes, false,
               [safeClip = te::SafeSelectable<PsgClip>(&psgClip)] {
                   if (auto* c = safeClip.get())
                       TuningPickerComponent::show(*c);
               });
+    m.addItem("Tempo Inspector...", [safeClip = te::SafeSelectable<PsgClip>(&psgClip)] {
+        if (auto* c = safeClip.get())
+            showTempoInspector(*c);
+    });
     m.showMenuAsync({});
 }
 
@@ -766,15 +944,20 @@ void PsgClipComponent::mouseDown(const MouseEvent& e) {
     if (! e.mods.isPopupMenu())
         ClipComponent::mouseDown(e);
     else if (auto* psgClip = getPsgClip())
-        showPsgClipMenu(*psgClip);
+        showPsgClipMenu(*psgClip, editViewState);
 }
 
-void PsgClipComponent::mouseMove(const MouseEvent&) {
+void PsgClipComponent::mouseMove(const MouseEvent& e) {
+    // A modifier key sends a move where the mouse already is: the hover stays, for a screenshot's keys
+    if (hoverMouse_ == e.position)
+        return;
+    hoverMouse_ = e.position;
     hideFrameHover();
     startTimer(2000);
 }
 
 void PsgClipComponent::mouseExit(const MouseEvent&) {
+    hoverMouse_.reset();
     hideFrameHover();
 }
 
@@ -783,39 +966,79 @@ void PsgClipComponent::timerCallback() {
     showFrameHover();
 }
 
-std::vector<std::pair<String, Colour>> PsgClipComponent::describeFrameAt(int x) {
-    auto* psgClip = getPsgClip();
-    if (psgClip == nullptr)
-        return {};
+std::unique_ptr<Component> createPsgFrameHover(const std::vector<std::pair<String, Colour>>& runs) {
+    auto hover = std::make_unique<PsgFrameHover>();
+    hover->setText(runs);
+    return hover;
+}
 
+std::vector<std::pair<String, Colour>> describePsgClipFrame(PsgClip& psgClip, te::TimePosition time, bool hex) {
     // The frame sounding at time is the last one starting at or before it.
-    const auto& frames = psgClip->getPsg().getFrames();
-    const auto time = editViewState.zoom.xToTime(x + getX());
-    int i = bisectFindPosition(frames, *psgClip, time);
-    if (i == frames.size() || frames[i]->getEditTime(*psgClip) > time)
+    const auto& frames = psgClip.getPsg().getFrames();
+    int i = bisectFindPosition(frames, psgClip, time);
+    if (i == frames.size() || frames[i]->getEditTime(psgClip) > time)
         --i;
     if (i < 0)
         return {};
 
     // Past the frame's own slot its state just holds, so nothing changes there.
     auto data = frames[i]->getData();
-    if (time >= frames[i]->getEditTime(*psgClip) + getClipFrameDuration(*psgClip))
+    if (time >= frames[i]->getEditTime(psgClip) + getClipFrameDuration(psgClip))
         data.clear();
 
-    const double clockHz = getTrackChipClock(*psgClip).value_or(tuningGridClock);
+    // The frame under the pointer, which may be one the list has nothing stored for
+    const auto frameDuration = getClipFrameDuration(psgClip);
+    const int frameIndex = frames[i]->getFrameIndex()
+                         + static_cast<int>(std::floor((time - frames[i]->getEditTime(psgClip)) / frameDuration + 1.0e-6));
+
+    // Where the frame is, in each of the timeline's timecodes: minutes, seconds and frames; frames alone;
+    // bars, beats and frames. Each with its name, dimmed
+    std::vector<std::pair<String, Colour>> runs;
+    const auto frameTime = PsgList::getEditTime(psgClip, frameIndex);
+    const auto timecode = [&] (const String& name, TimecodeDisplayMode mode) {
+        runs.emplace_back(name, Colors::Theme::textPrimary.withMultipliedAlpha(0.5f));
+        runs.emplace_back(Helpers::makeSnapLadder(psgClip.edit, frameTime, mode).getPositionLabel(frameTime, psgClip.edit.tempoSequence),
+                          Colors::Theme::textPrimary);
+    };
+    timecode(String("Time").paddedRight(' ', 5) + "  ", TimecodeDisplayMode::seconds);  // as the rows under it: a name, then its values
+    timecode("   Frame ", TimecodeDisplayMode::framesOnly);
+    timecode("   Bar ", TimecodeDisplayMode::barsBeatsFrames);
+    runs.emplace_back("\n", Colours::transparentBlack);
+
+    const double clockHz = getTrackChipClock(psgClip).value_or(tuningGridClock);
+    const auto& grid = psgClip.getTuning().grid;  // empty for a clip with no table: no note names then
+    PsgFrameColumns columns;
+    const auto chipRuns = formatPsgFrame(data, clockHz, hex, grid, &columns);
+    runs.insert(runs.end(), chipRuns.begin(), chipRuns.end());
+
+    if (! psgClip.getTimers().isEmpty()) {
+        const auto timerRuns = formatTimerFrame(psgClip.getTimers(), frameIndex, clockHz, hex, grid, columns);
+        if (! timerRuns.empty()) {
+            runs.emplace_back("\n", Colours::transparentBlack);
+            runs.insert(runs.end(), timerRuns.begin(), timerRuns.end());
+        }
+    }
+    return runs;
+}
+
+std::vector<std::pair<String, Colour>> PsgClipComponent::describeFrameAt(int x) {
+    auto* psgClip = getPsgClip();
+    if (psgClip == nullptr)
+        return {};
     const bool hex = clip->edit.engine.getPropertyStorage().getPropertiesFile().getBoolValue(hexHoverSetting);
-    return formatPsgFrame(data, clockHz, hex);
+    return describePsgClipFrame(*psgClip, editViewState.zoom.xToTime(x + getX()), hex);
 }
 
 void PsgClipComponent::showFrameHover() {
     auto* top = getTopLevelComponent();
-    const auto mouse = getMouseXYRelative();
+    if (top == this || ! hoverMouse_)
+        return;
+    const auto mouse = hoverMouse_->roundToInt();
     const auto text = describeFrameAt(mouse.x);
-    if (top == this || text.empty())
+    if (text.empty())
         return;
 
-    frameHover_ = std::make_unique<FrameHover>();
-    frameHover_->setText(text);
+    frameHover_ = createPsgFrameHover(text);
     top->addAndMakeVisible(*frameHover_);
 
     // Same placement as MoLookAndFeel::getTooltipBounds: away from the cursor, towards the centre.
@@ -847,10 +1070,10 @@ void PsgClipComponent::paintRegisters(Graphics& g, const PaintView& view) {
     const float laneHeight = std::round(height / numRegs);
     const bool showHexValues = vis.pixelsPerFrame >= 12.0f;
 
-    g.setFont(Font(FontOptions(12.0f).withStyle("Bold")));
+    g.setFont(FontOptions().withName(Font::getDefaultMonospacedFontName()).withPointHeight(Fonts::monoSmall));
 
     uZX::PsgRegsFrame regsFrame;
-    vis.forEachVisibleFrame(frames, *psgClip, [&] (int, const PsgParamFrame& frame, float x) {
+    vis.forEachVisibleFrame(frames, *psgClip, [&] (int, const PsgParamFrame& frame, float x, float width) {
         regsFrame.clear();
         frame.getData().updateRegisters(regsFrame);
 
@@ -865,30 +1088,17 @@ void PsgClipComponent::paintRegisters(Graphics& g, const PaintView& view) {
             if (showHexValues) {
                 const auto hexValue = String::toHexString(value).paddedLeft('0', 2).toUpperCase();
                 g.setColour(color);
-                g.fillRect(x, y, vis.pixelsPerFrame, laneHeight);
-                g.setColour(Colours::black);
-                g.drawText(hexValue, Rectangle<float>(x, y, vis.pixelsPerFrame, laneHeight), Justification::centred);
+                g.fillRect(x, y, width, laneHeight);
+                g.setColour(Colors::Theme::dark);
+                g.drawText(hexValue, Rectangle<float>(x, y, width, laneHeight), Justification::centred);
             } else {
                 const auto brightness = static_cast<float>(value) / 255.0f;
                 g.setColour(color.withAlpha(0.5f + brightness / 2.0f));
-                g.fillRect(x, y, vis.pixelsPerFrame, laneHeight);
+                g.fillRect(x, y, width, laneHeight);
             }
         }
     });
 }
-
-/** Vertical mapping of the Notes view: the clip's pitch range over the component
-    height, the height of one semitone, and the visible slice of the clip in x. */
-struct NotesLayout {
-    Range<float> pitchRange;
-    float noteHeight;
-    Range<float> visibleX;  // as PaintView's
-    float height;
-
-    float normToY(float norm) const {
-        return (pitchRange.getEnd() - norm) / pitchRange.getLength() * height;
-    }
-};
 
 static NotesLayout makeNotesLayout(const PsgClip& clip, Rectangle<int> bounds, Range<float> visibleX) {
     const auto pitchRange = clip.getPitchRange();
@@ -901,39 +1111,78 @@ static NotesLayout makeNotesLayout(const PsgClip& clip, Rectangle<int> bounds, R
     };
 }
 
-std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid) {
-    // Grid notes by rising pitch, in the normalized space the painter uses, so a lane is
-    // centred exactly where a note on that grid period is drawn.
-    const auto toneScale = PsgParamType{PsgParamType::TonePeriodA}.getScale();
-    std::vector<std::pair<float, int>> notes;
-    notes.reserve(grid.size() + 48);
-    for (auto it = grid.rbegin(); it != grid.rend(); ++it)
-        notes.emplace_back(toneScale.valueToNormalized(it->first), it->second);
-    if (notes.size() < 2)
-        return {};
+/** A grid's notes and their tone periods, continued past the table's ends.
 
-    // Tables stop at C1 and B8, but tone periods reach down to the octave below C1 and up
-    // to period 8, up to a whole octave above B8. Lanes continue past both ends by octaves
-    // of the outermost table octave, with exact (unrounded) periods so they stay even.
+    Tables stop at C1 and B8, but tone periods reach down to the octave below C1 and up to period 8,
+    up to a whole octave above B8. The notes continue past both ends by octaves of the outermost
+    table octave, with exact (unrounded) periods so they stay even. */
+static std::map<int, double> getNotePeriods(const PeriodGrid& grid) {
+    const auto toneScale = PsgParamType{PsgParamType::TonePeriodA}.getScale();
     std::map<int, double> periodOf;
     for (const auto& [period, note] : grid)
         periodOf.try_emplace(note, period);
+    if (periodOf.empty())
+        return periodOf;
     const int lowest = periodOf.begin()->first, highest = periodOf.rbegin()->first;
-    std::vector<std::pair<float, int>> below, above;
     for (int note = lowest - 1; note >= 0; --note) {
         auto octaveUp = periodOf.find(note + 12);
         if (octaveUp == periodOf.end() || octaveUp->second * 2.0 > toneScale.end * 2.0)
             break;
         periodOf[note] = octaveUp->second * 2.0;
-        below.emplace_back(toneScale.valueToNormalized(static_cast<float>(periodOf[note])), note);
     }
     for (int note = highest + 1;; ++note) {
         auto octaveDown = periodOf.find(note - 12);
         if (octaveDown == periodOf.end() || octaveDown->second / 2.0 < 4.0)
             break;
         periodOf[note] = octaveDown->second / 2.0;
-        above.emplace_back(toneScale.valueToNormalized(static_cast<float>(periodOf[note])), note);
     }
+    return periodOf;
+}
+
+/** A note's name with its octave. Composed rather than getMidiNoteName(): notes above B8 go past MIDI note 127. */
+static String getNoteName(int note) {
+    return MidiMessage::getMidiNoteName(note % 12, true, false, 4) + String(note / 12 - 1);
+}
+
+std::pair<String, int> getNearestNote(const PeriodGrid& grid, double tonePeriod) {
+    const auto periodOf = getNotePeriods(grid);
+    if (periodOf.empty() || tonePeriod <= 0.0)
+        return {};
+    // A shorter period sounds higher: the cents above a note are those its period is longer by
+    int nearest = periodOf.begin()->first;
+    double cents = 1200.0 * std::log2(periodOf.begin()->second / tonePeriod);
+    for (const auto& [note, period] : periodOf) {
+        const double above = 1200.0 * std::log2(period / tonePeriod);
+        if (std::abs(above) < std::abs(cents)) {
+            nearest = note;
+            cents = above;
+        }
+    }
+    return {getNoteName(nearest), roundToInt(cents)};
+}
+
+std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid) {
+    // Grid notes by rising pitch, in the normalized space the painter uses, so a lane is
+    // centred exactly where a note on that grid period is drawn.
+    const auto toneScale = PsgParamType{PsgParamType::TonePeriodA}.getScale();
+    std::vector<std::pair<float, int>> notes;
+    notes.reserve(grid.size() + 48);
+    int lowest = std::numeric_limits<int>::max(), highest = std::numeric_limits<int>::min();
+    for (auto it = grid.rbegin(); it != grid.rend(); ++it) {
+        notes.emplace_back(toneScale.valueToNormalized(it->first), it->second);
+        lowest = jmin(lowest, it->second);
+        highest = jmax(highest, it->second);
+    }
+    if (notes.size() < 2)
+        return {};
+
+    // The lanes continue past the table's ends with the notes its octaves continue to
+    const auto periodOf = getNotePeriods(grid);
+    std::vector<std::pair<float, int>> below, above;
+    for (auto note = periodOf.find(lowest - 1); note != periodOf.end(); note = periodOf.find(note->first - 1))
+        below.emplace_back(toneScale.valueToNormalized(static_cast<float>(note->second)), note->first);
+    for (auto note = periodOf.find(highest + 1); note != periodOf.end(); note = periodOf.find(note->first + 1))
+        above.emplace_back(toneScale.valueToNormalized(static_cast<float>(note->second)), note->first);
     notes.insert(notes.begin(), below.rbegin(), below.rend());
     notes.insert(notes.end(), above.begin(), above.end());
 
@@ -944,106 +1193,18 @@ std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid) {
         // The outermost lanes mirror their inner neighbour's spacing.
         const float below = i > 0 ? notes[i - 1].first : centre - (notes[i + 1].first - centre);
         const float above = i + 1 < notes.size() ? notes[i + 1].first : centre + (centre - notes[i - 1].first);
-        // Composed rather than getMidiNoteName(): lanes above B8 go past MIDI note 127.
         const int note = notes[i].second;
-        lanes.push_back({ (below + centre) * 0.5f, (centre + above) * 0.5f, note,
-                          MidiMessage::getMidiNoteName(note % 12, true, false, 4) + String(note / 12 - 1) });
+        lanes.push_back({ (below + centre) * 0.5f, (centre + above) * 0.5f, note, getNoteName(note) });
     }
     return lanes;
 }
 
-// A line under every lane needs a few pixels, names about a line of small text. When a single
-// lane is too short, one per octave can still be shown, down to a few pixels an octave: the line
-// under each C, and the tonic's name. Piano keys need lanes tall enough to tell apart.
-constexpr float minLaneHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f, minPianoKeyHeight = 4.0f;
-
-// A black key holds a sharp's name, C#4; right of it, a white key holds its own.
-constexpr float whiteKeyWidth = 32.0f, blackKeyWidth = 18.0f, keyNameGap = 2.0f;
-constexpr float laneLabelGap = 3.0f, laneLabelWidth = 40.0f;
-
-LaneDetail getLaneDetail(float noteHeight) {
-    auto level = [noteHeight](float minLane, float minOctave) {
-        return noteHeight >= minLane ? LaneDetail::All
-             : noteHeight * 12.0f >= minOctave ? LaneDetail::Tonic
-             : LaneDetail::None;
-    };
-    return { level(minLaneHeight, minOctaveHeight), level(minLabelHeight, minLabelHeight) };
-}
-
-/** The note lanes as the Notes view draws them now. */
-struct LaneView {
-    NotesLayout layout;
-    LaneDetail detail;
-    bool pianoKeys;  // keys too short to tell apart leave just the grid
-
-    /** Where the names start: right of the black keys when the keys are shown, but a black
-        key's own name starts at its left end. */
-    float getLabelX() const {
-        return layout.visibleX.getStart() + (pianoKeys ? blackKeyWidth + keyNameGap : laneLabelGap);
-    }
-    /** Where the keys and names end: right of it is clear of them. */
-    float getGutterRight() const {
-        if (pianoKeys)
-            return layout.visibleX.getStart() + whiteKeyWidth;
-        return getLabelX() + (detail.labels != LaneDetail::None ? laneLabelWidth : 0.0f);
-    }
-    /** The whole pixels of the view's part of the clip, and where the grid starts in them, right of
-        the keys and names. */
-    Range<int> getViewX() const {
-        return {static_cast<int>(std::floor(layout.visibleX.getStart())),
-                static_cast<int>(std::ceil(layout.visibleX.getEnd()))};
-    }
-    int getGridX() const {
-        const auto viewX = getViewX();
-        if (detail.labels == LaneDetail::None && ! pianoKeys)
-            return viewX.getStart();
-        return jlimit(viewX.getStart(), viewX.getEnd(), static_cast<int>(std::ceil(getGutterRight())));
-    }
-};
-
 /** None when the lanes are off, the clip is empty, the tuning has no grid, or the lanes are
     too short to draw. */
 static std::optional<LaneView> getLaneView(const PsgClip& clip, Rectangle<int> bounds, Range<float> visibleX) {
-    if (clip.getPsg().isEmpty() || ! areNoteLanesShown(clip.edit.engine) || clip.getTuning().grid.size() < 2)
+    if (clip.getPsg().isEmpty() || clip.getTuning().grid.size() < 2)
         return std::nullopt;
-    const auto layout = makeNotesLayout(clip, bounds, visibleX);
-    auto detail = getLaneDetail(layout.noteHeight);
-    if (detail.lines == LaneDetail::None)
-        return std::nullopt;
-    const bool pianoKeys = arePianoKeysShown(clip.edit.engine) && layout.noteHeight >= minPianoKeyHeight;
-    // A tonic's name alone would spill over the keys around it, which show where C is anyway.
-    if (pianoKeys && detail.labels == LaneDetail::Tonic)
-        detail.labels = LaneDetail::None;
-    return LaneView {layout, detail, pianoKeys};
-}
-
-/** Piano Keys mode: a short keyboard over the grid at the view's left edge, just enough to
-    show the groups of two and three black keys that tell where C is. Each lane is one key;
-    white keys meet halfway along the black key between them, as on a piano. */
-static void paintPianoKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayout& layout) {
-    const float x = layout.visibleX.getStart();
-    const auto damage = g.getClipBounds().toFloat();
-    if (damage.getX() >= x + whiteKeyWidth || damage.getRight() <= x)
-        return;
-
-    g.setColour(Colours::white.withAlpha(0.85f));
-    g.fillRect(x, 0.0f, whiteKeyWidth, layout.height);
-    for (const auto& lane : lanes) {
-        // Whole pixels, so neighbouring keys neither overlap nor leave seams.
-        const float top = std::round(layout.normToY(lane.hi)), bottom = std::round(layout.normToY(lane.lo));
-        if (bottom < damage.getY() || top > damage.getBottom())
-            continue;
-
-        if (MidiMessage::isMidiNoteBlack(lane.note)) {
-            g.setColour(Colours::black.withAlpha(0.85f));
-            g.fillRect(x, top, blackKeyWidth, bottom - top);
-            g.setColour(Colours::black.withAlpha(0.5f));
-            g.drawHorizontalLine(roundToInt((top + bottom) * 0.5f), x + blackKeyWidth, x + whiteKeyWidth);
-        } else if (lane.note % 12 == 0 || lane.note % 12 == 5) {  // B|C and E|F have no black key between
-            g.setColour(Colours::black.withAlpha(0.5f));
-            g.drawHorizontalLine(roundToInt(bottom), x, x + whiteKeyWidth);
-        }
-    }
+    return makeLaneView(clip.edit.engine, makeNotesLayout(clip, bounds, visibleX));
 }
 
 /** Piano-roll lanes for the clip's tuning grid, under the notes, which are never snapped
@@ -1061,102 +1222,27 @@ void PsgClipComponent::paintNoteLanes(Graphics& g, const PaintView& paintView) {
         return;
 
     const auto& tuning = psgClip->getTuning();
-    const auto& layout = view->layout;
-    const auto detail = view->detail;
-    const bool pianoKeys = view->pianoKeys;
-
     if (lanesRevision_ != tuning.revision) {
         lanes_ = makeNoteLanes(tuning.grid);
         lanesRevision_ = tuning.revision;
     }
-
-    // Without a key the octave anchor falls back to C and no lane is shaded; the keys name C major.
-    const int tonic = tuning.hasKey ? static_cast<int>(tuning.key.tonic) : 0;
-    const Scale scale(tuning.hasKey ? tuning.key.getScaleType() : Scale::ScaleType(Scale::ScaleType::IonianOrMajor));
-    const float x = layout.visibleX.getStart(), right = layout.visibleX.getEnd();
-    const float gridX = pianoKeys ? x + whiteKeyWidth : x;  // the keys take the grid's left end
-    const float labelX = view->getLabelX(), labelWidth = view->getGutterRight() - labelX;
-    const auto damage = g.getClipBounds().toFloat();
-    constexpr float tonicLabelHeight = 10.0f;
-    // As the timeline grid's finest and medium ticks look on the clip
-    const auto background = getBackground();
-    const auto laneLine = background.overlaidWith(Colors::Timeline::trackGridTickColors[0]);
-    const auto octaveLine = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
-    const bool labelsInDamage = detail.labels != LaneDetail::None
-        && damage.getX() < labelX + labelWidth && damage.getRight() > x;
-    if (labelsInDamage)
-        g.setFont(Font(FontOptions(detail.labels == LaneDetail::All ? jmin(11.0f, layout.noteHeight - 2.0f) : 9.0f)));
-    if (pianoKeys)
-        paintPianoKeys(g, lanes_, layout);
-
-    for (const auto& lane : lanes_) {
-        const float top = layout.normToY(lane.hi), bottom = layout.normToY(lane.lo);
-        // A tonic label hangs above the lane's bottom boundary and may overflow a short lane.
-        if (bottom < damage.getY() || jmin(top, bottom - tonicLabelHeight) > damage.getBottom())
-            continue;
-
-        const int degree = ((lane.note - tonic) % 12 + 12) % 12;
-        const bool isTonic = degree == 0;
-        if (tuning.hasKey && isTonic && detail.lines == LaneDetail::All) {
-            // In the lines' colour and on their rows, from the line above to its own: one even stripe,
-            // with no soft edge or gap against them. Its own line, an octave's on C, goes over it.
-            const int bandTop = roundToInt(top), bandBottom = roundToInt(bottom);
-            g.setColour(laneLine);
-            g.fillRect(gridX, static_cast<float>(bandTop), right - gridX, static_cast<float>(bandBottom - bandTop + 1));
-        }
-        // Octaves start on C whatever the key; the lines are opaque, so the timeline grid under them
-        // does not add up to a brighter dot where they cross
-        const bool octave = lane.note % 12 == 0;
-        if (detail.lines == LaneDetail::All || octave) {
-            g.setColour(octave ? octaveLine : laneLine);
-            g.drawHorizontalLine(roundToInt(bottom), gridX, right);
-        }
-        if (! labelsInDamage)
-            continue;
-        if (detail.labels == LaneDetail::All) {
-            // Over the keys only the key's notes are named, each on its own key: light at a black
-            // key's left end, dark right of the black keys on a white one.
-            if (pianoKeys && ! scale.isIntervalInScale(degree))
-                continue;
-            const bool onBlackKey = pianoKeys && MidiMessage::isMidiNoteBlack(lane.note);
-            const float nameX = onBlackKey ? x : labelX;
-            const auto ink = pianoKeys && ! onBlackKey ? Colours::black : Colours::white;
-            g.setColour(ink.withAlpha(isTonic ? 0.8f : 0.45f));
-            g.drawText(lane.label, Rectangle<float>(nameX, top, labelX + labelWidth - nameX, bottom - top),
-                       Justification::centredLeft, false);
-        } else if (isTonic) {
-            g.setColour(Colours::white.withAlpha(0.45f));
-            g.drawText(lane.label, Rectangle<float>(labelX, bottom - tonicLabelHeight, labelWidth, tonicLabelHeight),
-                       Justification::bottomLeft, false);
-        }
-    }
+    const auto key = tuning.hasKey ? std::optional<LaneKey>{{static_cast<int>(tuning.key.tonic), tuning.key.getScaleType()}}
+                                   : std::nullopt;
+    MoTool::paintNoteLanes(g, *view, lanes_, key, getBackground());
 }
 
-/** The timeline grid's beat and bar ticks over the lanes' grid, opaque, so where one crosses a lane
-    line the brighter of the two shows, not their blend. The finest ticks stay under the lanes, the
-    colour of their lines; none cross the keys and names. */
 void PsgClipComponent::paintTicksOverLanes(Graphics& g, const PaintView& view) {
     auto* psgClip = getPsgClip();
-    const auto lanes = psgClip != nullptr ? getLaneView(*psgClip, getLocalBounds(), view.visibleX) : std::nullopt;
-    if (! lanes)
-        return;
-    const Range<int> gridX {lanes->getGridX(), lanes->getViewX().getEnd()};
-    const auto background = getBackground();
-    for (const auto& tick : grid.getTicks()) {
-        const int x = tick.x - getX();  // ticks are in the track body's x
-        if (tick.level == 0 || tick.level >= Colors::Timeline::trackGridTickColors.size() || ! gridX.contains(x))
-            continue;
-        g.setColour(background.overlaidWith(Colors::Timeline::trackGridTickColors[tick.level]));
-        g.drawVerticalLine(x, 0.0f, static_cast<float>(getHeight()));
-    }
+    if (const auto lanes = psgClip != nullptr ? getLaneView(*psgClip, getLocalBounds(), view.visibleX) : std::nullopt)
+        MoTool::paintTicksOverLanes(g, *lanes, grid, getX(), getBackground());
 }
 
 void PsgClipComponent::paintWarnings(Graphics& g) {
     auto* psgClip = getPsgClip();
     if (psgClip == nullptr)
         return;
-    constexpr int pad = ClipHeader::pad, chipHeight = 12;
-    auto row = getShownArea(*this).reduced(pad).withHeight(chipHeight);
+    constexpr int chipHeight = 12;
+    auto row = getShownArea(*this).reduced(ClipHeader::padX, ClipHeader::padY).withHeight(chipHeight);
     // clear of the note lanes' keys and names
     if ((int) clip->state.getProperty(IDs::paintMode, 0) == 0)
         if (const auto view = getLaneView(*psgClip, getLocalBounds(), getViewPaintView().visibleX))
@@ -1166,7 +1252,7 @@ void PsgClipComponent::paintWarnings(Graphics& g) {
         if (width > row.getWidth())
             break;
         ClipHeader::paintWarning(g, row.removeFromLeft(width), warning);
-        row.removeFromLeft(pad);
+        row.removeFromLeft(ClipHeader::gap);
     }
 }
 
@@ -1206,6 +1292,82 @@ void PsgClipComponent::paintCachedContent(Graphics& g, const PaintView& view) {
                   });
 }
 
+/** Draws a timer's note in its place among the frame's notes, in the colour of what the timer drives, as
+    opaque as a tone at the loudest volume it writes.
+
+    A timer's note is told from a tone's by its make: a dim body between two bright edges, denser the larger
+    the duty, and in a note tall enough a bright fill from its bottom as high as its duty, so a pulse whose duty
+    sweeps rises and falls like a meter. A tick marks a start. Without the decorations, as when the envelope's stripes are left out,
+    it is filled as a tone's. */
+/** Thin vertical lines over a note, every third pixel from `phase`: a timer that writes a period. Placed by the
+    view's x, not the note's, so they run on across the stretches a note is drawn in. */
+static void drawPeriodHatching(Graphics& g, Rectangle<float> note, Colour colour, int phase) {
+    constexpr int spacing = 3;
+    const int left = static_cast<int>(std::ceil(note.getX()));
+    g.setColour(colour);
+    for (int x = left + ((phase - left) % spacing + spacing) % spacing; static_cast<float>(x) < note.getRight(); x += spacing)
+        g.fillRect(static_cast<float>(x), note.getY(), 1.0f, note.getHeight());
+}
+
+/** A start, of a timer or a restart of the envelope: a bright line across the note, a little past its edges. */
+static void drawStartTick(Graphics& g, Rectangle<float> note, Colour colour) {
+    g.setColour(colour.brighter(0.6f));
+    g.fillRect(note.getX(), note.getY() - 2.0f, 1.0f, note.getHeight() + 4.0f);
+}
+
+/** What a frame's envelope is: the colour its notes have there, and its shape. */
+struct FrameEnvelope {
+    Colour colour;
+    uint8_t shape = 0;
+};
+
+static void drawTimerNote(Graphics& g, Rectangle<float> note, Colour colour, const TimerSpan& span,
+                          FrameEnvelope envelope, bool decorate, bool tick) {
+    const auto bright = colour.brighter(0.6f);
+    const float x = note.getX(), y = note.getY(), width = note.getWidth(), height = note.getHeight();
+
+    if (! decorate) {
+        g.setColour(colour);
+        g.fillRect(note);
+        return;
+    }
+    if (height < 4.0f) {
+        g.setColour(colour.withMultipliedAlpha(0.75f));
+        g.fillRect(note);
+    } else {
+        // The body is denser the longer the pulse is on, which reads at any height; a note tall
+        // enough also has the fill
+        g.setColour(colour.withMultipliedAlpha(span.duty >= 0.0f ? 0.15f + 0.6f * span.duty : 0.35f));
+        g.fillRect(note);
+        g.setColour(bright.withMultipliedAlpha(0.9f));
+        g.fillRect(x, y, width, 1.0f);
+        g.fillRect(x, y + height - 1.0f, width, 1.0f);
+        if (span.duty >= 0.0f && height >= 8.0f) {
+            // Not rounded to whole pixels: a part of one is drawn fainter, so a slow sweep moves smoothly
+            const float fill = height * span.duty;
+            g.fillRect(Rectangle<float> {x, y + height - fill, width, fill});
+        }
+
+        // What it does to the registers it holds, each as a frame's notes show it: the envelope's stripes
+        // where it restarts the envelope or puts a channel on it, lines where it changes a period
+        bool onEnvelope = false;
+        for (size_t chan = 0; chan < span.loudestVolumes.size(); ++chan)
+            onEnvelope = onEnvelope || ((span.registers & (1u << (8 + chan))) != 0 && (span.loudestVolumes[chan] & 0x10) != 0);
+        if (span.envelopeShape >= 0 || onEnvelope)
+            drawEnvelopeStripes(g, x, y, width, height,
+                                span.envelopeShape >= 0 ? static_cast<uint8_t>(span.envelopeShape) : envelope.shape,
+                                colour.brighter(0.8f).withMultipliedAlpha(0.85f), 0.0f);
+        if ((span.registers & 0x3Fu) != 0)
+            drawPeriodHatching(g, note, colour.brighter(0.8f).withMultipliedAlpha(0.85f), 0);
+        if ((span.registers & (1u << 6)) != 0)
+            drawPeriodHatching(g, note, Colors::PSG::Grey.brighter(0.8f).withAlpha(colour.getFloatAlpha() * 0.85f), 1);
+        if ((span.registers & (3u << 11)) != 0)
+            drawPeriodHatching(g, note, envelope.colour.brighter(0.8f).withAlpha(colour.getFloatAlpha() * 0.85f), 2);
+    }
+    if (tick)
+        drawStartTick(g, note, colour);
+}
+
 void PsgClipComponent::paintNotes(Graphics& g) {
     paintNotes(g, getViewPaintView());
 }
@@ -1224,7 +1386,7 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
 
     const auto pitchRange = layout.pitchRange;
     const float noteHeight = layout.noteHeight;
-    const bool drawMods = vis.pixelsPerFrame >= 6.0f && noteHeight >= 2.0f;
+    const bool drawMods = editViewState.areVizDecorationsAlways() || (vis.pixelsPerFrame >= 3.0f && noteHeight >= 2.0f);
     constexpr float NoiseSpreadInNoteHeights = 0.75f;
     const int noiseSpread = static_cast<int>(std::floor(noteHeight * NoiseSpreadInNoteHeights));
 
@@ -1232,62 +1394,92 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
     const Range<float> visibleX = layout.visibleX;
     const Rectangle<float> viewport {visibleX.getStart(), 0.0f, visibleX.getLength(), float(vis.rect.getHeight())};
 
-    vis.forEachVisibleFrame(frames, *psgClip, [&] (int frameIndex, const PsgParamFrame& frame, float x) {
-        const auto& frameData = frame.getData();
-        const auto envShape = static_cast<uint8_t>(frameData.getRaw(PsgParamType::EnvelopeShape));
+    // What sounds in each visible stretch is the model's; here it is placed at the view's scale and drawn
+    struct Extent {
+        float x, width;
+    };
+    PsgSoundingStates states;
+    std::vector<Extent> extents;
+    const auto& timers = psgClip->getTimers();
+    vis.forEachVisibleState(frames, *psgClip, [&] (int frameIndex, int firstFrame, int nextFrame,
+                                                   const PsgParamFrameData& frameData, float x, float width) {
+        states.add(firstFrame, nextFrame, frameIndex, firstFrame == frames[frameIndex]->getFrameIndex(), frameData,
+                   timers);
+        extents.push_back({x, width});
+    });
+    const auto visibleStates = states.getStates();
 
-        const auto noiseLevels = drawMods ? getNoiseChannelLevels(frameData) : std::array<float, 3> {};
-        const auto noiseLevel = *std::max_element(noiseLevels.begin(), noiseLevels.end());
+    // A note narrower than this is too faint to show its colour: zoomed out, a frame is a part of a pixel
+    constexpr float minNoteWidth = 1.0f;
+    size_t noiseBandEnd = 0;  // the states before this one have their noise band drawn
+    for (size_t stateIndex = 0; stateIndex < visibleStates.size(); ++stateIndex) {
+        const auto& state = visibleStates[stateIndex];
+        const float x = extents[stateIndex].x, width = extents[stateIndex].width;
+        const auto envShape = state.envelopeShape;
+        const auto& noiseLevels = state.noiseLevels;
+        const auto noiseLevel = drawMods ? state.noiseLevel : 0.0f;
         Rectangle<float> noiseBounds;
         if (noiseLevel > 0.0f) {
-            const auto period = static_cast<int>(frameData.getRaw(PsgParamType::NoisePeriod));
-            const auto noiseRange = getNoisePeriodYRange(period);
+            const auto noiseRange = getNoisePeriodYRange(state.noisePeriod);
             const float noiseY = noiseRange.getStart() * static_cast<float>(vis.rect.getHeight());
             const float noiseH = jmax(2.0f, noiseRange.getLength() * static_cast<float>(vis.rect.getHeight()));
-            noiseBounds = {x, noiseY, vis.pixelsPerFrame, noiseH};
-            const int stripHeight = roundToInt(noiseH * g.getInternalContext().getPhysicalPixelScaleFactor());
-            if (noiseBand_.getHeight() != stripHeight)
-                noiseBand_ = renderNoiseBandStrip(stripHeight);  // noiseH >= 2: never empty
-            g.setOpacity(0.15f + 0.1f * noiseLevel);
-            g.drawImage(noiseBand_, noiseBounds);
-            g.setOpacity(1.0f);
+            noiseBounds = {x, noiseY, width, noiseH};
+            if (stateIndex >= noiseBandEnd) {
+                // The band is the same along x, so one blit covers the states that follow with the same
+                // noise: a held drum is a band, not one a frame
+                float right = x + width;
+                for (noiseBandEnd = stateIndex + 1; noiseBandEnd < visibleStates.size(); ++noiseBandEnd) {
+                    const auto& next = visibleStates[noiseBandEnd];
+                    if (next.noisePeriod != state.noisePeriod || ! exactlyEqual(next.noiseLevel, state.noiseLevel))
+                        break;
+                    right = extents[noiseBandEnd].x + extents[noiseBandEnd].width;
+                }
+                const int stripHeight = roundToInt(noiseH * g.getInternalContext().getPhysicalPixelScaleFactor());
+                if (noiseBand_.getHeight() != stripHeight)
+                    noiseBand_ = renderNoiseBandStrip(stripHeight);  // noiseH >= 2: never empty
+                g.setOpacity(0.15f + 0.1f * noiseLevel);
+                g.drawImage(noiseBand_, noiseBounds.withRight(right));
+                g.setOpacity(1.0f);
+            }
         }
 
-        // Collect this frame's notes: up to one per channel plus the envelope
-        std::array<FrameNote, 4> notes;
+        // This stretch's notes: up to one per channel plus the envelope, and one per timer with a pitch, all
+        // sharing lanes alike. They come higher pitch first, by the pitch itself and not the row it rounds
+        // to: a channel a few cents above another stays above it at every zoom. Rounding keeps the order, so
+        // the rows come sorted too.
+        std::array<FrameNote, 4 + TAYM_MAX_TIMERS> notes;
         int noteCount = 0;
-        uint8_t toneChannels = 0, pitchChannels = 0;
-
-        visitFrameNotes(frameData, [&] (const PsgFrameNote& n) {
-            pitchChannels |= n.channelMask;
-            if (! n.isEnvelopePitch)
-                toneChannels |= n.channelMask;
-            const float alpha = (n.hasEnvMod || n.isEnvelopePitch)
-                ? 1.0f
-                : (static_cast<float>(n.volume) / 15.0f * 0.8f + 0.2f);
+        const auto envelopeColour = getEnvelopeColour(state);
+        // A channel's noise is dotted around one note of it: its tone, else a timer's in its colour, else the
+        // envelope's; with none of them, in the noise band
+        const uint8_t toneChannels = state.toneChannels, timerChannels = state.timerChannels;
+        for (const auto& n : states.getNotes(state)) {
             const float top = normToY(n.pitch) - noteHeight * 0.5f;
-            const float topRound = static_cast<float>(roundToInt(top));
-            const float heightRound = static_cast<float>(roundToInt(top + noteHeight)) - topRound;
-            notes[noteCount++] = {
-                topRound,
-                heightRound,
-                alpha,
-                n.channelMask,
-                n.isEnvelopePitch,
-                n.hasEnvMod
-            };
-        });
+            const auto y = static_cast<float>(roundToInt(top));
+            notes[static_cast<size_t>(noteCount++)] = {
+                y, static_cast<float>(roundToInt(top + noteHeight)) - y, getLevelAlpha(n.level),
+                n.timer != nullptr  ? getTimerColour(*n.timer, envelopeColour)
+                : n.isEnvelopePitch ? envelopeColour
+                                    : getChannelMaskColor(n.channelMask),
+                &n};
+        }
+
+        // Whether the next state draws the note on: at the same pitch, by the same channels or timer
+        const auto continuesInNextState = [&] (const PsgSoundingNote& n) {
+            if (stateIndex + 1 >= visibleStates.size())
+                return false;
+            for (const auto& next : states.getNotes(visibleStates[stateIndex + 1]))
+                if (next.channelMask == n.channelMask && next.isEnvelopePitch == n.isEnvelopePitch
+                    && (next.timer != nullptr) == (n.timer != nullptr) && exactlyEqual(next.pitch, n.pitch))
+                    return true;
+            return false;
+        };
 
         const std::span<const FrameNote> pitchNotes(notes.data(), static_cast<size_t>(noteCount));
         if (noiseLevel > 0.0f)
-            drawNoiseFringe(g, {x, float(roundToInt(noiseBounds.getCentreY())), vis.pixelsPerFrame, 0.0f},
-                           noiseSpread, static_cast<uint8_t>(~pitchChannels & 0x7u), noiseLevels, frameIndex,
-                           viewport, pitchNotes);
-
-        std::sort(notes.begin(), notes.begin() + noteCount, [] (const FrameNote& a, const FrameNote& b) {
-            return std::tie(a.y, a.isEnvelopePitch, a.channelMask)
-                 < std::tie(b.y, b.isEnvelopePitch, b.channelMask);
-        });
+            drawNoiseFringe(g, {x, float(roundToInt(noiseBounds.getCentreY())), width, 0.0f},
+                           noiseSpread, static_cast<uint8_t>(~state.pitchChannels & 0x7u), noiseLevels,
+                           state.storedFrame, viewport, pitchNotes);
 
         // Paint notes, subdividing overlapping groups. Notes are sorted by y,
         // so a group extends as long as the next note's top is within the
@@ -1306,11 +1498,15 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
             const float groupH = groupBottom - groupY;
             if (noiseLevel > 0.0f) {
                 uint8_t owners = 0;
-                for (int i = groupStart; i < gi; ++i)
-                    owners |= notes[i].isEnvelopePitch
-                        ? static_cast<uint8_t>(notes[i].channelMask & ~toneChannels) : notes[i].channelMask;
-                drawNoiseFringe(g, {x, groupY, vis.pixelsPerFrame, groupH}, noiseSpread,
-                               owners, noiseLevels, frameIndex, viewport, pitchNotes);
+                for (int i = groupStart; i < gi; ++i) {
+                    const auto& note = *notes[i].sounding;
+                    const uint8_t outranked = note.timer != nullptr ? toneChannels
+                                            : note.isEnvelopePitch  ? toneChannels | timerChannels
+                                                                    : 0;
+                    owners |= static_cast<uint8_t>(note.channelMask & ~outranked);
+                }
+                drawNoiseFringe(g, {x, groupY, width, groupH}, noiseSpread,
+                               owners, noiseLevels, state.storedFrame, viewport, pitchNotes);
             }
 
             // Graceful degradation: if sub-lane height < 1px, paint full height
@@ -1327,58 +1523,50 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
                         subH = groupBottom - subY;
                 }
 
-                const auto noteColor = note.isEnvelopePitch ? Colors::PSG::Env : getChannelMaskColor(note.channelMask);
-                const auto noteRect = Rectangle<float>(x, subY, vis.pixelsPerFrame, jmax(1.0f, subH));
+                auto noteRect = Rectangle<float>(x, subY, width, jmax(1.0f, subH));
+                if (width < minNoteWidth && ! continuesInNextState(*note.sounding)) {
+                    // Its last stretch is drawn a pixel wide, on a whole one: the stretches before it tile up
+                    // to it, so a held note keeps the opacity of its volume
+                    noteRect.setWidth(minNoteWidth);
+                    noteRect.setX(std::floor(x));
+                }
+                if (const auto* timer = note.sounding->timer) {
+                    drawTimerNote(g, noteRect, note.colour.withAlpha(note.alpha), *timer,
+                                  {envelopeColour, envShape}, drawMods,
+                                  timer->starts && timer->startFrame == state.from);
+                    continue;
+                }
+                const auto noteColor = note.colour;
 
-                if (note.isEnvelopePitch) {
-                    if (drawMods)
-                        drawEnvelopeStripes(
-                            g,
-                            noteRect.getX(),
-                            noteRect.getY(),
-                            noteRect.getWidth(),
-                            noteRect.getHeight(),
-                            envShape,
-                            noteColor
-                        );
-                    g.setColour(getChannelMaskColor(note.channelMask));
-                    g.drawRect(noteRect, 1.0f);
-                } else {
-                    g.setColour(noteColor.withAlpha(note.alpha));
-                    g.fillRect(noteRect);
+                g.setColour(noteColor.withAlpha(note.alpha));
+                g.fillRect(noteRect);
 
-                    if (drawMods && note.hasEnvMod)
-                        drawEnvelopeStripes(
-                            g,
-                            noteRect.getX(),
-                            noteRect.getY(),
-                            noteRect.getWidth(),
-                            noteRect.getHeight(),
-                            envShape,
-                            noteColor.brighter(0.8f).withAlpha(0.85f)
-                        );
+                if (drawMods && (note.sounding->hasEnvMod || note.sounding->isEnvelopePitch)) {
+                    drawEnvelopeStripes(g, noteRect.getX(), noteRect.getY(), noteRect.getWidth(),
+                                        noteRect.getHeight(), envShape, noteColor.brighter(0.8f).withAlpha(0.85f), 0.0f);
+                    if (state.envelopeRestarts)
+                        drawStartTick(g, noteRect, noteColor.withAlpha(note.alpha));
                 }
             }
         }
-        if (envelopePeriodToTonePeriod(frameData.getRaw(PsgParamType::EnvelopePeriod))
-            > PsgParamType{PsgParamType::TonePeriodA}.getScale().end) {
-            uint8_t owners = 0;
-            for (int ch = 0; ch < 3; ++ch)
-                if (frameData.getRaw(PsgParamType(PsgParamType::EnvelopeIsOnA + ch)) > 0)
-                    owners |= static_cast<uint8_t>(1u << ch);
-            if (owners != 0) {
-                const auto visible = Range<float>(x, x + vis.pixelsPerFrame).getIntersectionWith(visibleX);
-                const float height = drawMods ? jlimit(8.0f, 12.0f, noteHeight * 1.5f)
-                                              : jlimit(1.0f, 3.0f, noteHeight);
-                const float width = jmin(visible.getLength(), jmin(18.0f, jmax(8.0f, height * 1.6f)));
-                if (width > 0.0f)
-                    drawLowEnvelopeArrow(g, {visible.getStart() + (visible.getLength() - width) * 0.5f,
-                                            float(vis.rect.getHeight()) - height, width, height}, owners, drawMods);
-            }
+        if (const uint8_t owners = state.lowEnvelopeChannels; owners != 0) {
+            const auto visible = Range<float>(x, x + width).getIntersectionWith(visibleX);
+            const float height = drawMods ? jlimit(8.0f, 12.0f, noteHeight * 1.5f)
+                                          : jlimit(1.0f, 3.0f, noteHeight);
+            const float arrowWidth = jmin(visible.getLength(), jmin(18.0f, jmax(8.0f, height * 1.6f)));
+            if (arrowWidth > 0.0f)
+                drawLowEnvelopeArrow(g, {visible.getStart() + (visible.getLength() - arrowWidth) * 0.5f,
+                                        float(vis.rect.getHeight()) - height, arrowWidth, height}, owners, drawMods);
         }
-
-    });
+        // A timer whose writes are no pitch is a bar along the clip's bottom instead
+        const float barHeight = jlimit(2.0f, 4.0f, noteHeight);
+        for (const auto* span : states.getBars(state)) {
+            g.setColour(getTimerColour(*span, envelopeColour).withAlpha(getLevelAlpha(getTimerLevel(*span)) * 0.8f));
+            g.fillRect(x, float(vis.rect.getHeight()) - barHeight, width, barHeight);
+        }
+    }
 }
+
 
 //==============================================================================
 PsgClipHeader::PsgClipHeader(EditViewState& evs, te::Clip::Ptr c)
@@ -1410,7 +1598,7 @@ void PsgClipHeader::mouseDown(const MouseEvent& e) {
     if (! e.mods.isPopupMenu())
         ClipHeader::mouseDown(e);
     else if (auto* psgClip = dynamic_cast<PsgClip*>(clip.get()))
-        showPsgClipMenu(*psgClip);
+        showPsgClipMenu(*psgClip, editViewState);
 }
 
 StringArray getPsgClipWarnings(PsgClip& psgClip) {
@@ -1460,7 +1648,7 @@ struct LegendItem { const char* label; Colour color; LegendStyle style = LegendS
 constexpr int legendSpacing = 1;
 
 Font getLegendFont() {
-    return Font(FontOptions(11.0f).withStyle("Bold"));
+    return Fonts::ui(Fonts::caption).withStyle("Bold");
 }
 
 /** Channel colors and the envelope-pitch appearance, with each swatch's width. */
@@ -1493,17 +1681,15 @@ void paintPsgLegend(Graphics& g, Rectangle<int> area) {
         area.removeFromLeft(legendSpacing);
         if (item.style == LegendStyle::Noise) {
             drawNoiseBand(g, swatch.toFloat(), 0.9f);
-        } else if (item.style == LegendStyle::Envelope) {
-            drawEnvelopeStripes(g, (float) swatch.getX(), (float) swatch.getY(),
-                                (float) swatch.getWidth(), (float) swatch.getHeight(),
-                                0x8, item.color);
-            g.setColour(item.color);
-            g.drawRect(swatch);
         } else {
             g.setColour(item.color);
             g.fillRect(swatch);
+            if (item.style == LegendStyle::Envelope)
+                drawEnvelopeStripes(g, (float) swatch.getX(), (float) swatch.getY(),
+                                    (float) swatch.getWidth(), (float) swatch.getHeight(),
+                                    0x8, item.color.brighter(0.8f).withAlpha(0.85f), (float) swatch.getX());
         }
-        g.setColour(item.style == LegendStyle::Channel ? Colours::black : Colours::white);
+        g.setColour(item.style == LegendStyle::Noise ? Colors::Theme::light : Colors::Theme::dark);
         g.drawText(item.label, swatch, Justification::centred);
     });
 }
@@ -1517,79 +1703,16 @@ void PsgClipHeader::paintLegend(Graphics& g, Rectangle<int> area) {
 }
 
 //==============================================================================
-String getPsgSetInfo(te::Edit& edit) {
-    Array<PsgClip*> clips;
-    for (auto* track : te::getAudioTracks(edit))
-        for (auto* clip : track->getClips())
-            if (auto* psgClip = dynamic_cast<PsgClip*>(clip))
-                clips.add(psgClip);
-
-    if (clips.isEmpty())
-        return {};
-    // One tune (the clips imported together): its detection and choices are shared.
-    if (clips[0]->getTuneClips().size() == clips.size())
-        return getPsgClipInfo(*clips[0]);
-
-    // Several tunes, or clips from before tunes were linked: detected together, ignoring choices.
-    const auto detection = detectTuningTogether(clips);
-    if (! detection.hasNotes)
-        return {};
-    auto text = detection.getTableLabel() + "  " + detection.keys.front().getName();
-    if (detection.tableTie || isKeyTie(detection.keys))
-        text << " ?";
-    return text;
-}
-
 PsgLegendComponent::PsgLegendComponent() {
     setInterceptsMouseClicks(false, false);
     setSize(getPsgLegendWidth() + 2, 14);
 }
 
 void PsgLegendComponent::paint(Graphics& g) {
-    // The envelope and noise swatches are see-through, drawn for the dark body.
+    // The noise swatch is see-through, drawn for the dark body.
     g.setColour(Colors::Theme::backgroundAlt);
     g.fillRoundedRectangle(getLocalBounds().toFloat(), 2.0f);
     paintPsgLegend(g, getLocalBounds().reduced(1));
-}
-
-PsgSetInfoComponent::PsgSetInfoComponent(te::Edit& edit)
-    : edit_(edit)
-{
-    setInterceptsMouseClicks(false, false);
-    edit_.state.addListener(this);
-    triggerAsyncUpdate();  // the clips may come after this
-}
-
-PsgSetInfoComponent::~PsgSetInfoComponent() {
-    edit_.state.removeListener(this);
-}
-
-void PsgSetInfoComponent::paint(Graphics& g) {
-    g.setColour(Colors::Theme::textPrimary);
-    g.setFont(FontOptions(11.0f));
-    g.drawText(text_, getLocalBounds().reduced(ClipHeader::pad * 3, 0), Justification::centredLeft, true);
-}
-
-void PsgSetInfoComponent::handleAsyncUpdate() {
-    if (auto text = getPsgSetInfo(edit_); text != text_) {
-        text_ = text;
-        repaint();
-    }
-}
-
-void PsgSetInfoComponent::valueTreeChildAdded(juce::ValueTree&, juce::ValueTree& child) {
-    if (te::Clip::isClipState(child))
-        triggerAsyncUpdate();
-}
-
-void PsgSetInfoComponent::valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree& child, int) {
-    if (te::Clip::isClipState(child))
-        triggerAsyncUpdate();
-}
-
-void PsgSetInfoComponent::valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier& property) {
-    if (isTuningProperty(property))
-        triggerAsyncUpdate();
 }
 
 }  // namespace MoTool

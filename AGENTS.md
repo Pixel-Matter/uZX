@@ -2,14 +2,14 @@
 
 ## Project Structure & Module Organization
 
-uZX is a C++23 JUCE/Tracktion Engine application. App and library code lives under `src/`: `controllers`, `models`, `viewmodels`, `gui`, `plugins/uZX`, `formats`, and `util`. `src/sources.cmake` is authoritative for source membership: add shared code to `SHARED_SOURCES`, UI/app-only code to `GUI_SOURCES`, and tests to `TEST_SOURCES`. Unit tests are colocated with implementation as `*.test.cpp`; `tests/main.cpp` provides the JUCE test runner. Assets live in `resources/`, docs in `docs/`, CMake helpers in `cmake/`, and vendored dependencies in `third_party/`.
+uZX is a C++23 JUCE/Tracktion Engine application. App and library code lives under `src/`: `controllers`, `models`, `viewmodels`, `gui`, `plugins/uZX`, `formats`, and `util`. `src/sources.cmake` is authoritative for source membership: add shared code to `SHARED_SOURCES`, UI/app-only code to `GUI_SOURCES`, and tests to `TEST_SOURCES`. Unit tests are colocated with implementation as `*.test.cpp`; `tests/main.cpp` provides the JUCE test runner. Assets live in `resources/`, docs in `docs/` (index and upkeep rules in `docs/README.md`), CMake helpers in `cmake/`, and vendored dependencies in `third_party/`.
 
 All targets — `uZX` (Studio), `uZXTuning`, `uZXPlayer`, `uZXTests` — link the `motool_common` static library and share one entry point. Per-target behavior is keyed on `ProjectInfo::projectName` in `src/controllers/App.cpp`.
 
 ## Build, Test, and Development Commands
 
-- `git submodule update --init --depth=1`: fetch JUCE, Tracktion, and ayumi dependencies after cloning.
-- `cmake --preset default`: configure a Debug build in `build/`.
+- `git submodule update --init --depth=1`: fetch JUCE, Tracktion, zxtune, and ayumi dependencies after cloning.
+- `cmake --preset default`: configure a Ninja Debug build in `build/`, arm64-only on macOS (Release stays universal). A `build/` made by another generator must be removed first.
 - `cmake --preset release` then `cmake --build --preset release --parallel`: a Release build in `build-release/`, as CI ships; measure GUI performance here, not in Debug.
 - `cmake --build --preset default --parallel`: build the default targets.
 - `cmake --build build --target uZX --parallel`: build Studio; use `uZXTuning`, `uZXPlayer`, or `uZXTests` for other targets. Always pass `--parallel` to CMake build commands.
@@ -42,13 +42,24 @@ CI builds with Clang (macOS), GCC (Linux), and MSVC (Windows). Clang is the most
 
 Add JUCE `UnitTest` classes in adjacent `*.test.cpp` files and register them with a static instance. Name tests by feature, such as `TuningViewModel` or `AYChip`, so direct binary filtering remains useful. Cover changed model, tuning, plugin, and controller behavior; add regression tests for bug fixes. Remember to list new test files in `TEST_SOURCES`.
 
+## Edit File Format Version
+
+`EditFileOps::editFormatVersion` in `src/util/FileOps.h` is the version of the `.uzx` format. Every app shares it, and it is separate from the Core and Player versions: releases never bump it. Every save writes it as `uzxFormatVersion` on the root `EDIT`, and an app refuses to open a file whose version is higher than its own, because the first change saves it back.
+
+- Bump it by one in the same commit as a change an older app would misread, or lose on its next save: a removed or renamed tree or attribute, a value with a new meaning or unit, or a new clip, plugin or track type older apps can't load.
+- Don't bump it for additions an older app can safely ignore, such as a new attribute whose absence means the old behavior.
+- A newer app opens every older format: convert old files in `BaseController::setEdit`, before `stampEditFormatVersion`, and add a regression test that loads a file in the old format.
+- The CHANGELOG entry for a bump says that older versions can't open projects saved by this one.
+
 ## User Documentation
 
 A change to anything a user can see or do updates `docs/user-guide.md` in the same commit. That covers key bindings (`addDefaultKeypress` in `src/controllers/MainCommands.h`), mouse and wheel handlers, menus, and controls. **Keyboard and Mouse** in the guide is the single list of shortcuts and gestures; it must match what the code actually does in each app. Don't document a binding that does nothing.
 
 ## Commit & Pull Request Guidelines
 
-Prefer concise imperative messages; use a lowercase scope when helpful (`docs:`, `ci:`, `build:`). Never commit to `develop` directly: branch from it as `feature/<name>` or `fix/<name>`, commit there, and merge back into `develop` (a PR, or a local `--no-ff` merge when asked), per **Branching Model** in `CONTRIBUTING.md`; the exceptions are release version bumps and commits that touch only `docs/`. `main` is stable and protected, so never push to it directly. Releases are cut by pushing `v*` tags; see `CONTRIBUTING.md`. PRs should describe behavior changes, link issues, list tests run, and include screenshots or recordings for UI changes.
+Prefer concise imperative messages; use a lowercase scope when helpful (`docs:`, `ci:`, `build:`). Never commit to `develop` directly: branch from it as `feature/<name>` or `fix/<name>`, commit there, and merge back into `develop` (a PR, or a local `--no-ff` merge when asked), per **Branching Model** in `CONTRIBUTING.md`; the exceptions are release version bumps and commits that touch only `docs/`. `main` is stable and protected, so never push to it directly. Releases are cut by pushing `v*` (Studio) or `player-v*` (Player) tags; see `CONTRIBUTING.md`. PRs should describe behavior changes, link issues, list tests run, and include screenshots or recordings for UI changes.
+
+Before pushing a `feature/` or `fix/` branch and opening its PR, add what it changes for users to `CHANGELOG.md` under **[Unreleased]**, in the section of the area it touches (a new section if none fits): a short line per feature, and a `Fixed:` line for fixes. Commit the entry on the branch, so it merges with the change.
 
 ## Agent-Specific Instructions
 

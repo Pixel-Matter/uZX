@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "../common/LookAndFeel.h"
+
 #include "ClipComponents.h"
 #include "TimelineGrid.h"
 
@@ -87,6 +89,19 @@ private:
 
 
 //==============================================================================
+/** In Viz mode with the scopes side by side under the notes, the gap between them: drag it to give the
+    scopes more or less of every row. In Classic colours it is drawn as a rule. */
+class VizScopesGap : public Component {
+public:
+    explicit VizScopesGap(EditViewState& evs);
+    void paint(Graphics& g) override;
+    void mouseDrag(const MouseEvent& e) override;
+
+private:
+    EditViewState& editViewState;
+};
+
+//==============================================================================
 /**
  * Container component for track row, handling resizing and height synchronization
  * Its function is to only resize the track row as a whole
@@ -99,6 +114,7 @@ public:
     ~TrackRowComponent() override;
 
     void mouseDown(const MouseEvent& e) override;
+    void paint(Graphics& g) override;
     void resized() override;
 
     void trackViewStateChanged() override;
@@ -106,22 +122,35 @@ public:
     int getTrackHeight() const noexcept;
     /** Height the row needs for its devices; 0 without them. */
     int getMinimumHeight() const;
-    void setResizerVisible(bool visible);
+    /** The divider under the row, which drags its height: 0 for none. */
+    void setDividerHeight(int height);
 
-    static constexpr int resizerHeight = 2;
+    static constexpr int resizerHeight = 2;        // Studio's divider
+    static constexpr int playerDividerHeight = Space::margin;  // the Player's and Viz mode's, between panels
 
     TrackHeaderComponent header;
     TrackBodyComponent body;
     /** The track's devices, fixed, when the view shows footers; in Viz mode its chip's scopes. */
     std::unique_ptr<Component> footer;
-    /** Level with the clips, apart from them and from the window edge. */
-    static inline const BorderSize<int> footerPadding {ClipComponent::ringWidth, 8, ClipComponent::ringWidth, 8};
+    /** The track's full height, as its notes, apart from them and from the window edge. */
+    static inline const BorderSize<int> footerPadding {0, Space::margin, 0, Space::margin};
+    /** Scopes under the notes: below the gap to drag, to the row's bottom, apart from the window edge. */
+    static inline const BorderSize<int> scopesBandPadding {Space::margin, 0, 0, Space::margin};
 
 private:
+    /** Takes the footer's area from the row's: the devices, or Viz mode's scopes beside, under or
+        instead of the notes. */
+    Rectangle<int> takeFooterArea(Rectangle<int>& r);
+
     EditViewState& editViewState;
     te::Track::Ptr track;
     TrackViewState trackViewState;
     ResizableEdgeComponent resizer;
+    int dividerHeight_ = resizerHeight;
+
+    /** A drag can't make the row shorter than its devices need. */
+    void updateMinimumHeight();
+    VizScopesGap scopesGap {editViewState};
 };
 
 
@@ -148,6 +177,7 @@ class TrackFooterOverlayComponent : public Component, private te::ValueTreeAllEv
 public:
     TrackFooterOverlayComponent(EditViewState& evs);
     ~TrackFooterOverlayComponent() override;
+    void paint(Graphics& g) override;
     void resized() override;
     void setMaximumWidth(int width) { constrainer.setMaximumWidth(width); }
     void valueTreeChanged() override {}
@@ -190,6 +220,10 @@ public:
 
     std::function<void()> onRowsChanged;  // the rows were rebuilt, so their minimum height may differ
 
+    /** In Viz mode with the scopes under the notes, each row's from the gap above them to the row's
+        bottom, in this component's coordinates: no timeline there. */
+    Array<Rectangle<int>> getScopesBands() const;
+
 private:
     te::Edit& edit;
     EditViewState& editViewState;
@@ -215,6 +249,10 @@ private:
 
     void handleAsyncUpdate() override;
     void buildTracks();
+    /** The devices or scopes have a column of their own at the right, after a gap to drag. */
+    bool hasFooterGap() const {
+        return editViewState.showFooters && editViewState.showsNotes() && ! editViewState.areVizScopesUnderNotes();
+    }
 };
 
 

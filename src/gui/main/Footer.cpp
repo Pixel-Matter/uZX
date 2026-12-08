@@ -1,5 +1,8 @@
 #include "Footer.h"
 
+#include "../common/LookAndFeel.h"
+#include "../common/Utilities.h"
+
 using namespace juce;
 
 namespace MoTool {
@@ -7,7 +10,7 @@ namespace MoTool {
 FooterBar::FooterBar(te::Engine& engine)
     : engine_ {engine}
 {
-    Helpers::addAndMakeVisible (*this, {
+    ::Helpers::addAndMakeVisible (*this, {  // Tracktion's
         &pluginListButton_,
         &audioSettingsButton_
     });
@@ -21,7 +24,7 @@ FooterBar::FooterBar(te::Engine& engine)
     {
         DialogWindow::LaunchOptions o;
         o.dialogTitle                   = TRANS("Plugins");
-        o.dialogBackgroundColour        = juce::Colours::black;
+        o.dialogBackgroundColour        = Colors::Theme::background;
         o.escapeKeyTriggersCloseButton  = true;
         o.useNativeTitleBar             = true;
         o.resizable                     = true;
@@ -33,7 +36,7 @@ FooterBar::FooterBar(te::Engine& engine)
                                           std::addressof (engine_.getPropertyStorage().getPropertiesFile()));
         v->setSize (800, 600);
         o.content.setOwned (v);
-        o.launchAsync();
+        Helpers::launchDialogAsync (o);
     };
 }
 

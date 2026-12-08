@@ -14,6 +14,7 @@ namespace IDs
     DECLARE_ID(EDITVIEWSTATE)
     DECLARE_ID(headersWidth)
     DECLARE_ID(vizScopesWidth)
+    DECLARE_ID(vizScopesShare)
     DECLARE_ID(footersWidth)
     DECLARE_ID(preservePsgTimingOnTempoChange)
     DECLARE_ID(snapPlayheadToGrid)
@@ -22,6 +23,7 @@ namespace IDs
     DECLARE_ID(viewStartTime)
     DECLARE_ID(viewTimePerPixel)
     DECLARE_ID(viewY)
+    DECLARE_ID(followPlayback)
 
     DECLARE_ID(VIEWSTATE)
     DECLARE_ID(height)
@@ -48,6 +50,8 @@ public:
         virtual ~Listener() = default;
         virtual void viewRangeChanged() = 0;
         virtual void playheadMoved() {}
+        /** Follow turned on or off, suspended or resumed. */
+        virtual void followChanged() {}
     };
 
     /** Scrolls and zooms by `state`, the edit's ZOOMVIEWSTATE or a copy of it. */
@@ -58,16 +62,31 @@ public:
     void removeListener(Listener* l);
 
     void zoomHorizontally(double factor);
+    enum class ZoomLevel
+    {
+        frames,
+        rows,
+        beats,
+        bars
+    };
+    /** Fits one musical interval at the playhead into 16 pixels, a row into 32, in every timecode format.
+        Rows use the average groove row, or a quarter beat when there is no subdivision. */
+    void zoomToLevel(ZoomLevel level);
+    /** Fits a user-selected range and remembers the previous view. */
+    void zoomToRange(te::TimeRange range);
+    bool canZoomBack() const noexcept { return !zoomHistory_.empty(); }
+    /** Restores position and scale, without seeking the transport or changing edit undo. */
+    void zoomBack();
     /** Zooms by a wheel delta around anchorX, or around the playhead while the view follows it. */
     void zoomAroundX(double factor, int anchorX);
     /** The same for a pinch, where scale > 1 zooms in. */
     void magnifyAroundX(float scale, int anchorX);
     /** Scrolls by pixels, positive towards later times. */
     void scrollBy(double pixels);
-    /** Scrolls by a wheel or swipe, along its dominant axis. Playback does not scroll the view for a moment after. */
+    /** Scrolls by a wheel or swipe, along its dominant axis, and suspends following. */
     void scrollByWheel(const MouseWheelDetails& wheel);
 
-    static constexpr auto MinTimePerPixel = te::TimeDuration::fromSeconds(0.00001);
+    static constexpr auto MinTimePerPixel = te::TimeDuration::fromSeconds(1.0/200.0/32.0);  // 1/200 is min frame
     static constexpr auto MaxTimePerPixel = te::TimeDuration::fromSeconds(2.0);
 
     inline int getViewWidthPx() const noexcept { return viewWidthPx.load(); }
@@ -75,6 +94,7 @@ public:
 
     te::TimeDuration getViewSpan() const;
     te::TimeRange getRange() const;
+    /** Sets up a view without adding to zoom history. */
     void setRange(te::TimeRange range);
     te::TimePosition getStart() const noexcept;
     void setStart(te::TimePosition start);
@@ -104,15 +124,38 @@ public:
         and the view follows it as it does in playback. Tells the listeners at once. */
     void showOfflineFrame(te::TimePosition pos);
 
-    /** While playing, unless the user holds or has just scrolled the view, and in offline frames:
-        the view keeps the playhead in its left third, scrolling by whole pixels. */
+    /** While playing with Follow on and not suspended, or forced, unless the user holds the view, and in
+        offline frames: the view keeps the playhead in its left third, scrolling by whole pixels. */
     bool isFollowingPlayhead() const;
+
+    /** Follow: whether playback scrolls the view. Saved with the edit; on by default. Setting it resumes. */
+    bool followsPlayback() const { return followPlayback.get(); }
+    void setFollowsPlayback(bool shouldFollow);
+    /** Viz mode: playback scrolls the view whatever Follow says, suspended or not. Not saved. */
+    void setFollowForced(bool forced) { followForced = forced; }
+
+    /** Scrolling the view by hand during playback suspends following, with Follow still on, until playback
+        starts, stops or jumps (a seek or a loop wrap), or resumeFollow(). */
+    void suspendFollow();
+    void resumeFollow();
+    bool isFollowSuspended() const { return followPlayback.get() && followSuspended; }
+
+    /** By page, the view stays still until the playhead passes its edge, then starts at the playhead; by
+        scroll, the default, the playhead stays in its left third. An app setting; Viz mode and videos scroll. */
+    bool followsByPage() const;
+    void setFollowsByPage(bool byPage);
 
     /** Dragging the view by hand. Until endDrag(), playback does not scroll the view. */
     void beginDrag();
-    /** Sideways scrolls, vertically zooms around anchorX (down zooms out); deltas are from the drag start. */
+    /** Sideways scrolls, vertically zooms around anchorX (down zooms out); deltas are from the drag start.
+        The drag locks to the axis it starts along, once it has moved dragLockDistancePx: mostly sideways
+        only scrolls, mostly up or down only zooms, diagonally does both. Suspends following. */
     void dragBy(int anchorX, int deltaX, int deltaY);
     void endDrag();
+
+    /** Turns the view by whole pages, as Follow by Page does, until it shows `pos`: for a playhead stepped past
+        an edge. A time on the view's right border counts as past it, since the playhead isn't drawn there. */
+    void pageToPosition(te::TimePosition pos);
 
 private:
     te::Edit& edit;
@@ -120,17 +163,30 @@ private:
     CachedValue<te::TimePosition> viewStartTime;
     CachedValue<te::TimeDuration> viewTimePerPixel;
     CachedValue<double> viewY;
+    CachedValue<bool> followPlayback;
     ListenerList<Listener> listeners;
 
     // transient state
     std::atomic<int> viewWidthPx = 1024;  // not stored in ValueTree
 
-    bool updateViewRange = false, updatePlayhead = false;
+    bool updateViewRange = false, updatePlayhead = false, updateFollow = false;
     bool userDraggingView = false;
-    uint32 lastWheelScrollMs = 0;
-    static constexpr uint32 wheelFollowPauseMs = 1000;
+    bool followForced = false, followSuspended = false;
     te::TimePosition dragStartViewStart;
     te::TimeDuration dragStartTimePerPixel;
+    struct ZoomSnapshot
+    {
+        te::TimePosition start;
+        te::TimeDuration timePerPixel;
+    };
+    std::vector<ZoomSnapshot> zoomHistory_;
+    bool continuousZoom_ = false, dragZoomRecorded_ = false;
+    bool dragScrolls_ = false, dragZooms_ = false;  // both false until the drag picks its axes
+    static constexpr int dragLockDistancePx = 8;     // how far a drag goes before its direction is read
+    static constexpr int dragLockRatio = 2;          // one axis 2x the other locks to it, ~27° either side
+    uint32 lastZoomGestureMs_ = 0;
+    static constexpr uint32 zoomGestureGapMs = 500;
+    static constexpr size_t maxZoomHistory = 64;
 
     // Where playback last started, was moved to or looped back to, and the last transport position seen
     te::TimePosition lastJumpPosition, lastTransportPosition;
@@ -140,8 +196,8 @@ private:
     te::TimePosition framePlayhead;
     bool framePlayheadValid = false;
     bool offlineFrames = false;  // showOfflineFrame() drives the playhead
-    double lastFrameMs = -1.0e9, lastFrameTimestampSec = 0.0;
-    FramePeriod framePeriod;
+    double lastFrameMs = -1.0e9;
+    DisplayFrames displayFrames;
     static constexpr double framesStopAfterMs = 100.0;
 
     void valueTreePropertyChanged(ValueTree&, const Identifier& prop) override;
@@ -154,12 +210,55 @@ private:
     /** Keeps pos in the view's left third, scrolling by whole pixels. */
     void followPlayhead(te::TimePosition pos);
     void zoomAroundXByScale(double timePerPixelScale, int anchorX);
+    void applyView(te::TimePosition start, te::TimeDuration timePerPixel);
+    void applyZoom(te::TimePosition start, te::TimeDuration timePerPixel, bool continuous = false);
+    void rememberZoom(ZoomSnapshot snapshot);
+    void zoomToTimePerPixel(te::TimeDuration timePerPixel, bool continuous = false);
     bool jumpToPosition(te::TimePosition pos);
     bool jumpToCurrentPosition();
     /** The transport position minus the output latency, held at the last jump until that is heard. */
     te::TimePosition getHeardPosition() const;
     void reportHeardPosition();
     bool areFramesRunning() const;
+};
+
+
+//==============================================================================
+/** What the Player's Viz mode shows, and so a rendered video, and in which colours. App settings rather
+    than the edit's: the Player opens every file into a fresh edit. */
+struct VizOptions
+{
+    enum class Layout { notesAndScopes, notes, scopes };
+    enum class Colours { slate, classic };
+    /** A chip's A, B and C: stacked, in a column beside its notes; or side by side, in a band under them. */
+    enum class Scopes { stacked, sideBySide };
+    /** The notes' noise band, envelope stripes and low-envelope markers: once a frame is wide enough to
+        show them, as on the timeline, or at any zoom. */
+    enum class Decorations { automatic, always };
+
+    Layout layout = Layout::notesAndScopes;
+    Colours colours = Colours::slate;
+    Scopes scopes = Scopes::stacked;
+    Decorations decorations = Decorations::automatic;
+
+    /** As the menus and the Render Video dialog name them, in enum order. */
+    static inline const StringArray layoutNames {"Notes and Scopes", "Notes", "Scopes"};
+    static inline const StringArray colourNames {"Slate", "Classic Black and White"};
+    static inline const StringArray scopesNames {"Stacked", "Side by Side"};
+    static inline const StringArray decorationsNames {"Auto", "Always"};
+
+    bool showsNotes() const { return layout != Layout::scopes; }
+    bool showsScopes() const { return layout != Layout::notes; }
+    bool areScopesSideBySide() const { return scopes == Scopes::sideBySide; }
+    /** The layout after this one, and the first after the last. */
+    Layout nextLayout() const { return (Layout) (((int) layout + 1) % layoutNames.size()); }
+    Scopes otherScopes() const { return areScopesSideBySide() ? Scopes::stacked : Scopes::sideBySide; }
+
+    bool operator==(const VizOptions&) const = default;
+
+    /** Anything missing or out of range keeps its default. */
+    static VizOptions load(PropertiesFile&);
+    void save(PropertiesFile&) const;
 };
 
 
@@ -173,8 +272,10 @@ public:
     CachedValue<bool> preservePsgTimingOnTempoChange, snapPlayheadToGrid;
     CachedValue<int> headersWidth;  // Studio's; written only while headers are shown
     CachedValue<int> vizScopesWidth;  // written only in Viz mode
+    CachedValue<int> vizScopesShare;  // in Viz mode, the percent of a row's height the scopes take under its notes
     CachedValue<int> footersWidth;  // the Player's track devices; written only outside Viz mode
     static constexpr int minVizScopesWidth = 120;
+    static constexpr int minVizScopesShare = 15, maxVizScopesShare = 70;
     static constexpr int minHeadersWidth = 110, maxHeadersWidth = 300;
 
     ValueTree state;
@@ -191,7 +292,7 @@ public:
     /** Width of the track devices at the right of each track row, or in Viz mode of the scopes;
         0 when footers are hidden. */
     int getTrackFooterWidth() const {
-        if (! showFooters)
+        if (! showFooters || areVizScopesUnderNotes())
             return 0;
         return vizMode ? jmax(minVizScopesWidth, vizScopesWidth.get()) : jmax(footerWidth, footersWidth.get());
     }
@@ -202,8 +303,30 @@ public:
     bool showFooters = false;  // per app, not saved: the Player shows them
     bool showClipHeaders = true;  // per app, not saved: the Player draws warnings and the legend over the notes
     bool vizMode = false;  // the Player's Viz mode, not saved: notes and each chip's scopes, no ruler or controls
+    VizOptions vizOptions;  // what Viz mode shows
     bool transparentClips = false;
     bool disableClipSelection = false;
+
+    /** The Player's view: no headers or clip headers, and at the right of each track its devices, or
+        in Viz mode its chip's scopes unless the Viz options leave them out. Components read these as
+        they are built. */
+    void showAsPlayer(bool viz, VizOptions options);
+    /** False only in Viz mode showing the scopes alone. */
+    bool showsNotes() const { return ! vizMode || vizOptions.showsNotes(); }
+    /** Viz mode with notes and scopes side by side: the scopes in a band under each row's notes. */
+    bool areVizScopesUnderNotes() const {
+        return vizMode && vizOptions.layout == VizOptions::Layout::notesAndScopes && vizOptions.areScopesSideBySide();
+    }
+    /** The scopes' height under a row's notes that `rowHeight` tall, as the share dragged sets it. */
+    int getVizScopesHeight(int rowHeight) const {
+        return rowHeight * jlimit(minVizScopesShare, maxVizScopesShare, vizScopesShare.get()) / 100;
+    }
+    /** Viz mode in Classic colours: black, with white scopes. */
+    bool isVizClassic() const { return vizMode && vizOptions.colours == VizOptions::Colours::classic; }
+    /** Viz mode drawing the notes' decorations at any zoom. */
+    bool areVizDecorationsAlways() const {
+        return vizMode && vizOptions.decorations == VizOptions::Decorations::always;
+    }
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EditViewState)

@@ -56,7 +56,7 @@ public:
         using ParamsBase<StaticParams>::ParamsBase;
         using TunType = BuiltinTuningType;
 
-        ParameterValue<int>     baseMidiChannel {{"midiBase",    IDs::midiBase,    "MIDI",          "MIDI channel range",
+        ParameterValue<int>     baseMidiChannel {{"midiBase",    IDs::midiBase,    "MIDI",          "PSG output channels",
                                                   1, {1, 16 - 3, 1}}};
         ParameterValue<TunType> tuningTable     {{"tuningTable", IDs::tuningTable, "Tuning preset", "Selected tuning table",
                                                   TunType::EqualTemperament, TunType::getLabels()}};
@@ -76,7 +76,14 @@ public:
 
     // specific for MidiToPsg methods
     TuningSystem& getTuningSystem() const;
+    /** The clock of the chip the notes play on: the first AY chip after this plugin, or the AY's
+        default without one. The chip owns it; this plugin follows it and never sets it. The same
+        chip's stereo layout says which chip channel a panned note takes. */
+    double getChipClock() const { return chipClock_; }
     void setTuningSystem(std::shared_ptr<TuningSystem> tuningSystem);
+
+    /** Gives the PSG the plugin writes to a recorder as well; see NotesToPsgMapper::setRecorder. */
+    void setRecorder(PsgRecorder* recorder) { midiEffect.setRecorder(recorder); }
 
     // Scale::ScaleType getScaleType() const;
     // void setScaleType(Scale::ScaleType scaleType);
@@ -87,6 +94,28 @@ private:
     //==============================================================================
     NotesToPsgMapper transformer;
 
+    /** Listens to the list this plugin is in for a chip added, removed, moved or set differently. */
+    class ChipWatcher : public ValueTree::Listener {
+    public:
+        explicit ChipWatcher(NotesToPsgPlugin& p) : plugin(p) {}
+        ~ChipWatcher() override { list.removeListener(this); }
+        void watch(ValueTree);
+
+    private:
+        NotesToPsgPlugin& plugin;
+        ValueTree list;
+
+        void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
+        void valueTreeChildAdded(ValueTree& parent, ValueTree&) override;
+        void valueTreeChildRemoved(ValueTree& parent, ValueTree&, int) override;
+        void valueTreeChildOrderChanged(ValueTree& parent, int, int) override;
+    };
+
+    double chipClock_;
+    ChipWatcher chipWatcher {*this};
+
+    void followChip();
+    void valueTreeParentChanged(ValueTree&) override;
     void valueTreeChanged() override;
     void valueTreePropertyChanged(ValueTree& v, const Identifier& id) override;
     void recreateTuningSystem();

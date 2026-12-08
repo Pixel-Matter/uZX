@@ -1,0 +1,78 @@
+name: Pages
+
+# pixelmatter.org/uZX: the README and docs/ as Jekyll pages. CI deploys them when a Player release is published;
+# run this by hand to publish a docs fix between releases. PRs that touch the docs only build them.
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths: ['*.md', 'docs/**', '.github/workflows/pages.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7  # no submodules: only the docs are published
+
+      - name: Stage the README and docs
+        run: |
+          mkdir site
+          cp README.md CHANGELOG.md AUTHOR.md AGENTS.md site/
+          # Jekyll renders a CONTRIBUTING or LICENCE file only when it has front matter
+          for f in CONTRIBUTING.md LICENCE.md; do { printf -- '---\n---\n'; cat "$f"; } > "site/$f"; done
+          cp -r docs site/
+          # The page's own address, and "Improve this page" edits develop, where changes go
+          cat > site/_config.yml <<'YAML'
+          title: μZX Player
+          # The home page's title adds it, so short; else it is the repo's long description
+          description: Plays AY-3-8910 / YM2149 chip music and shows what the chip plays
+          url: https://pixelmatter.org
+          baseurl: /uZX
+          github:
+            source:
+              branch: develop
+          YAML
+          # Google Analytics in every page's head, which the theme takes from this file
+          mkdir site/_includes
+          cat > site/_includes/head-custom.html <<'HTML'
+          <!-- Google Analytics, which keeps no cookies: its storage is denied. -->
+          <script async src="https://www.googletagmanager.com/gtag/js?id=G-4QQYBQ6M01"></script>
+          <script>
+          window.dataLayer = window.dataLayer || [];
+          function gtag() { dataLayer.push(arguments); }
+          gtag("consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" });
+          gtag("js", new Date());
+          gtag("config", "G-4QQYBQ6M01");
+          </script>
+          HTML
+          # Links to code and test files, which aren't published, go to GitHub at this commit
+          sed -i -E "s#\]\(\.\./(src|tests)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/\1/#g" site/docs/*.md
+
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: site
+          destination: _site
+
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

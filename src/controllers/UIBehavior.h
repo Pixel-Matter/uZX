@@ -134,13 +134,14 @@ public:
         // AudioSettingsComponent wraps the JUCE selector and prevents an unplayable configuration
         // (a separate input device different from the output) from being applied - see its docs.
         o.content.setOwned(
-            new AudioSettingsComponent(getActiveController().getEngine().getDeviceManager().deviceManager));
+            new AudioSettingsComponent(getActiveController().getEngine().getDeviceManager().deviceManager,
+                                       MoToolApp::hasMidiControl()));  // the Player records nothing
         o.useNativeTitleBar = true;
         o.escapeKeyTriggersCloseButton = true;
         o.resizable = true;
         // Sized to fit the device selector content - avoids the large empty area below it.
         o.content->setSize(500, 470);
-        o.launchAsync();
+        Helpers::launchDialogAsync(o);
     }
 
     void showEditScreen()                                       override {}

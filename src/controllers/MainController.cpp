@@ -8,8 +8,11 @@
 
 #include "../gui/main/MainWindow.h"
 #include "../gui/main/MainDocument.h"
+#include "../gui/common/Utilities.h"
 #include "../gui/main/AboutDialog.h"
+#include "../gui/main/UpdateDialog.h"
 #include "../gui/timeline/PsgClipComponent.h"
+#include "../gui/timeline/TimelineGrid.h"
 #include "../gui/video/RenderVideoDialog.h"
 
 #include "../models/Behavior.h"
@@ -21,6 +24,7 @@
 #include "../plugins/uZX/midi_logger/MidiLoggerPlugin.h"
 #include "../plugins/uZX/scope/ScopePlugin.h"
 
+#include "../util/CommandLine.h"
 #include "../util/FileOps.h"
 #include "../util/Helpers.h"
 #include "controllers/App.h"
@@ -32,6 +36,51 @@ using namespace MoTool::Commands;
 using namespace MoTool::Helpers;
 
 namespace MoTool {
+
+namespace {
+/** View > Viz Options: what Viz mode, and a rendered video, show and in which colours. The Player
+    shows a change as it is saved. */
+PopupMenu buildVizOptionsMenu(ApplicationCommandManager& commands, PropertiesFile& settings) {
+    const auto current = VizOptions::load(settings);
+    auto choose = [&settings](std::function<void(VizOptions&)> change) {
+        return [&settings, change] {
+            auto options = VizOptions::load(settings);
+            change(options);
+            options.save(settings);
+        };
+    };
+
+    PopupMenu menu;
+    for (int i = 0; i < VizOptions::layoutNames.size(); ++i) {
+        const auto layout = (VizOptions::Layout) i;
+        menu.addItem(VizOptions::layoutNames[i], true, current.layout == layout,
+                     choose([layout](VizOptions& o) { o.layout = layout; }));
+    }
+    menu.addCommandItem(&commands, MainAppCommands::viewNextVizLayout);
+    menu.addSeparator();
+    for (int i = 0; i < VizOptions::scopesNames.size(); ++i) {
+        const auto scopes = (VizOptions::Scopes) i;
+        menu.addItem(VizOptions::scopesNames[i], true, current.scopes == scopes,
+                     choose([scopes](VizOptions& o) { o.scopes = scopes; }));
+    }
+    menu.addCommandItem(&commands, MainAppCommands::viewSwitchVizScopes);
+    menu.addSeparator();
+    for (int i = 0; i < VizOptions::colourNames.size(); ++i) {
+        const auto colours = (VizOptions::Colours) i;
+        menu.addItem(VizOptions::colourNames[i], true, current.colours == colours,
+                     choose([colours](VizOptions& o) { o.colours = colours; }));
+    }
+    menu.addSeparator();
+    PopupMenu decorations;
+    for (int i = 0; i < VizOptions::decorationsNames.size(); ++i) {
+        const auto choice = (VizOptions::Decorations) i;
+        decorations.addItem(VizOptions::decorationsNames[i], true, current.decorations == choice,
+                            choose([choice](VizOptions& o) { o.decorations = choice; }));
+    }
+    menu.addSubMenu("Note Decorations", decorations);
+    return menu;
+}
+}  // namespace
 
 void registerPlugins(te::Engine& engine) {
     engine.getPluginManager().createBuiltInType<uZX::AYChipPlugin>();
@@ -93,6 +142,7 @@ void AppController::initialize() {
     PopupMenu appMenu;
     appMenu.addCommandItem(&commandManager_, MainAppCommands::helpAbout,
                            "About " + JUCEApplication::getInstance()->getApplicationName());
+    appMenu.addCommandItem(&commandManager_, MainAppCommands::helpCheckForUpdates);
     appMenu.addSeparator();
     appMenu.addCommandItem(&commandManager_, MainAppCommands::settingsAudioMidi, "Settings...");
     setMacMainMenu(this, &appMenu);
@@ -134,10 +184,13 @@ void AppController::ensureMinimumSampleRate() {
     auto& deviceManager = engine_.getDeviceManager().deviceManager;
     auto* currentDevice = deviceManager.getCurrentAudioDevice();
 
-    bool audioOk = false;
+    String problem = "No audio output device is selected.";
 
     if (currentDevice != nullptr) {
         auto currentSampleRate = currentDevice->getCurrentSampleRate();
+        problem = "The audio device \"" + currentDevice->getName() + "\" runs at "
+                  + String(roundToInt(currentSampleRate)) + " Hz. Choose a sample rate of "
+                  + String(roundToInt(MIN_SAMPLE_RATE)) + " Hz or more.";
         if (currentSampleRate < MIN_SAMPLE_RATE) {
             const auto currentBufferSize = currentDevice->getCurrentBufferSizeSamples();
             DBG("WARNING: Sample rate " << currentSampleRate << " Hz is below minimum " << MIN_SAMPLE_RATE << " Hz"
@@ -169,14 +222,11 @@ void AppController::ensureMinimumSampleRate() {
             const auto newBufferSize = currentDevice->getCurrentBufferSizeSamples();
             DBG("  New buffer size: " << newBufferSize);
         } else {
-            audioOk = true;
+            problem = {};
         }
     }
-    if (!audioOk) {
-        MessageManager::callAsync([] {
-            te::AppFunctions::showSettingsScreen();
-        });
-    }
+    if (problem.isNotEmpty())  // said, so the settings that open on their own don't puzzle
+        MessageManager::callAsync([this, problem] { reportAudioDeviceProblem(problem); });
 }
 
 String AppController::getAudioDeviceError(bool requireRunning) const {
@@ -208,8 +258,7 @@ void AppController::reportAudioDeviceProblem(const String& error) {
     AlertWindow::showMessageBoxAsync(
         AlertWindow::WarningIcon,
         "Audio Problem",
-        error + "\n\nPlayback will not advance until a working audio device is configured. "
-                "Please check your audio settings.",
+        error + "\n\nNothing plays until an audio device works.",
         "Open Audio Settings",
         nullptr,
         ModalCallbackFunction::create([](int) {
@@ -250,12 +299,13 @@ void AppController::handlePluginManager() {
                                       std::addressof(engine_.getPropertyStorage().getPropertiesFile()));
     v->setSize(800, 600);
     o.content.setOwned(v);
-    o.launchAsync();
+    Helpers::launchDialogAsync(o);
 }
 
-void AppController::showAboutDialog() {
+/** Shows `content` in a dialog of its size, and returns when it is closed. */
+static void runInfoDialog(const String& title, Component* content) {
     DialogWindow::LaunchOptions options;
-    options.dialogTitle                  = "About " + JUCEApplication::getInstance()->getApplicationName();
+    options.dialogTitle                  = title;
     options.dialogBackgroundColour       = Colors::Theme::backgroundAlt;
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar            = true;
@@ -263,8 +313,18 @@ void AppController::showAboutDialog() {
     options.useBottomRightCornerResizer  = false;
     // TODO getCurrentFocusedDesktopWindow
     // options.componentToCentreAround      = &mainWindow_;
-    options.content.setOwned(new AboutDialogComponent());
-    options.runModal();
+    options.content.setOwned(content);
+    Helpers::launchDialogAsync(options)->runModalLoop();
+}
+
+void AppController::showAboutDialog() {
+    runInfoDialog("About " + JUCEApplication::getInstance()->getApplicationName(), new AboutDialogComponent());
+}
+
+void AppController::showUpdateDialog() {
+    runInfoDialog("Check for Updates",
+                  new UpdateDialogComponent(JUCEApplication::getInstance()->getApplicationName(),
+                                            MoToolApp::getReleaseTagPrefix(), MoToolApp::getReleaseVersion()));
 }
 
 
@@ -276,10 +336,8 @@ StringArray AppController::getMenuBarNames() {
     auto names = isPlayer ? StringArray { "File", "Edit", "Transport", "View", "Settings", "Help" }
                           : MainAppCommands::getMenuBarNames();
    #if JUCE_MAC
-    // About and Settings are in the app menu, see initialize()
+    // About and Audio Settings are in the app menu, see initialize()
     names.removeString("Help");
-    if (isPlayer)
-        names.removeString("Settings");
    #endif
     return names;
 }
@@ -290,12 +348,11 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
     if (menuName == "File") {
         PopupMenu menu;
 
-        if (!isPlayer)
-            menu.addCommandItem(&commandManager_, MainAppCommands::fileNew);
+        menu.addCommandItem(&commandManager_, MainAppCommands::fileNew);
         menu.addCommandItem(&commandManager_, MainAppCommands::fileOpen);
 
         // Recent files submenu - populate dynamically
-        auto recentFiles = EditFileOps::getRecentEdits();
+        auto recentFiles = EditFileOps::getRecentEdits(engine_.getPropertyStorage());
         if (recentFiles.size() > 0) {
             PopupMenu recentMenu;
 
@@ -317,8 +374,7 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
         menu.addSeparator();
 
         menu.addCommandItem(&commandManager_, MainAppCommands::fileImportPsg);
-        if (!isPlayer)
-            menu.addCommandItem(&commandManager_, MainAppCommands::fileImportAudio);
+        menu.addCommandItem(&commandManager_, MainAppCommands::fileImportAudio);
         menu.addSeparator();
         menu.addCommandItem(&commandManager_, MainAppCommands::fileRenderVideo);
        #if ! JUCE_MAC  // macOS has Quit in the app menu
@@ -338,26 +394,37 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
         } else if (menuName == "Transport") {
             menu.addCommandItem(&commandManager_, MainAppCommands::transportPlay);
             menu.addCommandItem(&commandManager_, MainAppCommands::transportToStart);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportToEnd);
+            menu.addSeparator();
+            // in a menu, the keys that do these show next to them
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportStepBack);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportStepForward);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportFrameBack);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportFrameForward);
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::transportLoop);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportFollow);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportFollowByPage);
+            menu.addCommandItem(&commandManager_, MainAppCommands::transportFollowByScroll);
         } else if (menuName == "View") {
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewZoomToProject);
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewZoomIn);
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewZoomOut);
+            menu.addSubMenu("Zoom", MainAppCommands::createZoomMenu(&commandManager_, false));
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewSnapPlayheadToGrid);
             menu.addCommandItem(&commandManager_, MainAppCommands::viewNoteLanes);
             menu.addCommandItem(&commandManager_, MainAppCommands::viewPianoKeys);
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewVizMode);
+            menu.addSubMenu("Viz Options",
+                            buildVizOptionsMenu(commandManager_, engine_.getPropertyStorage().getPropertiesFile()));
             if (auto* edit = MoToolApp::getPlayerController().getEdit()) {
                 menu.addSeparator();
                 menu.addSubMenu("Timecode Format", Helpers::buildTimecodeFormatMenu(*edit));
             }
         } else if (menuName == "Settings") {
-            menu.addCommandItem(&commandManager_, MainAppCommands::settingsAudioMidi);
+            return MainAppCommands::createMenu(&commandManager_, menuName);  // as Studio's, less what isn't registered
         } else if (menuName == "Help") {
             menu.addCommandItem(&commandManager_, MainAppCommands::helpAbout);
+            menu.addCommandItem(&commandManager_, MainAppCommands::helpCheckForUpdates);
         }
         return menu;
     }
@@ -383,7 +450,7 @@ ApplicationCommandTarget* AppController::getNextCommandTarget() {
 }
 
 void AppController::getAllCommands(Array<CommandID>& commands) {
-    commands.addArray(MainAppCommands::getCommandIDs());
+    commands.addArray(MainAppCommands::getCommandIDs(MoToolApp::getTarget() == MoToolApp::Target::uZXPlayer));
 }
 
 void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& result) {
@@ -406,12 +473,16 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             break;
 
         case MainAppCommands::fileReveal:
-            // the Player's opened PSG files live in the temp folder until saved
-            result.setActive(edit != nullptr && (!isPlayer || !EditFileOps::isTempEdit(*edit)));
+            // the Player's opened tunes have only a working copy until saved
+            result.setActive(edit != nullptr && (!isPlayer || !EditFileOps::isWorkingEdit(*edit)));
             break;
 
         case MainAppCommands::fileRenderVideo:
             result.setActive(edit != nullptr);
+            break;
+
+        case MainAppCommands::trackRenderToPsg:
+            result.setActive(edit != nullptr && Helpers::canRenderSelectedTrackToPsg(selectionManager_));
             break;
 
         case MainAppCommands::fileOpenRecent1:
@@ -422,7 +493,7 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
         case MainAppCommands::fileOpenRecent6:
         case MainAppCommands::fileOpenRecent7:
         case MainAppCommands::fileOpenRecent8: {
-            auto recentFiles = EditFileOps::getRecentEdits();
+            auto recentFiles = EditFileOps::getRecentEdits(engine_.getPropertyStorage());
             int fileIndex = commandID - MainAppCommands::fileOpenRecent1;
             if (fileIndex < recentFiles.size()) {
                 File recentFile(recentFiles[fileIndex]);
@@ -436,7 +507,7 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
         }
 
         case MainAppCommands::fileClearRecentFiles: {
-            auto recentFiles = EditFileOps::getRecentEdits();
+            auto recentFiles = EditFileOps::getRecentEdits(engine_.getPropertyStorage());
             result.setActive(recentFiles.size() > 0);
             break;
         }
@@ -449,16 +520,8 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             result.setActive(edit != nullptr && edit->getUndoManager().canRedo());
             break;
 
-        // the Player can't add tracks or chips back, and has no Tuning window
-        case MainAppCommands::editDelete:
-        case MainAppCommands::settingsTuningTables:
-            result.setActive(!isPlayer);
-            break;
-
         // TODO  Theese commands are not being updated on selection change, only transportPlay and transportRecordStop are updated
-        // case AppCommands::editDelete: [[fallthrough]];
-        // case AppCommands::editCut:    [[fallthrough]];
-        // case AppCommands::editCopy:
+        // case AppCommands::editDelete:
         //     if (edit_ != nullptr) {
         //         if (auto sm = edit_->engine.getUIBehaviour().getCurrentlyFocusedSelectionManager()) {
         //             DBG("Selected objects: " << sm->getSelectedObjects().size());
@@ -474,14 +537,18 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             break;
 
         case MainAppCommands::transportRecord:
-            result.setActive(!isPlayer && edit != nullptr && !edit->getTransport().isRecording());
+            result.setActive(edit != nullptr && !edit->getTransport().isRecording());
             break;
 
         case MainAppCommands::transportRecordStop:
-            result.setActive(!isPlayer && edit != nullptr && edit->getTransport().isRecording());
+            result.setActive(edit != nullptr && edit->getTransport().isRecording());
             break;
 
         case MainAppCommands::transportToStart:
+        case MainAppCommands::transportStepBack:
+        case MainAppCommands::transportStepForward:
+        case MainAppCommands::transportFrameBack:
+        case MainAppCommands::transportFrameForward:
             result.setActive(edit != nullptr);
             break;
 
@@ -489,13 +556,27 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             result.setTicked(edit != nullptr && edit->getTransport().looping);
             break;
 
+        case MainAppCommands::transportFollow: {
+            auto* view = controller.getEditViewState();
+            result.setActive(view != nullptr);
+            result.setTicked(view != nullptr && view->zoom.followsPlayback());
+            break;
+        }
+
+        case MainAppCommands::transportFollowByPage:
+        case MainAppCommands::transportFollowByScroll: {
+            auto* view = controller.getEditViewState();
+            result.setActive(view != nullptr);
+            result.setTicked(view != nullptr
+                             && view->zoom.followsByPage() == (commandID == MainAppCommands::transportFollowByPage));
+            break;
+        }
+
         case MainAppCommands::transportPreservePsgTiming:
-            if (!isPlayer) {
-                if (auto* editViewState = MoToolApp::getArrangerController().getEditViewState()) {
-                    result.setActive(true);
-                    result.setTicked(editViewState->shouldPreservePsgTimingOnTempoChange());
-                    break;
-                }
+            if (auto* editViewState = MoToolApp::getArrangerController().getEditViewState()) {
+                result.setActive(true);
+                result.setTicked(editViewState->shouldPreservePsgTimingOnTempoChange());
+                break;
             }
 
             result.setActive(false);
@@ -504,6 +585,19 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
         case MainAppCommands::viewZoomToSelection:
             result.setActive(edit != nullptr && selectionManager_.getSelectedObjects().size() > 0);
             break;
+
+        case MainAppCommands::viewZoomFrames:
+        case MainAppCommands::viewZoomRows:
+        case MainAppCommands::viewZoomBeats:
+        case MainAppCommands::viewZoomBars:
+            result.setActive(controller.getEditViewState() != nullptr);
+            break;
+
+        case MainAppCommands::viewZoomBack: {
+            auto* view = controller.getEditViewState();
+            result.setActive(view != nullptr && view->zoom.canZoomBack());
+            break;
+        }
 
         case MainAppCommands::viewNoteLanes:
             result.setTicked(areNoteLanesShown(engine_));
@@ -515,12 +609,20 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             break;
 
         case MainAppCommands::viewVizMode:
-            result.setActive(isPlayer && edit != nullptr);
-            result.setTicked(isPlayer && MoToolApp::getPlayerController().isVizMode());
+            // with no tune, Viz mode hides the empty tracks and shows only black; once on, it can be left
+            result.setActive(edit != nullptr
+                             && (Helpers::hasClips(*edit) || MoToolApp::getPlayerController().isVizMode()));
+            result.setTicked(MoToolApp::getPlayerController().isVizMode());
             break;
 
         case MainAppCommands::viewExitVizMode:
-            result.setActive(isPlayer && MoToolApp::getPlayerController().isVizMode());
+        case MainAppCommands::viewNextVizLayout:
+            result.setActive(MoToolApp::getPlayerController().isVizMode());
+            break;
+
+        case MainAppCommands::viewSwitchVizScopes:
+            result.setActive(MoToolApp::getPlayerController().isVizMode()
+                             && VizOptions::load(engine_.getPropertyStorage().getPropertiesFile()).showsScopes());
             break;
 
         case MainAppCommands::viewSnapPlayheadToGrid:
@@ -537,13 +639,46 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
     }
 }
 
+void AppController::stepPlayhead(CommandID commandID) {
+    auto* view = MoToolApp::getActiveController().getEditViewState();
+    if (view == nullptr)
+        return;
+    const bool forward =
+        commandID == MainAppCommands::transportStepForward || commandID == MainAppCommands::transportFrameForward;
+    const bool byFrame =
+        commandID == MainAppCommands::transportFrameBack || commandID == MainAppCommands::transportFrameForward;
+    const TimelineGrid grid(*view);
+    const auto from = view->zoom.getPlayheadPosition();  // where it is seen, also while playing
+    const auto to = jmin(byFrame ? grid.stepByFrame(from, forward) : grid.stepOnVisibleGrid(from, forward),
+                         PlayWholeEdit::getEnd(view->edit));
+
+    auto& transport = view->edit.getTransport();
+    if (transport.isPlaying()) {
+        transport.setPosition(to);
+        return;
+    }
+    // Dragged and stopped, the engine plays the block up to the cursor at each move (the uZX Tracktion fork)
+    transport.setUserDragging(true);
+    transport.setPosition(to);
+    view->zoom.pageToPosition(to);  // the view doesn't follow a dragged playhead by itself
+    arrowScrubRelease_.startTimer(150);  // after each step, so a tap sounds this long at least
+}
+
+void AppController::ArrowScrubRelease::timerCallback() {
+    if (KeyPress::isKeyCurrentlyDown(KeyPress::leftKey) || KeyPress::isKeyCurrentlyDown(KeyPress::rightKey))
+        return;
+    stopTimer();
+    if (auto* edit = MoToolApp::getActiveController().getEdit())  // looked up again: the edit may have changed
+        edit->getTransport().setUserDragging(false);
+}
+
 bool AppController::perform(const InvocationInfo& info) {
     // DBG("MainWindow::perform: " << info.commandID);
     bool isPlayer = MoToolApp::getTarget() == MoToolApp::Target::uZXPlayer;
 
     switch (info.commandID) {
         case MainAppCommands::fileNew:
-            if (!isPlayer) MoToolApp::getArrangerController().handleNew();
+            MoToolApp::getArrangerController().handleNew();
             break;
 
         case MainAppCommands::fileOpen:
@@ -590,29 +725,19 @@ bool AppController::perform(const InvocationInfo& info) {
 
         case MainAppCommands::fileReveal:
             if (auto* edit = MoToolApp::getActiveController().getEdit()) {
-                EditFileOps::saveEdit(*edit, false, true, false);
-                te::EditFileOperations(*edit).getEditFile().revealToUser();
+                EditFileOps::autoSaveEdit(*edit);
+                edit->editFileRetriever().revealToUser();
             }
             break;
 
         case MainAppCommands::fileImportPsg:
-            if (isPlayer) {
-                MoToolApp::getPlayerController().handleImportPsgReplace();
-            } else {
-                auto* edit = MoToolApp::getArrangerController().getEdit();
-                if (edit != nullptr) {
-                    importPsgAsClip(*edit, selectionManager_);
-                }
-            }
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                importPsgAsClip(*edit, selectionManager_);
             break;
 
         case MainAppCommands::fileImportAudio:
-            if (!isPlayer) {
-                auto* edit = MoToolApp::getArrangerController().getEdit();
-                if (edit != nullptr) {
-                    importAudioAsClip(*edit, selectionManager_);
-                }
-            }
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                importAudioAsClip(*edit, selectionManager_);
             break;
 
         case MainAppCommands::fileRenderVideo:
@@ -651,11 +776,8 @@ bool AppController::perform(const InvocationInfo& info) {
         }
 
         case MainAppCommands::transportRecord:
-            if (!isPlayer) MoToolApp::getArrangerController().handleRecord();
-            break;
-
         case MainAppCommands::transportRecordStop:
-            if (!isPlayer) MoToolApp::getArrangerController().handleRecord();
+            MoToolApp::getArrangerController().handleRecord();
             break;
 
         case MainAppCommands::transportToStart:
@@ -666,28 +788,48 @@ bool AppController::perform(const InvocationInfo& info) {
             te::AppFunctions::goToEnd();
             break;
 
+        case MainAppCommands::transportStepBack:
+        case MainAppCommands::transportStepForward:
+        case MainAppCommands::transportFrameBack:
+        case MainAppCommands::transportFrameForward:
+            stepPlayhead(info.commandID);
+            break;
+
         case MainAppCommands::transportLoop:
             te::AppFunctions::toggleLoop();
             break;
 
+        case MainAppCommands::transportFollow:
+            if (auto* view = MoToolApp::getActiveController().getEditViewState()) {
+                auto& zoom = view->zoom;
+                if (zoom.isFollowSuspended())  // resumes rather than turning Follow off
+                    zoom.resumeFollow();
+                else
+                    zoom.setFollowsPlayback(! zoom.followsPlayback());
+                commandManager_.commandStatusChanged();
+            }
+            break;
+
+        case MainAppCommands::transportFollowByPage:
+        case MainAppCommands::transportFollowByScroll:
+            if (auto* view = MoToolApp::getActiveController().getEditViewState()) {
+                view->zoom.setFollowsByPage(info.commandID == MainAppCommands::transportFollowByPage);
+                commandManager_.commandStatusChanged();
+            }
+            break;
+
         case MainAppCommands::transportPreservePsgTiming:
-            if (!isPlayer) {
-                if (auto* editViewState = MoToolApp::getArrangerController().getEditViewState()) {
-                    editViewState->setPreservePsgTimingOnTempoChange(
-                        ! editViewState->shouldPreservePsgTimingOnTempoChange());
-                    commandManager_.commandStatusChanged();
-                }
+            if (auto* editViewState = MoToolApp::getArrangerController().getEditViewState()) {
+                editViewState->setPreservePsgTimingOnTempoChange(
+                    ! editViewState->shouldPreservePsgTimingOnTempoChange());
+                commandManager_.commandStatusChanged();
             }
             break;
 
         // Add commands
         case MainAppCommands::addAudioTrack:
-            if (!isPlayer) {
-                auto* edit = MoToolApp::getArrangerController().getEdit();
-                if (edit != nullptr) {
-                    Helpers::addAndSelectAudioTrack(*edit, selectionManager_);
-                }
-            }
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                Helpers::addAndSelectAudioTrack(*edit, selectionManager_);
             break;
 
         // case AppCommands::addAutomationTrack:
@@ -698,15 +840,37 @@ bool AppController::perform(const InvocationInfo& info) {
 
         // Track commands
         case MainAppCommands::trackRenderToAudio:
-            if (!isPlayer) {
-                auto* edit = MoToolApp::getArrangerController().getEdit();
-                if (edit != nullptr) {
-                    Helpers::renderSelectedTracksToAudioTrack(*edit, selectionManager_);
-                }
-            }
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                Helpers::renderSelectedTracksToAudioTrack(*edit, selectionManager_);
+            break;
+
+        case MainAppCommands::trackRenderToPsg:
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                Helpers::renderSelectedTrackToPsgTrack(*edit, selectionManager_);
             break;
 
         // View commands
+        case MainAppCommands::viewZoomFrames:
+        case MainAppCommands::viewZoomRows:
+        case MainAppCommands::viewZoomBeats:
+        case MainAppCommands::viewZoomBars:
+            if (auto* view = MoToolApp::getActiveController().getEditViewState()) {
+                static_assert(MainAppCommands::viewZoomBars - MainAppCommands::viewZoomFrames
+                              == (int) ZoomViewState::ZoomLevel::bars, "zoom commands follow ZoomLevel order");
+                const auto level =
+                    static_cast<ZoomViewState::ZoomLevel>(info.commandID - MainAppCommands::viewZoomFrames);
+                view->zoom.zoomToLevel(level);
+                commandManager_.commandStatusChanged();
+            }
+            break;
+
+        case MainAppCommands::viewZoomBack:
+            if (auto* view = MoToolApp::getActiveController().getEditViewState()) {
+                view->zoom.zoomBack();
+                commandManager_.commandStatusChanged();
+            }
+            break;
+
         case MainAppCommands::viewZoomToProject:
             // TODO maybe invert this, put implementation here
             // and te::AppFunctions::zoomToFitHorizontally() invokes this command
@@ -744,13 +908,28 @@ bool AppController::perform(const InvocationInfo& info) {
             break;
 
         case MainAppCommands::viewVizMode:
-        case MainAppCommands::viewExitVizMode:
-            if (isPlayer) {
-                auto& player = MoToolApp::getPlayerController();
-                player.setVizMode(info.commandID == MainAppCommands::viewVizMode && ! player.isVizMode());
-                commandManager_.commandStatusChanged();
-            }
+        case MainAppCommands::viewExitVizMode: {
+            auto& player = MoToolApp::getPlayerController();
+            player.setVizMode(info.commandID == MainAppCommands::viewVizMode && ! player.isVizMode());
+            commandManager_.commandStatusChanged();
             break;
+        }
+
+        case MainAppCommands::viewNextVizLayout: {
+            auto& settings = engine_.getPropertyStorage().getPropertiesFile();
+            auto options = VizOptions::load(settings);
+            options.layout = options.nextLayout();
+            options.save(settings);  // the Player shows it
+            break;
+        }
+
+        case MainAppCommands::viewSwitchVizScopes: {
+            auto& settings = engine_.getPropertyStorage().getPropertiesFile();
+            auto options = VizOptions::load(settings);
+            options.scopes = options.otherScopes();
+            options.save(settings);  // the Player shows it
+            break;
+        }
 
         // Settings commands
         case MainAppCommands::settingsAudioMidi:
@@ -769,6 +948,10 @@ bool AppController::perform(const InvocationInfo& info) {
 
         case MainAppCommands::helpAbout:
             showAboutDialog();
+            break;
+
+        case MainAppCommands::helpCheckForUpdates:
+            showUpdateDialog();
             break;
 
         default:
@@ -806,7 +989,7 @@ BaseController::~BaseController() {
     window_.clearContentComponent();
 
     if (edit_ != nullptr) {
-        EditFileOps::saveEdit(*edit_, true, true, false);
+        EditFileOps::autoSaveEdit(*edit_);
         edit_->getTempDirectory(false).deleteRecursively();
     }
 }
@@ -817,7 +1000,7 @@ void BaseController::initialize() {
 
     auto edit = createOrLoadStartupEdit();
     if (edit == nullptr)  // the last project is unreadable: start with an empty one
-        edit = createOrLoadEdit(EditFileOps::getTempEditFile());
+        edit = createOrLoadEdit(EditFileOps::getUnnamedEditFile(engine_.getPropertyStorage()));
     setEdit(std::move(edit));
 
     window_.restoreWindowBounds();
@@ -843,6 +1026,32 @@ void BaseController::bringWindowToFront() {
     window_.setVisible(true);
 }
 
+void BaseController::handleOpenCommandLine(const String& commandLine) {
+    Array<File> openable;
+    StringArray missing, unsupported;
+    for (const auto& f : CommandLine::getFiles(commandLine)) {
+        if (f.existsAsFile() && canOpen(f))
+            openable.add(f);
+        else if (f.existsAsFile())
+            unsupported.add(f.getFileName());
+        else if (canOpen(f))  // what the app doesn't open may be an option's value
+            missing.add(f.getFullPathName());
+    }
+
+    if (! missing.isEmpty() || ! unsupported.isEmpty()) {
+        StringArray lines;
+        if (! missing.isEmpty())
+            lines.add("Not found:\n" + missing.joinIntoString("\n"));
+        if (! unsupported.isEmpty())
+            lines.add(JUCEApplication::getInstance()->getApplicationName() + " doesn't open these files:\n"
+                      + unsupported.joinIntoString("\n"));
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon, "Can't Open File", lines.joinIntoString("\n\n"),
+                                         "OK");
+    }
+    if (! openable.isEmpty())
+        openFiles(openable);
+}
+
 void BaseController::changeListenerCallback(ChangeBroadcaster* source) {
     if (source == &engine_.getDeviceManager()) {
         devicesChanged();
@@ -863,11 +1072,15 @@ void BaseController::zoomHorizontal(float increment) {
         editViewState_->zoom.zoomHorizontally(increment);
 }
 
-void BaseController::zoomToFitHorizontally() {
+void BaseController::zoomToFitHorizontally(bool rememberZoom) {
     if (editViewState_ == nullptr)
         return;
-    if (auto range = Helpers::getEffectiveClipsTimeRange(*edit_); !range.isEmpty())
-        editViewState_->zoom.setRange(range);
+    if (auto range = Helpers::getEffectiveClipsTimeRange(*edit_); !range.isEmpty()) {
+        if (rememberZoom)
+            editViewState_->zoom.zoomToRange(range);
+        else
+            editViewState_->zoom.setRange(range);
+    }
 }
 
 te::Engine& BaseController::getEngine() {
@@ -875,16 +1088,68 @@ te::Engine& BaseController::getEngine() {
 }
 
 std::unique_ptr<te::Edit> BaseController::createOrLoadEdit(File editFile) {
+    // Already open: a second copy would be saved over the first and lose its unsaved changes
+    if (edit_ != nullptr && editFile == edit_->editFileRetriever())
+        return nullptr;
     if (!editFile.existsAsFile())
         return te::createEmptyEdit(engine_, editFile);
+
+    // Not even loaded: its next save would drop what this build doesn't know
+    if (EditFileOps::readEditFormatVersion(editFile) > EditFileOps::editFormatVersion) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+            "Can't Open Project",
+            "'" + editFile.getFileName() + "' was saved by a newer " + String::fromUTF8("μZX")
+                + ". Update this app to open it.",
+            "OK");
+        return nullptr;
+    }
 
     auto edit = te::loadEditFromFile(engine_, editFile);
     if (edit == nullptr)
         AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
             "Can't Open Project",
-            "'" + editFile.getFileName() + "' is not a " + String::fromUTF8("µZX") + " project or is damaged.",
+            "'" + editFile.getFileName() + "' is not a " + String::fromUTF8("μZX") + " project or is damaged.",
             "OK");
     return edit;
+}
+
+void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
+    if (edit == nullptr)  // unreadable file, already reported: keep the current edit
+        return;
+
+    if (savePrev && edit_ != nullptr)
+        EditFileOps::autoSaveEdit(*edit_);
+
+    const auto w = window_.getWidth(), h = window_.getHeight();
+
+    // Release everything referring to the old edit before destroying it
+    window_.clearContentComponent();
+    MoToolApp::getSelectionManager().deselectAll();
+    releaseEditDependents();
+    editViewState_.reset();
+    playWholeEdit_.reset();
+
+    if (edit_ != nullptr)
+        edit_->getTempDirectory(false).deleteRecursively();
+
+    edit_ = std::move(edit);
+
+    rescaleAllMidiClipsToFit(*edit_);
+    edit_->playInStopEnabled = true;
+    migrateTimecodeDisplaySettings(*edit_);  // a new edit shows bars | beats | frames
+    EditFileOps::stampEditFormatVersion(*edit_);
+    useGlobalMasterVolume();
+    edit_->getTransport().ensureContextAllocated();
+    edit_->ensureNumberOfAudioTracks(1);
+    playWholeEdit_ = std::make_unique<PlayWholeEdit>(*edit_);
+    // As opened, converted or not: only what the user changes from here makes a file worth writing
+    edit_->resetChangedStatus();
+    EditFileOps::autoSaveEdit(*edit_);
+
+    editViewState_ = std::make_unique<EditViewState>(*edit_, MoToolApp::getSelectionManager());
+    showEdit();
+    window_.setSize(w, h);
+    window_.repaint();
 }
 
 // ================================= MainController =============================================
@@ -943,18 +1208,27 @@ void ArrangerController::devicesChanged() {
     // edit_->restartPlayback();
 }
 
+bool ArrangerController::canOpen(const File& file) const {
+    return file.hasFileExtension(EditFileOps::getDefaultEditFileSuffix());
+}
+
+void ArrangerController::openFiles(const Array<File>& files) {
+    EditFileOps::setRecentEditsDirectory(engine_.getPropertyStorage(), files.getFirst());
+    setEdit(createOrLoadEdit(files.getFirst()), true);
+}
+
 void ArrangerController::handleNew() {
-    auto newEdit = createOrLoadEdit(EditFileOps::getTempEditFile());
+    auto newEdit = createOrLoadEdit(EditFileOps::getUnnamedEditFile(engine_.getPropertyStorage()));
     setEdit(std::move(newEdit), true);
 }
 
 void ArrangerController::handleOpen() {
-    auto location = EditFileOps::getRecentEditsDirectory();
+    auto location = EditFileOps::getRecentEditsDirectory(engine_.getPropertyStorage());
     FileChooser fc("Open file", location, EditFileOps::getAppFileGlob());
     if (fc.browseForFileToOpen()) {
         auto selectedFile = fc.getResult();
         if (selectedFile.existsAsFile()) {
-            EditFileOps::setRecentEditsDirectory(selectedFile);
+            EditFileOps::setRecentEditsDirectory(engine_.getPropertyStorage(), selectedFile);
         }
         auto newEdit = createOrLoadEdit(selectedFile);
         setEdit(std::move(newEdit), true);
@@ -962,7 +1236,7 @@ void ArrangerController::handleOpen() {
 }
 
 void ArrangerController::handleOpenRecent(int fileIndex) {
-    auto recentFiles = EditFileOps::getRecentEdits();
+    auto recentFiles = EditFileOps::getRecentEdits(engine_.getPropertyStorage());
     if (fileIndex >= 0 && fileIndex < recentFiles.size()) {
         File selectedFile(recentFiles[fileIndex]);
         if (selectedFile.existsAsFile()) {
@@ -981,8 +1255,7 @@ void ArrangerController::handleOpenRecent(int fileIndex) {
 }
 
 void ArrangerController::handleClearRecentFiles() {
-    auto& storage = dynamic_cast<PropertyStorage&>(engine_.getPropertyStorage());
-    storage.setCustomProperty("recentEdits", "");
+    EditFileOps::clearRecentEdits(engine_.getPropertyStorage());
     MoToolApp::getCommandManager().commandStatusChanged(); // Refresh menu to show empty state
 }
 
@@ -991,7 +1264,7 @@ void ArrangerController::handleSaveAs() {
 
     if (EditFileOps::saveEditAsWithDialog(*edit_)) {
         // TODO use listener or callback to update title when edit file changes
-        auto name = te::EditFileOperations(*edit_).getEditFile().getFileNameWithoutExtension();
+        auto name = edit_->editFileRetriever().getFileNameWithoutExtension();
         setMainWindowTitle(name);
     }
 }
@@ -1040,59 +1313,14 @@ void ArrangerController::handleRecord() {
 // }
 
 std::unique_ptr<te::Edit> ArrangerController::createOrLoadStartupEdit() {
-    return createOrLoadEdit(EditFileOps::getStartupEditFile());
+    return createOrLoadEdit(EditFileOps::getStartupEditFile(engine_.getPropertyStorage()));
 }
 
 
-void ArrangerController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
-    if (edit == nullptr)  // unreadable file, already reported: keep the current edit
-        return;
-
-    if (savePrev && edit_ != nullptr) {
-        EditFileOps::saveEdit(*edit_, true, true, false);
-    }
-
-    auto w = window_.getWidth(), h = window_.getHeight();
-
-    // Clear UI components first to release any references to the old edit
-    window_.clearContentComponent();
-
-    // Clear selection manager references to old edit objects
-    MoToolApp::getSelectionManager().deselectAll();
-
-    // Reset view state before replacing edit
-    editViewState_.reset();
-    playWholeEdit_.reset();
-
-    // Clean up old edit temp directory if it exists
-    if (edit_ != nullptr) {
-        edit_->getTempDirectory(false).deleteRecursively();
-    }
-
-    // Replace the edit
-    edit_ = std::move(edit);
-
-    rescaleAllMidiClipsToFit(*edit_);
-
-    edit_->playInStopEnabled = true;
-    migrateTimecodeDisplaySettings(*edit_);
-    useGlobalMasterVolume();
-
-    createTracksAndAssignInputs();
-    playWholeEdit_ = std::make_unique<PlayWholeEdit>(*edit_);
-    EditFileOps::saveEdit(*edit_, true, true, false);
-
-    editViewState_ = std::make_unique<EditViewState>(*edit_, MoToolApp::getSelectionManager());
-
-    window_.setContentOwned(new MainDocumentComponent(*edit_, *editViewState_), true);
-    setMainWindowTitle(te::EditFileOperations(*edit_).getEditFile().getFileNameWithoutExtension());
-    window_.setSize(w, h);
-    window_.repaint();
-}
-
-void ArrangerController::createTracksAndAssignInputs() {
-    edit_->getTransport().ensureContextAllocated();
-    edit_->ensureNumberOfAudioTracks(1);
+void ArrangerController::showEdit() {
+    // The window keeps its size: fitted to the new document, made at 0 x 0, it would shrink and move
+    window_.setContentOwned(new MainDocumentComponent(*edit_, *editViewState_), false);
+    setMainWindowTitle(edit_->editFileRetriever().getFileNameWithoutExtension());
 }
 
 void ArrangerController::zoomToSelection() {
@@ -1101,7 +1329,7 @@ void ArrangerController::zoomToSelection() {
     auto range = te::getTimeRangeForSelectedItems(objects);
     auto viewState = getEditViewState();
     if (viewState != nullptr && !range.isEmpty()) {
-        viewState->zoom.setRange(range);
+        viewState->zoom.zoomToRange(range);
     }
 }
 

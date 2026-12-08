@@ -3,8 +3,8 @@
 #include <JuceHeader.h>
 
 #include "../../controllers/EditState.h"
-#include "../../utils/StringLiterals.h"
 
+#include "Icons.h"
 #include "LevelMeter.h"
 #include "ParamBindings.h"
 #include "LookAndFeel.h"
@@ -34,25 +34,81 @@ private:
 };
 
 
+/** A readout that picks its value from a menu, not typed text: a click opens it, and a screen reader can
+    press it, as a pop-up button. */
+class MenuReadout : public Label {
+public:
+    MenuReadout() = default;
+
+    /** Shows the menu of values to pick from. */
+    std::function<void()> onShowMenu;
+
+    void mouseDown(const MouseEvent&) override;
+    std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override;
+
+private:
+    void showMenu();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MenuReadout)
+};
+
+
 struct TransportBarOptions {
     bool showRecord = true;
     bool showAutomation = true;
+    bool readoutsNeedClips = false;  // the Player: before a tune is open, it has no tempo or groove to show
+};
+
+//==============================================================================
+/** The Play button: it triggers the Play command, shows a pause icon while the edit plays and is
+    lit then. The transport bar's, and that of any other window that plays the edit. */
+class PlayButton : public IconButton,
+                   private ChangeListener
+{
+public:
+    explicit PlayButton(te::Edit&);
+    ~PlayButton() override;
+
+private:
+    void changeListenerCallback(ChangeBroadcaster*) override;
+    void showState();
+
+    te::SafeSelectable<te::Edit> edit_;  // a window may outlive the edit it plays
+    bool playing_ = false;
 };
 
 class TransportBar  : public Component,
                       private ValueTree::Listener,
                       private ChangeListener,
+                      private ZoomViewState::Listener,
                       private tracktion::AutomationRecordManager::Listener
 {
 public:
     explicit TransportBar(EditViewState& evs, TransportBarOptions opts = {});
     ~TransportBar() override;
 
+    /** Sizes and gaps are on a 4 px grid. The transport buttons fill the bar's height inside the margin;
+        readouts and meters are shorter. */
+    static constexpr int grid = 4;
+    static constexpr int margin = Space::margin, buttonSize = 8 * grid, readoutHeight = 6 * grid;
+    static constexpr int height = buttonSize + 2 * margin;
+
     void paint(Graphics& g) override;
     void resized() override;
-    void mouseDown(const MouseEvent&) override;
 
 private:
+    /** Lit while Follow is on, dim while suspended; its icon shows by page or by scroll. A click invokes Follow,
+        a right-click offers Follow by Page or by Scroll: a command trigger would invoke on right-clicks too. */
+    struct FollowButton : IconButton
+    {
+        using IconButton::IconButton;
+        std::function<void(const ModifierKeys&)> onClickWithModifiers;
+        void clicked(const ModifierKeys& mods) override {
+            if (onClickWithModifiers)
+                onClickWithModifiers(mods);
+        }
+    };
+
     TransportBarOptions options_;
     EditViewState& viewState_;
     te::Edit& edit_;
@@ -64,24 +120,24 @@ private:
     MasterLevelMeter masterMeter_ {edit_};
     CpuLoadMeter cpuMeter_ {edit_.engine};
 
-    TextButton rewindButton_    { "⏮"_u },
-    //    stepLeftButton_  { "<" },
-       playPauseButton_ { "▶"_u },
-       recordButton_    { "⏺"_u },
-       autoReadButton_  { "Read" },
-       autoWriteButton_ { "Write" };
-    //    stepRightButton_ { ">" };
+    IconButton rewindButton_    { "Rewind", Icons::toStart() };
+    PlayButton playPauseButton_ { edit_ };
+    IconButton recordButton_    { "Record", Icons::record() },
+               loopButton_      { "Loop", Icons::loop() };  // lit while looping
+    FollowButton followButton_  { "Follow", Icons::followScroll() };
+    TextButton autoReadButton_  { "Read" },
+               autoWriteButton_ { "Write" };
 
-    // Readout group: value box + adjacent unit label, laid out as
-    //   [ BPM ] BPM   [ FPS ] FPS   [ FPB ] FPB   [ 7 6 7 6 ] GRV   [ 4/4 ] SIG
+    // Readouts: a value box and its unit label, laid out with the transport buttons in the middle as
+    //   [ 125.00 ] bpm  [ 50 ] fps  [ 24 ] fpb  [ 6 6 6 6 ] groove  [ 4/4 ] sig   (buttons)   pos [ 5.2.12 ]
     EditableReadout bpmControl_;
     EditableReadout fpbControl_;
-    Label fpsLabel_;        // click opens a popup of allowed rates
+    MenuReadout fpsLabel_;  // opens a popup of allowed rates
     Label divControl_;
     Label timeSigLabel_;    // editable: "3/4", "6/8" or a bare numerator
     Label bpmUnitLabel_, fpsUnitLabel_, fpbUnitLabel_, divUnitLabel_, sigUnitLabel_;
 
-    Label posLabel_;          // "Pos" prefix, left of the editable position box
+    Label posLabel_;          // "pos" prefix, left of the editable position box
     Label transportReadout_;  // editable timecode; committing it seeks the transport
     Label automationLabel_;
     te::TimePosition lastPosition_ {te::TimePosition::fromSeconds(-1.0)};
@@ -91,13 +147,16 @@ private:
     void valueTreeChildAdded(ValueTree&, ValueTree&) override;
     void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override;
     void automationModeChanged() override;
+    void viewRangeChanged() override {}
+    void followChanged() override;
 
-    void updatePlayButtonText(bool isPlaying);
-    void updateRecordButtonText(bool isRecording);
+    void updateRecordButton(bool isRecording);
     void updateAutomationButtons();
     void updateTimeLabels(te::TimePosition pos);
     void commitEditedPosition();
     void commitEditedDivisions();
+    /** The groove's frame counts; without one, as at a prime or small fpb, the beat as one group. */
+    void showGroove(int framesPerBeat);
     void commitEditedTimeSig();
     void showFpsMenu();
 

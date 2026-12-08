@@ -1,6 +1,6 @@
 #include "PsgClip.h"
 #include "Ids.h"
-#include "PsgMidi.h"
+#include "PsgCC.h"
 #include "PsgList.h"
 #include "PsgParameter.h"
 #include "EditUtilities.h"
@@ -55,6 +55,48 @@ void PsgClip::initialise() {
     // ensureHasAYPlugin();
 }
 
+bool PsgClip::isInPsgList(const juce::ValueTree& v) const {
+    const auto psg = state.getChildWithName(IDs::PSG);
+    return psg.isValid() && (v == psg || v.isAChildOf(psg));
+}
+
+void PsgClip::valueTreePropertyChanged(juce::ValueTree& v, const juce::Identifier& id) {
+    te::MidiClip::valueTreePropertyChanged(v, id);
+    if ((v == state
+         && (id == te::IDs::start || id == te::IDs::length || id == te::IDs::offset || id == IDs::psgLeadIn))
+        || isInPsgList(v))
+        edit.restartPlayback();
+}
+
+void PsgClip::valueTreeChildAdded(juce::ValueTree& parent, juce::ValueTree& child) {
+    te::MidiClip::valueTreeChildAdded(parent, child);
+    if (parent == state && child.hasType(IDs::TIMERS))
+        timersChanged();
+    if (child.hasType(IDs::PSG) || child.hasType(IDs::TIMERS) || isInPsgList(parent))
+        edit.restartPlayback();
+}
+
+void PsgClip::valueTreeChildRemoved(juce::ValueTree& parent, juce::ValueTree& child, int index) {
+    te::MidiClip::valueTreeChildRemoved(parent, child, index);
+    if (parent == state && child.hasType(IDs::TIMERS))
+        timersChanged();
+    if (child.hasType(IDs::PSG) || child.hasType(IDs::TIMERS) || isInPsgList(parent))
+        edit.restartPlayback();
+}
+
+void PsgClip::timersChanged() {
+    // The timers' notes and the volumes they hold are part of the range and the histogram
+    pitchRangeVersion_ = -1;
+    histogram_.reset();
+    changed();
+}
+
+juce::MidiMessageSequence PsgClip::createPlaybackMidiSequence(te::MidiList::TimeBase timeBase) {
+    auto sequence = getPsg().exportToPlaybackMidiSequence(*this, timeBase);
+    timers_.addToPlaybackSequence(sequence, *this, timeBase);
+    return sequence;
+}
+
 String PsgClip::getSelectableDescription() {
     return "PSG AY data clip - " + getName();
 }
@@ -71,14 +113,21 @@ juce::Range<float> PsgClip::getPitchRange() const {
     bool hasNotes = false;
     float min = 1.0f;
     float max = 0.0f;
+    const auto take = [&] (float pitch) {
+        hasNotes = true;
+        min = jmin(min, pitch);
+        max = jmax(max, pitch);
+    };
 
-    for (auto* frame : getPsg().getFrames()) {
-        visitFrameNotes(frame->getData(), [&] (const PsgFrameNote& note) {
-            hasNotes = true;
-            min = jmin(min, note.pitch);
-            max = jmax(max, note.pitch);
-        });
-    }
+    forEachSoundingState(TimerSpan::toTheEnd, [&] (int, int, const PsgParamFrameData& data) {
+        visitFrameNotes(data, [&] (const PsgFrameNote& note) { take(note.pitch); });
+    });
+
+    // A timer is drawn as a note at the pitch of what it writes
+    for (int timer = 0; timer < timers_.getNumTimers(); ++timer)
+        for (const auto& span : timers_.getSpans(timer))
+            if (const auto pitch = span.getPitch())
+                take(*pitch);
 
     if (! hasNotes) {
         min = 0.0f;
@@ -104,34 +153,56 @@ juce::Range<float> PsgClip::getPitchRange() const {
 }
 
 //==============================================================================
-PitchHistogram PsgClip::buildPitchHistogram() const {
-    // The list keeps only frames that change a register, so each state sounds until the
-    // next stored frame: weight it by that many machine frames. The last state lasts to
-    // the end of the clip's source, so a held final note counts in full too.
-    const auto& frames = getPsg().getFrames();
+/** The machine frame the clip's source ends at: where the last stored state stops sounding. */
+int PsgClip::getHistogramEndIndex() const {
     double fps = getPsg().getEffectiveFps(*this);
     if (fps <= 0.0)
         fps = getPsg().getFrameRate();
     const auto position = getPosition();
-    const int endIndex = roundToInt((position.getOffset() + position.getLength()).inSeconds() * fps);
+    return roundToInt((position.getOffset() + position.getLength()).inSeconds() * fps) - getLeadInFrames();
+}
 
+PitchHistogram PsgClip::buildPitchHistogram(int endIndex) const {
+    // The list keeps only frames that change a register, so each state sounds until the
+    // next stored frame: weight it by that many machine frames. The last state lasts to
+    // the end of the clip's source, so a held final note counts in full too.
     PitchHistogram::Builder builder;
-    for (int i = 0; i < frames.size(); ++i) {
-        const int start = frames[i]->getFrameIndex();
-        const int end = i + 1 < frames.size() ? frames[i + 1]->getFrameIndex() : endIndex;
-        builder.addFrame(frames[i]->getData(), jmax(1, end - start));
-    }
+    forEachSoundingState(endIndex, [&] (int start, int end, const PsgParamFrameData& data) {
+        builder.addFrame(data, jmax(1, end - start));
+    });
     return builder.build();
 }
 
 const PitchHistogram& PsgClip::getPitchHistogram() const {
-    const auto version = getPsg().getDataVersion();
-    if (! histogram_ || histogramVersion_ != version) {
-        histogramVersion_ = version;
-        histogram_ = buildPitchHistogram();
+    const std::pair key {getPsg().getDataVersion(), getHistogramEndIndex()};
+    if (! histogram_ || histogramKey_ != key) {
+        histogramKey_ = key;
+        histogram_ = buildPitchHistogram(key.second);
         ++histogramRevision_;  // never restarts, unlike a new list's data version
     }
     return *histogram_;
+}
+
+void PsgClip::setLeadInFrames(int frames, juce::UndoManager* um) {
+    if (frames > 0)
+        state.setProperty(IDs::psgLeadIn, frames, um);
+    else
+        state.removeProperty(IDs::psgLeadIn, um);
+    changed();
+}
+
+uZX::PsgData PsgClip::getRegisterDump() const {
+    uZX::PsgData dump;
+    if (const auto fps = getPsg().getEffectiveFps(*this); fps > 0.0)
+        dump.options.frameRate = fps;
+    for (auto* frame : getPsg().getFrames()) {
+        if (! frame->hasFrameIndex())
+            continue;
+        const auto index = (size_t) frame->getFrameIndex();
+        dump.frames.resize(std::max(dump.frames.size(), index + 1));
+        dump.frames[index] = frame->getData().toRegisters();
+    }
+    return dump;
 }
 
 juce::Array<PsgClip*> PsgClip::getTuneClips() const {
@@ -327,78 +398,9 @@ PsgClip::Ptr PsgClip::insertTo(
         te::DeleteExistingClips::yes,
         false
     ));
-    jassert(clip != nullptr);
-    // Same undo transaction as the insert: one undo removes the whole import.
-    clip->loadFrom(data);
-
-    // // debug checks
-    // auto seq = clip->getPsg().exportToPlaybackMidiSequence(*clip, te::MidiList::TimeBase::seconds);
-    // DBG("PSG clip created with " << seq.getNumEvents() << " events");
-
-    // PsgParamsMidiReader reader {1};
-    // std::vector<PsgParamFrameData> paramFromSeq;
-    // double time = (*seq.begin())->message.getTimeStamp();
-    // // int i = 0;
-    // for (auto e : seq) {
-    //     if (e->message.getTimeStamp() > time) {
-    //         paramFromSeq.push_back(reader.getParams());
-    //         // if (i < 7) {
-    //         //     DBG("--------------------------- " << e->message.getTimeStamp() << " > " << time);
-    //         //     DBG("Message " << e->message.getDescription());
-    //         //     reader.getParams().debugPrint();
-    //         // }
-    //         // ++i;
-    //     }
-    //     // else {
-    //     //     // if (i < 7) {
-    //     //     //     DBG("Current timestamp " << e->message.getTimeStamp() << " <= " << time);
-    //     //     //     DBG("Message " << e->message.getDescription());
-    //     //     //     reader.getParams().debugPrint();
-    //     //     // }
-    //     // }
-    //     reader.read(e->message);
-    //     time = e->message.getTimeStamp();
-    // }
-    // paramFromSeq.push_back(reader.getParams());
-    // DBG("PSG clip converted to " << paramFromSeq.size() << " frames");
-    // // ^^^ That is sparce, this vvv is dense
-    // DBG("PSG data has " << data.frames.size() << " frames");
-
-    // uZX::PsgRegsFrame regsFromSeq, regsFromPsg;
-    // size_t idxPsg = 0;
-    // int errors = 0;
-    // for (size_t i = 0; i < paramFromSeq.size() && idxPsg < data.frames.size(); ++i, ++idxPsg) {
-    //     regsFromSeq.clear();
-    //     paramFromSeq[i].updateRegisters(regsFromSeq);
-    //     // auto regsFromSeq = paramFromSeq[i].toRegisters();
-
-    //     // FIXME not very reliable
-    //     while (idxPsg < data.frames.size() && data.frames[idxPsg].isEmpty()) {
-    //         ++idxPsg;
-    //         // DBG("Skipping empty frame " << idxPsg);
-    //     };
-    //     regsFromPsg.clear();
-    //     regsFromPsg.update(data.frames[idxPsg]);
-    //     if (errors < 7 && !regsFromPsg.matches(regsFromSeq)) {
-    //         DBG("------------------------------------------------------------ at frame " << i << ", psg frame " << idxPsg);
-    //         // if (regsFromPsg.registers != regsFromSeq.registers) {
-    //             DBG("Registers do NOT match after conversion from params");
-    //         // }
-    //         DBG("------------- Params -------------");
-    //         paramFromSeq[i].debugPrintSet();
-    //         DBG("------------- Regs from params -------------");
-    //         regsFromSeq.debugPrintSet();
-    //         DBG("------------- PSG -------------");
-    //         regsFromPsg.debugPrintSet();
-    //         ++errors;
-    //     }
-    // }
-    // DBG("------------------------------------------------------------");
-    // if (idxPsg < data.frames.size()) {
-    //     DBG("PSG data has " << data.frames.size() << " frames, but only " << idxPsg << " frames were read");
-    // }
-    // // end of debug checks
-
+    // Null when the owner takes no more clips
+    if (clip != nullptr)
+        clip->loadFrom(data);  // same undo transaction as the insert: one undo removes the whole import
     return clip;
 }
 
@@ -410,18 +412,13 @@ void PsgClip::loadFrom(uZX::PsgData &data) {
     // 2. remove old sequence from the state
     // 3. add the new sequence tree directly to the clips state in one operation
     getSequence().clear(um);
-    // auto seqState = getSequence().state.createCopy();
     double timeElapsed;
     {
         juce::ScopedTimeMeasurement measurement(timeElapsed);
-        // loadMidiListStateFrom(edit, seqState, data);
-        // state.removeChild(state.getChildWithName(te::IDs::SEQUENCE), um);
-        // state.addChild(seqState, -1, um);
-
         // Build the list detached and without undo; attaching it below is the
         // single undoable step.
         PsgList psg;
-        psg.loadFrom(data, edit, nullptr);
+        psg.loadFrom(data, edit, getPosition().getStart(), nullptr);
         state.removeChild(state.getChildWithName(IDs::PSG), um);
         state.addChild(psg.state, -1, um);
         initialise();

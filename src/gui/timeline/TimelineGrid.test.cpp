@@ -15,6 +15,37 @@ public:
     void runTest() override {
         auto& engine = *te::Engine::getEngines()[0];
 
+        beginTest("Musical zoom presets keep their scale while each timecode mode chooses its visible snap");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);
+            Helpers::setProjectFps(*edit, 50.0);
+            Helpers::setGridSubdivisionPattern(*edit, {6, 6, 6, 7});
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            view.zoom.setViewWidthPx(1000);
+            TimelineGrid grid(view);
+            using Level = ZoomViewState::ZoomLevel;
+            for (auto mode : {TimecodeDisplayMode::barsBeatsFrames,
+                              TimecodeDisplayMode::seconds,
+                              TimecodeDisplayMode::framesOnly}) {
+                Helpers::setTimecodeDisplayMode(*edit, mode);
+                const double snappedMusical[]{0.08, 0.12, 0.5, 2.0};
+                const double snappedClock[]{0.08, 0.1, 1.0, 2.0};
+                const double probes[]{0.085, 0.13, 0.6, 1.6};
+                for (auto level : {Level::frames, Level::rows, Level::beats, Level::bars}) {
+                    const auto index = (int) level;
+                    view.zoom.zoomToLevel(level);
+                    const auto expected =
+                        mode == TimecodeDisplayMode::barsBeatsFrames ? snappedMusical[index] : snappedClock[index];
+                    expectWithinAbsoluteError(
+                        grid.snapTimeToVisibleGrid(te::TimePosition::fromSeconds(probes[index])).inSeconds(),
+                        expected,
+                        1e-9);
+                }
+            }
+        }
+
         beginTest("A click puts the playhead at its time, never before 0, snapped only when snapping is on");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
@@ -66,7 +97,8 @@ public:
             expect(hasTickAtX(40), "Expected a grid tick at the second 50 fps frame.");
             expect(hasTickAtX(60), "Expected a grid tick at the third 50 fps frame.");
             expect(! hasTickAtX(16), "Grid should not use 1/32-beat ticks when the selected format is frames.");
-            expect(labels.contains("1.1.04"), "Expected ruler labels to use 50 fps frame counts.");
+            // 25 frames a beat: the default groove makes rows of 5, labelled in 50 fps frame counts
+            expect(labels.contains("1.1.05"), "Expected ruler labels to use 50 fps frame counts.");
             expect(! labels.contains("1.1.120"),
                    "Ruler labels should not use Tracktion beat ticks for bars/beats/frames.");
             expect(labels.contains("1.2"), "Beat labels should match the native bars/beats format.");
@@ -171,12 +203,14 @@ public:
             MessageManager::getInstance()->runDispatchLoopUntil(50);
             TimelineGrid grid(view);
             const auto before = grid.getTicks();
-            expect(std::any_of(before.begin(), before.end(), [](const auto& tick) { return tick.x == 20; }));
+            // Rows of 5 frames, the default groove of 25 frames a beat, 25 px apart
+            expect(std::any_of(before.begin(), before.end(), [](const auto& tick) { return tick.x == 25; }));
+            const auto snapped = grid.snapTimeToVisibleGrid(te::TimePosition::fromSeconds(0.08)).inSeconds();
 
             edit->getTransport().setPosition(te::TimePosition::fromSeconds(2.1));
             MessageManager::getInstance()->runDispatchLoopUntil(50);
             expectWithinAbsoluteError(grid.snapTimeToVisibleGrid(te::TimePosition::fromSeconds(0.08)).inSeconds(),
-                                      0.08, 1.0e-9, "Seeking must not change the grid under a stationary viewport");
+                                      snapped, 1.0e-9, "Seeking must not change the grid under a stationary viewport");
 
             // Rebuild the cache at the same view range: its ticks must still match.
             view.zoom.setRange(view.zoom.getRange());
@@ -211,8 +245,9 @@ public:
                     labels.add(tick.label);
             }
 
-            expect(labels.contains("1.1.08"), "Expected middle-of-beat frame labels to remain visible.");
-            expect(labels.contains("1.1.04"), "The ruler decides whether a label fits after the beat start.");
+            // 25 frames a beat in the default groove's rows of 5
+            expect(labels.contains("1.1.10"), "Expected middle-of-beat frame labels to remain visible.");
+            expect(labels.contains("1.1.05"), "The ruler decides whether a label fits after the beat start.");
             expect(labels.contains("1.1.20"), "The ruler decides whether a label fits before the next beat.");
             expect(labels.contains("1.2"), "Expected native beat labels to remain visible.");
         }
@@ -409,6 +444,37 @@ public:
 
             expect(probe.changed, "Grid should notify listeners after tempo changes.");
             grid.removeListener(&probe);
+        }
+
+        beginTest("Arrow steps go to the next or previous grid line or frame, off the one the playhead is on");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);
+            Helpers::setProjectFps(*edit, 50.0);
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            view.zoom.setViewWidthPx(1000);
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::beats);  // a grid line each half second
+            TimelineGrid grid(view);
+            const auto stepped = [&](double from, bool forward) {
+                return grid.stepOnVisibleGrid(te::TimePosition::fromSeconds(from), forward).inSeconds();
+            };
+            const auto framed = [&](double from, bool forward) {
+                return grid.stepByFrame(te::TimePosition::fromSeconds(from), forward).inSeconds();
+            };
+
+            expectWithinAbsoluteError(stepped(1.0, true), 1.5, 1e-9);
+            expectWithinAbsoluteError(stepped(1.0, false), 0.5, 1e-9);
+            expectWithinAbsoluteError(stepped(1.0 - 1e-9, true), 1.5, 1e-9);  // float noise is on the line
+            expectWithinAbsoluteError(stepped(1.2, true), 1.5, 1e-9);
+            expectWithinAbsoluteError(stepped(1.2, false), 1.0, 1e-9);
+            expectEquals(stepped(0.0, false), 0.0);
+
+            expectWithinAbsoluteError(framed(1.0, true), 1.02, 1e-9);
+            expectWithinAbsoluteError(framed(1.0, false), 0.98, 1e-9);
+            expectWithinAbsoluteError(framed(1.01, true), 1.02, 1e-9);
+            expectWithinAbsoluteError(framed(1.01, false), 1.0, 1e-9);
+            expectEquals(framed(0.0, false), 0.0);
         }
     }
 };

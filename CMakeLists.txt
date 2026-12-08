@@ -46,101 +46,20 @@ endif()
 
 include(versions.cmake)
 
-set(PROJECT_VERSION_BASE "${PROJECT_CORE_VERSION}")
-set(PROJECT_VERSION_SUFFIX "")
-set(PROJECT_VERSION_DISPLAY "${PROJECT_VERSION_BASE}")
-set(PROJECT_GIT_COMMIT "")
-set(PROJECT_GIT_DIRTY 0)
-set(PROJECT_CHANNEL "alpha" CACHE STRING "Release channel")
+set(PROJECT_CHANNEL "alpha" CACHE STRING "Release channel; empty for a stable release")
 set_property(CACHE PROJECT_CHANNEL PROPERTY STRINGS alpha beta rc demo dev)
 string(TOLOWER "${PROJECT_CHANNEL}" PROJECT_CHANNEL_LOWER)
 set(_version_valid_channels alpha beta rc demo dev)
-list(FIND _version_valid_channels "${PROJECT_CHANNEL_LOWER}" _version_channel_index)
-if(_version_channel_index EQUAL -1)
-    message(FATAL_ERROR "Invalid release channel: ${PROJECT_CHANNEL}. Allowed values: alpha, beta, rc, demo, dev")
+if(PROJECT_CHANNEL_LOWER AND NOT PROJECT_CHANNEL_LOWER IN_LIST _version_valid_channels)
+    message(FATAL_ERROR "Invalid release channel: ${PROJECT_CHANNEL}. Allowed values: alpha, beta, rc, demo, dev, or empty for stable")
 endif()
-set(PROJECT_CHANNEL "${PROJECT_CHANNEL_LOWER}" CACHE STRING "Release channel" FORCE)
+set(PROJECT_CHANNEL "${PROJECT_CHANNEL_LOWER}" CACHE STRING "Release channel; empty for a stable release" FORCE)
 unset(_version_valid_channels)
-unset(_version_channel_index)
-string(TIMESTAMP VERSION_BUILD_TIME "%Y-%m-%dT%H:%M:%SZ" UTC)
-
-if(PROJECT_CHANNEL)
-    string(APPEND PROJECT_VERSION_SUFFIX "-${PROJECT_CHANNEL}")
-    set(PROJECT_VERSION_DISPLAY "${PROJECT_VERSION_BASE}${PROJECT_VERSION_SUFFIX}")
-endif()
 
 find_package(Git QUIET)
-if(Git_FOUND)
-    execute_process(
-        COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-        OUTPUT_VARIABLE PROJECT_GIT_COMMIT
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-        RESULT_VARIABLE PROJECT_GIT_COMMIT_RESULT)
 
-    if(PROJECT_GIT_COMMIT_RESULT EQUAL 0 AND PROJECT_GIT_COMMIT)
-        if(PROJECT_CHANNEL STREQUAL "dev")
-            if(PROJECT_VERSION_SUFFIX)
-                string(APPEND PROJECT_VERSION_SUFFIX "+g${PROJECT_GIT_COMMIT}")
-            else()
-                set(PROJECT_VERSION_SUFFIX "+g${PROJECT_GIT_COMMIT}")
-            endif()
-            set(PROJECT_VERSION_DISPLAY "${PROJECT_VERSION_BASE}${PROJECT_VERSION_SUFFIX}")
-        endif()
-        set(PROJECT_GIT_COMMIT "${PROJECT_GIT_COMMIT}")
-
-        execute_process(
-            COMMAND ${GIT_EXECUTABLE} status --porcelain
-            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-            OUTPUT_VARIABLE PROJECT_GIT_STATUS_OUTPUT
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-            ERROR_QUIET
-            RESULT_VARIABLE PROJECT_GIT_STATUS_RESULT)
-
-        if(PROJECT_GIT_STATUS_RESULT EQUAL 0 AND PROJECT_GIT_STATUS_OUTPUT)
-            string(APPEND PROJECT_VERSION_SUFFIX "-dirty")
-            set(PROJECT_VERSION_DISPLAY "${PROJECT_VERSION_BASE}${PROJECT_VERSION_SUFFIX}")
-            set(PROJECT_GIT_DIRTY 1)
-        endif()
-    elseif(NOT PROJECT_GIT_COMMIT_RESULT EQUAL 0)
-        set(PROJECT_GIT_COMMIT "unknown")
-    endif()
-endif()
-
-project(MoTool VERSION ${PROJECT_VERSION_BASE})
-message("Project name: ${PROJECT_NAME}, version: ${PROJECT_VERSION}")
-if(NOT PROJECT_VERSION_DISPLAY STREQUAL PROJECT_VERSION)
-    message(STATUS "Project build metadata version: ${PROJECT_VERSION_DISPLAY}")
-endif()
-
-set(VERSION_FILE_TEMPLATE "${CMAKE_SOURCE_DIR}/cmake/version.h.in")
-set(VERSION_FILE_HEADER "${CMAKE_SOURCE_DIR}/src/version.h")
-set(_version_command
-    ${CMAKE_COMMAND}
-    "-DPROJECT_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-    "-DINPUT_TEMPLATE=${VERSION_FILE_TEMPLATE}"
-    "-DOUTPUT_FILE=${VERSION_FILE_HEADER}"
-    "-DPROJECT_VERSION_BASE=${PROJECT_VERSION_BASE}"
-    "-DPROJECT_CHANNEL=${PROJECT_CHANNEL}"
-)
-if(GIT_EXECUTABLE)
-    list(APPEND _version_command "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}")
-endif()
-list(APPEND _version_command "-P" "${CMAKE_SOURCE_DIR}/cmake/GenerateVersionHeader.cmake")
-
-add_custom_target(generate_version_header
-    COMMAND ${_version_command}
-    BYPRODUCTS ${VERSION_FILE_HEADER}
-    DEPENDS
-        ${VERSION_FILE_TEMPLATE}
-        ${CMAKE_SOURCE_DIR}/cmake/GenerateVersionHeader.cmake
-        ${CMAKE_SOURCE_DIR}/versions.cmake
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMENT "Generating version header"
-    VERBATIM
-)
-unset(_version_command)
+project(MoTool VERSION ${PROJECT_CORE_VERSION})
+message("Project name: ${PROJECT_NAME}, version: ${PROJECT_VERSION}, channel: ${PROJECT_CHANNEL}")
 
 enable_testing()
 set(BUILD_TESTING ON CACHE BOOL "Enable CTest" FORCE)
@@ -162,6 +81,17 @@ if(ENABLE_LTO)
 endif()
 
 add_subdirectory(${CMAKE_SOURCE_DIR}/third_party/ayumi)
+
+# TAYM, the timer-tricks interchange format: its C reader and timer engine, as the format's own repository
+# has them. That repository has no CMake of its own, and its frame walker and tests are not needed here.
+add_library(taym STATIC
+    ${CMAKE_SOURCE_DIR}/third_party/taym/c/src/taym.c
+    ${CMAKE_SOURCE_DIR}/third_party/taym/c/src/taym_timers.c
+    ${CMAKE_SOURCE_DIR}/third_party/taym/c/src/taym_ay.c
+)
+target_include_directories(taym PUBLIC ${CMAKE_SOURCE_DIR}/third_party/taym/c/include)
+set_target_properties(taym PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+add_subdirectory(${CMAKE_SOURCE_DIR}/third_party/zxtune)
 add_subdirectory(${CMAKE_SOURCE_DIR}/third_party/tracktion_engine/modules/juce ./cmake_build_juce)
 add_subdirectory(${CMAKE_SOURCE_DIR}/third_party/tracktion_engine/modules ./cmake_build_tracktion)
 

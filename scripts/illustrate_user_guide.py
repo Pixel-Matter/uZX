@@ -179,19 +179,19 @@ def application(build, target, work, example):
 def capture_figures(build, work):
     with application(build, "uZXPlayer", work, PLAYER_EXAMPLE) as (pid, window):
         resize(pid, window, 1280, 650)  # fits the demo's two chips at the tracks' minimum height
-        menu(pid, "View > Zoom to project")
+        menu(pid, "View > Zoom > Zoom to Project")
         scene = observe(pid, window, work / "player-overview.png")
         if PLAYER_EXAMPLE.stem not in scene["window_title"]:
             raise RuntimeError("Player did not load the example project")
         width, height = scene["coordinate_context"]["delivered_image_size"]
         # shortcut: track rows end in a fixed 264-point devices footer (EditViewState::footerWidth)
-        # under a 40-point transport; update this crop if that layout changes.
-        observe(pid, window, work / "player-ay-panel.png", (width - 264, 72, 264, height - 72))
+        # under a 48-point transport (TransportBar::height); update this crop if that layout changes.
+        observe(pid, window, work / "player-ay-panel.png", (width - 264, 80, 264, height - 80))
         print("Captured Player transport/timeline and AY panel", flush=True)
 
     with application(build, "uZX", work, EXAMPLE) as (pid, window):
         resize(pid, window, 1280, 800)
-        menu(pid, "View > Zoom to project")
+        menu(pid, "View > Zoom > Zoom to Project")
         scene = observe(pid, window, work / "studio-before.png")
         track = element(scene, TRACK, "textField")
         origin = scene["coordinate_context"]["logical_bounds"][0]
@@ -213,7 +213,7 @@ def capture_figures(build, work):
         element(scene, "AY", "button")
         print("Captured Studio layout, PSG editor, and track devices", flush=True)
 
-        menu(pid, "Settings > Tuning Tables")
+        menu(pid, "Settings > Tuning Tables...")
         tuning = wait_window(pid, "Tuning")
         resize(pid, tuning["window_id"], 1200, 780)
         scene = observe(pid, tuning["window_id"], work / "tuning-layout.png")

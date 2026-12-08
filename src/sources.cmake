@@ -1,18 +1,31 @@
 # Source files used by both GUI app and tests
 set(SHARED_SOURCES
+    util/CommandLine.cpp
     util/Midi.cpp
     util/PipedProcess.cpp
+    util/UpdateCheck.cpp
 
     formats/video/VideoExport.cpp
 
     formats/psg/TurboSound.cpp
 
+    formats/tracker/TrackerModule.cpp
+    formats/taym/TaymFile.cpp
+    formats/tuning/TuningCsv.cpp
+
     controllers/ParamEndpoint.cpp
 
-    models/PsgMidi.cpp
+    models/PsgCC.cpp
+    models/TimerCC.cpp
+    models/TimerBank.cpp
     models/PsgList.cpp
+    models/PsgRecorder.cpp
     models/PsgClip.cpp
+    models/PsgSoundingStates.cpp
+    models/ClipTimers.cpp
+    models/TimerSpans.cpp
     models/PsgFrameRetimer.cpp
+    models/PsgRowEvidence.cpp
     models/PsgTempoDetector.cpp
     models/Selectable.cpp
     models/EditUtilities.cpp
@@ -32,12 +45,13 @@ set(SHARED_SOURCES
 
     plugins/uZX/aychip/aychip.cpp
     plugins/uZX/aychip/AYPlugin.cpp
+    plugins/uZX/aychip/ChipTimers.cpp
     plugins/uZX/aychip/ChannelMuter.cpp
     plugins/uZX/midi_logger/MidiLoggerPlugin.cpp
     plugins/uZX/notes_to_psg/NotesToPsgMapper.cpp
     plugins/uZX/notes_to_psg/NotesToPsgPlugin.cpp
+    plugins/uZX/midi_effects/NoteFrame.cpp
     plugins/uZX/instrument/ChipInstrument.cpp
-    plugins/uZX/instrument/ChipInstrumentVoice.cpp
     plugins/uZX/instrument/ChipInstrumentPlugin.cpp
     plugins/uZX/scope/ScopePlugin.cpp
 )
@@ -56,6 +70,7 @@ set(GUI_SOURCES
     gui/common/MidiParameterMapping.cpp
     gui/common/MouseListener.cpp
     gui/common/LevelMeter.cpp
+    gui/common/Icons.cpp
 
     controllers/MainController.cpp
     controllers/TuningController.cpp
@@ -68,6 +83,7 @@ set(GUI_SOURCES
     # gui/nodes/GraphEditorPanel.cpp
     gui/common/Transport.cpp
     gui/main/AboutDialog.cpp
+    gui/main/UpdateDialog.cpp
     gui/main/MainWindow.cpp
     gui/main/PlayerDocument.cpp
     gui/main/Footer.cpp
@@ -81,7 +97,9 @@ set(GUI_SOURCES
     gui/timeline/ClipComponents.cpp
     gui/timeline/TrackComponents.cpp
     gui/timeline/EditComponent.cpp
+    gui/timeline/NoteLanes.cpp
     gui/timeline/PsgClipComponent.cpp
+    gui/timeline/TempoInspector.cpp
     gui/timeline/TuningPickerComponent.cpp
     gui/timeline/PsgParamEditorComponent.cpp
     gui/timeline/Ruler.cpp
@@ -108,21 +126,32 @@ set(TEST_SOURCES
     ## models/PsgTrack.test.cpp
     ## models/CustomClip.test.cpp
 
+    util/CommandLine.test.cpp
     util/enumchoice.test.cpp
     util/Oklch.test.cpp
     util/Helpers.test.cpp
     util/FileOps.test.cpp
     util/PipedProcess.test.cpp
+    util/UpdateCheck.test.cpp
 
     formats/video/VideoExport.test.cpp
 
     formats/psg/PsgFile.test.cpp
     formats/psg/TurboSound.test.cpp
 
-    models/PsgMidi.test.cpp
+    formats/tracker/TrackerModule.test.cpp
+    formats/taym/TaymFile.test.cpp
+    formats/tuning/TuningCsv.test.cpp
+
+    models/PsgCC.test.cpp
+    models/TimerCC.test.cpp
+    models/ClipTimers.test.cpp
     models/PsgParameter.test.cpp
     models/PsgList.test.cpp
+    models/PsgSoundingStates.test.cpp
+    models/PsgRecorder.test.cpp
     models/PsgClipTuning.test.cpp
+    models/PsgRowEvidence.test.cpp
     models/PsgTempoDetector.test.cpp
     models/ProjectFps.test.cpp
     models/SnapLadder.test.cpp
@@ -135,6 +164,7 @@ set(TEST_SOURCES
     models/tuning/RationalTuning.test.cpp
 
     controllers/EditState.test.cpp
+    controllers/MainCommands.test.cpp
     controllers/PlayheadClock.test.cpp
     controllers/PlayWholeEdit.test.cpp
     controllers/RememberedStereo.test.cpp
@@ -144,23 +174,37 @@ set(TEST_SOURCES
     viewmodels/tuning/MultitrackMidiPreview.test.cpp
 
     gui/timeline/TimelineGrid.test.cpp
+    gui/timeline/Ruler.test.cpp
     gui/timeline/ClipComponents.test.cpp
     gui/timeline/EditComponent.test.cpp
+    gui/main/Documents.test.cpp
     gui/timeline/PsgClipComponent.test.cpp
+    gui/timeline/TempoInspector.test.cpp
+    gui/timeline/PsgParamEditorComponent.test.cpp
     gui/timeline/PsgClipTestHelpers.h
     gui/timeline/PsgVisualGuide.test.cpp
     gui/timeline/PsgPaintingBenchmark.test.cpp
     gui/video/VideoRenderJob.test.cpp
+    gui/devices/TrackDevicesPanel.test.cpp
 
     plugins/uZX/aychip/AYChip.test.cpp
     plugins/uZX/aychip/AYPlugin.test.cpp
+    plugins/uZX/aychip/ChipTimers.test.cpp
     plugins/uZX/aychip/ChannelMuter.test.cpp
+    plugins/uZX/midi_effects/MPEInstrumentFx.test.cpp
+    plugins/uZX/midi_effects/NoteFrame.test.cpp
+    plugins/uZX/instrument/ChipInstrument.test.cpp
     plugins/uZX/midi_logger/MidiLoggerPlugin.test.cpp
     plugins/uZX/notes_to_psg/NotesToPsgMapper.test.cpp
+    plugins/uZX/notes_to_psg/NotesToPsgPlugin.test.cpp
+    plugins/uZX/scope/ScopeBuffer.test.cpp
     plugins/uZX/scope/ScopePluginUI.test.cpp
 
     gui/timeline/TimelineGrid.test.cpp
 
     gui/common/ParamBindings.test.cpp
     gui/common/LookAndFeel.test.cpp
+    gui/common/Icons.test.cpp
+    gui/common/Transport.test.cpp
+    gui/common/LevelMeter.test.cpp
 )

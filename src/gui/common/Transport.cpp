@@ -4,8 +4,8 @@
 #include "../../models/EditUtilities.h"
 #include "../../models/Ids.h"
 #include "../../models/PsgFrameRetimer.h"
+#include "../../models/PsgTempoDetector.h"
 #include "LookAndFeel.h"
-#include "../../utils/StringLiterals.h"
 
 #include <common/Utilities.h>
 
@@ -38,6 +38,43 @@ void EditableReadout::commitEditedText() {
 }
 
 
+void MenuReadout::showMenu() {
+    if (onShowMenu)
+        onShowMenu();
+}
+
+void MenuReadout::mouseDown(const MouseEvent&) {
+    showMenu();
+}
+
+std::unique_ptr<AccessibilityHandler> MenuReadout::createAccessibilityHandler() {
+    // A pop-up button that reads like the other readouts: its value, what it is, then its tooltip
+    struct Handler : AccessibilityHandler
+    {
+        explicit Handler(MenuReadout& r)
+            : AccessibilityHandler(r, AccessibilityRole::comboBox,
+                                   AccessibilityActions()
+                                       .addAction(AccessibilityActionType::press, [&r] { r.showMenu(); })
+                                       .addAction(AccessibilityActionType::showMenu, [&r] { r.showMenu(); })),
+              readout(r) {}
+        String getTitle() const override { return readout.getText(); }
+        String getHelp() const override { return readout.getTooltip(); }
+        MenuReadout& readout;
+    };
+    return std::make_unique<Handler>(*this);
+}
+
+
+/** Where `label` puts its text's baseline, from its top, as LookAndFeel_V2::drawLabel lays the text out. */
+static float getTextBaseline(Label& label) {
+    auto& lf = label.getLookAndFeel();
+    const auto area = lf.getLabelBorderSize(label).subtractedFrom(label.getLocalBounds()).toFloat();
+    GlyphArrangement glyphs;
+    glyphs.addFittedText(lf.getLabelFont(label), "0", area.getX(), area.getY(), area.getWidth(), area.getHeight(),
+                         label.getJustificationType(), 1, label.getMinimumHorizontalScale());
+    return glyphs.getNumGlyphs() > 0 ? glyphs.getGlyph(0).getBaselineY() : area.getBottom();
+}
+
 TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     : options_{opts}
     , viewState_{evs}
@@ -51,6 +88,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
 
     addAndMakeVisible(rewindButton_);
     addAndMakeVisible(playPauseButton_);
+    addAndMakeVisible(loopButton_);
+    addAndMakeVisible(followButton_);
     addAndMakeVisible(bpmControl_);
     addAndMakeVisible(bpmUnitLabel_);
     addAndMakeVisible(fpsLabel_);
@@ -75,13 +114,28 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
         addAndMakeVisible(autoWriteButton_);
     }
 
-    masterVolumeSlider_.setPopupDisplayEnabled(true, true, nullptr);
     masterVolumeSlider_.setNumDecimalPlacesToDisplay(2);
 
     if (auto mgr = edit_.engine.getUIBehaviour().getApplicationCommandManager()) {
         rewindButton_.setCommandToTrigger(mgr, MainAppCommands::transportToStart, true);
-        playPauseButton_.setCommandToTrigger(mgr, MainAppCommands::transportPlay, true);
+        loopButton_.setCommandToTrigger(mgr, MainAppCommands::transportLoop, true);
     }
+    followButton_.setTooltip("Follow the playhead during playback (right-click: by Page or by Scroll)");
+    followButton_.onClickWithModifiers = [this](const ModifierKeys& mods) {
+        auto* mgr = edit_.engine.getUIBehaviour().getApplicationCommandManager();
+        if (mgr == nullptr)
+            return;
+        if (!mods.isPopupMenu()) {
+            mgr->invokeDirectly(MainAppCommands::transportFollow, true);
+            return;
+        }
+        PopupMenu menu;
+        menu.addCommandItem(mgr, MainAppCommands::transportFollowByPage);
+        menu.addCommandItem(mgr, MainAppCommands::transportFollowByScroll);
+        menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&followButton_));
+    };
+    viewState_.zoom.addListener(this);
+    followChanged();
 
     if (options_.showRecord) {
         recordButton_.onClick = [this] {
@@ -96,6 +150,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     }
 
     if (options_.showAutomation) {
+        for (auto* button : {&autoReadButton_, &autoWriteButton_})
+            button->setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
         autoReadButton_.setClickingTogglesState(true);
         autoReadButton_.onClick = [this] {
             auto& arm = edit_.getAutomationRecordManager();
@@ -109,13 +165,11 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
             arm.setWritingAutomation(!arm.isWritingAutomation());
         };
 
-        automationLabel_.setText("Automation:", dontSendNotification);
-        automationLabel_.setJustificationType(Justification::centredRight);
     }
 
-    updatePlayButtonText(transport_.isPlaying());
+    loopButton_.setToggleState(transport_.looping, dontSendNotification);
     if (options_.showRecord)
-        updateRecordButtonText(transport_.isRecording());
+        updateRecordButton(transport_.isRecording());
     if (options_.showAutomation)
         updateAutomationButtons();
 
@@ -139,6 +193,9 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     readoutLookAndFeel_.setupReadoutLabel(timeSigLabel_);
     readoutLookAndFeel_.setupReadoutLabel(fpsLabel_);
     readoutLookAndFeel_.setupReadoutLabel(transportReadout_);
+    // Values end at their units, on their right; the position's label is on its left
+    for (auto* value : std::initializer_list<Label*> {&bpmControl_, &fpsLabel_, &fpbControl_, &divControl_, &timeSigLabel_})
+        value->setJustificationType(Justification::right);
 
     // Editing the position box seeks the transport.
     transportReadout_.onTextChange = [this] { commitEditedPosition(); };
@@ -147,31 +204,53 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     timeSigLabel_.setEditable(true, true, false);
     timeSigLabel_.onTextChange = [this] { commitEditedTimeSig(); };
 
-    // Unit / prefix labels sit next to their value box as plain, non-interactive text.
+    // Unit and prefix labels: small and grey, so the values and the buttons stand out
     struct { Label& label; const char* text; } units[] = {
-        { bpmUnitLabel_, "BPM" }, { fpsUnitLabel_, "FPS" },
-        { fpbUnitLabel_, "FPB" }, { divUnitLabel_, "GRV" }, { sigUnitLabel_, "SIG" },
-        { posLabel_, "Pos" },
+        { bpmUnitLabel_, "bpm" }, { fpsUnitLabel_, "fps" }, { fpbUnitLabel_, "fpb" },
+        { divUnitLabel_, "groove" }, { sigUnitLabel_, "sig" }, { posLabel_, "pos" },
+        { automationLabel_, "Automation" },
     };
     for (auto& u : units) {
         u.label.setText(u.text, dontSendNotification);
-        u.label.setFont(readoutLookAndFeel_.getNumericReadoutFont());
-        u.label.setColour(Label::textColourId, Colors::Theme::primary);
+        u.label.setFont(Fonts::ui(Fonts::body));
+        u.label.setColour(Label::textColourId, Colors::Theme::textSecondary);
+        u.label.setBorderSize({});  // laid out at the width of its text
     }
 
-    // "Pos" is a prefix, so hug it against the timecode box on its right.
-    posLabel_.setJustificationType(Justification::centredRight);
+    // Each value and its unit say what the value is and how to change it: nothing else shows they can be.
+    // A screen reader reads the value as the label's title, then what it is, then the tooltip as help.
+    struct { Label& value; Label& unit; const char* what; const char* tip; } tips[] = {
+        { bpmControl_, bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
+        { fpsLabel_, fpsUnitLabel_, "Frame rate", "Frames per second: click to pick another rate" },
+        { fpbControl_, fpbUnitLabel_, "Frames per beat", "Frames per beat: click to type another, from 4 to 150" },
+        { divControl_, divUnitLabel_, "Groove", "Frames in each group of a beat, such as 6 6 6 6: click to type your own" },
+        { timeSigLabel_, sigUnitLabel_, "Time signature", "Time signature: click to type another, such as 3/4 or 6/8" },
+        { transportReadout_, posLabel_, "Position", "Playhead position: click to type one and jump there" },
+    };
+    for (auto& t : tips) {
+        t.value.setDescription(t.what);
+        t.value.setTooltip(t.tip);
+        t.unit.setTooltip(t.tip);
+    }
+    masterVolumeSlider_.setTitle("Master volume");
 
     // The fps readout picks from a fixed set of rates via a popup, not free text.
     fpsLabel_.setEditable(false, false, false);
-    fpsLabel_.addMouseListener(this, false);
+    fpsLabel_.onShowMenu = [this] { showFpsMenu(); };
 
     updateTimeLabels(transport_.getPosition());
+
+    // ponytail: decided once; the Player builds a new bar for each tune it opens. Watch the clips if one bar
+    // ever has to show them appear.
+    if (options_.readoutsNeedClips && ! Helpers::hasClips(edit_))
+        for (auto& t : tips) {
+            t.value.setVisible(false);
+            t.unit.setVisible(false);
+        }
 }
 
 TransportBar::~TransportBar() {
-    fpsLabel_.removeMouseListener(this);
-
+    viewState_.zoom.removeListener(this);
     transport_.removeChangeListener(this);
     transport_.state.removeListener(this);
     edit_.state.removeListener(this);
@@ -183,77 +262,94 @@ void TransportBar::paint(Graphics& g) {
 }
 
 void TransportBar::resized() {
-    auto b = getLocalBounds();
-    static constexpr int spacing = 8;
-    b.reduce(spacing, spacing);
-    int w = b.getHeight();
+    static constexpr int spacing = Space::related;  // between the output section's meters and knob
+    auto b = getLocalBounds().reduced(margin);
+    const int w = readoutHeight;  // the unit of the readouts' widths
 
     // Output section on the right, reserved first so the centred block can't overlap it.
     // ponytail: 60 px puts the knob centre 92 px from the right edge, midway between the Player's
     // AY panel Width and Volume knobs; re-derive if either layout changes.
-    static constexpr int meterWidth = 60;
-    masterMeter_.setBounds(b.removeFromRight(meterWidth).withSizeKeepingCentre(meterWidth, w / 2));
+    static constexpr int meterWidth = 15 * grid;
+    masterMeter_.setBounds(b.removeFromRight(meterWidth).withSizeKeepingCentre(meterWidth, b.getHeight() / 2));
     b.removeFromRight(spacing);
-    masterVolumeSlider_.setBounds(b.removeFromRight(w + 8).expanded(4, 4));
+    static constexpr int knobWidth = 8 * grid;
+    masterVolumeSlider_.setBounds(
+        b.removeFromRight(knobWidth).withSizeKeepingCentre(knobWidth, w).expanded(grid, grid));
     b.removeFromRight(spacing);
-    static constexpr int cpuMeterWidth = 62;
+    static constexpr int cpuMeterWidth = 18 * grid;
     cpuMeter_.setBounds(b.removeFromRight(cpuMeterWidth));
     b.removeFromRight(spacing);
 
-    // Components that make up the left-aligned block, collected so we can shift the
-    // whole block to horizontal centre afterwards.
+    // The block is laid out from x = 0, then shifted into place. Gaps show what belongs together:
+    // a label hugs its value, readouts stand apart, groups further apart, the transport buttons close.
+    static constexpr int labelGap = Space::tight, buttonGap = Space::related, readoutGap = Space::apart,
+                         groupGap = Space::group;
     std::vector<Component*> block;
-
-    // A readout is a value box followed by an adjacent unit label.
-    auto placeReadout = [&](Component& value, Label& unit, int valueW, int unitW) {
-        value.setBounds(b.removeFromLeft(valueW));
-        unit.setBounds(b.removeFromLeft(unitW));
-        b.removeFromLeft(spacing);
-        block.push_back(&value);
-        block.push_back(&unit);
-    };
-    auto placeButton = [&](Component& c, int cw) {
-        c.setBounds(b.removeFromLeft(cw));
-        b.removeFromLeft(spacing);
+    int x = 0;
+    // Readouts and labels are readoutHeight tall, centred on the bar
+    auto place = [&](Component& c, int width, int gapAfter) {
+        c.setBounds(Rectangle<int>(x, b.getY(), width, b.getHeight()).withSizeKeepingCentre(width, w));
+        x += width + gapAfter;
         block.push_back(&c);
     };
+    // Transport buttons are squares of the bar's height
+    auto placeButton = [&](Component& c, int gapAfter) {
+        c.setBounds(x, b.getY(), b.getHeight(), b.getHeight());
+        x += b.getHeight() + gapAfter;
+        block.push_back(&c);
+    };
+    auto textWidth = [](const Label& l) { return GlyphArrangement::getStringWidthInt(l.getFont(), l.getText()) + 1; };
+    // A label's text sits on its value's baseline, though the two fonts sit differently in their boxes
+    auto alignBaseline = [](Label& label, Label& value) {
+        label.setTopLeftPosition(label.getX(),
+                                 value.getY() + roundToInt(getTextBaseline(value) - getTextBaseline(label)));
+    };
+    auto placeReadout = [&](Label& value, int valueW, Label& unit, int gapAfter) {
+        place(value, valueW, labelGap);
+        place(unit, textWidth(unit), gapAfter);
+        alignBaseline(unit, value);
+    };
 
-    placeReadout(bpmControl_, bpmUnitLabel_, w * 3, w * 2);
-    placeReadout(fpsLabel_,   fpsUnitLabel_, w * 2, w * 2);
-    placeReadout(fpbControl_, fpbUnitLabel_, w * 2, w * 2);
-    placeReadout(divControl_, divUnitLabel_, w * 3, w * 2);
-    placeReadout(timeSigLabel_, sigUnitLabel_, w * 2, w * 2);
+    placeReadout(bpmControl_, w * 3, bpmUnitLabel_, readoutGap);
+    placeReadout(fpsLabel_, w * 2, fpsUnitLabel_, readoutGap);
+    placeReadout(fpbControl_, w * 2, fpbUnitLabel_, readoutGap);
+    placeReadout(divControl_, w * 3, divUnitLabel_, readoutGap);
+    placeReadout(timeSigLabel_, w * 2, sigUnitLabel_, groupGap);
 
-    placeButton(rewindButton_, w * 2);
-    placeButton(playPauseButton_, w * 2);
+    const int buttonsStart = x;
+    placeButton(rewindButton_, buttonGap);
+    placeButton(playPauseButton_, buttonGap);
     if (options_.showRecord)
-        placeButton(recordButton_, w * 2);
+        placeButton(recordButton_, buttonGap);
+    placeButton(loopButton_, buttonGap);
+    placeButton(followButton_, 0);
+    const int buttonsEnd = x;
+    x += groupGap;
 
-    // Position readout: "Pos" prefix label, then the editable timecode box.
-    posLabel_.setBounds(b.removeFromLeft(static_cast<int>(w * 2)));
-    transportReadout_.setBounds(b.removeFromLeft(static_cast<int>(w * 5)));
-    b.removeFromLeft(spacing);
-    block.push_back(&posLabel_);
-    block.push_back(&transportReadout_);
+    place(posLabel_, textWidth(posLabel_), labelGap);  // a prefix, before its value
+    place(transportReadout_, w * 5, 0);
+    alignBaseline(posLabel_, transportReadout_);
 
     if (options_.showAutomation) {
-        placeButton(automationLabel_, w * 3);
-        placeButton(autoReadButton_, w * 2);
-        placeButton(autoWriteButton_, w * 2);
+        x += groupGap;
+        place(automationLabel_, textWidth(automationLabel_), labelGap);
+        place(autoReadButton_, w * 2, buttonGap);
+        place(autoWriteButton_, w * 2, 0);
     }
 
-    //----------------------------------------------------------------------
-    // shift the whole block to the horizontal centre of the remaining space
-    auto shiftBy = b.getWidth() / 2;
+    // The transport buttons sit in the middle of the whole bar. Where the block doesn't fit there, it moves
+    // to stay clear of the output section first, so play/pause and the position stay visible.
+    auto shift = getLocalBounds().getCentreX() - (buttonsStart + buttonsEnd) / 2;
+    shift = jmax(shift, b.getX());
+    shift = jmin(shift, b.getRight() - x);
     for (auto* c : block)
-        c->setBounds(c->getBounds().withX(c->getX() + shiftBy));
+        c->setBounds(c->getBounds().translated(shift, 0));
 }
 
 void TransportBar::changeListenerCallback(ChangeBroadcaster*) {
     // TODO use flagged async updater to avoid too many updates
-    updatePlayButtonText(transport_.isPlaying());
     if (options_.showRecord)
-        updateRecordButtonText(transport_.isRecording());
+        updateRecordButton(transport_.isRecording());
     // TODO separate updating of tempo, timsig and fps controls
     updateTimeLabels(transport_.getPosition());
 }
@@ -263,6 +359,9 @@ void TransportBar::valueTreePropertyChanged(ValueTree& tree, const Identifier& p
         updateTimeLabels(transport_.getPosition());
     } else if (tree == transport_.state && prop == te::IDs::position) {
         updateTimeLabels(transport_.getPosition());
+    } else if (tree == transport_.state && prop == te::IDs::looping) {
+        // From the tree: the transport's cached value may not have caught up yet
+        loopButton_.setToggleState(static_cast<bool>(tree[prop]), dontSendNotification);
     } else if (tree == edit_.state && prop == IDs::timecodeDisplayMode) {
         updateTimeLabels(transport_.getPosition());
     } else if (tree == edit_.state && prop == IDs::projectFps) {
@@ -288,16 +387,49 @@ void TransportBar::automationModeChanged() {
     updateAutomationButtons();
 }
 
-void TransportBar::updatePlayButtonText(bool isPlaying) {
-    playPauseButton_.setButtonText(isPlaying ? "⏸"_u : "▶"_u);
+void TransportBar::followChanged() {
+    const auto& zoom = viewState_.zoom;
+    followButton_.setIcon(zoom.followsByPage() ? Icons::followPage() : Icons::followScroll());
+    followButton_.setToggleState(zoom.followsPlayback(), dontSendNotification);
+    followButton_.setColour(TextButton::buttonOnColourId,
+                            zoom.isFollowSuspended() ? Colors::Theme::primary.withAlpha(0.35f) : Colors::Theme::primary);
 }
 
-void TransportBar::updateRecordButtonText(bool isRecording) {
-    recordButton_.setButtonText(isRecording ? "⏹"_u : "⏺"_u);
+PlayButton::PlayButton(te::Edit& edit) : IconButton("Play", Icons::play()), edit_(&edit) {
+    if (auto* mgr = edit.engine.getUIBehaviour().getApplicationCommandManager())
+        setCommandToTrigger(mgr, MainAppCommands::transportPlay, true);
+    edit.getTransport().addChangeListener(this);
+    showState();
+}
+
+PlayButton::~PlayButton() {
+    if (auto* edit = edit_.get())
+        edit->getTransport().removeChangeListener(this);
+}
+
+void PlayButton::changeListenerCallback(ChangeBroadcaster*) {
+    if (auto* edit = edit_.get(); edit != nullptr && edit->getTransport().isPlaying() != playing_)
+        showState();
+}
+
+void PlayButton::showState() {
+    auto* edit = edit_.get();
+    playing_ = edit != nullptr && edit->getTransport().isPlaying();
+    setIcon(playing_ ? Icons::pause() : Icons::play());
+    // Lit while playing, in the on colours of a toggle such as Loop. Colours, not the toggle state: the button
+    // triggers a command, and JUCE resets a command button's toggle state to the command's tick.
+    if (playing_) {
+        setColour(TextButton::buttonColourId, findColour(TextButton::buttonOnColourId));
+        setColour(TextButton::textColourOffId, findColour(TextButton::textColourOnId));
+    } else {
+        removeColour(TextButton::buttonColourId);
+        removeColour(TextButton::textColourOffId);
+    }
+}
+
+void TransportBar::updateRecordButton(bool isRecording) {
+    recordButton_.setIcon(isRecording ? Icons::stop() : Icons::record());
     recordButton_.setColour(TextButton::textColourOnId, Colors::Theme::error);
-    // recordButton_.setColour(TextButton::buttonOnColourId, isRecording ?
-    //                         recordButton_.findColour(TextButton::textColourOnId)
-    //                         : Colours::red);
 }
 
 void TransportBar::updateAutomationButtons() {
@@ -314,9 +446,7 @@ void TransportBar::updateTimeLabels(te::TimePosition pos) {
     timeSigLabel_.setText(ts.getTimeSigAt(pos).getStringTimeSig(), dontSendNotification);
     const auto framesPerBeat = jmax(1, roundToInt(PsgTiming::getFramesPerBeat(edit_)));
     fpbControl_.setValue(framesPerBeat, 0);
-    divControl_.setText(Helpers::formatGridSubdivisionPattern(
-                            Helpers::getGridSubdivisionPattern(edit_, framesPerBeat)),
-                        dontSendNotification);
+    showGroove(framesPerBeat);
     fpsLabel_.setText(String(roundToInt(Helpers::getProjectFps(edit_))), dontSendNotification);
 }
 
@@ -331,9 +461,15 @@ void TransportBar::commitEditedDivisions() {
     const auto framesPerBeat = jmax(1, roundToInt(PsgTiming::getFramesPerBeat(edit_)));
     const auto pattern = Helpers::parseGridSubdivisionPattern(divControl_.getText(), framesPerBeat);
     Helpers::setGridSubdivisionPattern(edit_, pattern);
-    divControl_.setText(Helpers::formatGridSubdivisionPattern(
-                            Helpers::getGridSubdivisionPattern(edit_, framesPerBeat)),
-                        dontSendNotification);
+    showGroove(framesPerBeat);
+}
+
+void TransportBar::showGroove(int framesPerBeat) {
+    // One group is no groove, as typing a single number sets: an empty box would look broken
+    auto pattern = Helpers::getGridSubdivisionPattern(edit_, framesPerBeat);
+    if (pattern.empty())
+        pattern = {framesPerBeat};
+    divControl_.setText(Helpers::formatGridSubdivisionPattern(pattern), dontSendNotification);
 }
 
 void TransportBar::commitEditedTimeSig() {
@@ -343,11 +479,6 @@ void TransportBar::commitEditedTimeSig() {
     updateTimeLabels(transport_.getPosition());  // shows the result, or restores the old one
 }
 
-void TransportBar::mouseDown(const MouseEvent& e) {
-    if (e.eventComponent == &fpsLabel_)
-        showFpsMenu();
-}
-
 void TransportBar::showFpsMenu() {
     const auto currentFps = roundToInt(Helpers::getProjectFps(edit_));
 
@@ -355,7 +486,7 @@ void TransportBar::showFpsMenu() {
     for (double fps : Helpers::kAllowedProjectFps) {
         const int rounded = roundToInt(fps);
         menu.addItem(String(rounded) + " fps", true, rounded == currentFps,
-                     [this, fps] { Helpers::setProjectFps(edit_, fps); });
+                     [this, fps] { PsgTempo::setProjectFrameRate(edit_, fps); });
     }
     menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&fpsLabel_));
 }

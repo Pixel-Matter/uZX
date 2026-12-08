@@ -1,5 +1,6 @@
 #include "MultitrackMidiPreview.h"
-#include "../../models/PsgMidi.h"
+#include "TuningPlayer.h"
+#include "../../models/PsgCC.h"
 #include "../../util/TestHelpers.h"
 #include <JuceHeader.h>
 #include <iostream>
@@ -58,7 +59,7 @@ public:
             size_t ch = 1;
 
             // Play a single note with envelope enabled
-            preview.playSingleNote(60, 0.5, true, true, 5, 12);
+            preview.playSingleNote(60, 0.5, true, true, uZX::EnvelopeShape::Saw, 12);
 
             // Inspect the sequence on track 0 (main note)
             auto& clips = preview.getChannelClips();
@@ -107,7 +108,7 @@ public:
             MultitrackMidiPreview preview(edit);
 
             // Test envelope shape by playing a single note with envelope enabled
-            preview.playSingleNote(60, 0.5, false, true, 7, 0);
+            preview.playSingleNote(60, 0.5, false, true, uZX::EnvelopeShape::SawDown, 0);
 
             auto& clips = preview.getChannelClips();
             auto& sequence = clips[3]->getSequence(); // Check envelope channel
@@ -117,7 +118,7 @@ public:
             for (auto ccEvent : controllers) {
                 if (ccEvent->getType() == static_cast<int>(MidiCCType::SoundVariation)) {
                     foundShapeCC = true;
-                    expectEquals(ccEvent->getControllerValue(), 7 << 7, "Envelope shape should be 7 << 7");
+                    expectEquals(ccEvent->getControllerValue(), 54 << 7, "the fourth of the eight shapes, of the controller's range");
                 }
             }
 
@@ -261,6 +262,100 @@ public:
             TestHelpers::flushMessageQueue();
         }
         DBGCI("test6: after scope (preview+edit destroyed)");
+
+        beginTest("The first note with tone off plays without tone");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            MultitrackMidiPreview preview(*edit);
+            preview.playSingleNote(60, 0.5, false, true, uZX::EnvelopeShape::SawDown, 0);  // envelope only
+            TestHelpers::flushMessageQueue();
+            TestHelpers::processBlocks(engine, 10);
+
+            const auto regs = preview.chip->getChipRegisters();
+            expect(regs.getEnvMod(0), "the note reached the chip, on its first free channel: its envelope is on");
+            expect(!regs.getToneOn(0), "and its tone is off");
+            expect(!regs.getEnvMod(1) && !regs.getEnvMod(2), "the envelope's own voice takes no chip channel");
+            expectEquals(int(regs.getEnvelopePeriod()),
+                         preview.NotesToPsgPlugin->getTuningSystem().midiNoteToPeriod(60.0, TuningSystem::Envelope),
+                         "and its pitch is the envelope's");
+            expectEquals(int(regs.getEnvelopeShape()), 8, "the falling sawtooth is the chip's shape 8");
+            preview.stopPlayback();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("Stop cancels a preview before its queued start");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            MultitrackMidiPreview preview(*edit);
+            preview.playSingleNote(60);
+            preview.stopPlayback();
+            TestHelpers::flushMessageQueue();
+            expect(!edit->getTransport().isPlaying());
+        }
+
+        beginTest("A replacement uses the latest preview duration");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            MultitrackMidiPreview preview(*edit);
+            auto& transport = edit->getTransport();
+            bool stoppedBeforeReplacement = false;
+            preview.playSingleNote(60, 0.5);
+            expect(juce::MessageManager::callAsync([&] { stoppedBeforeReplacement = !transport.isPlaying(); }));
+            preview.playArpeggio({64, 67, 72}, 1.0);
+            TestHelpers::flushMessageQueue();
+
+            expect(stoppedBeforeReplacement, "Only the newer request may start the transport");
+            expect(transport.isPlaying());
+        }
+
+        beginTest("A tuning change cancels the queued start and clears note highlights");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            TuningViewModel viewModel(*edit);
+            TuningPlayer player(viewModel);
+            TestHelpers::flushMessageQueue();
+            player.playSingleNote(60);
+            expect(player.isNotePlaying(60));
+
+            auto& transport = edit->getTransport();
+            bool stayedStopped = false;
+            expect(juce::MessageManager::callAsync([&] { stayedStopped = !transport.isPlaying(); }));
+            viewModel.setCurrentTonic(Scale::Tonic::A);
+            viewModel.dispatchPendingMessages();
+            TestHelpers::flushMessageQueue();
+            expect(stayedStopped, "The cancelled note must not start, even briefly");
+            expect(!transport.isPlaying());
+            expect(!player.isNotePlaying(60));
+        }
+
+        beginTest("A stop notification for the old note preserves the queued note's highlight");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            TuningViewModel viewModel(*edit);
+            TuningPlayer player(viewModel);
+            TestHelpers::flushMessageQueue();
+            player.playSingleNote(60);
+            TestHelpers::flushMessageQueue();
+            auto& transport = edit->getTransport();
+            expect(transport.isPlaying());
+            transport.sendChangeMessage();
+            player.playSingleNote(64);
+            TestHelpers::flushMessageQueue();
+            expect(transport.isPlaying());
+            expect(player.isNotePlaying(64));
+            expect(!player.isNotePlaying(60));
+        }
+
+        beginTest("Destroying the preview discards its queued start");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            {
+                MultitrackMidiPreview preview(*edit);
+                preview.playSingleNote(60);
+            }
+            TestHelpers::flushMessageQueue();
+            expect(!edit->getTransport().isPlaying());
+        }
     }
 };
 

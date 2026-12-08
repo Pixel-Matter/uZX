@@ -7,7 +7,7 @@
 #include <common/Utilities.h>  // from Tracktion
 
 namespace {
-constexpr int deviceSpacing = 8;
+constexpr int deviceSpacing = MoTool::Space::related;
 constexpr int addButtonComponentWidth = 16;
 }
 
@@ -28,7 +28,7 @@ static te::Plugin::Ptr showMenuAndCreatePlugin(te::Edit& edit) {
 //==============================================================================
 // AddButton implementation
 AddButton::AddButton()
-    : BackgroundlessTextButton("+")
+    : BackgroundlessIconButton("Add Plugin", Icons::add())
 {
     setTooltip("Add Plugin");
 }
@@ -69,13 +69,13 @@ TrackDevicesPanel::TrackDevicesPanel(EditViewState& evs, bool editable)
 {
     viewport.setViewedComponent(&content, false);
     viewport.setScrollBarsShown(false, true);
+    viewport.setWantsKeyboardFocus(false);  // the arrows step the playhead, not scroll
 
     addAndMakeVisible(viewport);
 }
 
 TrackDevicesPanel::~TrackDevicesPanel() {
-    if (currentTrack.get())
-        currentTrack.get()->state.removeListener(this);
+    trackState.removeListener(this);
 
     for (auto* device : devices) {
         if (device != nullptr)
@@ -97,19 +97,15 @@ void TrackDevicesPanel::setPadding(juce::BorderSize<int> padding) {
 }
 
 void TrackDevicesPanel::setCurrentTrack(tracktion::Track* track) {
-    if (currentTrack.get() == track)
-        return;
+    if (currentTrack.get() != track)
+        showTrack(track);
+}
 
-    // Remove listener from old track
-    if (currentTrack.get())
-        currentTrack.get()->state.removeListener(this);
-
+void TrackDevicesPanel::showTrack(tracktion::Track* track) {
+    trackState.removeListener(this);
     currentTrack = track;
-
-    // Add listener to new track
-    if (currentTrack.get())
-        currentTrack.get()->state.addListener(this);
-
+    trackState = track != nullptr ? track->state : juce::ValueTree();
+    trackState.addListener(this);
     buildPlugins();
 }
 
@@ -174,6 +170,8 @@ void TrackDevicesPanel::buildPlugins() {
         bool canHasPlusButtonAfter = true;
 
         if (auto deviceUI = registry.createDeviceUI(plugin)) {
+            if (! editable_)
+                deviceUI->showForPlayer();
             // Custom device UI from registry - check if it needs framing
             if (deviceUI->hasCustomDeviceUI()) {
                 // Frameless for custom UIs like LevelMeter
@@ -209,8 +207,8 @@ void TrackDevicesPanel::paint(juce::Graphics& g) {
     g.fillAll(Colors::Theme::background);
 
     if (!currentTrack.get()) {
-        g.setColour(juce::Colours::white.withAlpha(0.6f));
-        g.setFont(16.0f);
+        g.setColour(Colors::Theme::textSecondary);
+        g.setFont(Fonts::ui(Fonts::body));
         g.drawText("Select a track to view its devices", getLocalBounds(), juce::Justification::centred, true);
     }
 }
@@ -235,10 +233,19 @@ void TrackDevicesPanel::valueTreeChildOrderChanged(juce::ValueTree&, int, int) {
     markAndUpdate(updateDevices);
 }
 
+void TrackDevicesPanel::valueTreeParentChanged(juce::ValueTree&) {
+    markAndUpdate(updateDevices);
+}
+
 // FlaggedAsyncUpdater method
 void TrackDevicesPanel::handleAsyncUpdate() {
-    if (compareAndReset(updateDevices))
-        buildPlugins();
+    if (compareAndReset(updateDevices)) {
+        // A deleted track, or one in a deleted folder, has left the edit
+        if (trackState.isValid() && ! trackState.isAChildOf(editViewState.edit.state))
+            showTrack(nullptr);
+        else
+            buildPlugins();
+    }
 }
 
 void TrackDevicesPanel::componentMovedOrResized(juce::Component& component, bool, bool wasResized) {

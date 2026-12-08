@@ -15,6 +15,9 @@ public:
     using tracktion::AutomatableParameter::AutomatableParameter;
 
     virtual void updateFromAttachedParamValue() = 0;
+
+    /** What the parameter is, from its definition: "Output volume". */
+    virtual String getDescription() const = 0;
 };
 
 //==============================================================================
@@ -52,6 +55,7 @@ public:
 
     String getParameterName() const          override { return definition.identifier; }
     String getParameterShortName (int) const override { return definition.shortLabel; }
+    String getDescription() const            override { return definition.description; }
     // suffix or units
     String getLabel()                        override { return definition.units; }
 
@@ -172,29 +176,6 @@ public:
             else
                 p->updateFromAttachedValue();
         }
-    }
-
-    template <typename PluginType>
-    PluginType* findPluginAfter() {
-        // Get the plugin list that owns this plugin
-        auto* pluginList = getOwnerList();
-        if (!pluginList)
-            return nullptr;
-
-        // Find the index of this plugin in the list
-        int thisIndex = pluginList->indexOf(this);
-        if (thisIndex < 0)
-            return nullptr;
-
-        // Iterate through plugins after this one
-        for (int i = thisIndex + 1; i < pluginList->size(); ++i) {
-            if (auto* plugin = (*pluginList)[i]) {
-                if (auto* typedPlugin = dynamic_cast<PluginType*>(plugin))
-                    return typedPlugin;
-            }
-        }
-
-        return nullptr;
     }
 
 };

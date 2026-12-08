@@ -5,8 +5,27 @@
 #include "PlayheadComponent.h"
 #include "PsgClipComponent.h"
 #include "../../controllers/App.h"
+#include "../../controllers/MainCommands.h"
+#include "../../models/EditUtilities.h"
 
 namespace MoTool {
+
+namespace {
+
+/** What opens a file, as the menu shows it: "⌘O" on a Mac, "Ctrl+O" elsewhere. */
+String describeOpenKey(te::Edit& edit) {
+    if (auto* commands = edit.engine.getUIBehaviour().getApplicationCommandManager())
+        if (auto keys = commands->getKeyMappings()->getKeyPressesAssignedToCommand(Commands::MainAppCommands::fileOpen);
+            ! keys.isEmpty())
+           #if JUCE_MAC
+            return keys.getFirst().getTextDescriptionWithIcons();
+           #else
+            return keys.getFirst().getTextDescription().replace("ctrl", "Ctrl").removeCharacters(" ");
+           #endif
+    return "File > Open";
+}
+
+}  // namespace
 
 
 //==============================================================================
@@ -30,9 +49,19 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
     trackViewport.fittedTracks = options.autoFitTrackHeights;
     tracksContainer.onRowsChanged = [this] { markAndUpdate(updateSizes); };
 
-    addAndMakeVisible(playhead);
+    addChildComponent(playhead);
+    playhead.setVisible(editViewState.showsNotes());
+    if (editViewState.areVizScopesUnderNotes())
+        playhead.getCoveredAreas = [this] {
+            auto areas = tracksContainer.getScopesBands();
+            for (auto& area : areas)
+                area = playhead.getLocalArea(&tracksContainer, area);
+            return areas;
+        };
     addAndMakeVisible(ruler);
     addAndMakeVisible(trackViewport);
+    addChildComponent(loopLines);  // over the tracks; the legend and the playhead go over it
+    loopLines.setVisible(! editViewState.vizMode);
     timeScrollBar.setAutoHide(false);
     timeScrollBar.addListener(this);
     addAndMakeVisible(timeScrollBar);
@@ -40,14 +69,31 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
     timeScrollBar.setVisible(! editViewState.vizMode);
     if (options.showDetailsPanel)
         addAndMakeVisible(detailsPanel);
-    if (! editViewState.showClipHeaders) {
+    if (! editViewState.showClipHeaders && editViewState.showsNotes()) {
         legend = std::make_unique<PsgLegendComponent>();
         addAndMakeVisible(*legend);
-        if (! editViewState.vizMode) {
-            setInfo = std::make_unique<PsgSetInfoComponent>(edit);
-            addAndMakeVisible(*setInfo);
-        }
     }
+    if (! editViewState.showClipHeaders && ! editViewState.vizMode) {
+        emptyHint = std::make_unique<Label>();
+        emptyHint->setText("Drop a PSG file, a TAYM file or a tracker module here,\nor open one with "
+                               + describeOpenKey(edit),
+                           dontSendNotification);
+        emptyHint->setJustificationType(Justification::centred);
+        emptyHint->setFont(Fonts::ui(Fonts::title));
+        emptyHint->setColour(Label::textColourId, Colors::Theme::textPrimary);
+        emptyHint->setColour(Label::backgroundColourId, Colors::Theme::backgroundAlt);  // over the grid lines
+        emptyHint->setInterceptsMouseClicks(false, false);
+        addChildComponent(*emptyHint);
+    }
+    updateEmptyHint();
+}
+
+void EditComponent::updateEmptyHint() {
+    const bool empty = ! Helpers::hasClips(edit);
+    if (emptyHint != nullptr)
+        emptyHint->setVisible(empty);
+    if (legend != nullptr)
+        legend->setVisible(! empty);  // no colours to explain yet
 }
 
 EditComponent::~EditComponent() {
@@ -60,6 +106,8 @@ void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Ide
     if (v.hasType(IDs::EDITVIEWSTATE)) {
         if (i == IDs::headersWidth || i == IDs::vizScopesWidth || i == IDs::footersWidth) {
             markAndUpdate(updateSizes);
+        } else if (i == IDs::vizScopesShare) {
+            tracksContainer.resized();  // the rows keep their size, and share it anew
         }
     } else if (te::Clip::isClipState(v) && (i == te::IDs::start || i == te::IDs::length)) {
         markAndUpdate(updateScrollRange);
@@ -67,13 +115,17 @@ void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Ide
 }
 
 void EditComponent::valueTreeChildAdded(ValueTree&, ValueTree& c) {
-    if (te::Clip::isClipState(c) || te::TrackList::isTrack(c))
+    if (te::Clip::isClipState(c) || te::TrackList::isTrack(c)) {
         markAndUpdate(updateScrollRange);
+        markAndUpdate(updateEmpty);
+    }
 }
 
 void EditComponent::valueTreeChildRemoved(ValueTree&, ValueTree& c, int) {
-    if (te::Clip::isClipState(c) || te::TrackList::isTrack(c))
+    if (te::Clip::isClipState(c) || te::TrackList::isTrack(c)) {
         markAndUpdate(updateScrollRange);
+        markAndUpdate(updateEmpty);
+    }
 }
 
 void EditComponent::viewRangeChanged() {
@@ -97,10 +149,13 @@ void EditComponent::handleAsyncUpdate() {
     }
     if (compareAndReset(updateScrollRange))
         updateScrollBar();
+    if (compareAndReset(updateEmpty))
+        updateEmptyHint();
 }
 
 void EditComponent::paint(Graphics& g) {
-    g.fillAll(getLookAndFeel().findColour(ResizableWindow::backgroundColourId));
+    g.fillAll(editViewState.isVizClassic() ? Colors::VizClassic::background
+                                           : getLookAndFeel().findColour(ResizableWindow::backgroundColourId));
 }
 
 void EditComponent::resized() {
@@ -127,11 +182,18 @@ void EditComponent::resized() {
     playhead.setBounds(timeline(r));
     const auto rulerRow = r.removeFromTop(rulerHeight);
     ruler.setBounds(timeline(rulerRow));
-    if (setInfo != nullptr)
-        setInfo->setBounds(rulerRow.withLeft(ruler.getRight()));
+    playhead.noGrabArea = playhead.getLocalArea(&ruler, ruler.getLoopStripBounds());
+    loopLines.setBounds(timeline(r));
     if (legend != nullptr)
-        legend->setTopRightPosition(timeline(r).getRight() - ClipHeader::pad,
-                                    r.getY() + ClipComponent::ringWidth + ClipHeader::pad);
+        legend->setTopRightPosition(timeline(r).getRight() - ClipHeader::padX,
+                                    r.getY() + ClipComponent::ringWidth + ClipHeader::padY);
+    if (emptyHint != nullptr) {
+        const auto font = emptyHint->getFont();
+        int textWidth = 0;
+        for (const auto& line : StringArray::fromLines(emptyHint->getText()))
+            textWidth = jmax(textWidth, GlyphArrangement::getStringWidthInt(font, line));
+        emptyHint->setBounds(timeline(r).withSizeKeepingCentre(textWidth + 48, roundToInt(font.getHeight() * 2) + 32));
+    }
     trackViewport.setBounds(r);
     if (options.autoFitTrackHeights)
         tracksContainer.setBounds(r.withTrimmedRight(fittedTracksScroll ? scrollbarWidth : 0)
@@ -161,6 +223,7 @@ void EditComponent::mouseUp(const MouseEvent&) {
 
 void EditComponent::TimeScrollBar::mouseDown(const MouseEvent& e) {
     zoom.beginDrag();
+    zoom.suspendFollow();  // grabbing the scrollbar takes the view by hand
     ScrollBar::mouseDown(e);
 }
 

@@ -1,8 +1,196 @@
 # Changelog
 
-All notable changes to µZX are documented here. µZX currently supports AY-3-8910/YM2149 platforms (ZX Spectrum, Amstrad CPC, MSX, Atari ST, etc.).
+All notable changes to μZX are documented here. μZX currently supports AY-3-8910/YM2149 platforms (ZX Spectrum, Amstrad CPC, MSX, Atari ST, etc.).
 
 ## [Unreleased]
+
+## [player-v0.8.0-alpha] - 2026-12-08
+
+### Projects
+- Projects saved by this version can't be opened by older ones, which say so and ask for an update
+
+### Opening files
+- Fixed: Studio, the app for `.uzx` files, opened on its last project when a project was opened from Finder or passed on the command line
+- Player: **Viz Mode** waits until a tune is open, where it showed only a black screen
+- Player: with no tune open, the transport bar shows no readouts, where it showed 120 bpm and a 5 5 5 5 5 groove no tune had given
+- Player: with no tune open, the window says how to open one, where it showed an empty grid and the colour legend; a file dragged over the window outlines it
+- Player: **File → Import PSG** (`Cmd+I`) is gone; **Open** does the same
+- Player: each tune keeps its stereo, mutes and other changes. Opening it again brings them back, and they survive a restart, where the copies lived in the temp folder and opening a tune again reset it. Open Recent lists the tunes
+- Fixed: several files selected in Finder and opened in the Player, such as the files of a Turbo Sound set, did nothing; so did several paths on the command line. They open together, and a file that can't be found or opened is named in a message
+- Fixed: the Open dialog listed `.ay` files and a drop accepted them, though μZX can't play them: an AYEmul file holds Z80 code. They are no longer offered
+- Fixed: Windows: a file opened while the Player ran started a whole second Player, which loaded and saved the last project before handing the file over. It hands the file over at once
+- Fixed: Linux: a file opened from the file manager while the Player ran did nothing. It opens in a new Player window
+- Fixed: the Open dialog started in a folder that doesn't exist until a first Save As; on Linux without zenity or kdialog, its name was typed into the file name box. It starts in the nearest folder that exists
+- Fixed: opening a `.uzx` project rewrote it on disk, even when it was only played. It is written when it has changes: on Save, when another file is opened, or on quit
+
+### Transport and timeline
+- Scrubbing: press on the playhead line and the chips sound the frame under it and hold it while the button is down; drag, and the sound follows the playhead from frame to frame. The scopes show the held frame
+- Player: `Left` / `Right` step the playhead a grid line, `Option+Left` / `Option+Right` one frame; stopped, each step sounds the frame it lands on while the key is down
+- Grabbing the playhead during playback pauses it
+- Resting the pointer on a transport readout (bpm, fps, fpb, groove, sig, pos) says what it is and how to change it
+- Fixed: tooltips never showed in the Player's and Studio's windows, such as the Follow button's and the level meter's
+- Dragging the ruler, or the tracks with the middle button, keeps to the direction it starts in: sideways only scrolls, up or down only zooms, and a diagonal start does both
+- The loop range's ends show as lines down the tracks: in the loop's colour while looping, grey while not
+- Double-click the loop strip to loop what is in view; zoomed to fit the project, that loops all of it again
+- A loop range set anew with the mouse turns looping on
+- **Clear Loop** in the ruler's right-click menu puts the loop range back over the whole project and turns looping off
+- Fixed: a loop edge under the playhead can be dragged: on the loop strip a press is the loop's, and the playhead line is grabbed on the upper half of the ruler and on the tracks
+- Fixed: the loop range on the ruler starts and ends on its grid lines' pixels, where it stopped a pixel short of its end and blurred its start
+- Fixed: a drag on the loop strip moved the loop range instead of setting a new one while the range was the whole project, as in a new project, or ran out of view
+
+### Levels
+- Level meters show how close the sound is to clipping: −54 to +6 dBFS, green up to −6 dB, yellow up to 0 dB, red only above 0 dB, where the output distorts; a peak falls back smoothly instead of flickering
+- The transport's meter keeps its last LED red once the output has clipped; click it to clear
+- A chip's **Volume** knob reads in dB, 0 dB where it starts and +6 dB at the end, and turns like the master volume knob; saved projects sound as before
+- Double-click a knob or slider to return it to its default
+- Player: a track's level meter shows the level alone, over its whole height, without the MIDI activity LEDs
+- The chips of a Turbo Sound tune start lower, −6 dB each for two and −9.5 dB for three, so the tune no longer clips
+- Render Video: **Normalize audio**, on by default, brings the loudest peak to −1 dB
+- Fixed: the sound of a tune of several chips clipped in a rendered video
+- Fixed: with two displays, a knob's value bubble could be drawn past the edge of the screen
+
+### Notes view
+- A note's opacity follows its volume as the chip's DAC does, halving every three steps, so notes that sound far apart look far apart; the noise band follows it too
+- Fixed: channels a few cents apart that share a lane, such as a detuned bass doubled on two channels, keep their order at every zoom, the higher one on top
+- Fixed: the envelope's stripes keep one slope along a note, also through a slide or while other channels change; they no longer steepen and flatten from frame to frame
+- Fixed: a channel's noise is dotted around the note of a timer effect that plays it, such as a sync-buzzer, instead of in the noise band
+- Zoomed out until a frame is narrower than a pixel, a short note is drawn a whole pixel wide in its own colour, where it faded into the background
+- Painting is faster where noise sounds: a noise held over several frames is drawn as one band, where each frame drew its own
+
+### Tempo detection
+- Importing a PSG finds the tracker's rows from more than loud note starts: a legato note, a soft attack and a drum change count too, each weighed by how often it starts a row in tracker modules. More tunes get a tempo, and the grid follows the tracker's own rows more often, such as speed 3 where it showed 6
+- A PSG whose rows hold no one grid, with a row a frame longer now and then or a groove that varies, gets its tempo from the beat it repeats at; such tunes had none
+- Such a PSG also gets the rows inside its beat as its groove, where stretches of the tune agree on them: `7 8 8 8` for rows of 4-4-4-4-4-4-4-3 frames, or a swing as wide as 4-7, which the row grid search does not take
+- Such a PSG is also placed by its pulse when that is clear: a tune that starts a few frames before a bar line has those frames at the end of bar 1, where the bar lines used to start with the file and every beat line was that much early
+- **Tempo Inspector...** in a PSG clip's right-click menu shows what the tempo detection reads in the tune and why it answers as it does: where a row grid holds over the tune, the row evidence frame by frame, how it repeats, and the beats that were weighed. A beat picked there can be made the project's tempo and judged against a metronome, which clicks louder on bar lines; on the detected beat, the detected groove and meter go to the project too, which repairs a project saved with a wrong detection. The project's own beat lines are drawn through the evidence, and a **Project** fact says how far they are from the detected beats. Its **Phase map** folds the tune at that beat: the rows inside the beat are bright lines, their gaps the groove, and a slip is a line that steps
+- Fixed: a tempo a third too fast or too slow where the beat is 7 rows, or where plain rows with a stray note between them were read as a groove (speed 4 as 4-2-2-4)
+- Fixed: no tempo for a tune whose rows go round in a number of frames no multiple of its pulse reaches, such as rows of 4-4-4-4-4-4-4-3 frames (31 to the beat, where 8 × 4 is 32): the beat now follows where the tune repeats
+
+### Tracker modules and TAYM
+- A TAYM that loops back past its start sets the loop range from its loop to its end, as a tracker module does
+- A TAYM exported by Bitphase opens on its own tuning table (or its A4, for a custom 12TET table) and with the tempo and groove of the rows it mostly repeats, instead of detected ones
+- Fixed: note slides in Pro Tracker 2 and 3, Vortex Tracker, ASC Sound Master and Fast Tracker modules play as in the trackers (zxtune updated)
+- Fixed: a module whose groove starts after an intro, or varies now and then (3-5-3-3 with a 4-4-3-3), opened at the tempo of its commonest row length instead of its groove's
+- A tune that starts before its first bar line, with a pickup or a few frames ahead of its first row, keeps its clip on the bar line: the clip begins with rests, where it used to be moved right to start in the middle of bar 1
+- A tracker module with a pickup, or an intro of an odd length, is placed by its patterns: the bar lines fall where most of them start, so the first full pattern starts bar 2 instead of the first row starting bar 1
+- A tracker module's patterns are bar lines: its beat and its meter fill them. A beat of 3, 6 or 7 rows no longer comes out of a module with 64-row patterns, and the time signature is set whenever only bars of 3 or only bars of 4 beats fill the patterns
+- Fixed: a module whose rows follow no pattern, such as rows of 4-4-4-4-4-4-4-3 frames with a longer round now and then, opened at eight times its commonest row (32 frames to the beat) instead of what its rows usually make (31)
+- Fixed: the Player played a TAYM at the clock its tuning detection guessed, not at the one the file states; a fitted tuning is now named at the file's clock, for example `12TET 440 Hz Atari ST`
+
+### Tuning and key
+- **Tuning and Key…** has a **Tuning Tables…** button, which closes it and opens the Tuning Tables window
+- Fixed: Tuning Tables spelled the fourth "Forth" in its modulation choices
+
+### Menus
+- **Help → Check for Updates...** (on macOS, in the app menu) tells whether a newer release of the app is out on GitHub, and links to its page, or to all releases when yours is the latest; the Player looks for Player releases and Studio for Studio's
+- Player: **Settings → Tuning Tables...** (`Cmd+Shift+T`) opens the Tuning window, as in Studio
+- Fixed: closing the Tuning window set the Open dialog's folder to none, so it started in a default folder
+- Player: the Transport menu has **End**, **Step Back** / **Step Forward** and **Frame Back** / **Frame Forward**, each with its key, which no menu showed before
+- Menu items are in title case, and those that open a window end in "...": **Play/Pause**, **Zoom to Project**, **Zoom In**, **Render to Audio**, **Audio Settings...**, **Plugins...**, **Tuning Tables...**, and **Show Hex Values on Hover**, **Tuning and Key...** and **Tempo Inspector...** in the clip menu
+
+### Audio settings
+- Player: the audio settings show only the output, without the audio inputs and MIDI ports it never uses
+- Without a working audio device at startup, a message says what is wrong and offers **Open Audio Settings**, where the settings opened on their own without a word
+- The Audio Problem message ends with "Nothing plays until an audio device works."
+
+### Accessibility
+- Screen readers name the transport's readouts and master volume, the chip's knobs and A, B and C scopes, and the level meters
+- Viz mode's hint shows the options not chosen in a brighter grey, readable at 4.5:1
+- Fixed: a screen reader read the transport's **fps** readout as text; it is a pop-up button that opens the rates
+- Fixed: after a click on the chip clock, the arrows changed the clock instead of stepping the playhead; after a click on a button, `Return` pressed it again. Buttons, knobs and menus no longer take the keys, and `Tab` moves nothing
+- Fixed: the chip's Volume and Width knobs had "μZX AY Emulator >> volume" as their tooltip; it says what they are, such as "Output volume"
+
+### Look
+- Tuning Tables: a sharp note's name tints toward the app's blue and a flat one's toward its red, where they were pure blue and red
+- Fixed: Tuning Tables tinted a note up to 5 cents flat red, though one up to 5 cents sharp stayed untinted
+- Studio: the hint of an empty devices panel and the Plugins window's background are in the app's colours
+- All text is in the app's own fonts: the PSG hover is in Iosevka Fixed and a little larger, where it was in the system's Menlo, and the ♭ ♮ ♯ of key and scale names are in Inter, where they came from a system font
+- Text comes in a few sizes chosen to stay sharp on Retina and ordinary screens: menus, tooltips, combo boxes and dialogs are a little smaller, clip headers, legends and the ruler a little larger, and the transport's numbers sharper
+- Buttons in a row of controls, such as **Choose...** in Render Video and **Test** in the audio settings, have text no larger than the labels beside them; a dialog's actions and the AY channels' letters stay large
+- The Registers view shows its hex values in Iosevka Fixed, so two digits fit a frame
+- Fixed: selected text in a readout or text box was dark on a dimmed blue and hard to read; it is light on a dark blue, as in macOS
+- Spacing follows one 4 px grid, wider the less two things belong together: the PSG hover and tooltips have a little more room around their text, and Studio's track buttons stand apart like the rest
+- Render Video, Audio Settings, Tuning, About, Update and the progress window share one margin, row height and button size, and their labels and tick boxes are the size of the rest of the text
+- Fixed: tooltips had white pixels at their rounded corners; the window behind shows through them
+
+### Download
+- Linux: the download is a folder with the app as `uzx-player` or `uzx-studio`, its menu entry and icon, and `install.sh`, which adds it to the applications menu, where it was a single binary named `μZX Player`
+
+### μZX Instrument
+- **Vibrato** and **Tremolo** knobs: a vibrato bends each note's pitch by its depth at its rate, after its delay, and a tremolo lowers the level by its depth at its rate. Both are off at a depth of zero
+
+### MIDI to PSG
+- Fixed: a note with a pan that lost its chip channel to a better note took another channel, and cut a note that played there; it is silent until its channel frees, and notes without a pan play on the channels left
+
+### Website
+- pixelmatter.org/uZX counts its visits with Google Analytics, with its storage denied, so it keeps no cookies
+
+### Community
+- Fixed: the README's Discord link and the issue form's support link opened only for people already in the server; they are an invite link
+
+## [v0.7.1-alpha, player-v0.7.1-alpha] - 2026-11-15
+
+### Transport
+- An odd number of frames per beat gets a default groove of 3, 5 or 7 equal groups, such as `5 5 5 5 5` at 25
+- Fixed: the groove readout was empty when the beat has no groove, as at a prime fpb; it shows the beat as one group, such as `23`
+
+### Projects
+- Fixed: opening a project, from Open, Open Recent or Finder, or importing a tune no longer shrinks or moves the Player's or Studio's window
+
+## [v0.7.0-alpha, player-v0.7.0-alpha] - 2026-11-15
+
+### Download
+- macOS: a disk image, ad-hoc signed: drag the app to Applications; the first launch takes **Open Anyway** in System Settings → Privacy & Security instead of a Terminal command
+- The Player has its own releases, tagged `player-v…`; `v…` releases ship Studio
+
+### Tracker modules and TAYM
+- Open tracker modules like PSG files: Pro Tracker 1–3, Vortex Tracker II, Sound Tracker and Sound Tracker Pro, ASC Sound Master, SQ-Tracker, Pro Sound Creator, Pro Sound Maker, Global Tracker and Fast Tracker, played by zxtune; Turbo Sound modules open on a track per chip
+- A module brings its title, note table, tempo, chip clock and frame rate; one that loops back after an intro sets the loop range
+- Open `.taym` files, as Bitphase exports them: timer effects (pulse-width, sync-buzzer, samples) play in the AY chip, are drawn in the clip, and hold still on the scope
+- Tunes at 100 or 200 Hz play at their rate: **FPS** in the transport bar, or **Frame Rate** in a clip's menu
+- macOS: the Player is the default app for `.psg`, `.taym` and tracker modules; `.uzx` files open in it from Finder when no other app claims them
+- Fixed: undoing an import removes only its tracks; Turbo Sound files that end mid-frame open as a set; a damaged PSG file can't fill the memory
+
+### Transport and timeline
+- **Loop range** on the ruler: drag to set it, Loop button or `Cmd+L` to loop it; playback starts at the playhead
+- **Follow** button (`Cmd+Shift+F`), by Page or by Scroll; scrolling by hand pauses following until playback starts, stops or jumps
+- Zoom levels: `Cmd/Ctrl+1…4` for Frames, Groove Rows, Beats or Bars; `X` returns to the previous position and zoom
+- Larger transport buttons with drawn icons that look the same on every system, instead of colour emoji on Windows; quieter labels, taller meters
+- Fixed: frame ticks are evenly spaced at 24, 25 and 48 fps; 200 fps labels keep their width; a click in a clip's body only moves the playhead
+
+### Notes view
+- The envelope is a filled, hatched note, in a channel's colour when that channel plays it alone; its restarts are marked
+- Note decorations show from 3 pixels per frame
+- The frame hover shows time, frame and bar, and each pitch's nearest note with the cents it is off
+- Fixed: a note lasts through frames that change nothing; held notes have no seams between frames
+
+### Video and Viz mode
+- Render Video: **Zoom** and **Loops** choices
+- Notes and scopes, notes or scopes alone (`V`); scopes stacked beside the notes or side by side under them (`S`)
+- **Classic Black and White** colours and a **Note Decorations** choice
+- Tracks without clips are left out; the progress window shows the stage, such as Encoding
+
+### AY chip
+- Fixed: changing the chip type or clock during playback, or unmuting a channel, keeps it sounding instead of silent until the tune sets it again
+- Fixed: on Windows, an envelope that ends in silence (shapes 0–7, 9 and 15) no longer jumps back to full volume and stays there
+- Fixed: a tone or envelope period that passes 0 while being written plays at its value
+- Scopes and the AY chip use 0.5× display gain by default
+
+### Player
+- AY chips span the track's height and have no title bar: right-click a scope for its settings
+- Fixed: clicking a control during playback no longer freezes the playhead and then makes it jump
+- Fixed: opening the project that is already open keeps unsaved changes; `Delete` and `Backspace` no longer beep
+
+### Studio
+- MIDI to PSG plays chords on any channel, gives the chip's three channels to the notes with the highest priority, and reads MPE pitch bend and pressure; its chip controllers follow MIDI conventions, so knobs and buttons work on them
+- μZX Instrument plays each note on its own MIDI channel, up to fifteen at once
+- **Track → Render to PSG**; **Render to audio** can be cancelled, and one Undo removes a render
+- Flat Clip Parameters and Track Devices tabs; the Edit menu no longer lists Cut, Copy and Paste
+- Fixed: changing the tuning while notes play no longer crashes; detected tuning follows changes to clips and tempo; MIDI to PSG no longer resets a chip clock set by hand
+
+### Projects and engine
+- Projects saved by this version don't open in older ones, which say so instead of saving over them; older projects open and are converted, except MIDI clips that set the old chip controller values
+- Tracktion Engine and JUCE 8.0.17, with hardened reading of XML, WAV, AIFF, PNG and ZIP files; audio device settings are converted on first launch, and older builds don't read them back
 
 ## [v0.6.0-alpha] - 2026-11-08
 
@@ -62,7 +250,7 @@ All notable changes to µZX are documented here. µZX currently supports AY-3-89
 ## [v0.5.0-alpha] - 2026-10-29
 
 ### Added
-- PSG frame hover: rest the mouse on a PSG clip for 2 s to see the frame's full state as a table — period, Hz (from the AY clock), volume and tone/noise/envelope flags per channel, envelope shape, period and Hz, noise period. Values this frame changed are bright, the rest dimmed. Optional hex periods and volumes (clip context menu, saved globally)
+- PSG frame hover: rest the mouse on a PSG clip for 2 s to see the frame's full state as a table: period, Hz (from the AY clock), volume and tone/noise/envelope flags per channel, envelope shape, period and Hz, noise period. Values this frame changed are bright, the rest dimmed. Optional hex periods and volumes (clip context menu, saved globally)
 - Clip view menu: Notes / Registers
 - Beats+frames timeline: grid and ruler follow the timecode format, one zoom-level ladder, subdivision patterns (including swing such as 6-7-6-7) in the DIV control, FPB control
 - Playhead snaps to the visible grid (toggle in the View and ruler menus)
@@ -117,7 +305,7 @@ All notable changes to µZX are documented here. µZX currently supports AY-3-89
 ### Added
 - Embedded fonts
 - Greetz updated
-- First public pre-release of µZX Player
+- First public pre-release of μZX Player
 
 ## [v0.3.1] - 2026-02-13
 
@@ -137,12 +325,12 @@ All notable changes to µZX are documented here. µZX currently supports AY-3-89
 - macOS deployment target set to 11.0
 
 ### Added
-- Release plan and documentation for µZX Player
+- Release plan and documentation for μZX Player
 
 ## [v0.2.0] - 2026-02-11
 
 ### Added
-- **µZX Player**: lightweight playback-only variant of µZX Studio
+- **μZX Player**: lightweight playback-only variant of μZX Studio
   - File drag-and-drop and system file opening
   - Auto-fit track heights
   - Transparent clips with disabled selection
@@ -220,7 +408,7 @@ All notable changes to µZX are documented here. µZX currently supports AY-3-89
 - Envelope play mode with shape controls
 - Mark notes with periods divisible by 16
 - ChipInstrument MIDI plugin with playRate, aftertouch, pitch bend
-- µZX Tuning as a separate standalone app target
+- μZX Tuning as a separate standalone app target
 
 ### Fixed
 - MidiToPsg MPEInstrument handling for pressure and pitchBend

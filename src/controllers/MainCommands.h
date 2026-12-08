@@ -35,9 +35,6 @@ public:
         editUndo             = 100,
         editRedo,
         editDelete,
-        editCut,
-        editCopy,
-        editPaste,
 
         // Transport Menu
         transportPlay        = 200,
@@ -47,6 +44,13 @@ public:
         transportToEnd,
         transportLoop,
         transportPreservePsgTiming,
+        transportFollow,
+        transportFollowByPage,
+        transportFollowByScroll,
+        transportStepBack,
+        transportStepForward,
+        transportFrameBack,
+        transportFrameForward,
 
         // Add Menu
         addAudioTrack        = 300,
@@ -55,6 +59,7 @@ public:
 
         // Track menu
         trackRenderToAudio   = 400,
+        trackRenderToPsg,
 
         // View menu
         viewZoomToProject    = 500,
@@ -66,6 +71,13 @@ public:
         viewPianoKeys,
         viewVizMode,
         viewExitVizMode,
+        viewNextVizLayout,
+        viewSwitchVizScopes,
+        viewZoomFrames,
+        viewZoomRows,
+        viewZoomBeats,
+        viewZoomBars,
+        viewZoomBack,
 
         // Settings Menu
         settingsAudioMidi    = 600,
@@ -73,7 +85,8 @@ public:
         settingsTuningTables, // Open Tuning Tables window
 
         // Help Menu
-        helpAbout            = 1000
+        helpAbout            = 1000,
+        helpCheckForUpdates
 
         // Add more commands as needed...
     };
@@ -90,19 +103,66 @@ public:
             fileOpenRecent5, fileOpenRecent6, fileOpenRecent7, fileOpenRecent8,
             fileClearRecentFiles,
             fileSave, fileSaveAs, fileReveal, fileImportPsg, fileImportAudio, fileQuit, fileRenderVideo,
-            editUndo, editRedo, editDelete, editCut, editCopy, editPaste,
+            editUndo, editRedo, editDelete,
             transportPlay, transportRecord, transportRecordStop, transportToStart, transportToEnd, transportLoop,
-            transportPreservePsgTiming,
+            transportPreservePsgTiming, transportFollow, transportFollowByPage, transportFollowByScroll,
+            transportStepBack, transportStepForward, transportFrameBack, transportFrameForward,
             addAudioTrack,
             // addAutomationTrack,
-            trackRenderToAudio,
+            trackRenderToAudio, trackRenderToPsg,
             viewZoomToProject, viewZoomToSelection, viewZoomIn, viewZoomOut,
             viewSnapPlayheadToGrid, viewNoteLanes, viewPianoKeys, viewVizMode, viewExitVizMode,
+            viewNextVizLayout, viewSwitchVizScopes,
+            viewZoomFrames, viewZoomRows, viewZoomBeats, viewZoomBars, viewZoomBack,
             settingsAudioMidi, settingsPlugins, settingsTuningTables,
-            helpAbout
+            helpAbout, helpCheckForUpdates
         };
 
         return Array<CommandID>(ids, numElementsInArray(ids));
+    }
+
+    static PopupMenu createZoomMenu(ApplicationCommandManager* manager, bool includeSelection = true) {
+        PopupMenu menu;
+        menu.addCommandItem(manager, viewZoomFrames);
+        menu.addCommandItem(manager, viewZoomRows);
+        menu.addCommandItem(manager, viewZoomBeats);
+        menu.addCommandItem(manager, viewZoomBars);
+        menu.addSeparator();
+        menu.addCommandItem(manager, viewZoomToProject);
+        if (includeSelection)
+            menu.addCommandItem(manager, viewZoomToSelection);
+        menu.addCommandItem(manager, viewZoomBack);
+        menu.addSeparator();
+        menu.addCommandItem(manager, viewZoomIn);
+        menu.addCommandItem(manager, viewZoomOut);
+        return menu;
+    }
+
+    /** Whether the Player or Studio has the command. Only these are registered, so a command an app
+        lacks has no shortcut, menu item, or handler there. */
+    static bool isSupported(CommandID id, bool isPlayer) {
+        switch (id) {
+            case viewVizMode: case viewExitVizMode: case viewNextVizLayout: case viewSwitchVizScopes:
+            // Studio keeps the plain arrows for editing
+            case transportStepBack: case transportStepForward: case transportFrameBack: case transportFrameForward:
+                return isPlayer;
+
+            // the Player can't add tracks or chips back (Open replaces the tune, so it has no Import), records nothing, and hosts no plugins
+            case fileNew: case fileImportPsg: case fileImportAudio: case editDelete:
+            case transportRecord: case transportRecordStop: case transportPreservePsgTiming:
+            case addAudioTrack: case trackRenderToAudio: case trackRenderToPsg: case viewZoomToSelection:
+            case settingsPlugins:
+                return ! isPlayer;
+
+            default:
+                return true;
+        }
+    }
+
+    static Array<CommandID> getCommandIDs(bool isPlayer) {
+        auto ids = getCommandIDs();
+        ids.removeIf([isPlayer](CommandID id) { return ! isSupported(id, isPlayer); });
+        return ids;
     }
 
     static PopupMenu createMenu(ApplicationCommandManager* manager, const String& menuName) {
@@ -141,9 +201,6 @@ public:
             menu.addCommandItem(manager, MainAppCommands::editRedo);
             menu.addSeparator();
             menu.addCommandItem(manager, MainAppCommands::editDelete);
-            menu.addCommandItem(manager, MainAppCommands::editCut);
-            menu.addCommandItem(manager, MainAppCommands::editCopy);
-            menu.addCommandItem(manager, MainAppCommands::editPaste);
         } else if (menuName == "Transport") {
             menu.addCommandItem(manager, MainAppCommands::transportPlay);
             menu.addCommandItem(manager, MainAppCommands::transportRecord);
@@ -152,6 +209,9 @@ public:
             menu.addCommandItem(manager, MainAppCommands::transportToEnd);
             menu.addSeparator();
             menu.addCommandItem(manager, MainAppCommands::transportLoop);
+            menu.addCommandItem(manager, MainAppCommands::transportFollow);
+            menu.addCommandItem(manager, MainAppCommands::transportFollowByPage);
+            menu.addCommandItem(manager, MainAppCommands::transportFollowByScroll);
             menu.addSeparator();
             menu.addCommandItem(manager, MainAppCommands::transportPreservePsgTiming);
         } else if (menuName == "Add") {
@@ -159,11 +219,9 @@ public:
             // menu.addCommandItem(manager, AppCommands::addAutomationTrack);
         } else if (menuName == "Track") {
             menu.addCommandItem(manager, MainAppCommands::trackRenderToAudio);
+            menu.addCommandItem(manager, MainAppCommands::trackRenderToPsg);
         } else if (menuName == "View") {
-            menu.addCommandItem(manager, MainAppCommands::viewZoomToProject);
-            menu.addCommandItem(manager, MainAppCommands::viewZoomToSelection);
-            menu.addCommandItem(manager, MainAppCommands::viewZoomIn);
-            menu.addCommandItem(manager, MainAppCommands::viewZoomOut);
+            menu.addSubMenu("Zoom", createZoomMenu(manager));
             menu.addSeparator();
             menu.addCommandItem(manager, MainAppCommands::viewSnapPlayheadToGrid);
             menu.addCommandItem(manager, MainAppCommands::viewNoteLanes);
@@ -176,6 +234,7 @@ public:
             menu.addCommandItem(manager, MainAppCommands::settingsTuningTables);
         } else if (menuName == "Help") {
             menu.addCommandItem(manager, MainAppCommands::helpAbout);
+            menu.addCommandItem(manager, MainAppCommands::helpCheckForUpdates);
         }
         return menu;
     }
@@ -185,12 +244,12 @@ public:
         switch (commandID) {
             // File commands
             case fileNew:
-                result.setInfo("New", "Create a new edit", "File", 0);
+                result.setInfo("New", "Create a new project", "File", 0);
                 result.addDefaultKeypress('n', ModifierKeys::commandModifier);
                 break;
 
             case fileOpen:
-                result.setInfo("Open...", "Open an existing edit", "File", 0);
+                result.setInfo("Open...", "Open an existing project", "File", 0);
                 result.addDefaultKeypress('o', ModifierKeys::commandModifier);
                 break;
 
@@ -231,22 +290,22 @@ public:
                 break;
 
             case fileSave:
-                result.setInfo("Save", "Save the current edit", "File", 0);
+                result.setInfo("Save", "Save the current project", "File", 0);
                 result.addDefaultKeypress('s', ModifierKeys::commandModifier);
                 break;
 
             case fileSaveAs:
-                result.setInfo("Save As...", "Save the current edit with a new name", "File", 0);
+                result.setInfo("Save As...", "Save the current project with a new name", "File", 0);
                 result.addDefaultKeypress('s', ModifierKeys::commandModifier | ModifierKeys::shiftModifier);
                 break;
 
             case fileReveal:
                #if JUCE_MAC
-                result.setInfo("Reveal in Finder", "Reveal the current edit in Finder", "File", 0);
+                result.setInfo("Reveal in Finder", "Reveal the current project in Finder", "File", 0);
                #elif JUCE_WINDOWS
-                result.setInfo("Show in Explorer", "Show the current edit in Explorer", "File", 0);
+                result.setInfo("Show in Explorer", "Show the current project in Explorer", "File", 0);
                #else
-                result.setInfo("Show in Folder", "Show the folder of the current edit", "File", 0);
+                result.setInfo("Show in Folder", "Show the folder of the current project", "File", 0);
                #endif
                 break;
 
@@ -288,24 +347,9 @@ public:
                 result.addDefaultKeypress(KeyPress::backspaceKey, 0);
                 break;
 
-            case editCut:
-                result.setInfo("Cut", "Cut the selected content", "Edit", 0);
-                result.addDefaultKeypress('x', ModifierKeys::commandModifier);
-                break;
-
-            case editCopy:
-                result.setInfo("Copy", "Copy the selected content", "Edit", 0);
-                result.addDefaultKeypress('c', ModifierKeys::commandModifier);
-                break;
-
-            case editPaste:
-                result.setInfo("Paste", "Paste the clipboard content", "Edit", 0);
-                result.addDefaultKeypress('v', ModifierKeys::commandModifier);
-                break;
-
             // Transport commands
             case transportPlay:
-                result.setInfo("Play/Stop", "Start or stop playback", "Transport", 0);
+                result.setInfo("Play/Pause", "Start or pause playback", "Transport", 0);
                 result.addDefaultKeypress(KeyPress::spaceKey, 0);
                 break;
 
@@ -315,7 +359,7 @@ public:
                 break;
 
             case transportRecordStop:
-                result.setInfo("Record stop", "Stop recording", "Transport", 0);
+                result.setInfo("Stop Recording", "Stop recording", "Transport", 0);
                 // result.addDefaultKeypress('r', 0);
                 break;
 
@@ -331,9 +375,46 @@ public:
                 result.addDefaultKeypress(KeyPress::endKey, 0);
                 break;
 
+            case transportStepBack:
+                result.setInfo("Step Back", "Move the playhead back to the previous grid line", "Transport", 0);
+                result.addDefaultKeypress(KeyPress::leftKey, 0);
+                break;
+
+            case transportStepForward:
+                result.setInfo("Step Forward", "Move the playhead on to the next grid line", "Transport", 0);
+                result.addDefaultKeypress(KeyPress::rightKey, 0);
+                break;
+
+            case transportFrameBack:
+                result.setInfo("Frame Back", "Move the playhead back one frame", "Transport", 0);
+                result.addDefaultKeypress(KeyPress::leftKey, ModifierKeys::altModifier);
+                break;
+
+            case transportFrameForward:
+                result.setInfo("Frame Forward", "Move the playhead on one frame", "Transport", 0);
+                result.addDefaultKeypress(KeyPress::rightKey, ModifierKeys::altModifier);
+                break;
+
             case transportLoop:
                 result.setInfo("Loop", "Toggle loop playback", "Transport", 0);
                 result.addDefaultKeypress('l', ModifierKeys::commandModifier);
+                break;
+
+            case transportFollow:
+                result.setInfo("Follow", "Scroll the view to keep the playhead in sight during playback", "Transport", 0);
+                result.addDefaultKeypress('f', ModifierKeys::commandModifier | ModifierKeys::shiftModifier);
+                break;
+
+            case transportFollowByPage:
+                result.setInfo("Follow by Page",
+                               "During playback, jump the view a screen on when the playhead reaches its edge",
+                               "Transport", 0);
+                break;
+
+            case transportFollowByScroll:
+                result.setInfo("Follow by Scroll",
+                               "During playback, keep the playhead in the left third and scroll the tune under it",
+                               "Transport", 0);
                 break;
 
             case transportPreservePsgTiming:
@@ -354,22 +435,53 @@ public:
 
             // Track commands
             case trackRenderToAudio:
-                result.setInfo("Render to audio", "Render track to audio track", "Track", 0);
+                result.setInfo("Render to Audio", "Render track to audio track", "Track", 0);
+                break;
+            case trackRenderToPsg:
+                result.setInfo("Render to PSG", "Render what the track's MIDI to PSG plays to a PSG clip and file", "Track", 0);
                 break;
 
             // View commands
+            case viewZoomFrames:
+                result.setInfo("Frames", "Show each frame at 16 pixels", "View", 0);
+                result.addDefaultKeypress('1', ModifierKeys::commandModifier);
+                break;
+
+            case viewZoomRows:
+                result.setInfo("Groove Rows",
+                               "Show an average groove row at 32 pixels, or a quarter beat without a groove",
+                               "View",
+                               0);
+                result.addDefaultKeypress('2', ModifierKeys::commandModifier);
+                break;
+
+            case viewZoomBeats:
+                result.setInfo("Beats", "Show each beat at 16 pixels", "View", 0);
+                result.addDefaultKeypress('3', ModifierKeys::commandModifier);
+                break;
+
+            case viewZoomBars:
+                result.setInfo("Bars", "Show each bar at 16 pixels", "View", 0);
+                result.addDefaultKeypress('4', ModifierKeys::commandModifier);
+                break;
+
+            case viewZoomBack:
+                result.setInfo("Previous Zoom", "Restore the previous timeline position and zoom", "View", 0);
+                result.addDefaultKeypress('X', 0);
+                break;
+
             case viewZoomToProject:
-                result.setInfo("Zoom to project", "Zoom to project", "View", 0);
+                result.setInfo("Zoom to Project", "Fit the whole project in the window", "View", 0);
                 result.addDefaultKeypress('Z', ModifierKeys::shiftModifier);
                 break;
 
             case viewZoomToSelection:
-                result.setInfo("Zoom to selection", "Zoom to selection", "View", 0);
+                result.setInfo("Zoom to Selection", "Fit the selection in the window", "View", 0);
                 result.addDefaultKeypress('Z', 0);
                 break;
 
             case viewZoomIn:
-                result.setInfo("Zoom in", "Zoom in", "View", 0);
+                result.setInfo("Zoom In", "Zoom in", "View", 0);
                 result.addDefaultKeypress('=', 0);
                 // keys arrive with their Shift: German = is Shift+0 and + has its own key, US + is Shift+=
                 result.addDefaultKeypress('=', ModifierKeys::shiftModifier);
@@ -378,7 +490,7 @@ public:
                 break;
 
             case viewZoomOut:
-                result.setInfo("Zoom out", "Zoom out", "View", 0);
+                result.setInfo("Zoom Out", "Zoom out", "View", 0);
                 result.addDefaultKeypress('-', 0);
                 break;
 
@@ -410,24 +522,38 @@ public:
                 result.addDefaultKeypress(KeyPress::escapeKey, 0);
                 break;
 
+            case viewNextVizLayout:
+                result.setInfo("Next Layout", "In Viz mode, show notes and scopes, then notes, then scopes", "View", 0);
+                result.addDefaultKeypress('v', 0);
+                break;
+
+            case viewSwitchVizScopes:
+                result.setInfo("Switch Scopes", "In Viz mode, stack the scopes or set them side by side", "View", 0);
+                result.addDefaultKeypress('s', 0);
+                break;
+
             // Settings commands
             case settingsAudioMidi:
-                result.setInfo("Audio/MIDI", "Open audio and MIDI settings", "Settings", 0);
+                result.setInfo("Audio Settings...", "Open the audio and MIDI settings", "Settings", 0);
                 result.addDefaultKeypress(',', ModifierKeys::commandModifier);
                 break;
 
             case settingsPlugins:
-                result.setInfo("Plugins", "Open plugin manager", "Settings", 0);
+                result.setInfo("Plugins...", "Open the plugin manager", "Settings", 0);
                 break;
 
             case settingsTuningTables:
-                result.setInfo("Tuning Tables", "Open the Tuning tables editor in a new window", "Settings", 0);
+                result.setInfo("Tuning Tables...", "Open the tuning tables editor in a new window", "Settings", 0);
                 result.addDefaultKeypress('T', ModifierKeys::commandModifier | ModifierKeys::shiftModifier);
                 break;
 
             // Help commands
             case helpAbout:
                 result.setInfo("About", "Show about dialog", "Help", 0);
+                break;
+
+            case helpCheckForUpdates:
+                result.setInfo("Check for Updates...", "See whether a newer release is out", "Help", 0);
                 break;
 
             // Add more command info...

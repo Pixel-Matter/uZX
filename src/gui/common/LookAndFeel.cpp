@@ -15,6 +15,8 @@ MoLookAndFeel::MoLookAndFeel() {
         BinaryData::IosevkaAileRegular_ttf, BinaryData::IosevkaAileRegular_ttfSize);
     iosevkaSemiBoldTypeface_ = Typeface::createSystemTypefaceFor(
         BinaryData::IosevkaAileSemiBold_ttf, BinaryData::IosevkaAileSemiBold_ttfSize);
+    iosevkaFixedTypeface_ = Typeface::createSystemTypefaceFor(
+        BinaryData::IosevkaFixedRegular_ttf, BinaryData::IosevkaFixedRegular_ttfSize);
 
     setDefaultSansSerifTypefaceName(interRegularTypeface_->getName());
 
@@ -51,8 +53,8 @@ MoLookAndFeel::MoLookAndFeel() {
     setColour(TextEditor::textColourId, Theme::primary);
     // setColour(TextEditor::textColourId, Theme::textPrimary);
     // setColour(TextEditor::highlightColourId, Theme::backgroundAlt);
-    setColour(TextEditor::highlightColourId, Theme::primary);
-    setColour(TextEditor::highlightedTextColourId, Theme::background);
+    setColour(TextEditor::highlightColourId, Theme::selection);
+    setColour(TextEditor::highlightedTextColourId, Theme::textPrimary);
     setColour(TextEditor::outlineColourId, Theme::border);
     setColour(TextEditor::focusedOutlineColourId, Theme::border);
     setColour(TextEditor::shadowColourId, Theme::background);
@@ -91,17 +93,14 @@ MoLookAndFeel::MoLookAndFeel() {
     setColour(GroupComponent::textColourId, Theme::textSecondary);
 }
 
+// Every font is an embedded one: monospaced names get Iosevka Fixed, Iosevka Aile its own,
+// and any other name, the default sans-serif and serif included, Inter. No system font is used.
 Typeface::Ptr MoLookAndFeel::getTypefaceForFont(const Font& font) {
-    auto name = font.getTypefaceName();
-    bool isDefault = (name == Font::getDefaultSansSerifFontName());
-    bool isInter   = name.containsIgnoreCase("Inter");
-    auto style = font.getTypefaceStyle();
+    const auto name = font.getTypefaceName();
+    const auto style = font.getTypefaceStyle();
 
-    if (isInter || isDefault) {
-        if (style.containsIgnoreCase("Bold"))
-            return interBoldTypeface_;
-        return interRegularTypeface_;
-    }
+    if (name == Font::getDefaultMonospacedFontName() || name.containsIgnoreCase("Iosevka Fixed"))
+        return iosevkaFixedTypeface_;
 
     if (name.containsIgnoreCase("Iosevka Aile")) {
         if (style.containsIgnoreCase("Semibold") || style.containsIgnoreCase("Semi Bold"))
@@ -109,8 +108,7 @@ Typeface::Ptr MoLookAndFeel::getTypefaceForFont(const Font& font) {
         return iosevkaRegularTypeface_;
     }
 
-    auto typeface = LookAndFeel_V4::getTypefaceForFont(font);
-    return typeface != nullptr ? typeface : interRegularTypeface_;
+    return style.containsIgnoreCase("Bold") ? interBoldTypeface_ : interRegularTypeface_;
 }
 
 void MoLookAndFeel::debugColourScheme() {
@@ -197,18 +195,72 @@ void MoLookAndFeel::drawButtonBackground(Graphics& g, Button& button,
     }
 }
 
+void MoLookAndFeel::drawProgressBar(Graphics& g, ProgressBar& bar, int width, int height, double progress,
+                                    const String& textToShow) {
+    if (bar.getResolvedStyle() != ProgressBar::Style::linear || progress < 0.0 || progress > 1.0) {
+        LookAndFeel_V4::drawProgressBar(g, bar, width, height, progress, textToShow);  // spinning or circular
+        return;
+    }
+
+    // Corners as the buttons'; the fill is clipped to the track, so its corners are the track's
+    Path track;
+    track.addRoundedRectangle(bar.getLocalBounds().toFloat(), 4.0f);
+    g.reduceClipRegion(track);
+    const auto filled = bar.getLocalBounds().withWidth(roundToInt(width * progress));
+
+    // Colours as an off and an on button's, the text in each where it lies over it
+    g.fillAll(findColour(TextButton::buttonColourId));
+    g.setColour(findColour(TextButton::buttonOnColourId));
+    g.fillRect(filled);
+
+    if (textToShow.isEmpty())
+        return;
+    g.setFont((float) height * 0.6f);
+    for (bool over : {false, true}) {
+        Graphics::ScopedSaveState state(g);
+        if (over)
+            g.reduceClipRegion(filled);
+        else
+            g.excludeClipRegion(filled);
+        g.setColour(findColour(over ? TextButton::textColourOnId : TextButton::textColourOffId));
+        g.drawText(textToShow, 0, 0, width, height, Justification::centred, false);
+    }
+}
+
 //==============================================================================
 Font MoLookAndFeel::getSmallFont(float pointHeigth) {
     // a control squeezed below the font's size still gets a valid font, too small to read
     return withDefaultMetrics(FontOptions().withPointHeight(jlimit(1.0f, 16.0f, pointHeigth)));
 }
 
+Font MoLookAndFeel::getLabelFont(Label& label) {
+    const auto font = label.getFont();
+    if (std::abs(font.getHeight() - 15.0f) < 0.01f && ! font.getTypefaceName().containsIgnoreCase("Iosevka"))
+        return Font(withDefaultMetrics(Fonts::ui(Fonts::body))).withStyle(font.getStyleFlags());
+    return font;
+}
+
+void MoLookAndFeel::drawToggleButton(Graphics& g, ToggleButton& button, bool shouldDrawButtonAsHighlighted,
+                                     bool shouldDrawButtonAsDown) {
+    const auto tickWidth = jmin(15.0f, (float) button.getHeight() * 0.75f) * 1.1f;  // as JUCE's
+    drawTickBox(g, button, 4.0f, ((float) button.getHeight() - tickWidth) * 0.5f, tickWidth, tickWidth,
+                button.getToggleState(), button.isEnabled(), shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+
+    g.setColour(button.findColour(ToggleButton::textColourId));
+    g.setFont(withDefaultMetrics(Fonts::ui(Fonts::fit(jmin(Fonts::body, (float) button.getHeight() * 0.6f)))));
+    if (! button.isEnabled())
+        g.setOpacity(0.5f);
+    g.drawFittedText(button.getButtonText(),
+                     button.getLocalBounds().withTrimmedLeft(roundToInt(tickWidth) + 10).withTrimmedRight(2),
+                     Justification::centredLeft, 10);
+}
+
 Font MoLookAndFeel::getComboBoxFont(ComboBox& box) {
-    return withDefaultMetrics(FontOptions{jmin(16.0f, (float) box.getHeight() * 0.85f)});
+    return withDefaultMetrics(Fonts::ui(Fonts::fit(jmin(Fonts::body, (float) box.getHeight() * 0.7f))));
 }
 
 Font MoLookAndFeel::getPopupMenuFont() {
-    return withDefaultMetrics(FontOptions(17.0f));
+    return withDefaultMetrics(Fonts::ui(Fonts::menu));
 }
 
 float MoLookAndFeel::getPopupMenuItemFontProportion() {
@@ -326,10 +378,11 @@ void MoLookAndFeel::getIdealPopupMenuItemSize(const String& text, const bool isS
     }
 }
 
-Font MoLookAndFeel::getTextButtonFont(TextButton&, int buttonHeight) {
+Font MoLookAndFeel::getTextButtonFont(TextButton& button, int buttonHeight) {
     const int capHeight = buttonHeight - 10;
     const float pointHeight = (float) capHeight / 0.75f; // approx cap height to point size
-    return getSmallFont(pointHeight);
+    const float largest = button.getProperties()[largeTextProperty] ? Fonts::title : Fonts::body;
+    return getSmallFont(Fonts::fit(jmin(largest, pointHeight)));
 }
 
 void MoLookAndFeel::drawButtonText(Graphics& g,
@@ -528,12 +581,11 @@ int MoLookAndFeel::getSliderThumbRadius(Slider& slider) {
 
 TextLayout MoLookAndFeel::layoutTooltipText(TypefaceMetricsKind metrics, const String& text, Colour colour) noexcept {
     const int maxToolTipWidth = 600;
-    const float tooltipFontSize = 14.0f;
 
     AttributedString s;
     s.setJustification(Justification::left);
-    s.setLineSpacing(tooltipFontSize * 0.2f); // 1.2 line spacing
-    s.append(text, FontOptions(tooltipFontSize).withMetricsKind(metrics), colour);
+    s.setLineSpacing(Fonts::body * 0.2f); // 1.2 line spacing
+    s.append(text, Fonts::ui(Fonts::body).withMetricsKind(metrics), colour);
 
     TextLayout tl;
     tl.createLayoutWithBalancedLineLengths(s, (float)maxToolTipWidth);
@@ -541,10 +593,10 @@ TextLayout MoLookAndFeel::layoutTooltipText(TypefaceMetricsKind metrics, const S
 }
 
 Rectangle<int> MoLookAndFeel::getTooltipBounds(const String& tipText, Point<int> screenPos, Rectangle<int> parentArea) {
-    const TextLayout tl(layoutTooltipText(getDefaultMetricsKind(), tipText, Colours::black));
+    const TextLayout tl(layoutTooltipText(getDefaultMetricsKind(), tipText, findColour(TooltipWindow::textColourId)));
 
-    auto w = (int) (tl.getWidth() + 14.0f);
-    auto h = (int) (tl.getHeight() + 6.0f);
+    auto w = (int) tl.getWidth() + 2 * tooltipPadX;
+    auto h = (int) tl.getHeight() + 2 * tooltipPadY;
 
     return Rectangle<int>(screenPos.x > parentArea.getCentreX() ? screenPos.x - (w + 12) : screenPos.x + 24,
                           screenPos.y > parentArea.getCentreY() ? screenPos.y - (h + 6)  : screenPos.y + 6,
@@ -554,7 +606,7 @@ Rectangle<int> MoLookAndFeel::getTooltipBounds(const String& tipText, Point<int>
 
 void MoLookAndFeel::drawTooltip(Graphics& g, const String& text, int width, int height) {
     Rectangle<int> bounds(width, height);
-    int hPad = 7, vPad = 3;
+    const int hPad = tooltipPadX, vPad = tooltipPadY;
     auto cornerSize = 5.0f;
 
     g.setColour(findColour(TooltipWindow::backgroundColourId));
@@ -572,11 +624,55 @@ void MoLookAndFeel::drawTooltip(Graphics& g, const String& text, int width, int 
     });
 }
 
+int MoLookAndFeel::getTabButtonBestWidth(TabBarButton& button, int tabDepth) {
+    const auto textWidth = GlyphArrangement::getStringWidthInt(getTabButtonFont(button, (float) tabDepth),
+                                                               button.getButtonText().trim());
+    return jlimit(tabDepth * 2, tabDepth * 8, textWidth + tabDepth);
+}
+
+Font MoLookAndFeel::getTabButtonFont(TabBarButton&, float) {
+    return withDefaultMetrics(Fonts::ui(Fonts::caption));
+}
+
+void MoLookAndFeel::drawTabButton(TabBarButton& button, Graphics& g, bool isMouseOver, bool isMouseDown) {
+    const auto area = button.getActiveArea();
+    const auto orientation = button.getTabbedButtonBar().getOrientation();
+
+    if (button.isFrontTab()) {
+        g.setColour(button.getTabBackgroundColour());
+        g.fillRect(area);
+
+        constexpr int accent = 2;
+        g.setColour(Colors::Theme::primary);
+        switch (orientation) {
+            case TabbedButtonBar::TabsAtLeft:   g.fillRect(area.withWidth(accent)); break;
+            case TabbedButtonBar::TabsAtRight:  g.fillRect(area.withTrimmedLeft(area.getWidth() - accent)); break;
+            case TabbedButtonBar::TabsAtTop:    g.fillRect(area.withHeight(accent)); break;
+            case TabbedButtonBar::TabsAtBottom: g.fillRect(area.withTrimmedTop(area.getHeight() - accent)); break;
+        }
+    }
+
+    const bool lit = button.isFrontTab() || isMouseOver || isMouseDown;
+    g.setColour(! button.isEnabled() ? Colors::Theme::textDisabled : lit ? Colors::Theme::textPrimary : Colors::Theme::textSecondary);
+    g.setFont(getTabButtonFont(button, 0.0f));
+
+    // Side tabs read upwards on the left and downwards on the right
+    auto text = button.getTextArea().toFloat();
+    if (orientation == TabbedButtonBar::TabsAtLeft) {
+        g.addTransform(AffineTransform::rotation(-MathConstants<float>::halfPi).translated(text.getX(), text.getBottom()));
+        text = {text.getHeight(), text.getWidth()};
+    } else if (orientation == TabbedButtonBar::TabsAtRight) {
+        g.addTransform(AffineTransform::rotation(MathConstants<float>::halfPi).translated(text.getRight(), text.getY()));
+        text = {text.getHeight(), text.getWidth()};
+    }
+    g.drawText(button.getButtonText().trim(), text, Justification::centred, true);
+}
+
 void MoLookAndFeel::drawGroupComponentOutline(Graphics& g, int width, int height,
                                               const String& text, const Justification& position,
                                               GroupComponent& group) {
     const float textH = 11.0f;
-    const float fontPtSize = textH;
+    const float fontPtSize = Fonts::caption;
     const float indent = 3.0f;
     const float textEdgeGap = 4.0f;
     auto cs = 5.0f;
@@ -651,7 +747,7 @@ void MoLookAndFeel::drawTimelineGrid(Graphics& g, const Rectangle<int>& bounds,
 ReadoutLookAndFeel::ReadoutLookAndFeel() = default;
 
 Font ReadoutLookAndFeel::getNumericReadoutFont() const {
-    return FontOptions("Iosevka Aile", "Semibold", 20.0f).withKerningFactor(-0.05f);
+    return FontOptions().withName("Iosevka Aile").withStyle("Semibold").withPointHeight(Fonts::readout).withKerningFactor(-0.05f);
 }
 
 Font ReadoutLookAndFeel::getSliderPopupFont(Slider& /*slider*/) {
@@ -664,6 +760,11 @@ void ReadoutLookAndFeel::setupReadoutLabel(Label& label) {
     label.setKeyboardType(TextInputTarget::decimalKeyboard);
     label.setFont(getNumericReadoutFont());
     label.setEditable(true, true, false);  // editable on single click, double click, no loss of focus
+    // Label's editor ignores its justification: text that moves when clicked looks like a bug
+    label.onEditorShow = [&label] {
+        if (auto* editor = label.getCurrentTextEditor())
+            editor->setJustification(label.getJustificationType());
+    };
 
     label.setColour(Label::textColourId, Colors::Theme::primary);
     label.setColour(Label::backgroundColourId, Colors::Theme::backgroundDark);

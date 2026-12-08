@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include <memory>
 
+#include "ClipTimers.h"
 #include "CustomClip.h"
 #include "PsgList.h"
 #include "../formats/psg/PsgFile.h"
@@ -23,6 +24,7 @@ public:
 
     PsgClip(const juce::ValueTree& v, te::EditItemID id, te::ClipOwner& parent_)
         : te::MidiClip(v, id, parent_)
+        , timers_(state)
     {}
 
     void initialise() override;
@@ -42,6 +44,43 @@ public:
         return *psgList;
     }
 
+    /** The clip's timers, as a TAYM has them: timed register writes between its frames. Empty for a plain
+        PSG clip. */
+    ClipTimers& getTimers() noexcept { return timers_; }
+    const ClipTimers& getTimers() const noexcept { return timers_; }
+
+    /** The MIDI that plays the clip: its frames as PSG controllers, and its timers' commands with them. */
+    [[nodiscard]] juce::MidiMessageSequence createPlaybackMidiSequence(te::MidiList::TimeBase);
+
+    /** Calls fn(from, to, data) for each stretch of machine frames, from `from` to before `to`, in which the
+        chip's parameters stay the same: a stored frame's, with the volumes the timers running then hold.
+        The last stretch ends at `endIndex`. What the clip's notes are ranged and counted from. */
+    template <typename Fn>
+    void forEachSoundingState(int endIndex, Fn&& fn) const {
+        const auto& frames = getPsg().getFrames();
+        for (int i = 0; i < frames.size(); ++i) {
+            const int start = frames[i]->getFrameIndex();
+            const int end = i + 1 < frames.size() ? frames[i + 1]->getFrameIndex() : endIndex;
+            timers_.forEachStretch(start, end, [&] (int from, int to) {
+                auto data = frames[i]->getData();
+                timers_.applyVolumes(data, from);
+                fn(from, to, data);
+            });
+        }
+    }
+
+    /** Empty frames inside the clip before its first frame: the clip starts on a bar line and the
+        tune that many frames later, as a bar that begins with rests before a pickup. A clip's
+        offset cannot do it: the engine holds an offset at zero or more, so a clip never starts
+        before its content. Frame indices stay the tune's own. */
+    int getLeadInFrames() const { return juce::jmax(0, (int) state.getProperty(IDs::psgLeadIn, 0)); }
+    void setLeadInFrames(int frames, juce::UndoManager*);
+
+    /** The clip's frames as a register dump at the rate the clip plays at, a frame per frame index
+        up to the last one that changes a register: the registers that changed, and the envelope
+        shape wherever it restarts. What the tempo detection reads. */
+    uZX::PsgData getRegisterDump() const;
+
     /** Returns the normalized pitch range across all frames in the clip.
         Cached and automatically invalidated when PSG data changes. */
     juce::Range<float> getPitchRange() const;
@@ -54,9 +93,12 @@ public:
     static void linkAsOneTune(const juce::Array<PsgClip*>& clips);
 
     /** Tuning table and key detection over the tune's clips (see getTuneClips), run once
-        per change of their data. */
+        per change of their histograms. */
     const TuningDetection& getTuningDetection() const;
-    /** This clip's own pitches, cached until its data changes. */
+    /** Advances whenever getTuningDetection() is recomputed. */
+    int getTuningDetectionRevision() const { getTuningDetection(); return detectionRevision_; }
+    /** This clip's own pitches, cached until its data or its end frame (clip offset and
+        length at the effective frame rate) changes. */
     const PitchHistogram& getPitchHistogram() const;
 
     /** The grid and key in effect: the user's choice stored in the clip state, else the
@@ -103,12 +145,26 @@ public:
         String name = {}
     );
 
+protected:
+    // Tracktion rebuilds playback when its own clip types move or their notes change. A PSG clip's
+    // events come from its PSG list, so it asks for the rebuild when the list or its position changes.
+    void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;
+    void valueTreeChildAdded(juce::ValueTree&, juce::ValueTree&) override;
+    void valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree&, int) override;
+
 private:
+    /** Reads the timers again and tells whoever draws the clip. */
+    void timersChanged();
+
+    /** The PSG list's tree or one inside it: frames, frame rate, frames per beat. */
+    bool isInPsgList(const juce::ValueTree&) const;
+
     std::unique_ptr<PsgList> psgList;
+    ClipTimers timers_;
     mutable juce::Range<float> cachedPitchRange_ { 0.0f, 1.0f };
     mutable int pitchRangeVersion_ = -1;
     mutable std::optional<PitchHistogram> histogram_;
-    mutable int histogramVersion_ = -1;
+    mutable std::pair<int, int> histogramKey_ {-1, -1};  // data version, end frame
     mutable int histogramRevision_ = 0;
     mutable std::optional<TuningDetection> detection_;
     mutable std::vector<std::pair<const PsgClip*, int>> detectionKey_;  // tune clips and histogram revisions
@@ -119,7 +175,8 @@ private:
     mutable int tuningRevision_ = 0;
 
     Tuning resolveTuning() const;
-    PitchHistogram buildPitchHistogram() const;
+    int getHistogramEndIndex() const;
+    PitchHistogram buildPitchHistogram(int endIndex) const;
 
     void loadFrom(uZX::PsgData &data);
 

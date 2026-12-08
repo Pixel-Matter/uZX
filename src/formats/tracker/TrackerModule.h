@@ -1,0 +1,56 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+#include "../../models/TimerSpans.h"
+#include "../../models/tuning/TuningDetector.h"
+#include "../../models/tuning/TuningRegistry.h"
+#include "../../plugins/uZX/aychip/aychip.h"
+#include "../psg/PsgData.h"
+
+#include <optional>
+#include <vector>
+
+namespace MoTool::uZX {
+
+//==============================================================================
+/** A ZX Spectrum tracker module (PT3, PT2, STC, ASC, SQT, Vortex Tracker text, a Turbo Sound
+    pair, ...) as zxtune's players play it, up to its loop.
+*/
+struct TrackerModule {
+    /** A chip's timers: timed register writes between its frames, which a TAYM has. */
+    struct Timers {
+        juce::MemoryBlock bank;          // the lanes and actions the commands index, as ClipTimers keeps them
+        int chipIndex = 0;               // the chip in that bank
+        std::vector<TimerEvent> events;  // the commands in frame order; empty for a chip without timers
+        bool unplayable = false;         // true if some of the chip's timers cannot be played here
+    };
+
+    /** One chip of the tune: its frames, and what the tune says of the chip itself. */
+    struct Chip {
+        PsgData psg;                    // the AY registers of every frame, at the module's frame rate
+        std::optional<double> clock;    // Hz, when the tune stores it (Vortex Tracker's text modules and TAYMs do)
+        std::optional<ChipType> type;   // AY or YM, when the tune says which (a TAYM does)
+        Timers timers;
+    };
+
+    std::vector<Chip> chips;     // one per chip (two or three for Turbo Sound), all the same length
+    juce::String title;          // empty when the module stores none
+    /** The tracker's note table, when it is one of uZX's presets; else left to detection. */
+    std::optional<BuiltinTuningType> table;
+    /** The tracker's computed tuning, when it states one instead of a table (Bitphase's custom 12TET). */
+    std::optional<TuningFit> fit;
+    std::vector<size_t> rowStarts;  // the frame each pattern row starts at, in play order
+    /** The frame each position of the order list starts at, in play order: every one is a row start,
+        and a bar line as the tracker shows the tune. Empty for a tune that states no patterns (a TAYM). */
+    std::vector<size_t> patternStarts;
+    size_t loopFrame = 0;           // the frame the tune loops back to; 0 when it loops to its start
+};
+
+/** Empty when the bytes are not a module of a supported format. */
+std::optional<TrackerModule> readTrackerModule(const juce::MemoryBlock& bytes);
+
+/** The file extensions of the formats readTrackerModule reads, lower case, without the dot. */
+const juce::StringArray& getTrackerModuleExtensions();
+
+}  // namespace MoTool::uZX

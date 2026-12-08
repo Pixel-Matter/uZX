@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include "../../controllers/Parameters.h"
+#include "../../formats/tuning/TuningCsv.h"
 
 #include "../../models/tuning/TemperamentSystem.h"
 #include "../../models/tuning/TuningSystemBase.h"
@@ -10,8 +11,8 @@
 #include "../../models/tuning/Scales.h"
 
 #include "../../plugins/uZX/aychip/aychip.h"
+#include "../../plugins/uZX/aychip/EnvelopeShape.h"
 #include "../../util/convert.h"
-#include "../../utils/StringLiterals.h"
 
 #include <algorithm>
 #include <array>
@@ -66,8 +67,8 @@ struct ModulationEnum {
         "+12 Octave Up",
         "-7 Fifth Down",
         "+7 Fifth Up",
-        "-5 Forth Down",
-        "+5 Forth Up"
+        "-5 Fourth Down",
+        "+5 Fourth Up"
     };
 
     static inline constexpr std::string_view shortLabels[] {
@@ -123,6 +124,7 @@ struct TuningNote {
     double frequency;      // Calculated frequency in Hz
     int period;            // Chip period value (for AY-3-8910, etc.)
     int envPeriod;          //Chip envelope period value
+    int tonePeriodsPerEnvPeriod = 16;  // of the envelope shape the periods are for
     String name;           // Note name (e.g., "C3", "A#4")
 
     inline static constexpr int trackerNoteOffset = 12; // Tracker note number offset from MIDI number
@@ -144,7 +146,7 @@ struct TuningNote {
     }
 
     bool isSafeForEnvelope() const {
-        return period % 16 == 0;
+        return period % tonePeriodsPerEnvPeriod == 0;
     }
 
     String getTooltip() const {
@@ -329,6 +331,7 @@ public:
             TuningNote note;
             note.midiNote = (octave + 1) * 12 + noteName.noteNumber; // MIDI note number
             note.isInScale = noteName.isInScale;
+            note.tonePeriodsPerEnvPeriod = TuningSystem::tonePeriodsPer(getEnvelopePeriodMode());
             if (!tuningSystem) {
                 note.frequency = 0.0; // Default frequency
                 note.period = 0;
@@ -336,9 +339,9 @@ public:
             } else {
                 if (mode == TuningSystem::Tone) {
                     note.period = tuningSystem->midiNoteToPeriod(note.midiNote, TuningSystem::Tone); // Calculate period for the mode
-                    note.envPeriod = tuningSystem->midiNoteToPeriod(note.midiNote, TuningSystem::Envelope); // Calculate period for the mode
+                    note.envPeriod = tuningSystem->midiNoteToPeriod(note.midiNote, getEnvelopePeriodMode());
                 } else {
-                    note.period = tuningSystem->midiNoteToPeriod(note.midiNote, TuningSystem::Envelope); // Calculate period for the mode
+                    note.period = tuningSystem->midiNoteToPeriod(note.midiNote, mode);
                     note.envPeriod = -1;   // no env period, for tooltip purposes
                 }
 
@@ -557,102 +560,36 @@ public:
     }
 
     TuningSystem::PeriodMode getCurrentPeriodMode() const {
-        return isEnvelopePeriodsShown() ? TuningSystem::Envelope : TuningSystem::Tone;
+        return isEnvelopePeriodsShown() ? getEnvelopePeriodMode() : TuningSystem::Tone;
     }
 
+    /** The periods of the envelope shape chosen for the preview, so the grid shows what the preview plays. */
+    TuningSystem::PeriodMode getEnvelopePeriodMode() const {
+        return uZX::envelopePeriodMode(getEnvelopeShape());
+    }
+
+    /** The notes in MIDI range as a CSV table. */
     String exportToCSV() const {
-        String csv;
-
-        // CSV Header with metadata
-        // csv += "# Tuning System Export\n";
-        // csv += "# Tuning: " + getTuningName() + "\n";
-        // csv += "# Type: " + getTuningTypeName() + "\n";
-        // csv += "# Scale: " + getScaleName() + "\n";
-        // csv += "# Clock Frequency: " + String(getClockFrequency(), 0) + " Hz\n";
-        // csv += "# A4 Frequency: " + String(getA4Frequency(), 1) + " Hz\n";
-        // csv += "#\n";
-
-        // CSV Data Header
-        csv += "MIDI,Note,Period\n";
-
-        // Export data for each octave
+        std::vector<TuningCsv::Row> rows;
         auto octaveRange = getOctaveRange();
-        for (int octave = octaveRange.getStart(); octave < octaveRange.getEnd(); ++octave) {
-            auto octaveNotes = getOctaveNotes(octave);
-            for (const auto& note : octaveNotes) {
-                // Skip notes beyond MIDI range
-                if (!note.isInMidiRange()) {
-                    continue;
-                }
-
-                // MIDI note
-                csv += String(note.midiNote) + ",";
-
-                // Note name - convert to ASCII compatible format
-                String asciiNoteName = note.name;
-                asciiNoteName = asciiNoteName.replace("♯"_u, "#");
-                asciiNoteName = asciiNoteName.replace("♭"_u, "b");
-                if (asciiNoteName.length() == 2) {
-                    // insert dash between 0th and 1st character for compatibility
-                    asciiNoteName = asciiNoteName.substring(0, 1) + "-" + asciiNoteName.substring(1);
-                }
-                csv += asciiNoteName + ",";
-
-                // Period
-                csv += String(note.period) + "\n";
-            }
-        }
-
-        return csv;
+        for (int octave = octaveRange.getStart(); octave < octaveRange.getEnd(); ++octave)
+            for (const auto& note : getOctaveNotes(octave))
+                if (note.isInMidiRange())
+                    rows.push_back({note.midiNote, note.name, note.period});
+        return TuningCsv::format(rows);
     }
 
     String getDefaultExportFilename() const {
-        // Create a descriptive filename from tuning details
         jassert(tuningSystem != nullptr);
-
-        String filename = tuningSystem->getReferenceTuning()->getTypeName() + " " + tuningSystem->getTypeName() + " " + getScaleName();
-
-        // Add clock frequency info
-        filename += " " + String(selectedParams.clockFrequencyMhz.getStoredValue(), 2).replace(".", "_") + "MHz";
-
-        // Add A4 frequency
-        filename += " A4=" + String(selectedParams.a4Frequency.getStoredValue(), 0);
-
-        // Replace invalid filename characters
-        filename = filename.replaceCharacter('/', '-')
-                          .replaceCharacter('\\', '-')
-                          .replaceCharacter(':', '-')
-                          .replaceCharacter('*', '-')
-                          .replaceCharacter('?', '-')
-                          .replaceCharacter('"', '\'')
-                          .replaceCharacter('<', '-')
-                          .replaceCharacter('>', '-')
-                          .replaceCharacter('|', '-')
-                          .replaceCharacter('#', '-');
-
-        // Remove multiple consecutive spaces and dashes
-        while (filename.contains("  ")) {
-            filename = filename.replace("  ", " ");
-        }
-        while (filename.contains("--")) {
-            filename = filename.replace("--", "-");
-        }
-
-        // Add extension
-        filename += ".csv";
-
-        return filename;
+        return TuningCsv::fileName(tuningSystem->getReferenceTuning()->getTypeName() + " " + tuningSystem->getTypeName()
+                                   + " " + getScaleName() + " "
+                                   + String(selectedParams.clockFrequencyMhz.getStoredValue(), 2).replace(".", "_")
+                                   + "MHz A4=" + String(selectedParams.a4Frequency.getStoredValue(), 0));
     }
 
-    EnvShape getEnvelopeShape() const {
-        switch (selectedParams.envelopeShape.getStoredValue()) {
-            case EnvShapeSimpleEnum::Triangle:
-                return EnvShape::UP_DOWN_E;
-            case EnvShapeSimpleEnum::Sawtooth:
-                return EnvShape::UP_UP_C;
-            default:
-                return EnvShape::UP_DOWN_E; // Default to Triangle if unknown
-        }
+    uZX::EnvelopeShape getEnvelopeShape() const {
+        return selectedParams.envelopeShape.getStoredValue() == EnvShapeSimpleEnum::Sawtooth ? uZX::EnvelopeShape::Saw
+                                                                                              : uZX::EnvelopeShape::Triangle;
     }
 
     TuningSystemType getTuningType() const {

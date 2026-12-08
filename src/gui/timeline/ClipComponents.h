@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "../common/LookAndFeel.h"
+
 #include "../../controllers/EditState.h"
 
 using namespace std::literals;
@@ -67,9 +69,8 @@ public:
 
     static constexpr int height = 18;
 
-    /** The clip's colour at a lightness on which textColour reads, lighter when selected. */
+    /** The clip's colour at a lightness on which Colors::Theme::dark text reads, lighter when selected. */
     static Colour getFill(Colour clipColour, bool selected);
-    inline static const Colour textColour {0xff000000};  // not Colours::black, initialised in another file
 
     /** Which parts fit a header row of width, each item's width with the gap before it:
         the name keeps up to 48 px of its width; the legend goes first, then the items,
@@ -84,7 +85,9 @@ public:
     /** A warning chip: its width, then the chip in area. */
     static int getWarningWidth(const String& warning);
     static void paintWarning(Graphics& g, Rectangle<int> area, const String& warning);
-    static constexpr int pad = 3;
+    /** Text and chips from the header's edges: the inset across; down, what the 18 px header leaves around
+        12 px chips. Items in the row stand a tight gap apart. */
+    static constexpr int padX = Space::inset, padY = 3, gap = Space::tight;
 
 protected:
     /** Incompatibilities, drawn as warning chips after the name. */

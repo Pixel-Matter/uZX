@@ -551,7 +551,7 @@ int EditViewState::getTrackHeaderWidth() const {
 
 namespace {
 // The settings file's names for NoteLanes and NoteKeys, in their order
-const StringArray noteLanesNames {"piano", "scale", "hidden"};
+const StringArray noteLanesNames {"piano", "scale", "grid", "hidden"};
 const StringArray noteKeysNames {"piano", "blocks", "hidden"};
 }
 

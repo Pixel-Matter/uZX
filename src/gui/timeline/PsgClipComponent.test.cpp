@@ -1418,22 +1418,24 @@ public:
                 expect(getNoteKeys(engine) == NoteKeys::piano);
                 expectEquals(describe(buildNoteKeysMenu(engine)), String("[x] Piano Keys, [ ] Key Blocks, [ ] Hidden"));
 
-                beginTest("The Note Lanes menu has the three modes, the current one ticked, and sets the one chosen");
+                beginTest("The Note Lanes menu has the four modes, the current one ticked, and sets the one chosen");
                 setNoteLanes(engine, NoteLanes::piano);
-                expectEquals(describe(buildNoteLanesMenu(engine)), String("[x] Piano Pattern, [ ] Scale, [ ] Hidden"));
+                expectEquals(describe(buildNoteLanesMenu(engine)), String("[x] Piano Pattern, [ ] Scale, [ ] Grid Only, [ ] Hidden"));
                 choose(buildNoteLanesMenu(engine), "Scale");
                 expect(getNoteLanes(engine) == NoteLanes::scale);
-                expectEquals(describe(buildNoteLanesMenu(engine)), String("[ ] Piano Pattern, [x] Scale, [ ] Hidden"));
+                expectEquals(describe(buildNoteLanesMenu(engine)), String("[ ] Piano Pattern, [x] Scale, [ ] Grid Only, [ ] Hidden"));
                 choose(buildNoteLanesMenu(engine), "Hidden");
                 expect(getNoteLanes(engine) == NoteLanes::hidden);
-                expectEquals(describe(buildNoteLanesMenu(engine)), String("[ ] Piano Pattern, [ ] Scale, [x] Hidden"));
+                expectEquals(describe(buildNoteLanesMenu(engine)), String("[ ] Piano Pattern, [ ] Scale, [ ] Grid Only, [x] Hidden"));
+                choose(buildNoteLanesMenu(engine), "Grid Only");
+                expect(getNoteLanes(engine) == NoteLanes::grid);
 
                 beginTest("The keys' column has both in its own menu, each under its name");
                 setNoteKeys(engine, NoteKeys::piano);
                 setNoteLanes(engine, NoteLanes::piano);
                 expectEquals(describe(buildKeysColumnMenu(engine)),
                              String("# Keys, [x] Piano Keys, [ ] Key Blocks, [ ] Hidden, -, "
-                                    "# Note Lanes, [x] Piano Pattern, [ ] Scale, [ ] Hidden"));
+                                    "# Note Lanes, [x] Piano Pattern, [ ] Scale, [ ] Grid Only, [ ] Hidden"));
                 choose(buildKeysColumnMenu(engine), "Key Blocks");
                 choose(buildKeysColumnMenu(engine), "Hidden", "Note Lanes");
                 expect(getNoteKeys(engine) == NoteKeys::blocks && getNoteLanes(engine) == NoteLanes::hidden);
@@ -1442,7 +1444,7 @@ public:
                 expect(getNoteKeys(engine) == NoteKeys::hidden && getNoteLanes(engine) == NoteLanes::scale);
                 expectEquals(describe(buildKeysColumnMenu(engine)),
                              String("# Keys, [ ] Piano Keys, [ ] Key Blocks, [x] Hidden, -, "
-                                    "# Note Lanes, [ ] Piano Pattern, [x] Scale, [ ] Hidden"));
+                                    "# Note Lanes, [ ] Piano Pattern, [x] Scale, [ ] Grid Only, [ ] Hidden"));
                 setNoteKeys(engine, wereKeys);
             }
             setNoteLanes(engine, wereLanes);
@@ -1537,6 +1539,28 @@ public:
             shades = shadesOf(second);
             expect(shades.root == std::set {7}, "Scale keeps the root");
             expect(shades.dark == outOfGMinor, "Scale, G minor: dark out of G natural minor");
+
+            setNoteLanes(engine, NoteLanes::grid);
+            shades = shadesOf(second);
+            expect(shades.dark.empty() && shades.root.empty(), "Grid Only: no row shaded, the root's neither");
+            {
+                Image image(Image::ARGB, width, height, true);
+                {
+                    Graphics g(image);
+                    second.paintNoteLanes(g);
+                }
+                const auto layout = makeNotesLayout(axis.getPitchRange(), static_cast<float>(height));
+                int inView = 0, unlined = 0;
+                for (const auto& lane : axis.getLanes()) {
+                    const int bottom = roundToInt(layout.normToY(lane.lo));
+                    if (bottom < 0 || bottom >= height)
+                        continue;
+                    ++inView;
+                    unlined += image.getPixelAt(width / 2, bottom).getAlpha() < 255 ? 1 : 0;
+                }
+                expect(inView > 12 && unlined == 0, "a line under every lane: " + String(unlined) + " of " + String(inView));
+            }
+            setNoteLanes(engine, NoteLanes::scale);
 
             gMinor->chooseKey({Scale::Tonic(9), true});
             shades = shadesOf(second);

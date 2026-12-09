@@ -105,6 +105,13 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
         paintOctaveLines(g, view, axis, background);
         return;
     }
+    if (mode == NoteLanes::grid) {  // no rows: the line rows alike are parted by, under every lane
+        g.setColour(background.overlaidWith(Colors::Timeline::trackGridTickColors[0]));
+        for (const auto& lane : axis.getLanes())
+            g.drawHorizontalLine(roundToInt(layout.normToY(lane.lo)), left, right);
+        paintOctaveLines(g, view, axis, background);
+        return;
+    }
 
     std::optional<LaneRow> below;
     for (const auto& lane : axis.getLanes()) {
@@ -199,6 +206,7 @@ PopupMenu buildNoteLanesMenu(tracktion::Engine& engine) {
     };
     add("Piano Pattern", NoteLanes::piano);
     add("Scale", NoteLanes::scale);
+    add("Grid Only", NoteLanes::grid);
     add("Hidden", NoteLanes::hidden);
     return menu;
 }

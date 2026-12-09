@@ -388,13 +388,14 @@ private:
 
 //==============================================================================
 /** What notes views draw behind the notes of PSG clips (View > Note Lanes): a row for each lane, dark for a
-    black key or for a pitch out of the clip's key, the key's root lighter either way; or nothing. An app
-    setting rather than an edit property: the Player opens every file into a fresh edit, where an edit
-    property would reset. The settings file broadcasts a change. */
+    black key or for a pitch out of the clip's key, the key's root lighter either way; a line between every two
+    lanes alone; or nothing. An app setting rather than an edit property: the Player opens every file into a
+    fresh edit, where an edit property would reset. The settings file broadcasts a change. */
 enum class NoteLanes
 {
     piano,
     scale,
+    grid,
     hidden
 };
 

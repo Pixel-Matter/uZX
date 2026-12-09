@@ -70,7 +70,8 @@ LaneRow getLaneRow(int note, NoteLanes, const DetectedKey& key);
 
 /** The lanes across the repaint area, on `background`, for a clip in `key`. Rows tall enough are shaded
     by getLaneRow(), with a line where two rows alike meet, as the key blocks have between B and C and
-    between E and F; shorter rows are not. Either way a brighter line goes under each C. */
+    between E and F; shorter rows are not. Grid lanes shade no row: that line goes under every lane. Either
+    way a brighter line goes under each C. */
 void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, NoteLanes, const DetectedKey& key,
                     Colour background);
 

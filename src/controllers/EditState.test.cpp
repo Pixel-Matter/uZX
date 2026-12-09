@@ -182,7 +182,7 @@ public:
         settings.removeValue("noteLanes");
         settings.removeValue(oldLanesSwitch);
         expect(getNoteLanes(engine) == NoteLanes::piano);
-        for (const auto lanes : {NoteLanes::scale, NoteLanes::hidden, NoteLanes::piano}) {
+        for (const auto lanes : {NoteLanes::scale, NoteLanes::grid, NoteLanes::hidden, NoteLanes::piano}) {
             setNoteLanes(engine, lanes);
             expect(getNoteLanes(engine) == lanes);
         }

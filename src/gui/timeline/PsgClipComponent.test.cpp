@@ -1320,27 +1320,14 @@ public:
                 }
                 const auto line = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
                 const auto clipLine = component.getBackground().overlaidWith(Colors::Timeline::trackGridTickColors[1]);
-                const auto layout = makeLaneView(axis, static_cast<float>(height))->layout;
-                const auto laneAt = [&](int y) {
-                    return std::find_if(axis.getLanes().begin(), axis.getLanes().end(), [&](const NoteLane& lane) {
-                        return roundToInt(layout.normToY(lane.hi)) <= y && y < roundToInt(layout.normToY(lane.lo));
-                    });
-                };
-                int octaveLines = 0, namedRows = 0, rootRows = 0;
+                int octaveLines = 0, namedRows = 0;
                 std::vector<bool> lineRows, nameRows;
                 for (int y = 0; y < height; ++y) {
                     const auto onClipPixel = clipLanes.getPixelAt(250, y);
                     const bool onClip = onClipPixel == clipLine;
                     octaveLines += onClip;
                     lineRows.push_back(onClip);
-                    // Besides the octave lines, a band of the root's row, the key's
-                    if (! onClip && ! onClipPixel.isTransparent()) {
-                        ++rootRows;
-                        const auto lane = laneAt(y);
-                        expect(lane != axis.getLanes().end() && lane->note % 12 == 4,
-                               "row " + String(y) + " of the clip is E's, its root's");
-                        expect(onClipPixel.getAlpha() < 255, "translucent, over the clip");
-                    }
+                    expect(onClip || onClipPixel.isTransparent(), "row " + String(y) + ": the octave lines alone");
                     // Names stand at the column's left: its right end shows the lines alone, where keys would be
                     const auto atRight = column.getPixelAt(keysWidth - 1, y);
                     expect(onClip ? atRight == line : atRight.isTransparent(),
@@ -1352,7 +1339,6 @@ public:
                     nameRows.push_back(named);
                 }
                 expectGreaterThan(octaveLines, 0);
-                expect(rootRows > 0 && rootRows < 12, "the root, a band an octave: " + String(rootRows));
                 expect(namedRows > 0 && namedRows < 20, "one name an octave");
                 // A name ends just above an octave's line, the one under C: what it names is that C. None is
                 // cut by the bottom edge, past which its line would be.
@@ -1468,7 +1454,7 @@ public:
                 component->setSize(width, height);
 
             // The pitch classes of each shade a clip gives the lanes, with its lanes alone painted: over nothing,
-            // a dark row is clear, a light one the light overlay, the root's the brighter one
+            // a light row is clear, a dark one the dark overlay, the root's the light one
             struct Shades
             {
                 std::set<int> dark, light, root;
@@ -1486,23 +1472,16 @@ public:
                     if (top < 0 || bottom >= image.getHeight() || bottom - top < 3)
                         continue;
                     const auto alpha = image.getPixelAt(width / 2, (top + bottom) / 2).getAlpha();
-                    (alpha == 0 ? shades.dark
-                     : alpha == Colors::Timeline::lightLane.getAlpha() ? shades.light
-                     : alpha == Colors::Timeline::rootLane.getAlpha()  ? shades.root
-                                                                       : shades.dark)
-                        .insert(lane.note % 12);
-                    expect(alpha == 0 || alpha == Colors::Timeline::lightLane.getAlpha()
-                               || alpha == Colors::Timeline::rootLane.getAlpha(),
-                           "a lane's row is one of the three shades: " + String(alpha));
+                    const bool isDark = alpha == Colors::Timeline::darkLane.getAlpha(),
+                               isRoot = alpha == Colors::Timeline::rootLane.getAlpha();
+                    (isDark ? shades.dark : isRoot ? shades.root : shades.light).insert(lane.note % 12);
+                    expect(alpha == 0 || isDark || isRoot, "a lane's row is one of the three shades: " + String(alpha));
                 }
                 return shades;
             };
             const std::set<int> blackKeys {1, 3, 6, 8, 10};
             // Out of the key: of C major, and of G natural minor (G A Bb C D Eb F)
             const std::set<int> outOfCMajor {1, 3, 6, 8, 10}, outOfGMinor {1, 4, 6, 8, 11};
-
-            expect(Colors::Timeline::rootLane.getAlpha() > Colors::Timeline::lightLane.getAlpha(),
-                   "the root's row is lighter than a light one");
             auto shades = shadesOf(first);
             expect(shades.root == std::set {0}, "C major: C's lanes are the root");
             expect(shades.dark == blackKeys, "Piano Pattern: the black keys are dark");
@@ -1550,7 +1529,7 @@ public:
             expect(! sameImage(cachedMinor, cachedAfter) && sameImage(cachedMinor, paintWhole(third)),
                    "and painted again for the scale alone");
 
-            beginTest("Lanes too short to shade show the octaves, and the key's root as a band");
+            beginTest("Lanes too short to shade show the octaves alone");
             {
                 // Heights where a semitone is 3 px and 2 px
                 const float semitones = 1.0f / makeNotesLayout(axis.getPitchRange(), 1.0f).noteHeight;
@@ -1575,23 +1554,21 @@ public:
                     }
                     // The overlays by their alpha, over nothing; the lines are opaque
                     const auto octaveLine = first.getBackground().overlaidWith(Colors::Timeline::trackGridTickColors[1]);
-                    const auto light = Colors::Timeline::lightLane.getAlpha(), root = Colors::Timeline::rootLane.getAlpha();
+                    const auto dark = Colors::Timeline::darkLane.getAlpha(), root = Colors::Timeline::rootLane.getAlpha();
                     const auto count = [&](const Image& image, std::function<bool(Colour)> is) {
                         int n = 0;
                         for (int y = 0; y < image.getHeight(); ++y)
                             n += is(image.getPixelAt(width / 2, y));
                         return n;
                     };
-                    const auto isLight = [&](Colour c) { return c.getAlpha() == light; };
+                    const auto isDark = [&](Colour c) { return c.getAlpha() == dark; };
                     const auto isRoot = [&](Colour c) { return c.getAlpha() == root; };
                     const auto isOctaveLine = [&](Colour c) { return c == octaveLine; };
-                    expect(count(rows, isLight) > 0 && count(rows, isRoot) > 0 && count(rows, isOctaveLine) > 0,
+                    expect(count(rows, isDark) > 0 && count(rows, isRoot) > 0 && count(rows, isOctaveLine) > 0,
                            name + ", 3 px: rows shaded, the root's lighter, octave lines");
-                    expectEquals(count(octaves, isLight), 0, name + ", 2 px: no row shaded");
-                    expect(count(octaves, isRoot) > 0 && count(octaves, isOctaveLine) > 0,
-                           name + ", 2 px: the root's band and the octave lines");
-                    expectEquals(count(octaves, [&](Colour c) { return ! c.isTransparent() && ! isRoot(c) && ! isOctaveLine(c); }),
-                                 0, name + ", 2 px: nothing else");
+                    expect(count(octaves, isOctaveLine) > 0, name + ", 2 px: the octave lines");
+                    expectEquals(count(octaves, [&](Colour c) { return ! c.isTransparent() && ! isOctaveLine(c); }), 0,
+                                 name + ", 2 px: nothing else, no row shaded, not even the root's");
                 }
                 first.setSize(width, height);
             }

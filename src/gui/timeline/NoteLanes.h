@@ -55,7 +55,7 @@ struct LaneView
     None when the row has none, or they are too short to draw. */
 std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
 
-/** How a lane's row is shaded under a clip's notes: dark, light, or lighter still, the key's root. */
+/** How a lane's row is shaded under a clip's notes: darker, as the clip, or lighter, the key's root. */
 enum class LaneRow
 {
     dark,
@@ -70,8 +70,7 @@ LaneRow getLaneRow(int note, NoteLanes, const DetectedKey& key);
 
 /** The lanes across the repaint area, on `background`, for a clip in `key`. Rows tall enough are shaded
     by getLaneRow(), with a line where two rows alike meet, as the key blocks have between B and C and
-    between E and F; shorter, only the root's row is, a band at least a pixel tall. Either way a brighter
-    line goes under each C. */
+    between E and F; shorter rows are not. Either way a brighter line goes under each C. */
 void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, NoteLanes, const DetectedKey& key,
                     Colour background);
 

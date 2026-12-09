@@ -236,7 +236,7 @@ public:
             const auto tickOn = [](Colour c, size_t level) {
                 return c.overlaidWith(Colors::Timeline::trackGridTickColors[level]);
             };
-            const auto dark = background, light = background.overlaidWith(Colors::Timeline::lightLane),
+            const auto dark = background.overlaidWith(Colors::Timeline::darkLane), light = background,
                        root = background.overlaidWith(Colors::Timeline::rootLane);
             const auto lightLine = tickOn(light, 0), octaveLine = tickOn(background, 1);
             // Blended by the renderer, not by Colour: a unit or two apart
@@ -254,7 +254,7 @@ public:
             int lightRows = 0, rootRows = 0, darkRows = 0, lightLines = 0, octaveLines = 0, otherRows = 0;
             for (int y = 0; y < lanes.getHeight(); ++y) {
                 const auto c = lanes.getPixelAt(column, y);
-                const bool isLight = nearly(c, light), isRoot = nearly(c, root), isDark = c == dark;
+                const bool isLight = c == light, isRoot = nearly(c, root), isDark = nearly(c, dark);
                 lightRows += isLight;
                 rootRows += isRoot;
                 darkRows += isDark;
@@ -281,10 +281,10 @@ public:
                     if (beside == lightLine || beside == octaveLine) {
                         const size_t lineLevel = beside == lightLine ? 0 : 1;
                         blended += at != (tick.level > lineLevel ? tickOn(background, tick.level) : beside);
-                    } else if (beside == dark || nearly(beside, light) || nearly(beside, root)) {
+                    } else if (beside == light || nearly(beside, dark) || nearly(beside, root)) {
                         // The finest under the row's overlay, the others over it
-                        const auto overlay = beside == dark         ? Colours::transparentBlack
-                                             : nearly(beside, light) ? Colors::Timeline::lightLane
+                        const auto overlay = beside == light        ? Colours::transparentBlack
+                                             : nearly(beside, dark) ? Colors::Timeline::darkLane
                                                                     : Colors::Timeline::rootLane;
                         const auto expected = tick.level == 0 ? tickOn(background, 0).overlaidWith(overlay)
                                                               : tickOn(background, tick.level);

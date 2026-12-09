@@ -220,13 +220,19 @@ private:
             ++x;
         const auto background = clip->getBackground();
         const auto octaveLine = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+        // Blended by the renderer, not by Colour: a unit or two apart
+        const auto dark = background.overlaidWith(Colors::Timeline::darkLane);
+        const auto isDark = [&](Colour c) {
+            return std::abs(c.getRed() - dark.getRed()) <= 2 && std::abs(c.getGreen() - dark.getGreen()) <= 2
+                && std::abs(c.getBlue() - dark.getBlue()) <= 2;
+        };
         for (int y = notes.getY(); y < notes.getBottom(); ++y) {
             const auto c = image.getPixelAt(x, y);
             if (c == octaveLine)
                 rows.octaveLines.push_back(y);
             if (c != background)
                 rows.shadedRows.push_back(y);
-            if (y > notes.getY() && y < notes.getBottom() - 1 && (c == background) != (image.getPixelAt(x, y - 1) == background))
+            if (y > notes.getY() && y < notes.getBottom() - 1 && isDark(c) != isDark(image.getPixelAt(x, y - 1)))
                 rows.darkEdges.push_back(y);
         }
 

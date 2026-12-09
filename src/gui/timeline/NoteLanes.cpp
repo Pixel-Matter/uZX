@@ -96,8 +96,13 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
     const auto left = static_cast<float>(damage.getX()), right = static_cast<float>(damage.getRight());
     // Overlays, so the finest ticks of the timeline grid, under the lanes, show on every row
     const auto overlay = [](LaneRow row) {
-        return row == LaneRow::root ? Colors::Timeline::rootLane : Colors::Timeline::lightLane;
+        return row == LaneRow::root ? Colors::Timeline::rootLane : Colors::Timeline::darkLane;
     };
+
+    if (view.detail != LaneDetail::rows) {  // too short to shade: the octave lines alone
+        paintOctaveLines(g, view, axis, background);
+        return;
+    }
 
     std::optional<LaneRow> below;
     for (const auto& lane : axis.getLanes()) {
@@ -107,22 +112,14 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
         const int top = roundToInt(layout.normToY(lane.hi)), bottom = roundToInt(layout.normToY(lane.lo));
         if (bottom < damage.getY() || top > damage.getBottom())
             continue;
-        if (view.detail != LaneDetail::rows) {
-            // Too short to shade: the root's row alone, a band of a pixel at least, so the key shows at any zoom
-            if (row == LaneRow::root) {
-                g.setColour(overlay(row));
-                g.fillRect(damage.getX(), jmin(top, bottom - 1), damage.getWidth(), jmax(1, bottom - top));
-            }
-            continue;
-        }
-        if (row != LaneRow::dark) {
+        if (row != LaneRow::light) {
             g.setColour(overlay(row));
             g.fillRect(damage.getX(), top, damage.getWidth(), bottom - top);
         }
         // Rows alike are parted by a line under the upper one, as the keys B and C, or E and F, are; others
         // by their shades. Opaque, the finest ticks' colour on that row: one under it shows no brighter dot.
         if (likeBelow) {
-            const auto shade = row == LaneRow::dark ? background : background.overlaidWith(overlay(row));
+            const auto shade = row == LaneRow::light ? background : background.overlaidWith(overlay(row));
             g.setColour(shade.overlaidWith(Colors::Timeline::trackGridTickColors[0]));
             g.drawHorizontalLine(bottom, left, right);
         }

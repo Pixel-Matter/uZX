@@ -1338,11 +1338,11 @@ public:
                 }
                 expectGreaterThan(octaveLines, 0);
                 expect(namedRows > 0 && namedRows < 20, "one name an octave");
-                // A name ends just above an octave's line, the one under C: what it names is that C. One cut
-                // by the bottom edge has its line past it.
+                // A name ends just above an octave's line, the one under C: what it names is that C. None is
+                // cut by the bottom edge, past which its line would be.
                 int namesEnded = 0;
-                for (int y = 0; y + 1 < height; ++y)
-                    if (nameRows[(size_t) y] && ! nameRows[(size_t) y + 1]) {
+                for (int y = 0; y < height; ++y)
+                    if (nameRows[(size_t) y] && (y + 1 == height || ! nameRows[(size_t) y + 1])) {
                         bool onLine = false;
                         for (int below = y; below <= jmin(height - 1, y + 4); ++below)
                             onLine = onLine || lineRows[(size_t) below];

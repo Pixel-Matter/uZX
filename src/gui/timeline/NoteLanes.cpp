@@ -120,8 +120,9 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
             // The name hangs above the lane's bottom boundary and overflows the lane.
             const Rectangle<float> name(laneLabelGap, layout.normToY(lane.lo) - octaveLabelHeight,
                                         width - laneLabelGap, octaveLabelHeight);
-            // One cut by the top edge reads as dashes
-            if (lane.note % 12 == 0 && name.getY() >= 0.0f && damage.intersects(name))
+            // One cut by an edge reads as dashes; past the bottom one, its line is out of view too
+            if (lane.note % 12 == 0 && name.getY() >= 0.0f && name.getBottom() <= layout.height
+                && damage.intersects(name))
                 g.drawText(lane.label, name, Justification::bottomLeft, false);
         }
         return;

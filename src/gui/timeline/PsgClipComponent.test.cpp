@@ -1157,7 +1157,7 @@ public:
             expectGreaterThan(lines, 10, "a line for every lane");
             expectEquals(broken, 0, "the same from edge to edge");
 
-            beginTest("Piano Keys: a keyboard beside the lanes, the key's notes named on it");
+            beginTest("Piano Keys: a keyboard beside the lanes, its white keys named, whatever the clip's key");
             constexpr int keysWidth = EditViewState::pianoKeysWidth;
             const auto background = Colours::black;
             const auto paintKeys = [&](NoteKeys mode, int height) {
@@ -1169,11 +1169,21 @@ public:
                 }
                 return keysImage;
             };
+            const auto sameImage = [](const Image& a, const Image& b) {
+                for (int y = 0; y < a.getHeight(); ++y)
+                    for (int x = 0; x < a.getWidth(); ++x)
+                        if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                            return false;
+                return a.getBounds() == b.getBounds();
+            };
+            clip->chooseKey({Scale::Tonic(0), false});
+            const auto cMajorKeys = paintKeys(NoteKeys::piano, 300), cMajorBlocks = paintKeys(NoteKeys::blocks, 300);
             clip->chooseKey({Scale::Tonic(4), true});  // E minor: F# is its one black key, F is out
             const auto keys = paintKeys(NoteKeys::piano, 300), blocks = paintKeys(NoteKeys::blocks, 300);
-            clip->chooseKey({Scale::Tonic(6), true});  // F# minor, in a row that names tonics only without keys
+            expect(sameImage(keys, cMajorKeys) && sameImage(blocks, cMajorBlocks),
+                   "the column is the same for an E minor clip as for a C major one: F named, F# not");
             // Lanes ~6.7 px: keys, but too short to name them all
-            const auto tonicKeys = paintKeys(NoteKeys::piano, 100), tonicBlocks = paintKeys(NoteKeys::blocks, 100);
+            const auto shortKeys = paintKeys(NoteKeys::piano, 100), shortBlocks = paintKeys(NoteKeys::blocks, 100);
 
             // A row's key colour is what the black keys' width shows besides a name, which is
             // neither black nor white on either key. A key is named when light pixels are on it,
@@ -1183,7 +1193,7 @@ public:
             struct KeysRead
             {
                 int named[2] = {}, unnamed[2] = {};
-                bool whiteNameLeftOfBlackKeys = false, blackNameAtLeftEnd = false;
+                bool whiteNameLeftOfBlackKeys = false;
             };
             const auto readKeys = [](const Image& keysImage) {
                 const auto colourAt = [&](int y) {
@@ -1204,7 +1214,6 @@ public:
                             const float brightness = keysImage.getPixelAt(x, y).getBrightness();
                             if (colour == black) {
                                 hasName = hasName || (x < 18 && brightness > 0.4f);
-                                read.blackNameAtLeftEnd = read.blackNameAtLeftEnd || (x < 2 && brightness > 0.4f);
                             } else if (x < 18) {
                                 read.whiteNameLeftOfBlackKeys = read.whiteNameLeftOfBlackKeys || brightness < 0.6f;
                             } else {
@@ -1219,14 +1228,31 @@ public:
 
             expectEquals(keys.getWidth(), 40, "the keys' width is the column's");
             const auto read = readKeys(keys);
-            expect(read.named[white] > 0 && read.named[black] > 0, "the key's notes are named, F# on its black key");
-            expect(read.unnamed[white] > 0 && read.unnamed[black] > 0, "notes out of the key, F and C#, stay unnamed");
+            expect(read.named[white] >= 7 && read.unnamed[white] == 0, "every white key is named");
+            expect(read.named[black] == 0 && read.unnamed[black] >= 5, "no black key is");
             expect(! read.whiteNameLeftOfBlackKeys, "a white key's name sits right of the black keys");
-            expect(read.blackNameAtLeftEnd, "a black key's name starts at the key's left end");
 
-            const auto tonicRead = readKeys(tonicKeys);
-            expect(tonicRead.unnamed[black] > 0 && tonicRead.unnamed[white] > 0, "the keys are drawn");
-            expect(tonicRead.named[black] == 0 && tonicRead.named[white] == 0,
+            // A name's darkest pixel, on its lane right of the black keys: each C's is the darkest
+            const auto layout300 = makeLaneView(axis, 300.0f)->layout;
+            float cInk = 1.0f, otherInk = 0.0f;
+            for (const auto& lane : axis.getLanes()) {
+                const int top = roundToInt(layout300.normToY(lane.hi)), bottom = roundToInt(layout300.normToY(lane.lo));
+                if (top < 0 || bottom >= keys.getHeight() || MidiMessage::isMidiNoteBlack(lane.note))
+                    continue;
+                float darkest = 1.0f;
+                for (int y = top + 1; y < bottom; ++y)
+                    for (int x = 24; x < keysWidth; ++x)
+                        darkest = jmin(darkest, keys.getPixelAt(x, y).getBrightness());
+                if (lane.note % 12 == 0)
+                    cInk = jmin(cInk, darkest);
+                else
+                    otherInk = jmax(otherInk, darkest);
+            }
+            expectLessThan(cInk, otherInk - 0.1f, "each C is named more boldly than the other white keys");
+
+            const auto shortRead = readKeys(shortKeys);
+            expect(shortRead.unnamed[black] > 0 && shortRead.unnamed[white] > 0, "the keys are drawn");
+            expect(shortRead.named[black] == 0 && shortRead.named[white] == 0,
                    "on the keys, a row too short to name every lane names none");
 
             beginTest("Key Blocks: a block for each lane, as wide as the column and as tall as the lane");
@@ -1277,15 +1303,19 @@ public:
                 expectEquals(blocksRead.named[white], read.named[white]);
                 expectEquals(blocksRead.unnamed[black], read.unnamed[black], "and no others");
                 expectEquals(blocksRead.unnamed[white], read.unnamed[white]);
-                const auto shortRead = readKeys(tonicBlocks);
-                expect(shortRead.unnamed[black] > 0 && shortRead.unnamed[white] > 0, "short blocks are drawn");
-                expect(shortRead.named[black] == 0 && shortRead.named[white] == 0, "and unnamed");
+                const auto shortBlocksRead = readKeys(shortBlocks);
+                expect(shortBlocksRead.unnamed[black] > 0 && shortBlocksRead.unnamed[white] > 0,
+                       "short blocks are drawn");
+                expect(shortBlocksRead.named[black] == 0 && shortBlocksRead.named[white] == 0, "and unnamed");
             }
 
-            beginTest("Keys too short to tell apart: the clip's octave lines cross the column, the tonics named");
+            beginTest("Keys too short to tell apart: the clip's octave lines cross the column, each C named on it");
             for (const auto mode : {NoteKeys::piano, NoteKeys::blocks}) {
                 constexpr int height = 40;  // lanes ~2.7 px
                 const auto column = paintKeys(mode, height);
+                clip->chooseKey({Scale::Tonic(0), false});
+                expect(sameImage(column, paintKeys(mode, height)), "the same in C major as in E minor");
+                clip->chooseKey({Scale::Tonic(4), true});
                 component.setSize(500, height);
                 Image clipLanes(Image::ARGB, 500, height, true);
                 {
@@ -1295,9 +1325,11 @@ public:
                 const auto line = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
                 const auto clipLine = component.getBackground().overlaidWith(Colors::Timeline::trackGridTickColors[1]);
                 int octaveLines = 0, namedRows = 0;
+                std::vector<bool> lineRows, nameRows;
                 for (int y = 0; y < height; ++y) {
                     const bool onClip = clipLanes.getPixelAt(250, y) == clipLine;
                     octaveLines += onClip;
+                    lineRows.push_back(onClip);
                     expect(clipLanes.getPixelAt(250, y).isTransparent() || onClip, "the clip draws octave lines alone");
                     // Names stand at the column's left: its right end shows the lines alone, where keys would be
                     const auto atRight = column.getPixelAt(keysWidth - 1, y);
@@ -1307,9 +1339,22 @@ public:
                     for (int x = 0; x < keysWidth; ++x)
                         named = named || (column.getPixelAt(x, y) != line && ! column.getPixelAt(x, y).isTransparent());
                     namedRows += named;
+                    nameRows.push_back(named);
                 }
                 expectGreaterThan(octaveLines, 0);
                 expect(namedRows > 0 && namedRows < 20, "one name an octave");
+                // A name ends just above an octave's line, the one under C: what it names is that C. One cut
+                // by the bottom edge has its line past it.
+                int namesEnded = 0;
+                for (int y = 0; y + 1 < height; ++y)
+                    if (nameRows[(size_t) y] && ! nameRows[(size_t) y + 1]) {
+                        bool onLine = false;
+                        for (int below = y; below <= jmin(height - 1, y + 4); ++below)
+                            onLine = onLine || lineRows[(size_t) below];
+                        expect(onLine, "the name ending at row " + String(y) + " sits on an octave line");
+                        ++namesEnded;
+                    }
+                expectGreaterThan(namesEnded, 0);
             }
 
             beginTest("The Keys menu has the three modes, the current one ticked, and sets the one chosen");
@@ -1342,9 +1387,9 @@ public:
         beginTest("Level of detail follows the lane height");
         auto detail = [](float height) { const auto d = getLaneDetail(height); return std::pair{d.lines, d.labels}; };
         expect(detail(12.0f) == std::pair{LaneDetail::All, LaneDetail::All});
-        expect(detail(7.0f) == std::pair{LaneDetail::All, LaneDetail::Tonic});
-        expect(detail(3.0f) == std::pair{LaneDetail::Tonic, LaneDetail::Tonic}, "too short for a line per lane");
-        expect(detail(0.5f) == std::pair{LaneDetail::Tonic, LaneDetail::None});
+        expect(detail(7.0f) == std::pair{LaneDetail::All, LaneDetail::Octave});
+        expect(detail(3.0f) == std::pair{LaneDetail::Octave, LaneDetail::Octave}, "too short for a line per lane");
+        expect(detail(0.5f) == std::pair{LaneDetail::Octave, LaneDetail::None});
         expect(detail(0.1f) == std::pair{LaneDetail::None, LaneDetail::None});
     }
 

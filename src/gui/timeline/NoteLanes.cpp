@@ -11,10 +11,10 @@ namespace {
 
 // A line under every lane needs a few pixels, names about a line of small text. When a single
 // lane is too short, one per octave can still be shown, down to a few pixels an octave: the line
-// under each C, and the tonic's name. Keys need lanes tall enough to tell apart.
+// under each C, and C's name. Keys need lanes tall enough to tell apart.
 constexpr float minLaneHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f, minKeyHeight = 4.0f;
 
-// A piano's black key holds a sharp's name, C#4; right of it, a white key holds its own.
+// Right of a piano's black keys, a white key holds its name, C4.
 constexpr float blackKeyWidth = 22.0f, keyNameGap = 2.0f;
 constexpr float laneLabelGap = 3.0f;
 
@@ -45,27 +45,14 @@ void paintKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayou
     }
 }
 
-/** A lane's place among the key's notes: the tonic is degree 0. Without a key, C major's. */
-struct KeyDegrees
-{
-    explicit KeyDegrees(const std::optional<LaneKey>& key)
-        : tonic(key ? key->tonic : 0), scale(key ? key->scale : Scale::ScaleType(Scale::ScaleType::IonianOrMajor)) {}
-
-    int of(int note) const { return ((note - tonic) % 12 + 12) % 12; }
-    bool isInKey(int note) const { return scale.isIntervalInScale(of(note)); }
-
-    int tonic;
-    Scale scale;
-};
-
-constexpr float tonicLabelHeight = 10.0f;
+constexpr float octaveLabelHeight = 10.0f;
 
 }  // namespace
 
 LaneDetail getLaneDetail(float noteHeight) {
     auto level = [noteHeight](float minLane, float minOctave) {
         return noteHeight >= minLane             ? LaneDetail::All
-               : noteHeight * 12.0f >= minOctave ? LaneDetail::Tonic
+               : noteHeight * 12.0f >= minOctave ? LaneDetail::Octave
                                                  : LaneDetail::None;
     };
     return {level(minLaneHeight, minOctaveHeight), level(minLabelHeight, minLabelHeight)};
@@ -119,12 +106,11 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
 void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, NoteKeys keys, float width,
                    Colour background) {
     const auto& layout = view.layout;
-    const KeyDegrees degrees(axis.getKey());
     const auto damage = g.getClipBounds().toFloat();
 
     if (layout.noteHeight < minKeyHeight) {
-        // No keys: the lines the clips draw at this height go on across the column, and over them
-        // each octave's tonic is named.
+        // No keys: the lines the clips draw at this height go on across the column, and on each, the
+        // line under C, its C is named.
         paintNoteLanes(g, view, axis, std::nullopt, background);
         if (view.detail.labels == LaneDetail::None)
             return;
@@ -132,35 +118,30 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
         g.setColour(Colors::Theme::light.withAlpha(0.45f));
         for (const auto& lane : axis.getLanes()) {
             // The name hangs above the lane's bottom boundary and overflows the lane.
-            const Rectangle<float> name(laneLabelGap, layout.normToY(lane.lo) - tonicLabelHeight,
-                                        width - laneLabelGap, tonicLabelHeight);
+            const Rectangle<float> name(laneLabelGap, layout.normToY(lane.lo) - octaveLabelHeight,
+                                        width - laneLabelGap, octaveLabelHeight);
             // One cut by the top edge reads as dashes
-            if (degrees.of(lane.note) == 0 && name.getY() >= 0.0f && damage.intersects(name))
+            if (lane.note % 12 == 0 && name.getY() >= 0.0f && damage.intersects(name))
                 g.drawText(lane.label, name, Justification::bottomLeft, false);
         }
         return;
     }
 
     paintKeys(g, axis.getLanes(), layout, width, keys == NoteKeys::piano ? blackKeyWidth : width);
-    // A tonic's name alone would spill over the keys around it, which show where C is anyway.
+    // A C's name alone would spill over the keys around it, which show where C is anyway.
     if (view.detail.labels != LaneDetail::All)
         return;
 
-    // Only the key's notes are named, each on its own key: light on a black key, from its left end,
-    // dark on a white one, right of a piano's black keys.
+    // The white keys are named, each on its own key right of a piano's black keys, each C the boldest;
+    // the black keys are not. The names say which pitch a key is: the key a note plays in is its clip's.
+    constexpr float nameX = blackKeyWidth + keyNameGap;
     g.setFont(Font(FontOptions(jmin(11.0f, layout.noteHeight - 2.0f))));
     for (const auto& lane : axis.getLanes()) {
         const float top = layout.normToY(lane.hi), bottom = layout.normToY(lane.lo);
-        if (bottom < damage.getY() || top > damage.getBottom() || ! degrees.isInKey(lane.note))
+        if (bottom < damage.getY() || top > damage.getBottom() || MidiMessage::isMidiNoteBlack(lane.note))
             continue;
-
-        const bool onBlackKey = MidiMessage::isMidiNoteBlack(lane.note);
-        const float nameX = onBlackKey ? 0.0f : blackKeyWidth + keyNameGap;
-        g.setColour((onBlackKey ? Colors::Theme::light : Colors::Theme::dark)
-                        .withAlpha(degrees.of(lane.note) == 0 ? 0.8f : 0.45f));
-        g.drawText(lane.label,
-                   Rectangle<float>(nameX, top, width - nameX, bottom - top),
-                   Justification::centredLeft,
+        g.setColour(Colors::Theme::dark.withAlpha(lane.note % 12 == 0 ? 0.8f : 0.45f));
+        g.drawText(lane.label, Rectangle<float>(nameX, top, width - nameX, bottom - top), Justification::centredLeft,
                    false);
     }
 }

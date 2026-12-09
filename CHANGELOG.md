@@ -14,6 +14,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **Notes** and **Registers**, in a PSG clip's right-click menu, switch the whole track: every PSG clip on it shows the same view. A project saved before gives each track the view of its first PSG clip
 - The keys stand in a column of their own, between the track header and the timeline, where the piano keys and the lanes' names covered the first notes in view of every clip. The lanes cross the whole clip, and the ruler, playhead and clips start after the column
 - **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. Right-click the column for the same choices and **Note Lanes**. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen
+- The keys name the white keys, every C darker, the same in any key; the black keys have no names. In a row too short for keys, each C is named on its octave line
 - The keys are shown with **Note Lanes** on or off. In a row too short for keys, the clips' octave lines go on across the column
 
 ### MIDI to PSG

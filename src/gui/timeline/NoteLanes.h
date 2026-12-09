@@ -24,7 +24,7 @@ struct LaneDetail
     enum Level
     {
         None,
-        Tonic,
+        Octave,  // C's: its line, its name
         All
     };
     Level lines = None;
@@ -63,9 +63,9 @@ std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
 void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, std::optional<int> tonic, Colour background);
 
 /** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
-    each as wide as the column and as tall as its lane. The key's notes are named on their keys, C major's
-    without a key. Keys too short to tell apart leave, on `background`, the lanes' octave lines as
-    paintNoteLanes() draws them, and each octave's tonic named. */
+    each as wide as the column and as tall as its lane. The white keys are named on their keys, in any
+    key. Keys too short to tell apart leave, on `background`, the lanes' octave lines as paintNoteLanes()
+    draws them, each C named on its line. */
 void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, float width, Colour background);
 
 /** The keys' modes, the current one ticked: View > Keys. */

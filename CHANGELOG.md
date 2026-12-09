@@ -5,7 +5,8 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ## [Unreleased]
 
 ### Projects
-- A project has a tuning and a key of its own, equal temperament in C major until set. Studio's transport bar shows them at its left end: click **tuning** or **key** to pick another. A just intonation is built on the key's tonic
+- A project has a tuning and a key of its own, equal temperament in C major until set. Studio's transport bar shows them in two boxes at its left end, each as wide as its name: click one to pick another. A just intonation is built on the key's tonic
+- Studio: the automation **Read** and **Write** buttons are two square icon buttons, without their caption, so the whole transport bar fits a 1440 px wide window
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
 
 ### Notes view

@@ -110,11 +110,9 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     if (options_.showRecord)
         addAndMakeVisible(recordButton_);
     if (options_.showProjectTuning)
-        for (auto* c : std::initializer_list<Component*> {&tuningLabel_, &tuningUnitLabel_, &keyLabel_,
-                                                          &keyUnitLabel_})
+        for (auto* c : {&tuningLabel_, &keyLabel_})
             addAndMakeVisible(c);
     if (options_.showAutomation) {
-        addAndMakeVisible(automationLabel_);
         addAndMakeVisible(autoReadButton_);
         addAndMakeVisible(autoWriteButton_);
     }
@@ -155,8 +153,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     }
 
     if (options_.showAutomation) {
-        for (auto* button : {&autoReadButton_, &autoWriteButton_})
-            button->setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
+        autoReadButton_.setTooltip("Read automation: parameters follow their automation curves during playback");
+        autoWriteButton_.setTooltip("Write automation: control movements are recorded as automation");
         autoReadButton_.setClickingTogglesState(true);
         autoReadButton_.onClick = [this] {
             auto& arm = edit_.getAutomationRecordManager();
@@ -169,7 +167,6 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
             auto& arm = edit_.getAutomationRecordManager();
             arm.setWritingAutomation(!arm.isWritingAutomation());
         };
-
     }
 
     loopButton_.setToggleState(transport_.looping, dontSendNotification);
@@ -201,8 +198,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     readoutLookAndFeel_.setupReadoutLabel(keyLabel_);
     readoutLookAndFeel_.setupReadoutLabel(transportReadout_);
     // Values end at their units, on their right; the position's label is on its left
-    for (auto* value : std::initializer_list<Label*> {&tuningLabel_, &keyLabel_, &bpmControl_, &fpsLabel_, &fpbControl_,
-                                                      &divControl_, &timeSigLabel_})
+    for (auto* value : std::initializer_list<Label*> {&bpmControl_, &fpsLabel_, &fpbControl_, &divControl_,
+                                                      &timeSigLabel_})
         value->setJustificationType(Justification::right);
 
     // Editing the position box seeks the transport.
@@ -214,10 +211,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
 
     // Unit and prefix labels: small and grey, so the values and the buttons stand out
     struct { Label& label; const char* text; } units[] = {
-        { tuningUnitLabel_, "tuning" }, { keyUnitLabel_, "key" },
         { bpmUnitLabel_, "bpm" }, { fpsUnitLabel_, "fps" }, { fpbUnitLabel_, "fpb" },
         { divUnitLabel_, "groove" }, { sigUnitLabel_, "sig" }, { posLabel_, "pos" },
-        { automationLabel_, "Automation" },
     };
     for (auto& u : units) {
         u.label.setText(u.text, dontSendNotification);
@@ -228,22 +223,26 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
 
     // Each value and its unit say what the value is and how to change it: nothing else shows they can be.
     // A screen reader reads the value as the label's title, then what it is, then the tooltip as help.
-    struct { Label& value; Label& unit; const char* what; const char* tip; } tips[] = {
-        { tuningLabel_, tuningUnitLabel_, "Project tuning",
+    // The tuning and the key have no unit: their tooltips alone name them.
+    struct { Label& value; Label* unit; const char* what; const char* tip; } tips[] = {
+        { tuningLabel_, nullptr, "Project tuning",
           "The project's tuning, which MIDI to PSG plays unless it has its own preset: click to pick another" },
-        { keyLabel_, keyUnitLabel_, "Project key",
+        { keyLabel_, nullptr, "Project key",
           "The project's key; a just intonation is built on its tonic: click to pick another" },
-        { bpmControl_, bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
-        { fpsLabel_, fpsUnitLabel_, "Frame rate", "Frames per second: click to pick another rate" },
-        { fpbControl_, fpbUnitLabel_, "Frames per beat", "Frames per beat: click to type another, from 4 to 150" },
-        { divControl_, divUnitLabel_, "Groove", "Frames in each group of a beat, such as 6 6 6 6: click to type your own" },
-        { timeSigLabel_, sigUnitLabel_, "Time signature", "Time signature: click to type another, such as 3/4 or 6/8" },
-        { transportReadout_, posLabel_, "Position", "Playhead position: click to type one and jump there" },
+        { bpmControl_, &bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
+        { fpsLabel_, &fpsUnitLabel_, "Frame rate", "Frames per second: click to pick another rate" },
+        { fpbControl_, &fpbUnitLabel_, "Frames per beat", "Frames per beat: click to type another, from 4 to 150" },
+        { divControl_, &divUnitLabel_, "Groove",
+          "Frames in each group of a beat, such as 6 6 6 6: click to type your own" },
+        { timeSigLabel_, &sigUnitLabel_, "Time signature",
+          "Time signature: click to type another, such as 3/4 or 6/8" },
+        { transportReadout_, &posLabel_, "Position", "Playhead position: click to type one and jump there" },
     };
     for (auto& t : tips) {
         t.value.setDescription(t.what);
         t.value.setTooltip(t.tip);
-        t.unit.setTooltip(t.tip);
+        if (t.unit != nullptr)
+            t.unit->setTooltip(t.tip);
     }
     masterVolumeSlider_.setTitle("Master volume");
 
@@ -262,7 +261,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     if (options_.readoutsNeedClips && ! Helpers::hasClips(edit_))
         for (auto& t : tips) {
             t.value.setVisible(false);
-            t.unit.setVisible(false);
+            if (t.unit != nullptr)
+                t.unit->setVisible(false);
         }
 }
 
@@ -327,10 +327,12 @@ void TransportBar::resized() {
         alignBaseline(unit, value);
     };
 
-    // First from the left, so the first to go where the bar is too narrow: it is set once for a project
+    // First from the left, so the first to go where the bar is too narrow: it is set once for a project.
+    // No unit follows them, so each is as wide as its text, from "12TET" to "PT #0 (3.3)"
     if (options_.showProjectTuning) {
-        placeReadout(tuningLabel_, w * 4, tuningUnitLabel_, readoutGap);    // "PT #0 (3.3)"
-        placeReadout(keyLabel_, w * 7 / 2, keyUnitLabel_, groupGap);        // "G♯ minor"
+        auto fitted = [&](Label& value) { return textWidth(value) + value.getBorderSize().getLeftAndRight(); };
+        place(tuningLabel_, fitted(tuningLabel_), readoutGap);
+        place(keyLabel_, fitted(keyLabel_), groupGap);
     }
     placeReadout(bpmControl_, w * 3, bpmUnitLabel_, readoutGap);
     placeReadout(fpsLabel_, w * 2, fpsUnitLabel_, readoutGap);
@@ -354,9 +356,8 @@ void TransportBar::resized() {
 
     if (options_.showAutomation) {
         x += groupGap;
-        place(automationLabel_, textWidth(automationLabel_), labelGap);
-        place(autoReadButton_, w * 2, buttonGap);
-        place(autoWriteButton_, w * 2, 0);
+        placeButton(autoReadButton_, buttonGap);
+        placeButton(autoWriteButton_, 0);
     }
 
     // The transport buttons sit in the middle of the whole bar. Where the block doesn't fit there, it moves
@@ -519,6 +520,7 @@ void TransportBar::updateTuningLabels() {
     const auto tuning = Helpers::getProjectTuning(edit_);
     tuningLabel_.setText(tuning.getLabel(), dontSendNotification);
     keyLabel_.setText(tuning.getKeyName(), dontSendNotification);
+    resized();  // the two are as wide as their text
 }
 
 void TransportBar::showTuningMenu() {

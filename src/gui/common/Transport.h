@@ -126,14 +126,15 @@ private:
     IconButton recordButton_    { "Record", Icons::record() },
                loopButton_      { "Loop", Icons::loop() };  // lit while looping
     FollowButton followButton_  { "Follow", Icons::followScroll() };
-    TextButton autoReadButton_  { "Read" },
-               autoWriteButton_ { "Write" };
+    IconButton autoReadButton_  { "Read", Icons::automationRead() },    // lit while on, as Loop
+               autoWriteButton_ { "Write", Icons::automationWrite() };  // red while on
 
     // Readouts: a value box and its unit label, laid out with the transport buttons in the middle as
-    //   [ 12TET ] tuning  [ C major ] key   [ 125.00 ] bpm  [ 50 ] fps  [ 24 ] fpb  [ 6 6 6 6 ] groove
-    //   [ 4/4 ] sig   (buttons)   pos [ 5.2.12 ]
-    MenuReadout tuningLabel_, keyLabel_;  // the project's tuning and key; each opens a popup of its choices
-    Label tuningUnitLabel_, keyUnitLabel_;
+    //   [ 12TET ]  [ C major ]   [ 125.00 ] bpm  [ 50 ] fps  [ 24 ] fpb  [ 6 6 6 6 ] groove  [ 4/4 ] sig
+    //   (buttons)   pos [ 5.2.12 ]   (automation read, write)
+    // The project's tuning and key name themselves, so they have no unit and are as wide as their text;
+    // each opens a popup of its choices
+    MenuReadout tuningLabel_, keyLabel_;
     EditableReadout bpmControl_;
     EditableReadout fpbControl_;
     MenuReadout fpsLabel_;  // opens a popup of allowed rates
@@ -143,7 +144,6 @@ private:
 
     Label posLabel_;          // "pos" prefix, left of the editable position box
     Label transportReadout_;  // editable timecode; committing it seeks the transport
-    Label automationLabel_;
     te::TimePosition lastPosition_ {te::TimePosition::fromSeconds(-1.0)};
 
     void changeListenerCallback(ChangeBroadcaster*) override;

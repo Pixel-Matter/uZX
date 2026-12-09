@@ -232,9 +232,9 @@ public:
             IconButton* read = nullptr;
             IconButton* write = nullptr;
             for (auto* child : bar.getChildren()) {
-                if (child->getName() == "Read")
+                if (child->getName() == "Automation Read")
                     read = dynamic_cast<IconButton*>(child);
-                if (child->getName() == "Write")
+                if (child->getName() == "Automation Write")
                     write = dynamic_cast<IconButton*>(child);
                 if (auto* label = dynamic_cast<Label*>(child))
                     expect(label->getText() != "Automation", "no caption");
@@ -276,7 +276,7 @@ public:
             TransportBar player(viewState, {.showRecord = false, .showAutomation = false, .showProjectTuning = false});
             int menus = 0;
             for (auto* child : player.getChildren()) {
-                expect(child->getName() != "Read" && child->getName() != "Write", "nor automation to read or write");
+                expect(! child->getName().startsWith("Automation"), "nor automation to read or write");
                 menus += dynamic_cast<MenuReadout*>(child) != nullptr ? 1 : 0;
             }
             expectEquals(menus, 1, "the frame rate only");

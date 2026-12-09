@@ -126,8 +126,8 @@ private:
     IconButton recordButton_    { "Record", Icons::record() },
                loopButton_      { "Loop", Icons::loop() };  // lit while looping
     FollowButton followButton_  { "Follow", Icons::followScroll() };
-    IconButton autoReadButton_  { "Read", Icons::automationRead() },    // lit while on, as Loop
-               autoWriteButton_ { "Write", Icons::automationWrite() };  // red while on
+    IconButton autoReadButton_  { "Automation Read", Icons::automationRead() },    // lit while on, as Loop
+               autoWriteButton_ { "Automation Write", Icons::automationWrite() };  // red while on
 
     // Readouts: a value box and its unit label, laid out with the transport buttons in the middle as
     //   [ 12TET ]  [ C major ]   [ 125.00 ] bpm  [ 50 ] fps  [ 24 ] fpb  [ 6 6 6 6 ] groove  [ 4/4 ] sig

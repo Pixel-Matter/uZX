@@ -163,8 +163,8 @@ public:
 
         beginTest("With a PSG clip shown as notes: as wide as the piano keys, or without them as the lanes' names");
         insertPsg(*tracks[1]);
-        expectEquals(view.getTrackKeysWidth(), 32);
-        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth() + 32);
+        expectEquals(view.getTrackKeysWidth(), 40);
+        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth() + 40);
         setPianoKeysShown(engine, false);
         expectEquals(view.getTrackKeysWidth(), 43);
         expectEquals(view.getTrackKeysWidth(), getNoteKeysWidth(engine));
@@ -177,12 +177,12 @@ public:
         TrackViewState::setPsgView(tracks[1]->state, PsgView::registers);
         expectEquals(view.getTrackKeysWidth(), 0, "registers have no pitch axis");
         insertPsg(*tracks[0]);
-        expectEquals(view.getTrackKeysWidth(), 32, "another track shows notes");
+        expectEquals(view.getTrackKeysWidth(), 40, "another track shows notes");
         TrackViewState::setPsgView(tracks[1]->state, PsgView::notes);
 
         beginTest("The Player has no track headers: its timeline starts after the keys");
         view.showAsPlayer(false, {});
-        expectEquals(view.getTimelineLeft(), 32);
+        expectEquals(view.getTimelineLeft(), 40);
         view.showAsPlayer(true, {VizOptions::Layout::scopes});
         expectEquals(view.getTimelineLeft(), 0, "the scopes alone: no notes, no keys");
 

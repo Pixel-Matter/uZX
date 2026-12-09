@@ -1203,7 +1203,7 @@ public:
                     const int colour = colourAt(y);
                     bool hasName = false;
                     for (; y < image.getHeight() && colourAt(y) == colour; ++y)
-                        for (int x = 0; x < 32 && colour != none; ++x) {
+                        for (int x = 0; x < 40 && colour != none; ++x) {
                             const float brightness = image.getPixelAt(x, y).getBrightness();
                             if (colour == black) {
                                 hasName = hasName || (x < 18 && brightness > 0.4f);
@@ -1220,7 +1220,7 @@ public:
                 return read;
             };
 
-            expectEquals(keys.getWidth(), 32, "the keys' width is the column's");
+            expectEquals(keys.getWidth(), 40, "the keys' width is the column's");
             const auto read = readKeys(keys);
             expect(read.named[white] > 0 && read.named[black] > 0, "the key's notes are named, F# on its black key");
             expect(read.unnamed[white] > 0 && read.unnamed[black] > 0, "notes out of the key, F and C#, stay unnamed");

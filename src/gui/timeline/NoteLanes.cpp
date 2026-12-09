@@ -18,7 +18,7 @@ constexpr auto pianoKeysSetting = "noteLanesAsPianoKeys";
 constexpr float minLaneHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f, minPianoKeyHeight = 4.0f;
 
 // A black key holds a sharp's name, C#4; right of it, a white key holds its own.
-constexpr float whiteKeyWidth = 32.0f, blackKeyWidth = 18.0f, keyNameGap = 2.0f;
+constexpr float whiteKeyWidth = 40.0f, blackKeyWidth = 22.0f, keyNameGap = 2.0f;
 constexpr float laneLabelGap = 3.0f, laneLabelWidth = 40.0f;
 
 /** A short keyboard, just enough to show the groups of two and three black keys that tell where
@@ -176,7 +176,7 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
                        Rectangle<float>(nameX, top, width - nameX, bottom - top),
                        Justification::centredLeft,
                        false);
-        } else if (isTonic) {
+        } else if (isTonic && bottom >= tonicLabelHeight) {  // one cut by the top edge reads as dashes
             g.setColour(Colors::Theme::light.withAlpha(0.45f));
             g.drawText(lane.label,
                        Rectangle<float>(labelX, bottom - tonicLabelHeight, width - labelX, tonicLabelHeight),

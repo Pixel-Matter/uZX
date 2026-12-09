@@ -241,7 +241,7 @@ private:
         const bool wereLanes = areNoteLanesShown(engine), wereKeys = arePianoKeysShown(engine);
         setNoteLanesShown(engine, true);
         setPianoKeysShown(engine, true);
-        constexpr int keysWidth = 32, namesWidth = 43;
+        constexpr int keysWidth = 40, namesWidth = 43;
 
         const auto expectKeysBesideLanes = [this](Component& view, const String& where) {
             const auto rows = readKeyRows(view);

@@ -1,5 +1,4 @@
 #include "EditState.h"
-#include "../gui/timeline/NoteLanes.h"
 #include "../models/EditUtilities.h"
 #include "../models/Ids.h"
 #include "../models/PsgClip.h"
@@ -548,6 +547,26 @@ bool EditViewState::shouldSnapPlayheadToGrid() const {
 int EditViewState::getTrackHeaderWidth() const {
     // clamped: older Player builds saved 0
     return showHeaders ? jlimit(minHeadersWidth, maxHeadersWidth, headersWidth.get()) : 0;
+}
+
+bool areNoteLanesShown(tracktion::Engine& engine) {
+    return engine.getPropertyStorage().getPropertiesFile().getBoolValue("showNoteLanes", true);
+}
+
+void setNoteLanesShown(tracktion::Engine& engine, bool shouldShow) {
+    engine.getPropertyStorage().getPropertiesFile().setValue("showNoteLanes", shouldShow);
+}
+
+bool arePianoKeysShown(tracktion::Engine& engine) {
+    return engine.getPropertyStorage().getPropertiesFile().getBoolValue("noteLanesAsPianoKeys", false);
+}
+
+void setPianoKeysShown(tracktion::Engine& engine, bool shouldShow) {
+    engine.getPropertyStorage().getPropertiesFile().setValue("noteLanesAsPianoKeys", shouldShow);
+}
+
+int getNoteKeysWidth(tracktion::Engine& engine) {
+    return arePianoKeysShown(engine) ? EditViewState::pianoKeysWidth : EditViewState::noteNamesWidth;
 }
 
 int EditViewState::getTrackKeysWidth() const {

@@ -225,14 +225,17 @@ int readEditFormatVersion(const File& editFile) {
 static void movePsgViewsToTracks(const ValueTree& tree) {
     for (auto child : tree) {
         if (te::TrackList::isTrack(child)) {
-            bool first = true;
+            bool first = true, registers = false;
             for (auto clip : child) {
                 if (! clip.hasType(IDs::PSGCLIP))
                     continue;
-                if (std::exchange(first, false) && static_cast<int>(clip[IDs::paintMode]) == 1)
-                    TrackViewState::setPsgView(child, TrackViewState::PsgView::registers);
+                if (std::exchange(first, false))
+                    registers = static_cast<int>(clip[IDs::paintMode]) == 1;
                 clip.removeProperty(IDs::paintMode, nullptr);
             }
+            // After the loop: setting the view may add the track's view state, a child of the one walked
+            if (registers)
+                TrackViewState::setPsgView(child, TrackViewState::PsgView::registers);
         }
         movePsgViewsToTracks(child);
     }

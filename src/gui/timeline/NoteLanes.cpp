@@ -9,17 +9,14 @@ namespace MoTool {
 
 namespace {
 
-constexpr auto noteLanesSetting = "showNoteLanes";
-constexpr auto pianoKeysSetting = "noteLanesAsPianoKeys";
-
 // A line under every lane needs a few pixels, names about a line of small text. When a single
 // lane is too short, one per octave can still be shown, down to a few pixels an octave: the line
 // under each C, and the tonic's name. Piano keys need lanes tall enough to tell apart.
 constexpr float minLaneHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f, minPianoKeyHeight = 4.0f;
 
 // A black key holds a sharp's name, C#4; right of it, a white key holds its own.
-constexpr float whiteKeyWidth = 40.0f, blackKeyWidth = 22.0f, keyNameGap = 2.0f;
-constexpr float laneLabelGap = 3.0f, laneLabelWidth = 40.0f;
+constexpr float whiteKeyWidth = EditViewState::pianoKeysWidth, blackKeyWidth = 22.0f, keyNameGap = 2.0f;
+constexpr float laneLabelGap = 3.0f;
 
 /** A short keyboard, just enough to show the groups of two and three black keys that tell where
     C is. Each lane is one key; white keys meet halfway along the black key between them, as on a
@@ -62,26 +59,6 @@ struct KeyDegrees
 constexpr float tonicLabelHeight = 10.0f;
 
 }  // namespace
-
-bool areNoteLanesShown(tracktion::Engine& engine) {
-    return engine.getPropertyStorage().getPropertiesFile().getBoolValue(noteLanesSetting, true);
-}
-
-void setNoteLanesShown(tracktion::Engine& engine, bool shouldShow) {
-    engine.getPropertyStorage().getPropertiesFile().setValue(noteLanesSetting, shouldShow);
-}
-
-bool arePianoKeysShown(tracktion::Engine& engine) {
-    return engine.getPropertyStorage().getPropertiesFile().getBoolValue(pianoKeysSetting, false);
-}
-
-void setPianoKeysShown(tracktion::Engine& engine, bool shouldShow) {
-    engine.getPropertyStorage().getPropertiesFile().setValue(pianoKeysSetting, shouldShow);
-}
-
-int getNoteKeysWidth(tracktion::Engine& engine) {
-    return roundToInt(arePianoKeysShown(engine) ? whiteKeyWidth : laneLabelGap + laneLabelWidth);
-}
 
 LaneDetail getLaneDetail(float noteHeight) {
     auto level = [noteHeight](float minLane, float minOctave) {

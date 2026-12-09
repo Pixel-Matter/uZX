@@ -305,6 +305,9 @@ public:
     }
 
     static constexpr int footerWidth = 264;  // the narrowest: an AY chip and a level meter, 8 apart and from each side
+    /** The keys column's widths: a piano key long enough for a note's name right of the black keys, or
+        without the keys a lane's name, C♯4, with a gap before it. */
+    static constexpr int pianoKeysWidth = 40, noteNamesWidth = 43;
 
     bool showHeaders = true;  // per app, not saved: the Player hides them
     bool showFooters = false;  // per app, not saved: the Player shows them
@@ -383,5 +386,20 @@ private:
 
     void valueTreePropertyChanged(ValueTree& v, const Identifier& id) override;
 };
+
+//==============================================================================
+/** Whether notes views draw note lanes (View > Note Lanes). An app setting rather than
+    an edit property: the Player opens every file into a fresh edit, where an edit property
+    would reset. The settings file broadcasts a change. */
+bool areNoteLanesShown(tracktion::Engine&);
+void setNoteLanesShown(tracktion::Engine&, bool shouldShow);
+
+/** Whether the note lanes get a piano keyboard beside them, where their names are otherwise
+    (View > Piano Keys). An app setting, like areNoteLanesShown(). */
+bool arePianoKeysShown(tracktion::Engine&);
+void setPianoKeysShown(tracktion::Engine&, bool shouldShow);
+
+/** The width of what stands beside the lanes: the piano keys, or without them the lanes' names. */
+int getNoteKeysWidth(tracktion::Engine&);
 
 }  // namespace MoTool

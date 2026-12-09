@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../../viewmodels/timeline/TrackPitchAxis.h"
+#include "../../controllers/EditState.h"
 #include "TimelineGrid.h"
 
 namespace MoTool {
@@ -31,20 +32,6 @@ struct LaneDetail
 };
 
 LaneDetail getLaneDetail(float noteHeight);
-
-/** Whether notes views draw note lanes (View > Note Lanes). An app setting rather than
-    an edit property: the Player opens every file into a fresh edit, where an edit property
-    would reset. The settings file broadcasts a change. */
-bool areNoteLanesShown(tracktion::Engine&);
-void setNoteLanesShown(tracktion::Engine&, bool shouldShow);
-
-/** Whether the note lanes get a piano keyboard beside them, where their names are otherwise
-    (View > Piano Keys). An app setting, like areNoteLanesShown(). */
-bool arePianoKeysShown(tracktion::Engine&);
-void setPianoKeysShown(tracktion::Engine&, bool shouldShow);
-
-/** The width of what stands beside the lanes: the piano keys, or without them the lanes' names. */
-int getNoteKeysWidth(tracktion::Engine&);
 
 /** Vertical mapping of a notes view: the row's pitch range over the height of its clips'
     bodies, and the height of one semitone. */

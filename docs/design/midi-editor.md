@@ -80,7 +80,7 @@ Separate editors win in general DAWs for reasons that are weaker here. A session
 
 ## The editor
 
-**Pitch axis.** One lane per MIDI key, all the same height, drawn as the Notes view of a PSG clip draws its lanes and as the row's column of piano keys draws its keys, and named by the tuning preset of the track's MIDI to PSG. The row's pitch range is the track's `getMidiVisibleProportion()` and `getMidiVerticalOffset()`, which `MidiClipComponent` reads already and Tracktion saves. Dragging on the piano keys moves the range as dragging the ruler moves time: up and down scrolls, sideways zooms.
+**Pitch axis.** One lane per MIDI key, all the same height, drawn as the Notes view of a PSG clip draws its lanes and as the row's column of piano keys draws its keys, and named by the tuning the track's MIDI to PSG plays: the project's, unless the plugin is set to its own preset. The row's pitch range is the track's `getMidiVisibleProportion()` and `getMidiVerticalOffset()`, which `MidiClipComponent` reads already and Tracktion saves. Dragging on the piano keys moves the range as dragging the ruler moves time: up and down scrolls, sideways zooms.
 
 **Time axis.** The timeline's own: its zoom, its grid and its snap interval. A note's start and length snap to the grid the ruler shows.
 

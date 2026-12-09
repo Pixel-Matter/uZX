@@ -1137,6 +1137,7 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
     rescaleAllMidiClipsToFit(*edit_);
     edit_->playInStopEnabled = true;
     migrateTimecodeDisplaySettings(*edit_);  // a new edit shows bars | beats | frames
+    EditFileOps::convertOlderEditFormat(*edit_);
     EditFileOps::stampEditFormatVersion(*edit_);
     useGlobalMasterVolume();
     edit_->getTransport().ensureContextAllocated();

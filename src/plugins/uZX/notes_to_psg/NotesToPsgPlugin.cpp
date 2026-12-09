@@ -1,5 +1,6 @@
 #include "NotesToPsgPlugin.h"
 #include "../aychip/AYPlugin.h"
+#include "../../../models/tuning/ProjectTuning.h"
 #include "../../../models/tuning/TuningRegistry.h"
 
 namespace MoTool::uZX {
@@ -53,8 +54,22 @@ void NotesToPsgPlugin::ChipWatcher::valueTreeChildOrderChanged(ValueTree& parent
         plugin.followChip();
 }
 
+void NotesToPsgPlugin::ProjectTuningWatcher::valueTreePropertyChanged(ValueTree& tree, const Identifier& id) {
+    if (tree == editState && Helpers::isProjectTuningProperty(id)
+        && plugin.staticParams.useProjectTuning.getStoredValue())
+        plugin.recreateTuningSystem();
+}
+
 //==============================================================================
 const char* NotesToPsgPlugin::xmlTypeName = "uzxmidi2psg";
+
+void NotesToPsgPlugin::keepPresetTunings(const ValueTree& tree) {
+    for (auto child : tree) {
+        if (child.hasType(te::IDs::PLUGIN) && child[te::IDs::type].toString() == xmlTypeName)
+            child.setProperty(IDs::useProjectTuning, false, nullptr);
+        keepPresetTunings(child);
+    }
+}
 
 NotesToPsgPlugin::NotesToPsgPlugin(te::PluginCreationInfo info)
     : MidiFxPluginBase<NotesToPsgMapper>(info, transformer)
@@ -65,6 +80,7 @@ NotesToPsgPlugin::NotesToPsgPlugin(te::PluginCreationInfo info)
 
     midiEffect.setBaseChannel(static_cast<int>(staticParams.baseMidiChannel.getStoredValue()));
     midiEffect.setChannelPans(channelPansOf(findChipAfter(state)));
+    recreateTuningSystem();  // as stored from the start: playback is not always the first to ask
 }
 
 NotesToPsgPlugin::~NotesToPsgPlugin() {
@@ -127,8 +143,9 @@ void NotesToPsgPlugin::valueTreePropertyChanged(ValueTree& v, const Identifier& 
     if (id == IDs::midiBase || id == IDs::midiChans) {
         staticParams.baseMidiChannel.forceUpdateOfCachedValue();
         updateParams();
-    } else if (id == IDs::tuningTable) {
+    } else if (id == IDs::tuningTable || id == IDs::useProjectTuning) {
         staticParams.tuningTable.forceUpdateOfCachedValue();
+        staticParams.useProjectTuning.forceUpdateOfCachedValue();
         recreateTuningSystem();
     }
     // else if (id == IDs::scaleType) {
@@ -143,6 +160,11 @@ void NotesToPsgPlugin::updateParams() {
 }
 
 void NotesToPsgPlugin::recreateTuningSystem() {
+    if (staticParams.useProjectTuning.getStoredValue()) {
+        setTuningSystem(Helpers::getProjectTuning(edit).makeTuningSystem(chipClock_));
+        return;
+    }
+
     // DBG("Recreating tuning system with index: " << tuningTableIndex0.get());
     auto builtinTable = staticParams.tuningTable.getStoredValue();
     // auto scaleType = staticParams.scaleType.getStoredValue();

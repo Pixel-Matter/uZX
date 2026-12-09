@@ -141,6 +141,10 @@ struct TuningFit
     float share = 0.0f;
 };
 
+/** The A4 a chosen tuning may have: within half an octave of 440 Hz. A stored value far outside is
+    a damaged or foreign one, and is not read. */
+inline constexpr double minTuningA4 = 300.0, maxTuningA4 = 600.0;
+
 /** The systems detection fits, simplest first: a just intonation has to beat 12TET. */
 inline constexpr TuningSystemEnum::Enum fittedSystems[] {
     TuningSystemEnum::EqualTemperament, TuningSystemEnum::Just5Limit, TuningSystemEnum::Just5LimitT45_64,

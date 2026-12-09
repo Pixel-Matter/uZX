@@ -11,18 +11,28 @@ namespace MoTool::uZX {
 //==============================================================================
 
 NotesToPsgPluginUI::TuningGroup::TuningGroup(NotesToPsgPluginUI& ui)
-    : binding(combo, ui.notesToPsgPlugin()->staticParams.tuningTable)
+    : plugin(*ui.notesToPsgPlugin())
+    , followProject(plugin, plugin.staticParams.useProjectTuning)
+    , binding(combo, plugin.staticParams.tuningTable)
 {
     label.setText("Tuning preset:", dontSendNotification);
     label.setJustificationType(Justification::centredLeft);
     label.setFont(Fonts::ui(Fonts::caption));
     label.setColour(Label::textColourId, Colors::Theme::textSecondary);
 
+    ui.addAndMakeVisible(followProject);
     ui.addAndMakeVisible(label);
     ui.addAndMakeVisible(combo);
+    update();
+}
+
+void NotesToPsgPluginUI::TuningGroup::update() {
+    combo.setEnabled(! plugin.staticParams.useProjectTuning.getStoredValue());
 }
 
 void NotesToPsgPluginUI::TuningGroup::resize(Rectangle<int>& r) {
+    followProject.setBounds(r.removeFromTop(itemHeight));
+    r.removeFromTop(spacing);
     label.setBounds(r.removeFromTop(itemHeight));
     // r.removeFromTop(spacing);
     combo.setBounds(r.removeFromTop(itemHeight));
@@ -124,7 +134,7 @@ NotesToPsgPluginUI::NotesToPsgPluginUI(tracktion::Plugin::Ptr pluginPtr)
     , tuningInfo(*this)
 {
     jassert(pluginPtr != nullptr);
-    setSize(192, 148);
+    setSize(192, 176);
     notesToPsgPlugin()->addChangeListener(this);
 }
 
@@ -162,6 +172,7 @@ void NotesToPsgPluginUI::resized() {
 
 void NotesToPsgPluginUI::changeListenerCallback(ChangeBroadcaster* source) {
     ignoreUnused(source);
+    tuning.update();
     tuningInfo.update();
 }
 

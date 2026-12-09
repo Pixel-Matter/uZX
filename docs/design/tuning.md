@@ -89,9 +89,10 @@ Everything is under `src/models/tuning/`; each class has an adjacent `*.test.cpp
 
 ### Where a tuning is used
 
-- **MIDI → PSG:** `NotesToPsgMapper` holds a `TuningSystem` and asks it for the period of every note (a `double`, so slides and pitch bend work).
+- **The project:** an edit has one tuning and key, `ProjectTuning` (`ProjectTuning.h`): a built-in tuning, an A4 for the computed ones, and a key whose tonic is also a just intonation's. It is what the project's notes mean where nothing closer says, and it is equal temperament at 440 Hz in C major until set. It has no chip clock, since tracks can run chips at different clocks: `makeTuningSystem(chipClock)` and `makePeriodGrid(chipClock)` work the periods out for the chip they play on. `Helpers::getProjectTuning` and `setProjectTuning` read and write it on the edit's root (`projectTuningTable`, `projectTuningA4`, `projectKeyTonic`, `projectKeyMinor`), undoably; a listener to the edit's state follows it with `Helpers::isProjectTuningProperty`. There is no tuning per track.
+- **MIDI → PSG:** `NotesToPsgMapper` holds a `TuningSystem` and asks it for the period of every note (a `double`, so slides and pitch bend work). `NotesToPsgPlugin` gives it the project's tuning at its chip's clock, and follows the project's changes, while its `useProjectTuning` is on, as in a new plugin; off, it gives its own preset, `tuningTable`. Edits saved before format 4 have the choice turned off when they open (`EditFileOps::convertOlderEditFormat`), so they sound as saved.
 - **μZX Tuning:** `TuningViewModel` builds a tuning from `TuningOptions` (table, system, tonic, scale, clock, A4) and feeds the grid, the preview player and CSV export.
-- **PSG clips:** the Notes view places periods on the pitch axis through the clip's tuning, `PsgClip::getTuning()`.
+- **PSG clips:** the Notes view places periods on the pitch axis through the clip's tuning, `PsgClip::getTuning()`. A clip's tuning is a fact about its data, detected or chosen for that clip, and the project's tuning does not change it.
 
 ### Detection on PSG clips
 
@@ -107,4 +108,4 @@ Clips that play together, such as the chips of a Turbo Sound set, are detected a
 
 ### Not there yet
 
-Open tasks are under **Tuning System** in [TODO.md](../TODO.md): an edit stores a built-in tuning by name only, so custom tables (for example a Vortex module's own) cannot be saved; there is no edit-wide tuning; envelope-period snapping is not done.
+Open tasks are under **Tuning System** in [TODO.md](../TODO.md): an edit stores a built-in tuning by name only, so custom tables (for example a Vortex module's own) cannot be saved; envelope-period snapping is not done.

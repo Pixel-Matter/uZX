@@ -39,6 +39,7 @@ set(SHARED_SOURCES
     models/tuning/AutoTuning.cpp
     models/tuning/TuningTable.cpp
     models/tuning/TuningDetector.cpp
+    models/tuning/ProjectTuning.cpp
 
     viewmodels/tuning/TuningPlayer.cpp
     viewmodels/tuning/MultitrackMidiPreview.cpp
@@ -158,6 +159,7 @@ set(TEST_SOURCES
     models/tuning/Ratios.test.cpp
     models/tuning/TuningTable.test.cpp
     models/tuning/TuningDetector.test.cpp
+    models/tuning/ProjectTuning.test.cpp
     models/tuning/EqualTemperamentTuning.test.cpp
     models/tuning/AutoTuning.test.cpp
     models/tuning/Scales.test.cpp

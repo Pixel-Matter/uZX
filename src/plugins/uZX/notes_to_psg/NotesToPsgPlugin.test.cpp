@@ -4,6 +4,7 @@
 
 #include "../aychip/AYPlugin.h"
 #include "../instrument/ChipInstrumentPlugin.h"
+#include "../../../models/tuning/ProjectTuning.h"
 #include "../../../util/TestHelpers.h"
 
 namespace MoTool::Tests {
@@ -51,6 +52,7 @@ public:
 
         beginTest("A tracker table keeps its periods and its own clock, and leaves the chip's alone");
         {
+            converter.staticParams.useProjectTuning.setStoredValue(false);  // the preset is what plays
             converter.staticParams.tuningTable.setStoredValue(BuiltinTuningType::CustomPT_0_PT);
             expectEquals(chip.staticParams.chipClock.getStoredValue(), 1.75);
             expectEquals(converter.getTuningSystem().getClockFrequency(), 1625000.0);
@@ -58,6 +60,7 @@ public:
             chip.staticParams.chipClock.setStoredValue(2.0);
             expectEquals(a4Period(), period);
             converter.staticParams.tuningTable.setStoredValue(BuiltinTuningType::EqualTemperament);
+            converter.staticParams.useProjectTuning.setStoredValue(true);
         }
 
         beginTest("Restoring the converter's state leaves the chip's clock alone");
@@ -105,6 +108,99 @@ public:
 };
 
 static NotesToPsgPluginClockTests notesToPsgPluginClockTests;
+
+//==============================================================================
+/** The converter plays in the project's tuning unless it is told to play its own preset. */
+class NotesToPsgPluginProjectTuningTests : public juce::UnitTest
+{
+public:
+    NotesToPsgPluginProjectTuningTests() : UnitTest("NotesToPsgPluginProjectTuning", "MoTool") {}
+
+    void runTest() override {
+        auto& engine = *te::Engine::getEngines()[0];
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        auto* track = te::getAudioTracks(*edit)[0];
+        auto& undo = edit->getUndoManager();
+
+        auto converterPtr = edit->getPluginCache().createNewPlugin(NotesToPsgPlugin::xmlTypeName, {});
+        auto& converter = dynamic_cast<NotesToPsgPlugin&>(*converterPtr);
+        track->pluginList.insertPlugin(converterPtr, 0, nullptr);
+        auto chipPtr = edit->getPluginCache().createNewPlugin(AYChipPlugin::xmlTypeName, {});
+        auto& chip = dynamic_cast<AYChipPlugin&>(*chipPtr);
+        track->pluginList.insertPlugin(chipPtr, 1, nullptr);
+
+        const auto a4Period = [&] {
+            return converter.getTuningSystem().midiNoteToPeriod(69, TuningSystem::PeriodMode::Tone);
+        };
+        const auto setProject = [&](const ProjectTuning& tuning) {
+            undo.beginNewTransaction();
+            Helpers::setProjectTuning(*edit, tuning);
+        };
+
+        beginTest("A new converter follows the project, which starts as the converter's own default preset");
+        {
+            expect(converter.staticParams.useProjectTuning.getStoredValue());
+            expectEquals(a4Period(), 252);  // 1773400 / 16 / 440
+            expect(converter.getTuningSystem().getType() == TuningType::AutoTuning);
+        }
+
+        beginTest("It plays a change of the project tuning, and its undo and redo");
+        {
+            setProject({BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, false});
+            expectEquals(a4Period(), 257);  // 1773400 / 16 / 432
+            setProject({BuiltinTuningType::CustomPT_0_PT, 432.0, Scale::Tonic::C, false});
+            expectEquals(a4Period(), 231);  // the table's own period
+            expectEquals(converter.getTuningSystem().getClockFrequency(), 1625000.0);
+            undo.undo();
+            expectEquals(a4Period(), 257);
+            undo.redo();
+            expectEquals(a4Period(), 231);
+            undo.undo();
+        }
+
+        beginTest("The project's tuning is worked out at the clock of the converter's chip");
+        {
+            chip.staticParams.chipClock.setStoredValue(1.75);
+            expectEquals(a4Period(), 253);  // 1750000 / 16 / 432
+            chip.staticParams.chipClock.setStoredValue(AYChipPlugin::defaultClockMhz);
+            expectEquals(a4Period(), 257);
+        }
+
+        beginTest("A reloaded edit's converter plays its project tuning from the start");
+        {
+            auto reloaded = te::Edit::createEdit(
+                {engine, edit->state.createCopy(), te::ProjectItemID::createNewID(te::ProjectID(0))});
+            auto* reloadedConverter =
+                te::getAudioTracks(*reloaded)[0]->pluginList.findFirstPluginOfType<NotesToPsgPlugin>();
+            expect(reloadedConverter != nullptr);
+            if (reloadedConverter != nullptr)
+                expectEquals(reloadedConverter->getTuningSystem().midiNoteToPeriod(69), 257);
+        }
+
+        beginTest("With following off it plays its preset, whatever the project's tuning becomes");
+        {
+            converter.staticParams.useProjectTuning.setStoredValue(false);
+            expectEquals(a4Period(), 252, "the preset: equal temperament at 440 Hz");
+            setProject({BuiltinTuningType::CustomPT_0_PT, 440.0, Scale::Tonic::C, false});
+            expectEquals(a4Period(), 252);
+            converter.staticParams.tuningTable.setStoredValue(BuiltinTuningType::CustomPT_2_ASM);
+            expectEquals(a4Period(), 249);
+
+            converter.staticParams.useProjectTuning.setStoredValue(true);
+            expectEquals(a4Period(), 231, "following again: the project's table");
+        }
+
+        beginTest("Keeping the presets of an older edit turns following off in every converter");
+        {
+            NotesToPsgPlugin::keepPresetTunings(edit->state);
+            expect(! converter.staticParams.useProjectTuning.getStoredValue());
+            expectEquals(a4Period(), 249, "the preset again");
+            expect(! chip.state.hasProperty(uZX::IDs::useProjectTuning), "other plugins are left alone");
+        }
+    }
+};
+
+static NotesToPsgPluginProjectTuningTests notesToPsgPluginProjectTuningTests;
 
 //==============================================================================
 /** Plays a held note from a MIDI clip through the converter into an AY chip

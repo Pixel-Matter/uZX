@@ -315,7 +315,7 @@ public:
     Font getLabelFont(Label& label) override;
 
     /** JUCE's tick box, with its text at body size or smaller. */
-    void drawToggleButton(Graphics& g, ToggleButton& button, bool shouldDrawButtonAsHighlighted,
+    void drawToggleButton(Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                           bool shouldDrawButtonAsDown) override;
     static void setLargeText(Button& button) { button.getProperties().set(largeTextProperty, true); }
     static constexpr const char* largeTextProperty = "largeText";

@@ -4,6 +4,13 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Projects
+- A project has a tuning and a key of its own: equal temperament at 440 Hz in C major until set
+- Projects saved by this version can't be opened by older ones, which say so and ask for an update
+
+### MIDI to PSG
+- **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved
+
 ## [player-v0.8.0-alpha] - 2026-12-08
 
 ### Projects

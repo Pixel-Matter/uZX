@@ -3,6 +3,8 @@
 #include "FileOps.h"
 #include "Helpers.h"
 #include "TestHelpers.h"
+#include "../models/tuning/ProjectTuning.h"
+#include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 
 namespace MoTool::Tests {
 
@@ -110,6 +112,41 @@ public:
             const auto newer = root.getChildFile("newer.uzx");
             newer.replaceWithText(R"(<EDIT uzxFormatVersion="99"><TRACKS/></EDIT>)");
             expectEquals(EditFileOps::readEditFormatVersion(newer), 99);
+        }
+
+        beginTest("An edit from before MIDI to PSG followed the project tuning keeps playing its presets");
+        {
+            // Format 3 knew only the preset, and that is what the plugin played
+            const auto write = [&](const File& file, int version) {
+                auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+                auto plugin = edit->getPluginCache().createNewPlugin(uZX::NotesToPsgPlugin::xmlTypeName, {});
+                tracktion::getAudioTracks(*edit)[0]->pluginList.insertPlugin(plugin, 0, nullptr);
+                dynamic_cast<uZX::NotesToPsgPlugin&>(*plugin).staticParams.tuningTable.setStoredValue(
+                    BuiltinTuningType::CustomPT_2_ASM);
+                if (version < 4)
+                    plugin->state.removeProperty(uZX::IDs::useProjectTuning, nullptr);
+                edit->state.setProperty("uzxFormatVersion", version, nullptr);
+                expect(edit->state.createXml()->writeTo(file));
+            };
+            // Opened as BaseController::setEdit does; then the user picks a project tuning
+            const auto a4PeriodOnceOpened = [&](const File& file) {
+                auto edit = tracktion::loadEditFromFile(engine, file);
+                EditFileOps::convertOlderEditFormat(*edit);
+                EditFileOps::stampEditFormatVersion(*edit);
+                Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, false});
+                auto* plugin =
+                    tracktion::getAudioTracks(*edit)[0]->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
+                expect(plugin != nullptr);
+                return plugin != nullptr ? plugin->getTuningSystem().midiNoteToPeriod(69) : 0;
+            };
+
+            const auto older = root.getChildFile("format3.uzx");
+            write(older, 3);
+            expectEquals(a4PeriodOnceOpened(older), 249, "the saved preset, ProTracker #2");
+
+            const auto current = root.getChildFile("format4.uzx");
+            write(current, EditFileOps::editFormatVersion);
+            expectEquals(a4PeriodOnceOpened(current), 257, "the project's: 1773400 / 16 / 432");
         }
 
         root.deleteRecursively();

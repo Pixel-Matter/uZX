@@ -2,6 +2,7 @@
 
 #include "../controllers/App.h"
 #include "../controllers/PropertyStorage.h"
+#include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 
 namespace MoTool::EditFileOps {
 
@@ -215,6 +216,12 @@ int readEditFormatVersion(const File& editFile) {
     // The root element alone: the version sits on EDIT, no need to parse the whole edit
     auto root = XmlDocument(editFile).getDocumentElement(true);
     return root != nullptr ? root->getIntAttribute(FORMAT_VERSION_ATTR) : 0;
+}
+
+void convertOlderEditFormat(te::Edit& edit) {
+    const int version = edit.state.getProperty(FORMAT_VERSION_ATTR, 0);
+    if (version < 4)
+        uZX::NotesToPsgPlugin::keepPresetTunings(edit.state);
 }
 
 void stampEditFormatVersion(te::Edit& edit) {

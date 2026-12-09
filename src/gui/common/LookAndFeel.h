@@ -152,7 +152,7 @@ struct Timeline {
         key's root lighter. Neutral, as the notes are in many hues; translucent, so the timeline grid shows
         through. On Viz mode's near-black, a dark row barely differs. */
     inline static const Colour darkLane = Theme::dark.withAlpha(0.25f);
-    inline static const Colour rootLane = Theme::light.withAlpha(0.12f);
+    inline static const Colour rootLane = Theme::light.withAlpha(0.06f);
 
     inline static const Colour grid         = Palette::slate600;
     inline static const Colour cursor       = Theme::primary;

@@ -567,8 +567,12 @@ void TrackRowComponent::trackViewStateChanged() {
     keys.repaint();  // notes or registers
 }
 
-void TrackRowComponent::mouseDown(const MouseEvent&) {
-    editViewState.selectionManager.selectOnly(track.get());
+void TrackRowComponent::mouseDown(const MouseEvent& e) {
+    // The keys take no clicks of their own: a right click on them opens their menu here
+    if (e.mods.isPopupMenu() && keys.getBounds().contains(e.getPosition()))
+        buildKeysColumnMenu(track->edit.engine).showMenuAsync({});
+    else
+        editViewState.selectionManager.selectOnly(track.get());
 }
 
 Rectangle<int> TrackRowComponent::takeFooterArea(Rectangle<int>& r) {

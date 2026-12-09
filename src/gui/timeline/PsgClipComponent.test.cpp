@@ -1323,6 +1323,17 @@ public:
                 choose(buildNoteKeysMenu(engine), "Piano Keys");
                 expect(getNoteKeys(engine) == NoteKeys::piano);
                 expectEquals(describe(buildNoteKeysMenu(engine)), String("[x] Piano Keys, [ ] Key Blocks, [ ] Hidden"));
+
+                beginTest("The keys' column has the same in its own menu, and Note Lanes");
+                expectEquals(describe(buildKeysColumnMenu(engine)),
+                             String("[x] Piano Keys, [ ] Key Blocks, [ ] Hidden, -, [x] Note Lanes"));
+                choose(buildKeysColumnMenu(engine), "Key Blocks");
+                choose(buildKeysColumnMenu(engine), "Note Lanes");
+                expect(getNoteKeys(engine) == NoteKeys::blocks && ! areNoteLanesShown(engine));
+                expectEquals(describe(buildKeysColumnMenu(engine)),
+                             String("[ ] Piano Keys, [x] Key Blocks, [ ] Hidden, -, [ ] Note Lanes"));
+                choose(buildKeysColumnMenu(engine), "Note Lanes");
+                expect(areNoteLanesShown(engine));
                 setNoteKeys(engine, wereKeys);
             }
             setNoteLanesShown(engine, wereLanes);

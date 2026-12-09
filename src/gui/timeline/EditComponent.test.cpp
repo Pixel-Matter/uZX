@@ -313,6 +313,14 @@ private:
                          "the headers' own width stays theirs to drag");
             expectKeysBesideLanes(studio, "Studio");
 
+            beginTest("A click on the keys goes to the row, and selects its track");
+            selectionManager.deselectAll();
+            const auto onKeys = row->keys.getBounds().getCentre();
+            expect(row->getComponentAt(onKeys) == row, "the keys take no clicks of their own");
+            row->mouseDown(mouseEventFor(*row, onKeys.toFloat(), onKeys.toFloat(), ModifierKeys::leftButtonModifier));
+            expect(selectionManager.isSelected(track));
+            selectionManager.deselectAll();
+
             beginTest("Zooming with the wheel keeps the time under the pointer, past the keys");
             auto* tracks = findChild<Viewport>(studio);
             const auto before = view.zoom.xToTime(300);

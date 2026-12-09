@@ -178,6 +178,15 @@ PopupMenu buildNoteKeysMenu(tracktion::Engine& engine) {
     return menu;
 }
 
+PopupMenu buildKeysColumnMenu(tracktion::Engine& engine) {
+    auto menu = buildNoteKeysMenu(engine);
+    menu.addSeparator();
+    menu.addItem("Note Lanes", true, areNoteLanesShown(engine), [&engine] {
+        setNoteLanesShown(engine, ! areNoteLanesShown(engine));
+    });
+    return menu;
+}
+
 void paintTicksOverLanes(Graphics& g, const LaneView& view, TimelineGrid& grid, int clipX, Colour background) {
     const auto damage = g.getClipBounds();
     for (const auto& tick : grid.getTicks()) {

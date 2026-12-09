@@ -71,6 +71,9 @@ void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, 
 /** The keys' modes, the current one ticked: View > Keys. */
 PopupMenu buildNoteKeysMenu(tracktion::Engine&);
 
+/** The menu of the keys' column: their modes, and Note Lanes. */
+PopupMenu buildKeysColumnMenu(tracktion::Engine&);
+
 /** The timeline grid's beat and bar ticks over the lanes, opaque, so where one crosses a lane line the
     brighter of the two shows, not their blend. The finest ticks stay under the lanes, the colour of
     their lines. `clipX` is the clip component's x in the track body, where the ticks are. */

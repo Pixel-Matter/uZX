@@ -99,7 +99,8 @@ private:
 /** What stands beside a track row's notes, between its header and its body: the keys, as a piano's or as
     blocks (View > Keys), with the key's notes named on them. Level with the bodies of the row's clips, so
     each stands beside its lane, and drawn from the row's pitch axis as the lanes are. The lane's colour
-    alone when the row has none to show. Clicks go through to the row. */
+    alone when the row has none to show. Clicks go through to the row, which selects its track, or on a
+    right click opens the keys' menu. */
 class TrackKeysComponent : public Component,
                            private ChangeListener {
 public:

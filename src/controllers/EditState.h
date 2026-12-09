@@ -387,15 +387,23 @@ private:
 };
 
 //==============================================================================
-/** Whether notes views draw note lanes (View > Note Lanes). An app setting rather than
-    an edit property: the Player opens every file into a fresh edit, where an edit property
-    would reset. The settings file broadcasts a change. */
-bool areNoteLanesShown(tracktion::Engine&);
-void setNoteLanesShown(tracktion::Engine&, bool shouldShow);
+/** What notes views draw behind the notes of PSG clips (View > Note Lanes): a row for each lane, dark for a
+    black key or for a pitch out of the clip's key, the key's root lighter either way; or nothing. An app
+    setting rather than an edit property: the Player opens every file into a fresh edit, where an edit
+    property would reset. The settings file broadcasts a change. */
+enum class NoteLanes
+{
+    piano,
+    scale,
+    hidden
+};
+
+NoteLanes getNoteLanes(tracktion::Engine&);
+void setNoteLanes(tracktion::Engine&, NoteLanes);
 
 /** What the column beside the track rows shows of a row's notes (View > Keys): a piano keyboard, a block
-    for each lane as at the edge of a piano roll, or nothing. An app setting, like areNoteLanesShown(), and
-    apart from it: the keys stand beside the notes with the lanes on or off. */
+    for each lane as at the edge of a piano roll, or nothing. An app setting, like getNoteLanes(), and
+    apart from it: the keys stand beside the notes with the lanes shown or hidden. */
 enum class NoteKeys
 {
     piano,

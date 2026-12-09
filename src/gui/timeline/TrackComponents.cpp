@@ -461,7 +461,9 @@ void TrackKeysComponent::paint(Graphics& g) {
     if (const auto view = makeLaneView(pitchAxis, static_cast<float>(rows.getLength()))) {
         g.reduceClipRegion(0, rows.getStart(), getWidth(), rows.getLength());
         g.setOrigin(0, rows.getStart());
-        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(track->edit.engine), static_cast<float>(getWidth()), background);
+        auto& engine = track->edit.engine;
+        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(engine), getNoteLanes(engine), static_cast<float>(getWidth()),
+                      background);
     }
 }
 

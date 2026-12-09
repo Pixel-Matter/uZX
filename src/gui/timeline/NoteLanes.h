@@ -19,8 +19,8 @@ namespace MoTool {
 */
 
 /** How much of the lanes a notes view draws at a lane height (one semitone, in px), one ladder for the
-    clips and the keys beside them: every lane, and the keys; the octaves alone, a line under each C; or
-    none. */
+    clips and the keys beside them: a row for every lane, and the keys; the octaves alone, a line under
+    each C, and in the clips the key's root; or none. */
 enum class LaneDetail
 {
     none,
@@ -55,25 +55,46 @@ struct LaneView
     None when the row has none, or they are too short to draw. */
 std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
 
-/** The lanes across the repaint area, on `background`: a line between neighbours, a brighter one under
-    each C, and the lanes of `tonic`, a pitch class (0 = C), filled. Without a tonic no lane is filled. */
-void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, std::optional<int> tonic, Colour background);
+/** How a lane's row is shaded under a clip's notes: dark, light, or lighter still, the key's root. */
+enum class LaneRow
+{
+    dark,
+    light,
+    root
+};
+
+/** The row of `note`'s lane under a clip in `key`: the root for the key's tonic, whatever the lanes; else
+    dark for a black key in the piano pattern, or for a pitch out of the key's scale (the natural minor for
+    a minor key) in the scale's; else light. */
+LaneRow getLaneRow(int note, NoteLanes, const DetectedKey& key);
+
+/** The lanes across the repaint area, on `background`, for a clip in `key`. Rows tall enough are shaded
+    by getLaneRow(), with a line where two rows alike meet, as the key blocks have between B and C and
+    between E and F; shorter, only the root's row is, a band at least a pixel tall. Either way a brighter
+    line goes under each C. */
+void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, NoteLanes, const DetectedKey& key,
+                    Colour background);
 
 /** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
     each as wide as the column and as tall as its lane. The white keys are named on their keys, in any
     key. Keys too short to tell apart leave, on `background`, the lanes' octave lines as paintNoteLanes()
-    draws them, each C named on its line. */
-void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, float width, Colour background);
+    draws them (none when the lanes are hidden), each C named where its line is. */
+void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, NoteLanes, float width,
+                   Colour background);
 
 /** The keys' modes, the current one ticked: View > Keys. */
 PopupMenu buildNoteKeysMenu(tracktion::Engine&);
 
-/** The menu of the keys' column: their modes, and Note Lanes. */
+/** The lanes' modes, the current one ticked: View > Note Lanes. */
+PopupMenu buildNoteLanesMenu(tracktion::Engine&);
+
+/** The menu of the keys' column: the keys' modes, then the lanes'. */
 PopupMenu buildKeysColumnMenu(tracktion::Engine&);
 
 /** The timeline grid's beat and bar ticks over the lanes, opaque, so where one crosses a lane line the
-    brighter of the two shows, not their blend. The finest ticks stay under the lanes, the colour of
-    their lines. `clipX` is the clip component's x in the track body, where the ticks are. */
+    brighter of the two shows, not their blend. The finest ticks stay under the lanes, showing through
+    their rows, the colour of their lines. `clipX` is the clip component's x in the track body, where the
+    ticks are. */
 void paintTicksOverLanes(Graphics&, const LaneView&, TimelineGrid&, int clipX, Colour background);
 
 }  // namespace MoTool

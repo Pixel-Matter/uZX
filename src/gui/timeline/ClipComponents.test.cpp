@@ -184,8 +184,8 @@ public:
         view.zoom.setViewWidthPx(1000);
         view.zoom.setRange({te::TimePosition(), te::TimeDuration::fromSeconds(2.0)});  // frames 10 px wide
         TimelineGrid grid(view);
-        const bool wereLanes = areNoteLanesShown(engine);
-        setNoteLanesShown(engine, false);
+        const auto wereLanes = getNoteLanes(engine);
+        setNoteLanes(engine, NoteLanes::hidden);
         TrackPitchAxis axis(*clip->getTrack());
         PsgClipComponent component(view, grid, clip, axis);
         component.setBounds(0, 0, 1000, 200);
@@ -194,7 +194,7 @@ public:
             Graphics g(image);
             component.paint(g);
         }
-        setNoteLanesShown(engine, wereLanes);
+        setNoteLanes(engine, wereLanes);
 
         // A tick clear of its neighbours, so the column right of it shows the clip without the grid
         const auto ticks = grid.getTicks();
@@ -220,61 +220,81 @@ public:
         expectEquals(gridOverNote, 0, "the grid must not be drawn over the note");
         expectEquals(gridOnFill, onFill, "the grid must show on the clip's empty fill");
 
-        beginTest("Lane lines take the grid's colours, the medium one each octave; where they cross a tick the brighter shows");
+        beginTest("The finest ticks show through the lanes' rows; where a tick crosses a lane line the brighter shows");
         {
-            setNoteLanesShown(engine, true);
-            clip->chooseKey({Scale::Tonic(9), false});  // A major, for a shaded tonic lane
-            component.setBounds(0, 0, 1000, 600);  // tall enough for a line on every lane
+            setNoteLanes(engine, NoteLanes::piano);
+            clip->chooseKey({Scale::Tonic(9), false});  // A major, for a lighter root row
+            component.setBounds(0, 0, 1000, 600);  // tall enough to shade every row
             Image lanes(Image::ARGB, 1000, 600, true);
             {
                 Graphics g(lanes);
                 component.paint(g);
             }
-            setNoteLanesShown(engine, wereLanes);
+            setNoteLanes(engine, wereLanes);
 
             const auto background = component.getBackground();
-            const auto minor = background.overlaidWith(Colors::Timeline::trackGridTickColors[0]);
-            const auto major = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+            const auto tickOn = [](Colour c, size_t level) {
+                return c.overlaidWith(Colors::Timeline::trackGridTickColors[level]);
+            };
+            const auto dark = background, light = background.overlaidWith(Colors::Timeline::lightLane),
+                       root = background.overlaidWith(Colors::Timeline::rootLane);
+            const auto lightLine = tickOn(light, 0), octaveLine = tickOn(background, 1);
+            // Blended by the renderer, not by Colour: a unit or two apart
+            const auto nearly = [](Colour a, Colour b) {
+                return std::abs(a.getRed() - b.getRed()) <= 2 && std::abs(a.getGreen() - b.getGreen()) <= 2
+                    && std::abs(a.getBlue() - b.getBlue()) <= 2;
+            };
             const auto hasTick = [&](int x) {
                 return std::any_of(ticks.begin(), ticks.end(), [x](const auto& t) { return t.x == x; });
             };
-            // The lane lines, counted in a column without ticks
-            int minorRows = 0, majorRows = 0;
+            // The rows and lines, counted in a column without ticks
             int column = 61;
             while (column < 999 && (hasTick(column) || hasTick(column + 1)))
                 ++column;
-            int longestMinorRun = 0, run = 0, blendedRows = 0;
+            int lightRows = 0, rootRows = 0, darkRows = 0, lightLines = 0, octaveLines = 0, otherRows = 0;
             for (int y = 0; y < lanes.getHeight(); ++y) {
                 const auto c = lanes.getPixelAt(column, y);
-                minorRows += c == minor;
-                majorRows += c == major;
-                run = c == minor ? run + 1 : 0;
-                longestMinorRun = jmax(longestMinorRun, run);
-                // The lanes are whole rows: nothing between the fill, the lines and the note
-                blendedRows += c != background && c != minor && c != major && c != Colors::PSG::A;
+                const bool isLight = nearly(c, light), isRoot = nearly(c, root), isDark = c == dark;
+                lightRows += isLight;
+                rootRows += isRoot;
+                darkRows += isDark;
+                lightLines += c == lightLine;
+                octaveLines += c == octaveLine;
+                otherRows += ! isLight && ! isRoot && ! isDark && c != lightLine && c != octaveLine && c != Colors::PSG::A;
             }
-            expect(longestMinorRun > 2, "the tonic lane is filled in the lines' colour: " + String(longestMinorRun));
-            expectEquals(blendedRows, 0, "no row of the lanes blends into its neighbours");
-            // Every tick right of the names, with no other tick beside it, against every lane line it crosses
-            int blended = 0;
+            expect(lightRows > darkRows && darkRows > rootRows && rootRows > 2,
+                   "seven light rows an octave, five dark and a root: " + String(lightRows) + ", " + String(darkRows)
+                       + ", " + String(rootRows));
+            expect(lightLines > 0 && octaveLines > 0 && lightLines + octaveLines < 30,
+                   "a line between E and F and under each C, none between the others: " + String(lightLines) + ", "
+                       + String(octaveLines));
+            expectEquals(otherRows, 0, "no row of the lanes blends into its neighbours");
+
+            // Every tick right of the names, with no other tick beside it, against every row and line it crosses
+            int blended = 0, hidden = 0;
             size_t levelsSeen = 0;
             for (const auto& tick : ticks) {
                 if (tick.x <= 60 || tick.x >= 998 || hasTick(tick.x + 1))
                     continue;
-                const auto tickColour = background.overlaidWith(Colors::Timeline::trackGridTickColors[tick.level]);
                 for (int y = 0; y < lanes.getHeight(); ++y) {
-                    const auto beside = lanes.getPixelAt(tick.x + 1, y);
-                    if (beside != minor && beside != major)
-                        continue;
-                    const size_t lineLevel = beside == minor ? 0 : 1;
-                    blended += lanes.getPixelAt(tick.x, y) != (tick.level > lineLevel ? tickColour : beside);
+                    const auto beside = lanes.getPixelAt(tick.x + 1, y), at = lanes.getPixelAt(tick.x, y);
+                    if (beside == lightLine || beside == octaveLine) {
+                        const size_t lineLevel = beside == lightLine ? 0 : 1;
+                        blended += at != (tick.level > lineLevel ? tickOn(background, tick.level) : beside);
+                    } else if (beside == dark || nearly(beside, light) || nearly(beside, root)) {
+                        // The finest under the row's overlay, the others over it
+                        const auto overlay = beside == dark         ? Colours::transparentBlack
+                                             : nearly(beside, light) ? Colors::Timeline::lightLane
+                                                                    : Colors::Timeline::rootLane;
+                        const auto expected = tick.level == 0 ? tickOn(background, 0).overlaidWith(overlay)
+                                                              : tickOn(background, tick.level);
+                        hidden += ! nearly(at, expected);
+                    }
                 }
                 levelsSeen |= size_t(1) << tick.level;
             }
-            expect(minorRows > 10, "lane lines in the grid's finest colour: " + String(minorRows));
-            expect(majorRows > 0 && majorRows * 8 < minorRows, "a line in the grid's medium colour each octave: "
-                                                                 + String(majorRows) + " of " + String(minorRows + majorRows));
             expect(levelsSeen == 0b111, "ticks of every level cross the lanes");
+            expectEquals(hidden, 0, "every tick shows on every row: the finest through it, the others over it");
             expectEquals(blended, 0, "where a tick crosses a lane line, the brighter of the two shows");
         }
     }

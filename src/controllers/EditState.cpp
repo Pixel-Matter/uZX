@@ -549,17 +549,22 @@ int EditViewState::getTrackHeaderWidth() const {
     return showHeaders ? jlimit(minHeadersWidth, maxHeadersWidth, headersWidth.get()) : 0;
 }
 
-bool areNoteLanesShown(tracktion::Engine& engine) {
-    return engine.getPropertyStorage().getPropertiesFile().getBoolValue("showNoteLanes", true);
-}
-
-void setNoteLanesShown(tracktion::Engine& engine, bool shouldShow) {
-    engine.getPropertyStorage().getPropertiesFile().setValue("showNoteLanes", shouldShow);
-}
-
 namespace {
-// The settings file's names for NoteKeys, in its order
+// The settings file's names for NoteLanes and NoteKeys, in their order
+const StringArray noteLanesNames {"piano", "scale", "hidden"};
 const StringArray noteKeysNames {"piano", "blocks", "hidden"};
+}
+
+NoteLanes getNoteLanes(tracktion::Engine& engine) {
+    auto& settings = engine.getPropertyStorage().getPropertiesFile();
+    // Before the modes there was a switch: the lanes, which the piano pattern replaces, or none
+    const auto* defaultName = settings.getBoolValue("showNoteLanes", true) ? "piano" : "hidden";
+    const int index = noteLanesNames.indexOf(settings.getValue("noteLanes", defaultName));
+    return index < 0 ? NoteLanes::piano : static_cast<NoteLanes>(index);
+}
+
+void setNoteLanes(tracktion::Engine& engine, NoteLanes lanes) {
+    engine.getPropertyStorage().getPropertiesFile().setValue("noteLanes", noteLanesNames[static_cast<int>(lanes)]);
 }
 
 NoteKeys getNoteKeys(tracktion::Engine& engine) {

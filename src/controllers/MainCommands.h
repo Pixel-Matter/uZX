@@ -67,7 +67,6 @@ public:
         viewZoomIn,
         viewZoomOut,
         viewSnapPlayheadToGrid,
-        viewNoteLanes,
         viewVizMode,
         viewExitVizMode,
         viewNextVizLayout,
@@ -110,7 +109,7 @@ public:
             // addAutomationTrack,
             trackRenderToAudio, trackRenderToPsg,
             viewZoomToProject, viewZoomToSelection, viewZoomIn, viewZoomOut,
-            viewSnapPlayheadToGrid, viewNoteLanes, viewVizMode, viewExitVizMode,
+            viewSnapPlayheadToGrid, viewVizMode, viewExitVizMode,
             viewNextVizLayout, viewSwitchVizScopes,
             viewZoomFrames, viewZoomRows, viewZoomBeats, viewZoomBars, viewZoomBack,
             settingsAudioMidi, settingsPlugins, settingsTuningTables,
@@ -223,7 +222,6 @@ public:
             menu.addSubMenu("Zoom", createZoomMenu(manager));
             menu.addSeparator();
             menu.addCommandItem(manager, MainAppCommands::viewSnapPlayheadToGrid);
-            menu.addCommandItem(manager, MainAppCommands::viewNoteLanes);
         } else if (menuName == "Settings") {
            #if ! JUCE_MAC  // in the app menu on macOS
             menu.addCommandItem(manager, MainAppCommands::settingsAudioMidi);
@@ -495,12 +493,6 @@ public:
             case viewSnapPlayheadToGrid:
                 result.setInfo("Snap Playhead to Grid",
                                "Snap the playhead to the nearest visible grid line when you click or drag it",
-                               "View", 0);
-                break;
-
-            case viewNoteLanes:
-                result.setInfo("Note Lanes",
-                               "Draw the tuning table's notes as lanes behind PSG clips in the Notes view",
                                "View", 0);
                 break;
 

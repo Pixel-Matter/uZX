@@ -411,7 +411,7 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
             menu.addSubMenu("Zoom", MainAppCommands::createZoomMenu(&commandManager_, false));
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewSnapPlayheadToGrid);
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewNoteLanes);
+            menu.addSubMenu("Note Lanes", buildNoteLanesMenu(engine_));
             menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewVizMode);
@@ -433,7 +433,8 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
     auto menu = MainAppCommands::createMenu(&commandManager_, menuName);
 
     if (menuName == "View") {
-        menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));  // after Note Lanes, the last there
+        menu.addSubMenu("Note Lanes", buildNoteLanesMenu(engine_));  // after Snap Playhead to Grid, the last there
+        menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));
         if (auto* edit = MoToolApp::getArrangerController().getEdit()) {
             menu.addSeparator();
             menu.addSubMenu("Timecode Format", Helpers::buildTimecodeFormatMenu(*edit));
@@ -600,10 +601,6 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             result.setActive(view != nullptr && view->zoom.canZoomBack());
             break;
         }
-
-        case MainAppCommands::viewNoteLanes:
-            result.setTicked(areNoteLanesShown(engine_));
-            break;
 
         case MainAppCommands::viewVizMode:
             // with no tune, Viz mode hides the empty tracks and shows only black; once on, it can be left
@@ -892,11 +889,6 @@ bool AppController::perform(const InvocationInfo& info) {
                 editViewState->setSnapPlayheadToGrid(! editViewState->shouldSnapPlayheadToGrid());
                 commandManager_.commandStatusChanged();
             }
-            break;
-
-        case MainAppCommands::viewNoteLanes:
-            setNoteLanesShown(engine_, ! areNoteLanesShown(engine_));
-            commandManager_.commandStatusChanged();
             break;
 
         case MainAppCommands::viewVizMode:

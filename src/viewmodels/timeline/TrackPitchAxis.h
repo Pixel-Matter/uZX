@@ -36,7 +36,7 @@ std::optional<double> getTrackChipClock(tracktion::Track&);
     The pitch axis of a track row: which pitches its PSG clips' notes span, and the lanes they are read
     against. One axis for the row, since the keys column beside it, in either mode, can show only one:
     every clip on the row and the column draw from it, so notes, lanes and keys line up. The key is not
-    the row's: each clip fills its own key's tonic on these lanes.
+    the row's: each clip shades these lanes for its own key.
 
     It follows the edit: what it gives is worked out again, when next asked for, after the clips, their
     data or tuning, the project's tuning or the chip's clock have changed.

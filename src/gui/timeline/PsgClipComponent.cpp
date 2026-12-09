@@ -805,7 +805,7 @@ PsgClipComponent::PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip
     // setBufferedToImage(true);
     // Tempo, the view mode and the keys, see valueTreePropertyChanged().
     editViewState.edit.state.addListener(this);
-    projectKeyTonic_ = static_cast<int>(Helpers::getProjectTuning(clip->edit).tonic);
+    projectKey_ = Helpers::getProjectTuning(clip->edit).getKey();
     // App settings such as Note Lanes. Track bodies are buffered to images, so a window
     // repaint would not reach this component: it has to repaint itself.
     clip->edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
@@ -836,10 +836,10 @@ void PsgClipComponent::valueTreePropertyChanged(juce::ValueTree& tree, const juc
         ++contentRevision_;
         repaint();
     }
-    // The lanes fill the tonic of the clip's own key, or of the project's for a clip without one
+    // The lanes are shaded for the clip's own key, or the project's for a clip without one: its tonic and scale
     else if ((tree == clip->state && isTuningProperty(property))
              || (tree == editViewState.edit.state && Helpers::isProjectTuningProperty(property))) {
-        projectKeyTonic_ = static_cast<int>(Helpers::getProjectTuning(clip->edit).tonic);
+        projectKey_ = Helpers::getProjectTuning(clip->edit).getKey();
         ++contentRevision_;
         repaint();
     }
@@ -914,9 +914,7 @@ static void showPsgClipMenu(PsgClip& psgClip, const EditViewState& view) {
         m.addSubMenu("Zoom", Commands::MainAppCommands::createZoomMenu(manager, !view.disableClipSelection));
         m.addSeparator();
     }
-    m.addItem("Note Lanes", notes, areNoteLanesShown(engine), [&engine] {
-        setNoteLanesShown(engine, ! areNoteLanesShown(engine));
-    });
+    m.addSubMenu("Note Lanes", buildNoteLanesMenu(engine), notes);
     m.addSeparator();
     auto& settings = engine.getPropertyStorage().getPropertiesFile();
     m.addItem("Show Hex Values on Hover", true, settings.getBoolValue(hexHoverSetting), [&settings] {
@@ -1106,7 +1104,7 @@ void PsgClipComponent::paintRegisters(Graphics& g, const PaintView& view) {
 }
 
 std::optional<LaneView> PsgClipComponent::getLaneView() const {
-    if (! areNoteLanesShown(clip->edit.engine))
+    if (getNoteLanes(clip->edit.engine) == NoteLanes::hidden)
         return std::nullopt;
     return makeLaneView(pitchAxis_, static_cast<float>(getHeight()));
 }
@@ -1116,15 +1114,15 @@ std::optional<LaneView> PsgClipComponent::getLaneView() const {
     the lanes that intersect the repaint area. */
 void PsgClipComponent::paintNoteLanes(Graphics& g) {
     if (const auto view = getLaneView())
-        MoTool::paintNoteLanes(g, *view, pitchAxis_, getKeyTonic(), getBackground());
+        MoTool::paintNoteLanes(g, *view, pitchAxis_, getNoteLanes(clip->edit.engine), getKey(), getBackground());
 }
 
-int PsgClipComponent::getKeyTonic() {
+DetectedKey PsgClipComponent::getKey() {
     const auto* psgClip = getPsgClip();
     if (psgClip == nullptr)
-        return projectKeyTonic_;
+        return projectKey_;
     const auto& tuning = psgClip->getTuning();
-    return tuning.hasKey ? static_cast<int>(tuning.key.tonic) : projectKeyTonic_;
+    return tuning.hasKey ? tuning.key : projectKey_;
 }
 
 void PsgClipComponent::paintTicksOverLanes(Graphics& g) {

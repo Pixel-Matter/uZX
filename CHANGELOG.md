@@ -11,12 +11,13 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Notes view
 - The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning table when they agree, else of the project's tuning
-- Each PSG clip fills the lanes of its own key's tonic, the project key's when it has none, so clips in different keys on one track each show their own
+- Note lanes are shaded rows rather than lines: **View → Note Lanes** chooses **Piano Pattern**, the default, dark rows for the black keys, carrying the keys beside them across the clip; **Scale**, dark rows for the notes out of the clip's key; or **Hidden**, in place of the on/off switch; lanes turned off before stay hidden. A line parts two neighbouring rows of the same shade only, as between B and C and between E and F in the piano pattern; the timeline grid shows through the rows
+- Each PSG clip lights the row of its own key's tonic, the project key's when it has none, so clips in different keys on one track each show their own. It shows at every zoom with lanes: where the rows are too short to shade, as a band
 - **Notes** and **Registers**, in a PSG clip's right-click menu, switch the whole track: every PSG clip on it shows the same view. A project saved before gives each track the view of its first PSG clip
 - The keys stand in a column of their own, between the track header and the timeline, where the piano keys and the lanes' names covered the first notes in view of every clip. The lanes cross the whole clip, and the ruler, playhead and clips start after the column
-- **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. Right-click the column for the same choices and **Note Lanes**. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen
+- **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. Right-click the column for the same choices and the **Note Lanes** ones. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen
 - The keys name the white keys, every C darker, the same in any key; the black keys have no names. In a row too short for keys, each C is named on its octave line
-- The keys are shown with **Note Lanes** on or off. In a row too short for keys, the clips' octave lines go on across the column
+- The keys and the lanes' rows come in at the same zoom, 3 pixels a semitone. The keys are shown with the lanes hidden. In a row too short for keys, the clips' octave lines go on across the column, unless the lanes are hidden
 
 ### MIDI to PSG
 - **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved

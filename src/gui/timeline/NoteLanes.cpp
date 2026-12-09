@@ -9,10 +9,10 @@ namespace MoTool {
 
 namespace {
 
-// Every lane, its line and its key, needs a few pixels; when a lane is too short, an octave can still be
+// Every lane, its row and its key, needs a few pixels; when a lane is too short, an octave can still be
 // shown down to a few pixels: the line under each C. A name needs about a line of small text: each white
 // key's on its key, or, on keys too short, each C's over an octave.
-constexpr float minRowHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f;
+constexpr float minRowHeight = 3.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f;
 
 // Right of a piano's black keys, a white key holds its name, C4.
 constexpr float blackKeyWidth = 22.0f, keyNameGap = 2.0f;
@@ -47,7 +47,26 @@ void paintKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayou
 
 constexpr float octaveLabelHeight = 10.0f;
 
+/** Octaves start on C whatever the key: a line under each, as the timeline grid's medium ticks look on
+    `background`. Opaque, so the grid under it does not add up to a brighter dot where they cross. */
+void paintOctaveLines(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, Colour background) {
+    const auto damage = g.getClipBounds().toFloat();
+    g.setColour(background.overlaidWith(Colors::Timeline::trackGridTickColors[1]));
+    for (const auto& lane : axis.getLanes())
+        if (lane.note % 12 == 0)
+            g.drawHorizontalLine(roundToInt(view.layout.normToY(lane.lo)), damage.getX(), damage.getRight());
+}
+
 }  // namespace
+
+LaneRow getLaneRow(int note, NoteLanes lanes, const DetectedKey& key) {
+    const int interval = note - static_cast<int>(key.tonic);
+    if ((interval % 12 + 12) % 12 == 0)
+        return LaneRow::root;
+    const bool dark = lanes == NoteLanes::scale ? ! Scale(key.getScaleType()).isIntervalInScale(interval)
+                                                : MidiMessage::isMidiNoteBlack(note);
+    return dark ? LaneRow::dark : LaneRow::light;
+}
 
 LaneDetail getLaneDetail(float noteHeight) {
     return noteHeight >= minRowHeight                ? LaneDetail::rows
@@ -70,45 +89,57 @@ std::optional<LaneView> makeLaneView(const TrackPitchAxis& axis, float height) {
     return LaneView{layout, detail};
 }
 
-void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, std::optional<int> tonic,
-                    Colour background) {
+void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, NoteLanes mode,
+                    const DetectedKey& key, Colour background) {
     const auto& layout = view.layout;
     const auto damage = g.getClipBounds();
     const auto left = static_cast<float>(damage.getX()), right = static_cast<float>(damage.getRight());
-    // As the timeline grid's finest and medium ticks look on the clip
-    const auto laneLine = background.overlaidWith(Colors::Timeline::trackGridTickColors[0]);
-    const auto octaveLine = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+    // Overlays, so the finest ticks of the timeline grid, under the lanes, show on every row
+    const auto overlay = [](LaneRow row) {
+        return row == LaneRow::root ? Colors::Timeline::rootLane : Colors::Timeline::lightLane;
+    };
 
+    std::optional<LaneRow> below;
     for (const auto& lane : axis.getLanes()) {
+        const auto row = getLaneRow(lane.note, mode, key);
+        const bool likeBelow = below == row;
+        below = row;
         const int top = roundToInt(layout.normToY(lane.hi)), bottom = roundToInt(layout.normToY(lane.lo));
         if (bottom < damage.getY() || top > damage.getBottom())
             continue;
-
-        if (tonic && lane.note % 12 == *tonic && view.detail == LaneDetail::rows) {
-            // In the lines' colour and on their rows, from the line above to its own: one even stripe,
-            // with no soft edge or gap against them. Its own line, an octave's on C, goes over it.
-            g.setColour(laneLine);
-            g.fillRect(damage.getX(), top, damage.getWidth(), bottom - top + 1);
+        if (view.detail != LaneDetail::rows) {
+            // Too short to shade: the root's row alone, a band of a pixel at least, so the key shows at any zoom
+            if (row == LaneRow::root) {
+                g.setColour(overlay(row));
+                g.fillRect(damage.getX(), jmin(top, bottom - 1), damage.getWidth(), jmax(1, bottom - top));
+            }
+            continue;
         }
-        // Octaves start on C whatever the key; the lines are opaque, so the timeline grid under them
-        // does not add up to a brighter dot where they cross
-        const bool octave = lane.note % 12 == 0;
-        if (view.detail == LaneDetail::rows || octave) {
-            g.setColour(octave ? octaveLine : laneLine);
+        if (row != LaneRow::dark) {
+            g.setColour(overlay(row));
+            g.fillRect(damage.getX(), top, damage.getWidth(), bottom - top);
+        }
+        // Rows alike are parted by a line under the upper one, as the keys B and C, or E and F, are; others
+        // by their shades. Opaque, the finest ticks' colour on that row: one under it shows no brighter dot.
+        if (likeBelow) {
+            const auto shade = row == LaneRow::dark ? background : background.overlaidWith(overlay(row));
+            g.setColour(shade.overlaidWith(Colors::Timeline::trackGridTickColors[0]));
             g.drawHorizontalLine(bottom, left, right);
         }
     }
+    paintOctaveLines(g, view, axis, background);
 }
 
-void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, NoteKeys keys, float width,
-                   Colour background) {
+void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, NoteKeys keys, NoteLanes lanes,
+                   float width, Colour background) {
     const auto& layout = view.layout;
     const auto damage = g.getClipBounds().toFloat();
 
     if (view.detail != LaneDetail::rows) {
-        // No keys: the lines the clips draw at this height go on across the column, and on each, the
-        // line under C, its C is named.
-        paintNoteLanes(g, view, axis, std::nullopt, background);
+        // No keys: the octave lines the clips draw at this height go on across the column, and over each,
+        // the line under C, its C is named. The key's root, which the clips mark, is not the column's.
+        if (lanes != NoteLanes::hidden)
+            paintOctaveLines(g, view, axis, background);
         if (layout.noteHeight * 12.0f < minLabelHeight)
             return;
         g.setFont(Font(FontOptions(9.0f)));
@@ -156,12 +187,29 @@ PopupMenu buildNoteKeysMenu(tracktion::Engine& engine) {
     return menu;
 }
 
+PopupMenu buildNoteLanesMenu(tracktion::Engine& engine) {
+    PopupMenu menu;
+    const auto current = getNoteLanes(engine);
+    const auto add = [&](const String& name, NoteLanes lanes) {
+        menu.addItem(name, true, current == lanes, [&engine, lanes] { setNoteLanes(engine, lanes); });
+    };
+    add("Piano Pattern", NoteLanes::piano);
+    add("Scale", NoteLanes::scale);
+    add("Hidden", NoteLanes::hidden);
+    return menu;
+}
+
 PopupMenu buildKeysColumnMenu(tracktion::Engine& engine) {
-    auto menu = buildNoteKeysMenu(engine);
+    // Both have a Hidden: each under its name
+    PopupMenu menu;
+    const auto addSection = [&menu](const String& name, const PopupMenu& items) {
+        menu.addSectionHeader(name);
+        for (PopupMenu::MenuItemIterator i(items); i.next();)
+            menu.addItem(i.getItem());
+    };
+    addSection("Keys", buildNoteKeysMenu(engine));
     menu.addSeparator();
-    menu.addItem("Note Lanes", true, areNoteLanesShown(engine), [&engine] {
-        setNoteLanesShown(engine, ! areNoteLanesShown(engine));
-    });
+    addSection("Note Lanes", buildNoteLanesMenu(engine));
     return menu;
 }
 

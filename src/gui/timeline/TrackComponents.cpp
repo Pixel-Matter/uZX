@@ -457,10 +457,10 @@ void TrackKeysComponent::paint(Graphics& g) {
 
     // As tall as the row's clips draw their lanes, and from the same axis
     const auto rows = TrackBodyComponent::getClipBodyRows(editViewState, getHeight());
-    if (const auto view = makeLaneView(track->edit.engine, pitchAxis, static_cast<float>(rows.getLength()))) {
+    if (const auto view = makeLaneView(pitchAxis, static_cast<float>(rows.getLength()))) {
         g.reduceClipRegion(0, rows.getStart(), getWidth(), rows.getLength());
         g.setOrigin(0, rows.getStart());
-        paintNoteKeys(g, *view, pitchAxis, static_cast<float>(getWidth()));
+        paintNoteKeys(g, *view, pitchAxis, arePianoKeysShown(track->edit.engine), static_cast<float>(getWidth()));
     }
 }
 

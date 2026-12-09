@@ -1100,7 +1100,9 @@ void PsgClipComponent::paintRegisters(Graphics& g, const PaintView& view) {
 }
 
 std::optional<LaneView> PsgClipComponent::getLaneView() const {
-    return makeLaneView(clip->edit.engine, pitchAxis_, static_cast<float>(getHeight()));
+    if (! areNoteLanesShown(clip->edit.engine))
+        return std::nullopt;
+    return makeLaneView(pitchAxis_, static_cast<float>(getHeight()));
 }
 
 /** Piano-roll lanes for the row's tuning grid, under the notes, which are never snapped

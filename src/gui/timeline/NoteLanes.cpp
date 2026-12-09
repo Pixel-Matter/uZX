@@ -74,18 +74,14 @@ NotesLayout makeNotesLayout(Range<float> pitchRange, float height) {
     return {pitchRange, height / (octaves * 12.0f), height};
 }
 
-std::optional<LaneView> makeLaneView(tracktion::Engine& engine, const TrackPitchAxis& axis, float height) {
-    if (! areNoteLanesShown(engine) || axis.getLanes().empty())
+std::optional<LaneView> makeLaneView(const TrackPitchAxis& axis, float height) {
+    if (axis.getLanes().empty())
         return std::nullopt;
     const auto layout = makeNotesLayout(axis.getPitchRange(), height);
-    auto detail = getLaneDetail(layout.noteHeight);
+    const auto detail = getLaneDetail(layout.noteHeight);
     if (detail.lines == LaneDetail::None)
         return std::nullopt;
-    const bool pianoKeys = arePianoKeysShown(engine) && layout.noteHeight >= minPianoKeyHeight;
-    // A tonic's name alone would spill over the keys around it, which show where C is anyway.
-    if (pianoKeys && detail.labels == LaneDetail::Tonic)
-        detail.labels = LaneDetail::None;
-    return LaneView{layout, detail, pianoKeys};
+    return LaneView{layout, detail};
 }
 
 void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, Colour background) {
@@ -119,10 +115,13 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
     }
 }
 
-void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, float width) {
+void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, bool pianoKeys, float width) {
     const auto& layout = view.layout;
-    const auto detail = view.detail;
-    const bool pianoKeys = view.pianoKeys;
+    auto detail = view.detail;
+    pianoKeys = pianoKeys && layout.noteHeight >= minPianoKeyHeight;
+    // A tonic's name alone would spill over the keys around it, which show where C is anyway.
+    if (pianoKeys && detail.labels == LaneDetail::Tonic)
+        detail.labels = LaneDetail::None;
     const KeyDegrees degrees(axis.getKey());
     // The names start right of the black keys, but a black key's own name starts at its left end
     const float labelX = pianoKeys ? blackKeyWidth + keyNameGap : laneLabelGap;

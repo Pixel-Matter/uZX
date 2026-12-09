@@ -1165,8 +1165,8 @@ public:
                 Image image(Image::ARGB, getNoteKeysWidth(engine), height, true);
                 {
                     Graphics g(image);
-                    if (const auto lanes = makeLaneView(engine, axis, static_cast<float>(height)))
-                        paintNoteKeys(g, *lanes, axis, static_cast<float>(image.getWidth()));
+                    if (const auto lanes = makeLaneView(axis, static_cast<float>(height)))
+                        paintNoteKeys(g, *lanes, axis, arePianoKeysShown(engine), static_cast<float>(image.getWidth()));
                 }
                 return image;
             };

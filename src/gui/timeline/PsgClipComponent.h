@@ -69,7 +69,7 @@ public:
     void mouseExit(const MouseEvent& e) override;
     /** The Notes view's notes, as paint() draws them for the view. */
     void paintNotes(Graphics& g);
-    /** The row's lanes, drawn under the notes in the Notes view. */
+    /** The row's lanes, drawn under the notes in the Notes view, the tonic of the clip's key filled. */
     void paintNoteLanes(Graphics& g);
 
     /** Where the painters draw: see PsgClipComponent.cpp. */
@@ -92,6 +92,8 @@ private:
     void paintTicksOverLanes(Graphics& g);
     /** None when the lanes are off, the row has none, or they are too short to draw. */
     std::optional<LaneView> getLaneView() const;
+    /** The pitch class of the tonic whose lanes the clip fills: of its own key, else of the project's. */
+    int getKeyTonic();
     /** paintContent() from cached images: the note lanes, and the notes or registers over them. */
     void paintCachedContent(Graphics& g, const PaintView& view);
 
@@ -101,6 +103,7 @@ private:
     class ContentTiles;
     std::unique_ptr<ContentTiles> tiles_;
     int contentRevision_ = 0;  // changes of the content other than the clip's geometry and the zoom
+    int projectKeyTonic_ = 0;  // the project key's tonic, followed in valueTreePropertyChanged()
 
     void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;
     void changeListenerCallback(ChangeBroadcaster*) override;

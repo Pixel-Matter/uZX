@@ -9,6 +9,7 @@
 #include "../../models/Ids.h"
 #include "../../models/PsgSoundingStates.h"
 #include "../../models/PsgTempoDetector.h"
+#include "../../models/tuning/ProjectTuning.h"
 #include "../../plugins/uZX/aychip/AYPlugin.h"
 
 #include <algorithm>
@@ -802,8 +803,9 @@ PsgClipComponent::PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip
     // , vblankAttachment_(this, [this](double) { onVBlank(); })
 {
     // setBufferedToImage(true);
-    // Tempo and the view mode, see valueTreePropertyChanged().
+    // Tempo, the view mode and the keys, see valueTreePropertyChanged().
     editViewState.edit.state.addListener(this);
+    projectKeyTonic_ = static_cast<int>(Helpers::getProjectTuning(clip->edit).tonic);
     // App settings such as Note Lanes. Track bodies are buffered to images, so a window
     // repaint would not reach this component: it has to repaint itself.
     clip->edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
@@ -831,6 +833,13 @@ void PsgClipComponent::valueTreePropertyChanged(juce::ValueTree& tree, const juc
     }
     // Notes or registers: the track's choice (TrackViewState::getPsgView). Rare, so any track's repaints.
     else if (property == IDs::paintMode) {
+        ++contentRevision_;
+        repaint();
+    }
+    // The lanes fill the tonic of the clip's own key, or of the project's for a clip without one
+    else if ((tree == clip->state && isTuningProperty(property))
+             || (tree == editViewState.edit.state && Helpers::isProjectTuningProperty(property))) {
+        projectKeyTonic_ = static_cast<int>(Helpers::getProjectTuning(clip->edit).tonic);
         ++contentRevision_;
         repaint();
     }
@@ -1106,10 +1115,16 @@ std::optional<LaneView> PsgClipComponent::getLaneView() const {
     to them: drift, bends and portamento stay where the chip plays them. Each paint draws
     the lanes that intersect the repaint area. */
 void PsgClipComponent::paintNoteLanes(Graphics& g) {
-    if (const auto view = getLaneView()) {
-        const auto& key = pitchAxis_.getKey();
-        MoTool::paintNoteLanes(g, *view, pitchAxis_, key ? std::optional(key->tonic) : std::nullopt, getBackground());
-    }
+    if (const auto view = getLaneView())
+        MoTool::paintNoteLanes(g, *view, pitchAxis_, getKeyTonic(), getBackground());
+}
+
+int PsgClipComponent::getKeyTonic() {
+    const auto* psgClip = getPsgClip();
+    if (psgClip == nullptr)
+        return projectKeyTonic_;
+    const auto& tuning = psgClip->getTuning();
+    return tuning.hasKey ? static_cast<int>(tuning.key.tonic) : projectKeyTonic_;
 }
 
 void PsgClipComponent::paintTicksOverLanes(Graphics& g) {

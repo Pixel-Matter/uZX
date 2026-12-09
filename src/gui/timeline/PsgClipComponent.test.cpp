@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include <algorithm>
+#include <set>
 
 #include "PsgClipTestHelpers.h"
 #include "TimelineGrid.h"
@@ -9,6 +10,7 @@
 #include "../../formats/psg/PsgData.h"
 #include "../../models/TimerTestBank.h"
 #include "../../formats/taym/TaymFile.h"
+#include "../../models/tuning/ProjectTuning.h"
 
 namespace MoTool {
 
@@ -1169,13 +1171,6 @@ public:
                 }
                 return keysImage;
             };
-            const auto sameImage = [](const Image& a, const Image& b) {
-                for (int y = 0; y < a.getHeight(); ++y)
-                    for (int x = 0; x < a.getWidth(); ++x)
-                        if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
-                            return false;
-                return a.getBounds() == b.getBounds();
-            };
             clip->chooseKey({Scale::Tonic(0), false});
             const auto cMajorKeys = paintKeys(NoteKeys::piano, 300), cMajorBlocks = paintKeys(NoteKeys::blocks, 300);
             clip->chooseKey({Scale::Tonic(4), true});  // E minor: F# is its one black key, F is out
@@ -1384,6 +1379,95 @@ public:
             setNoteLanesShown(engine, wereLanes);
         }
 
+        beginTest("Each clip fills the lanes of its own key's tonic, one without a key the project's");
+        {
+            auto& engine = *te::Engine::getEngines()[0];
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            auto& track = *te::getAudioTracks(*edit)[0];
+            // Two clips on one row, the same notes on PT #1 in different keys, and a silent one
+            const auto insert = [&](double startSec, bool audible) {
+                uZX::PsgData data {{}, {50.0, 1}};
+                for (const int note : {60, 64, 67, 72}) {
+                    const int period =
+                        std::find_if(grid.begin(), grid.end(), [=](auto& e) { return e.second == note; })->first;
+                    data.frames.push_back({{uZX::PsgRegType::VolumeA, static_cast<uint8_t>(audible ? 12 : 0)},
+                                           {uZX::PsgRegType::TonePeriodFineA, static_cast<uint8_t>(period & 0xff)},
+                                           {uZX::PsgRegType::TonePeriodCoarseA, static_cast<uint8_t>(period >> 8)}});
+                    data.frames.resize(data.frames.size() + 9);
+                }
+                const te::ClipPosition position {
+                    {te::TimePosition::fromSeconds(startSec), te::TimeDuration::fromSeconds(0.8)}, {}};
+                return PsgClip::insertTo(track, data, position, "clip");
+            };
+            auto cMajor = insert(0.0, true), gMinor = insert(1.0, true), silent = insert(2.0, false);
+            for (auto& clip : {cMajor, gMinor})
+                clip->chooseTuningTable(BuiltinTuningType::CustomPT_1_ST);
+            cMajor->chooseKey({Scale::Tonic(0), false});
+            gMinor->chooseKey({Scale::Tonic(7), true});
+            expect(! silent->getTuning().hasKey);
+
+            te::SelectionManager selection(engine);
+            EditViewState view(*edit, selection);
+            view.zoom.setViewWidthPx(1000);
+            TimelineGrid timelineGrid(view);
+            TrackPitchAxis axis(track);
+            const bool wereLanes = areNoteLanesShown(engine);
+            setNoteLanesShown(engine, true);
+            struct CachedClip : PsgClipComponent
+            {
+                using PsgClipComponent::PsgClipComponent;
+                bool shouldCacheContent() const override { return true; }
+            };
+            PsgClipComponent first(view, timelineGrid, cMajor, axis), second(view, timelineGrid, gMinor, axis),
+                third(view, timelineGrid, silent, axis);
+            CachedClip cachedThird(view, timelineGrid, silent, axis);
+            constexpr int width = 200, height = 600;
+            for (auto* component : {&first, &second, &third, static_cast<PsgClipComponent*>(&cachedThird)})
+                component->setSize(width, height);
+
+            // The pitch classes whose lanes a clip fills: with its lanes alone painted, those opaque mid-lane
+            const auto filled = [&](PsgClipComponent& component) {
+                Image image(Image::ARGB, width, height, true);
+                {
+                    Graphics g(image);
+                    component.paintNoteLanes(g);
+                }
+                const auto layout = makeLaneView(axis, static_cast<float>(height))->layout;
+                std::set<int> pitchClasses;
+                for (const auto& lane : axis.getLanes()) {
+                    const int top = roundToInt(layout.normToY(lane.hi)), bottom = roundToInt(layout.normToY(lane.lo));
+                    if (top >= 0 && bottom < height && image.getPixelAt(width / 2, (top + bottom) / 2).isOpaque())
+                        pitchClasses.insert(lane.note % 12);
+                }
+                return pitchClasses;
+            };
+            const auto paintWhole = [&](PsgClipComponent& component) {
+                Image image(Image::ARGB, width, height, true);
+                {
+                    Graphics g(image);
+                    component.paint(g);
+                }
+                return image;
+            };
+
+            expect(filled(first) == std::set {0}, "C major: C's lanes");
+            expect(filled(second) == std::set {7}, "G minor, on the same row: G's");
+            expect(filled(third) == std::set {0}, "no key: the project's, C major");
+            gMinor->chooseKey({Scale::Tonic(9), true});
+            expect(filled(second) == std::set {9}, "another key chosen: its tonic");
+            expect(filled(first) == std::set {0}, "and the other clip keeps its own");
+
+            const auto cachedBefore = paintWhole(cachedThird);
+            expect(sameImage(cachedBefore, paintWhole(third)), "a clip that follows playback paints the same lanes");
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, false});
+            expect(filled(third) == std::set {2}, "the project's key changed: a clip without one follows");
+            expect(filled(first) == std::set {0}, "one with its own key does not");
+            const auto cachedAfter = paintWhole(cachedThird);
+            expect(! sameImage(cachedAfter, cachedBefore) && sameImage(cachedAfter, paintWhole(third)),
+                   "and its cached lanes are painted again for it");
+            setNoteLanesShown(engine, wereLanes);
+        }
+
         beginTest("Level of detail follows the lane height");
         auto detail = [](float height) { const auto d = getLaneDetail(height); return std::pair{d.lines, d.labels}; };
         expect(detail(12.0f) == std::pair{LaneDetail::All, LaneDetail::All});
@@ -1394,6 +1478,14 @@ public:
     }
 
 private:
+    static bool sameImage(const Image& a, const Image& b) {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                    return false;
+        return a.getBounds() == b.getBounds();
+    }
+
     /** A menu's items in order, each with its tick. */
     static String describe(const PopupMenu& menu) {
         StringArray items;
@@ -1510,6 +1602,11 @@ public:
         beginTest("Tiles are repainted when the view moves by a fraction of a pixel or zooms");
         expectSameAt(1513.37, 0.004, "a fraction later");
         expectSameAt(1513.37 * 0.004 / 0.0031, 0.0031, "zoomed in");
+
+        beginTest("Tiles are repainted when the clip's key changes, for the tonic it fills");
+        expectSameAt(800.0, 0.0031, "before");
+        clip->chooseKey({Scale::Tonic(4), true});
+        expectSameAt(800.0, 0.0031, "E minor chosen");
 
         beginTest("Tiles are repainted in the Registers view");
         TrackViewState::setPsgView(clip->getTrack()->state, TrackViewState::PsgView::registers);

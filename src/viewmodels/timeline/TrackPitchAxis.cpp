@@ -123,11 +123,6 @@ const std::vector<NoteLane>& TrackPitchAxis::getLanes() const {
     return lanes_;
 }
 
-const std::optional<LaneKey>& TrackPitchAxis::getKey() const {
-    update();
-    return key_;
-}
-
 int TrackPitchAxis::getRevision() const {
     update();
     return revision_;
@@ -162,13 +157,8 @@ void TrackPitchAxis::update() const {
     if (! std::exchange(stale_, false))
         return;
 
-    const auto sameKey = [](const PsgClip::Tuning& a, const PsgClip::Tuning& b) {
-        const bool same = a.key.tonic.asUnderlying() == b.key.tonic.asUnderlying() && a.key.minor == b.key.minor;
-        return a.hasKey == b.hasKey && (! a.hasKey || same);
-    };
-
     std::optional<Range<float>> range;
-    const PsgClip::Tuning* clips = nullptr;  // the clips' own tuning, while those that have one agree
+    const PeriodGrid* clips = nullptr;  // the clips' own grid, while those that have one agree
     bool agree = true, hasClips = false;
     if (auto* clipTrack = dynamic_cast<tracktion::ClipTrack*>(track_.get()))
         for (auto* clip : clipTrack->getClips())
@@ -176,32 +166,23 @@ void TrackPitchAxis::update() const {
                 hasClips = true;
                 if (psg->hasPitches())
                     range = range ? range->getUnionWith(psg->getPitchRange()) : psg->getPitchRange();
-                const auto& tuning = psg->getTuning();
-                if (tuning.grid.empty())
-                    continue;  // nothing audible and nothing chosen: no say in the row's tuning
-                agree = agree && (clips == nullptr || (clips->grid == tuning.grid && sameKey(*clips, tuning)));
-                clips = &tuning;
+                const auto& clipGrid = psg->getTuning().grid;
+                if (clipGrid.empty())
+                    continue;  // nothing audible and nothing chosen: no say in the row's lanes
+                agree = agree && (clips == nullptr || *clips == clipGrid);
+                clips = &clipGrid;
             }
 
     PeriodGrid grid;
-    std::optional<LaneKey> key;
-    if (clips != nullptr && agree) {
-        grid = clips->grid;
-        if (clips->hasKey)
-            key = LaneKey {static_cast<int>(clips->key.tonic), clips->key.getScaleType()};
-    } else if (hasClips) {
-        const auto project = Helpers::getProjectTuning(track_->edit);
-        grid = project.makePeriodGrid(getTrackChipClock(*track_).value_or(tuningGridClock));
-        key = LaneKey {static_cast<int>(project.tonic), project.getKey().getScaleType()};
-    }
+    if (clips != nullptr && agree)
+        grid = *clips;
+    else if (hasClips)
+        grid = Helpers::getProjectTuning(track_->edit)
+                   .makePeriodGrid(getTrackChipClock(*track_).value_or(tuningGridClock));
 
     const auto pitchRange = range.value_or(Range<float> {0.0f, 1.0f});
-    const auto sameLaneKey = [](const std::optional<LaneKey>& a, const std::optional<LaneKey>& b) {
-        return a.has_value() == b.has_value()
-               && (! a || (a->tonic == b->tonic && a->scale.asUnderlying() == b->scale.asUnderlying()));
-    };
     if (revision_ > 0 && exactlyEqual(pitchRange.getStart(), pitchRange_.getStart())
-        && exactlyEqual(pitchRange.getEnd(), pitchRange_.getEnd()) && grid == grid_ && sameLaneKey(key, key_))
+        && exactlyEqual(pitchRange.getEnd(), pitchRange_.getEnd()) && grid == grid_)
         return;
 
     if (revision_ == 0 || grid != grid_) {
@@ -209,7 +190,6 @@ void TrackPitchAxis::update() const {
         grid_ = std::move(grid);
     }
     pitchRange_ = pitchRange;
-    key_ = key;
     ++revision_;
 }
 

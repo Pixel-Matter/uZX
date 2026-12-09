@@ -7,7 +7,6 @@
 #include <utility>
 #include <vector>
 
-#include "../../models/tuning/Scales.h"
 #include "../../models/tuning/TuningDetector.h"
 
 namespace MoTool {
@@ -18,13 +17,6 @@ struct NoteLane
     float lo, hi;
     int note;
     String label;
-};
-
-/** The key the lanes are drawn for: its tonic's lanes are filled, and its notes are named on the keys. */
-struct LaneKey
-{
-    int tonic;  // pitch class, 0 = C
-    Scale::ScaleType scale;
 };
 
 /** Lanes for every note of a grid, lowest first, continued by octaves past the grid's
@@ -41,9 +33,10 @@ std::optional<double> getTrackChipClock(tracktion::Track&);
 
 //==============================================================================
 /**
-    The pitch axis of a track row: which pitches its PSG clips' notes span, and the lanes and key they
-    are read against. One axis for the row, since the piano keys beside it can show only one: every
-    clip on the row and the keys draw from it, so notes, lanes and keys line up.
+    The pitch axis of a track row: which pitches its PSG clips' notes span, and the lanes they are read
+    against. One axis for the row, since the keys column beside it, in either mode, can show only one:
+    every clip on the row and the column draw from it, so notes, lanes and keys line up. The key is not
+    the row's: each clip fills its own key's tonic on these lanes.
 
     It follows the edit: what it gives is worked out again, when next asked for, after the clips, their
     data or tuning, the project's tuning or the chip's clock have changed.
@@ -59,13 +52,11 @@ public:
     Range<float> getPitchRange() const;
 
     /** The lanes, lowest first: of the clips' own tuning when the clips that have one all have the same
-        table and key, else of the project's tuning at the clock of the track's chip. None for a track
-        without PSG clips. */
+        grid, else of the project's tuning at the clock of the track's chip. None for a track without PSG
+        clips. */
     const std::vector<NoteLane>& getLanes() const;
-    /** The key that goes with the lanes: the clips' or the project's. None when the clips' tuning has none. */
-    const std::optional<LaneKey>& getKey() const;
 
-    /** Advances when the range, the lanes or the key have changed. */
+    /** Advances when the range or the lanes have changed. */
     int getRevision() const;
 
     /** Called on the message thread once the revision has advanced, once for any number of changes. */
@@ -87,7 +78,6 @@ private:
     mutable Range<float> pitchRange_ {0.0f, 1.0f};
     mutable PeriodGrid grid_;  // what the lanes were made of
     mutable std::vector<NoteLane> lanes_;
-    mutable std::optional<LaneKey> key_;
     mutable int revision_ = 0;
     int notifiedRevision_ = 0;
 

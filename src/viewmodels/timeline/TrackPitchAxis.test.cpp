@@ -10,7 +10,7 @@
 
 namespace MoTool::Tests {
 
-/** A track row's pitch axis: the range, lanes and key its clips and piano keys share. */
+/** A track row's pitch axis: the range and lanes its clips and keys column share. */
 class TrackPitchAxisTests : public juce::UnitTest
 {
 public:
@@ -51,11 +51,11 @@ public:
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
             TrackPitchAxis axis(*te::getAudioTracks(*edit)[0]);
-            expect(axis.getLanes().empty() && ! axis.getKey());
+            expect(axis.getLanes().empty());
             expect(sameRange(axis.getPitchRange(), {0.0f, 1.0f}));
         }
 
-        beginTest("One clip: its range, and the lanes and key of its tuning");
+        beginTest("One clip: its range, and the lanes of its tuning");
         auto edit = te::Edit::createSingleTrackEdit(engine);
         auto& track = *te::getAudioTracks(*edit)[0];
         auto low = insertNotes(track, aMinor);
@@ -64,7 +64,6 @@ public:
         axis.onChange = [&changes] { ++changes; };
         expect(sameRange(axis.getPitchRange(), low->getPitchRange()));
         expect(notesOf(axis.getLanes()) == notesOf(makeNoteLanes(low->getTuning().grid)));
-        expect(axis.getKey() && axis.getKey()->tonic == static_cast<int>(low->getTuning().key.tonic));
 
         // Each step changes one thing the axis is read from, and says whether the axis must differ after it
         int revision = axis.getRevision();
@@ -87,32 +86,32 @@ public:
         expect(sameRange(axis.getPitchRange(), low->getPitchRange().getUnionWith(second->getPitchRange())));
         silent->removeFromParent();
 
-        beginTest("Clips with the same table and key: theirs");
+        beginTest("Clips with the same table: theirs, whatever their keys");
         low->chooseTuningTable(BuiltinTuningType::CustomPT_1_ST);
         second->chooseTuningTable(BuiltinTuningType::CustomPT_1_ST);
         low->chooseKey({Scale::Tonic(9), true});
-        second->chooseKey({Scale::Tonic(9), true});
+        second->chooseKey({Scale::Tonic(4), true});
         const auto pt1Lanes = notesOf(makeNoteLanes(getBuiltinPeriodGrid(BuiltinTuningType::CustomPT_1_ST)));
-        expect(notesOf(axis.getLanes()) == pt1Lanes);
-        expect(axis.getKey() && axis.getKey()->tonic == 9
-               && axis.getKey()->scale == DetectedKey {Scale::Tonic(9), true}.getScaleType());
+        expect(notesOf(axis.getLanes()) == pt1Lanes, "A minor and E minor agree on PT #1");
         revision = axis.getRevision();
 
-        beginTest("Clips that disagree: the project's tuning and key, at the clock of the track's chip");
+        beginTest("A key is its clip's: changing one leaves the axis as it was");
+        second->chooseKey({Scale::Tonic(7), false});
+        expectEquals(axis.getRevision(), revision);
+        expect(notesOf(axis.getLanes()) == pt1Lanes);
+
+        beginTest("Clips that disagree: the project's tuning, at the clock of the track's chip");
         Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, false});
         auto& chip = Helpers::ensureAYPluginOnTrack(track);
         chip.staticParams.chipClock.setStoredValue(1.75);
         revision = axis.getRevision();
-        second->chooseKey({Scale::Tonic(4), true});
-        expectAdvances("a clip's key changed");
+        second->chooseTuningTable(BuiltinTuningType::CustomPT_2_ASM);
+        expectAdvances("a clip's table changed");
         const auto project = Helpers::getProjectTuning(*edit);
-        expect(axis.getKey() && axis.getKey()->tonic == 2, "the project's D major");
         const auto lanesAt = [&](double clock) { return makeNoteLanes(project.makePeriodGrid(clock)); };
         expectWithinAbsoluteError(axis.getLanes()[40].lo, lanesAt(1.75e6)[40].lo, 1.0e-6f);
-        second->chooseKey({Scale::Tonic(9), true});
-        second->chooseTuningTable(BuiltinTuningType::CustomPT_2_ASM);
-        expect(axis.getKey() && axis.getKey()->tonic == 2, "another table disagrees too");
-        revision = axis.getRevision();
+        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::E, true});
+        expectEquals(axis.getRevision(), revision, "the project's key alone moves no equal-tempered lane");
 
         beginTest("The revision advances when the project's tuning or the chip's clock changes");
         chip.staticParams.chipClock.setStoredValue(2.0);
@@ -121,10 +120,9 @@ public:
         edit->getUndoManager().beginNewTransaction();
         Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::E, true});
         expectAdvances("the project's tuning changed");
-        expect(axis.getKey() && axis.getKey()->tonic == 4);
         edit->getUndoManager().undo();
         expectAdvances("and was undone");
-        expect(axis.getKey() && axis.getKey()->tonic == 2);
+        expectWithinAbsoluteError(axis.getLanes()[40].lo, lanesAt(2.0e6)[40].lo, 1.0e-6f);
 
         beginTest("The revision advances when a clip's data changes, or a clip leaves the track");
         second->getPsg().getFrames().getFirst()->state.setProperty(IDs::pa, 4000, nullptr);  // a far lower note

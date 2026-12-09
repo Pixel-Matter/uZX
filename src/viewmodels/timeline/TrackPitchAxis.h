@@ -35,8 +35,8 @@ std::optional<double> getTrackChipClock(tracktion::Track&);
 /**
     The pitch axis of a track row: which pitches its PSG clips' notes span, and the lanes they are read
     against. One axis for the row, since the keys column beside it, in either mode, can show only one:
-    every clip on the row and the column draw from it, so notes, lanes and keys line up. The key is not
-    the row's: each clip shades these lanes for its own key.
+    every clip on the row and the column draw from it, so notes, lanes and keys line up. Each clip shades
+    these lanes for its own key; the row has a key only while they all share one.
 
     It follows the edit: what it gives is worked out again, when next asked for, after the clips, their
     data or tuning, the project's tuning or the chip's clock have changed.
@@ -56,7 +56,11 @@ public:
         clips. */
     const std::vector<NoteLane>& getLanes() const;
 
-    /** Advances when the range or the lanes have changed. */
+    /** The key every PSG clip on the row shades its lanes for, its own or the project's, when they all
+        have the same tonic and mode; none when they differ, or for a track without PSG clips. */
+    std::optional<DetectedKey> getKey() const;
+
+    /** Advances when the range, the lanes or the key have changed. */
     int getRevision() const;
 
     /** Called on the message thread once the revision has advanced, once for any number of changes. */
@@ -78,6 +82,7 @@ private:
     mutable Range<float> pitchRange_ {0.0f, 1.0f};
     mutable PeriodGrid grid_;  // what the lanes were made of
     mutable std::vector<NoteLane> lanes_;
+    mutable std::optional<DetectedKey> key_;
     mutable int revision_ = 0;
     int notifiedRevision_ = 0;
 

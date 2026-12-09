@@ -1305,6 +1305,47 @@ public:
                 expect(shortBlocksRead.named[black] == 0 && shortBlocksRead.named[white] == 0, "and unnamed");
             }
 
+            beginTest("Key Blocks beside Scale lanes: black and white by the row's key, its root named the boldest");
+            {
+                const auto scaleBlocks = paintKeys(NoteKeys::blocks, 300, NoteLanes::scale);
+                const auto layout = makeLaneView(axis, 300.0f)->layout;
+                const std::set<int> outOfEMinor {1, 3, 5, 8, 10};
+                int checked = 0, wrong = 0;
+                float rootInk = 1.0f, otherInk = 0.0f;
+                for (const auto& lane : axis.getLanes()) {
+                    const int top = roundToInt(layout.normToY(lane.hi)), bottom = roundToInt(layout.normToY(lane.lo));
+                    if (top < 0 || bottom >= scaleBlocks.getHeight())
+                        continue;
+                    ++checked;
+                    const bool out = outOfEMinor.count(lane.note % 12) > 0;
+                    wrong += (scaleBlocks.getPixelAt(10, (top + bottom) / 2).getBrightness() < 0.3f) != out;
+                    if (out)
+                        continue;
+                    float darkest = 1.0f;  // its name's ink, right of where a piano's black keys end
+                    for (int y = top + 1; y < bottom; ++y)
+                        for (int x = 24; x < keysWidth; ++x)
+                            darkest = jmin(darkest, scaleBlocks.getPixelAt(x, y).getBrightness());
+                    if (lane.note % 12 == 4)
+                        rootInk = jmin(rootInk, darkest);
+                    else
+                        otherInk = jmax(otherInk, darkest);
+                }
+                expectGreaterOrEqual(checked, 12, "an octave in view");
+                expectEquals(wrong, 0, "black for the notes out of E minor, F among them, F# not");
+                expectLessThan(rootInk, otherInk - 0.1f, "E, the root, is named the boldest");
+                expect(sameImage(paintKeys(NoteKeys::piano, 300, NoteLanes::scale), keys), "Piano Keys stay a piano");
+
+                // A clip without a key is in the project's, C major: the row's clips no longer agree
+                uZX::PsgData quiet {{}, {50.0, 1}};
+                quiet.frames.resize(20);
+                auto silent = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], quiet,
+                                                {{te::TimePosition(), te::TimeDuration::fromSeconds(0.4)}, {}}, "quiet");
+                expect(sameImage(paintKeys(NoteKeys::blocks, 300, NoteLanes::scale), blocks),
+                       "clips in different keys on the row: a piano's blocks");
+                silent->removeFromParent();
+                expect(sameImage(paintKeys(NoteKeys::blocks, 300, NoteLanes::scale), scaleBlocks), "and back");
+            }
+
             beginTest("Keys too short to tell apart: the clip's octave lines cross the column, each C named on it");
             for (const auto mode : {NoteKeys::piano, NoteKeys::blocks}) {
                 constexpr int height = 40;  // lanes ~2.7 px

@@ -75,8 +75,10 @@ void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, NoteLanes
                     Colour background);
 
 /** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
-    each as wide as the column and as tall as its lane. The white keys are named on their keys, in any
-    key. Keys too short to tell apart leave, on `background`, the lanes' octave lines as paintNoteLanes()
+    each as wide as the column and as tall as its lane. Blocks beside Scale lanes are black and white by the
+    row's key (TrackPitchAxis::getKey()) when it has one. The white keys are named on their keys, each C
+    the boldest, or the key's root for blocks by a scale. Keys too short to tell apart leave, on
+    `background`, the lanes' octave lines as paintNoteLanes()
     draws them (none when the lanes are hidden), each C named where its line is. */
 void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, NoteLanes, float width,
                    Colour background);

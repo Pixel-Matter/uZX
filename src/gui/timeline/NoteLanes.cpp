@@ -14,17 +14,19 @@ namespace {
 // key's on its key, or, on keys too short, each C's over an octave.
 constexpr float minRowHeight = 3.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f;
 
-// Right of a piano's black keys, a white key holds its name, C4.
+// Right of a piano's black keys, a white key holds its name, C4, at its right end.
 constexpr float blackKeyWidth = 22.0f, keyNameGap = 2.0f;
 constexpr float laneLabelGap = 3.0f;
 
 /** A key for each lane, `width` long, the black ones `blackKeyWidth`. Shorter black keys make a short
     keyboard: the white keys meet halfway along the black key between them, as on a piano. Black keys as
     long as the white make blocks, each as tall as its lane, as at the edge of a piano roll. Either way
-    the groups of two and three black keys tell where C is. */
+    the groups of two and three black keys tell where C is. Black and white are the lanes' dark and other
+    rows under `pattern` in `key`: a piano's, or for blocks, a scale's. */
 void paintKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayout& layout, float width,
-               float blackWidth) {
+               float blackWidth, NoteLanes pattern, const DetectedKey& key) {
     const auto damage = g.getClipBounds().toFloat();
+    const auto isBlack = [&](int note) { return getLaneRow(note, pattern, key) == LaneRow::dark; };
     g.setColour(Colors::Theme::light.withAlpha(0.85f));
     g.fillRect(0.0f, 0.0f, width, layout.height);
     for (const auto& lane : lanes) {
@@ -33,12 +35,12 @@ void paintKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayou
         if (bottom < damage.getY() || top > damage.getBottom())
             continue;
 
-        if (MidiMessage::isMidiNoteBlack(lane.note)) {
+        if (isBlack(lane.note)) {
             g.setColour(Colors::Theme::dark.withAlpha(0.85f));
             g.fillRect(0.0f, top, blackWidth, bottom - top);
             g.setColour(Colors::Theme::dark.withAlpha(0.5f));
             g.drawHorizontalLine(roundToInt((top + bottom) * 0.5f), blackWidth, width);  // none past a block
-        } else if (lane.note % 12 == 0 || lane.note % 12 == 5) {  // B|C and E|F have no black key between
+        } else if (! isBlack(lane.note - 1)) {  // two white keys, as B|C and E|F on a piano
             g.setColour(Colors::Theme::dark.withAlpha(0.5f));
             g.drawHorizontalLine(roundToInt(bottom), 0.0f, width);
         }
@@ -153,22 +155,27 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
         return;
     }
 
-    paintKeys(g, axis.getLanes(), layout, width, keys == NoteKeys::piano ? blackKeyWidth : width);
+    // Key Blocks follow Scale lanes while the row's clips share a key, as Live's piano ruler follows its
+    // clip's scale: the notes out of it black, its root's the boldest name. Else a piano's keys, C's the boldest.
+    const auto scaleKey = keys == NoteKeys::blocks && lanes == NoteLanes::scale ? axis.getKey() : std::nullopt;
+    const auto pattern = scaleKey ? NoteLanes::scale : NoteLanes::piano;
+    const auto key = scaleKey.value_or(DetectedKey {Scale::Tonic::C});
+    paintKeys(g, axis.getLanes(), layout, width, keys == NoteKeys::piano ? blackKeyWidth : width, pattern, key);
     // A C's name alone would spill over the keys around it, which show where C is anyway.
     if (layout.noteHeight < minLabelHeight)
         return;
 
-    // The white keys are named, each on its own key right of a piano's black keys, each C the boldest;
-    // the black keys are not. The names say which pitch a key is: the key a note plays in is its clip's.
-    constexpr float nameX = blackKeyWidth + keyNameGap;
+    // The white keys are named, each at its key's right end, right of a piano's black keys; the black keys
+    // are not. A block's sharp, white in a scale, takes the width a natural's name leaves.
     g.setFont(Font(FontOptions(jmin(11.0f, layout.noteHeight - 2.0f))));
     for (const auto& lane : axis.getLanes()) {
         const float top = layout.normToY(lane.hi), bottom = layout.normToY(lane.lo);
-        if (bottom < damage.getY() || top > damage.getBottom() || MidiMessage::isMidiNoteBlack(lane.note))
+        const auto row = getLaneRow(lane.note, pattern, key);
+        if (bottom < damage.getY() || top > damage.getBottom() || row == LaneRow::dark)
             continue;
-        g.setColour(Colors::Theme::dark.withAlpha(lane.note % 12 == 0 ? 0.8f : 0.45f));
-        g.drawText(lane.label, Rectangle<float>(nameX, top, width - nameX, bottom - top), Justification::centredLeft,
-                   false);
+        g.setColour(Colors::Theme::dark.withAlpha(row == LaneRow::root ? 0.8f : 0.45f));
+        g.drawText(lane.label, Rectangle<float>(0.0f, top, width - keyNameGap, bottom - top),
+                   Justification::centredRight, false);
     }
 }
 

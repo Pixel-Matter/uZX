@@ -1119,10 +1119,7 @@ void PsgClipComponent::paintNoteLanes(Graphics& g) {
 
 DetectedKey PsgClipComponent::getKey() {
     const auto* psgClip = getPsgClip();
-    if (psgClip == nullptr)
-        return projectKey_;
-    const auto& tuning = psgClip->getTuning();
-    return tuning.hasKey ? tuning.key : projectKey_;
+    return psgClip != nullptr ? psgClip->getTuning().keyOr(projectKey_) : projectKey_;
 }
 
 void PsgClipComponent::paintTicksOverLanes(Graphics& g) {

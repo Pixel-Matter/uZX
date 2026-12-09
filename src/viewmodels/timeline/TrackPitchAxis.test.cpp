@@ -95,10 +95,21 @@ public:
         expect(notesOf(axis.getLanes()) == pt1Lanes, "A minor and E minor agree on PT #1");
         revision = axis.getRevision();
 
-        beginTest("A key is its clip's: changing one leaves the axis as it was");
+        beginTest("Keys that differ: the row has none, however they change");
+        expect(! axis.getKey().has_value(), "A minor and E minor");
         second->chooseKey({Scale::Tonic(7), false});
         expectEquals(axis.getRevision(), revision);
         expect(notesOf(axis.getLanes()) == pt1Lanes);
+        expect(! axis.getKey().has_value(), "A minor and G major");
+
+        beginTest("Keys that agree: the row's");
+        second->chooseKey({Scale::Tonic(9), true});
+        expectAdvances("both in A minor");
+        expect(axis.getKey() && axis.getKey()->tonic == Scale::Tonic(9) && axis.getKey()->minor);
+        expect(notesOf(axis.getLanes()) == pt1Lanes, "the lanes as they were");
+        second->chooseKey({Scale::Tonic(7), false});
+        expectAdvances("apart again");
+        expect(! axis.getKey().has_value());
 
         beginTest("Clips that disagree: the project's tuning, at the clock of the track's chip");
         Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, false});
@@ -155,6 +166,26 @@ public:
         low->moveTo(*other);
         expectAdvances("its clip left");
         expect(axis.getLanes().empty() && ! otherAxis.getLanes().empty());
+        expect(! axis.getKey().has_value(), "no clips, no key");
+
+        beginTest("A clip without a key counts as in the project's");
+        {
+            auto keyEdit = te::Edit::createSingleTrackEdit(engine);
+            auto& keyTrack = *te::getAudioTracks(*keyEdit)[0];
+            uZX::PsgData quiet {{}, {50.0, 1}};
+            quiet.frames.resize(20);
+            auto quietClip = PsgClip::insertTo(keyTrack, quiet, {{te::TimePosition(), te::TimeDuration::fromSeconds(0.4)}, {}}, "quiet");
+            expect(! quietClip->getTuning().hasKey);
+            TrackPitchAxis keyAxis(keyTrack);
+            Helpers::setProjectTuning(*keyEdit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, true});
+            expect(keyAxis.getKey() && keyAxis.getKey()->tonic == Scale::Tonic::D && keyAxis.getKey()->minor,
+                   "the project's D minor");
+            auto tune = insertNotes(keyTrack, aMinor, 1.0);
+            tune->chooseKey({Scale::Tonic::D, true});
+            expect(keyAxis.getKey() && keyAxis.getKey()->tonic == Scale::Tonic::D, "and a clip in D minor agrees");
+            tune->chooseKey({Scale::Tonic(9), true});
+            expect(! keyAxis.getKey().has_value(), "one in A minor does not");
+        }
     }
 };
 

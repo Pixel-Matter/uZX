@@ -122,6 +122,9 @@ public:
         bool keyChosen = false;
         bool uncertain = false;
         int revision = 0;   // changes whenever any field above may have changed
+
+        /** The clip's key, or `projectKey` for a clip without one. */
+        DetectedKey keyOr(const DetectedKey& projectKey) const { return hasKey ? key : projectKey; }
     };
 
     /** Cached until the detection or the clip's tuning properties change. */

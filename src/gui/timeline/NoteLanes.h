@@ -59,8 +59,8 @@ struct LaneView
 std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
 
 /** The lanes across the repaint area, on `background`: a line between neighbours, a brighter one under
-    each C, and the tonic's lanes filled. Without a key no lane is filled. */
-void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, Colour background);
+    each C, and the lanes of `tonic`, a pitch class (0 = C), filled. Without a tonic no lane is filled. */
+void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, std::optional<int> tonic, Colour background);
 
 /** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
     each as wide as the column and as tall as its lane. The key's notes are named on their keys, C major's

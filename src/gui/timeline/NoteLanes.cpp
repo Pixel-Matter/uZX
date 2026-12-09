@@ -86,10 +86,9 @@ std::optional<LaneView> makeLaneView(const TrackPitchAxis& axis, float height) {
     return LaneView{layout, detail};
 }
 
-void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, Colour background) {
+void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, std::optional<int> tonic,
+                    Colour background) {
     const auto& layout = view.layout;
-    const bool hasKey = axis.getKey().has_value();
-    const KeyDegrees degrees(axis.getKey());
     const auto damage = g.getClipBounds();
     const auto left = static_cast<float>(damage.getX()), right = static_cast<float>(damage.getRight());
     // As the timeline grid's finest and medium ticks look on the clip
@@ -101,7 +100,7 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
         if (bottom < damage.getY() || top > damage.getBottom())
             continue;
 
-        if (hasKey && degrees.of(lane.note) == 0 && view.detail.lines == LaneDetail::All) {
+        if (tonic && lane.note % 12 == *tonic && view.detail.lines == LaneDetail::All) {
             // In the lines' colour and on their rows, from the line above to its own: one even stripe,
             // with no soft edge or gap against them. Its own line, an octave's on C, goes over it.
             g.setColour(laneLine);
@@ -126,7 +125,7 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
     if (layout.noteHeight < minKeyHeight) {
         // No keys: the lines the clips draw at this height go on across the column, and over them
         // each octave's tonic is named.
-        paintNoteLanes(g, view, axis, background);
+        paintNoteLanes(g, view, axis, std::nullopt, background);
         if (view.detail.labels == LaneDetail::None)
             return;
         g.setFont(Font(FontOptions(9.0f)));

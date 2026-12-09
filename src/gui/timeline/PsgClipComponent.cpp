@@ -1106,8 +1106,10 @@ std::optional<LaneView> PsgClipComponent::getLaneView() const {
     to them: drift, bends and portamento stay where the chip plays them. Each paint draws
     the lanes that intersect the repaint area. */
 void PsgClipComponent::paintNoteLanes(Graphics& g) {
-    if (const auto view = getLaneView())
-        MoTool::paintNoteLanes(g, *view, pitchAxis_, getBackground());
+    if (const auto view = getLaneView()) {
+        const auto& key = pitchAxis_.getKey();
+        MoTool::paintNoteLanes(g, *view, pitchAxis_, key ? std::optional(key->tonic) : std::nullopt, getBackground());
+    }
 }
 
 void PsgClipComponent::paintTicksOverLanes(Graphics& g) {

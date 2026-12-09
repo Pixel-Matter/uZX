@@ -9,10 +9,10 @@ namespace MoTool {
 
 namespace {
 
-// A line under every lane needs a few pixels, names about a line of small text. When a single
-// lane is too short, one per octave can still be shown, down to a few pixels an octave: the line
-// under each C, and C's name. Keys need lanes tall enough to tell apart.
-constexpr float minLaneHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f, minKeyHeight = 4.0f;
+// Every lane, its line and its key, needs a few pixels; when a lane is too short, an octave can still be
+// shown down to a few pixels: the line under each C. A name needs about a line of small text: each white
+// key's on its key, or, on keys too short, each C's over an octave.
+constexpr float minRowHeight = 4.0f, minOctaveHeight = 3.0f, minLabelHeight = 8.0f;
 
 // Right of a piano's black keys, a white key holds its name, C4.
 constexpr float blackKeyWidth = 22.0f, keyNameGap = 2.0f;
@@ -50,12 +50,9 @@ constexpr float octaveLabelHeight = 10.0f;
 }  // namespace
 
 LaneDetail getLaneDetail(float noteHeight) {
-    auto level = [noteHeight](float minLane, float minOctave) {
-        return noteHeight >= minLane             ? LaneDetail::All
-               : noteHeight * 12.0f >= minOctave ? LaneDetail::Octave
-                                                 : LaneDetail::None;
-    };
-    return {level(minLaneHeight, minOctaveHeight), level(minLabelHeight, minLabelHeight)};
+    return noteHeight >= minRowHeight                ? LaneDetail::rows
+           : noteHeight * 12.0f >= minOctaveHeight ? LaneDetail::octaves
+                                                   : LaneDetail::none;
 }
 
 NotesLayout makeNotesLayout(Range<float> pitchRange, float height) {
@@ -68,7 +65,7 @@ std::optional<LaneView> makeLaneView(const TrackPitchAxis& axis, float height) {
         return std::nullopt;
     const auto layout = makeNotesLayout(axis.getPitchRange(), height);
     const auto detail = getLaneDetail(layout.noteHeight);
-    if (detail.lines == LaneDetail::None)
+    if (detail == LaneDetail::none)
         return std::nullopt;
     return LaneView{layout, detail};
 }
@@ -87,7 +84,7 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
         if (bottom < damage.getY() || top > damage.getBottom())
             continue;
 
-        if (tonic && lane.note % 12 == *tonic && view.detail.lines == LaneDetail::All) {
+        if (tonic && lane.note % 12 == *tonic && view.detail == LaneDetail::rows) {
             // In the lines' colour and on their rows, from the line above to its own: one even stripe,
             // with no soft edge or gap against them. Its own line, an octave's on C, goes over it.
             g.setColour(laneLine);
@@ -96,7 +93,7 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
         // Octaves start on C whatever the key; the lines are opaque, so the timeline grid under them
         // does not add up to a brighter dot where they cross
         const bool octave = lane.note % 12 == 0;
-        if (view.detail.lines == LaneDetail::All || octave) {
+        if (view.detail == LaneDetail::rows || octave) {
             g.setColour(octave ? octaveLine : laneLine);
             g.drawHorizontalLine(bottom, left, right);
         }
@@ -108,11 +105,11 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
     const auto& layout = view.layout;
     const auto damage = g.getClipBounds().toFloat();
 
-    if (layout.noteHeight < minKeyHeight) {
+    if (view.detail != LaneDetail::rows) {
         // No keys: the lines the clips draw at this height go on across the column, and on each, the
         // line under C, its C is named.
         paintNoteLanes(g, view, axis, std::nullopt, background);
-        if (view.detail.labels == LaneDetail::None)
+        if (layout.noteHeight * 12.0f < minLabelHeight)
             return;
         g.setFont(Font(FontOptions(9.0f)));
         g.setColour(Colors::Theme::light.withAlpha(0.45f));
@@ -130,7 +127,7 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
 
     paintKeys(g, axis.getLanes(), layout, width, keys == NoteKeys::piano ? blackKeyWidth : width);
     // A C's name alone would spill over the keys around it, which show where C is anyway.
-    if (view.detail.labels != LaneDetail::All)
+    if (layout.noteHeight < minLabelHeight)
         return;
 
     // The white keys are named, each on its own key right of a piano's black keys, each C the boldest;

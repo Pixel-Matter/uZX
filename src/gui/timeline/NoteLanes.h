@@ -18,17 +18,14 @@ namespace MoTool {
     lanes there are and which pitches the row spans; everything here draws them.
 */
 
-/** How much of the lanes a notes view draws at a lane height (one semitone, in px). */
-struct LaneDetail
+/** How much of the lanes a notes view draws at a lane height (one semitone, in px), one ladder for the
+    clips and the keys beside them: every lane, and the keys; the octaves alone, a line under each C; or
+    none. */
+enum class LaneDetail
 {
-    enum Level
-    {
-        None,
-        Octave,  // C's: its line, its name
-        All
-    };
-    Level lines = None;
-    Level labels = None;
+    none,
+    octaves,
+    rows
 };
 
 LaneDetail getLaneDetail(float noteHeight);

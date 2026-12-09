@@ -1469,12 +1469,11 @@ public:
         }
 
         beginTest("Level of detail follows the lane height");
-        auto detail = [](float height) { const auto d = getLaneDetail(height); return std::pair{d.lines, d.labels}; };
-        expect(detail(12.0f) == std::pair{LaneDetail::All, LaneDetail::All});
-        expect(detail(7.0f) == std::pair{LaneDetail::All, LaneDetail::Octave});
-        expect(detail(3.0f) == std::pair{LaneDetail::Octave, LaneDetail::Octave}, "too short for a line per lane");
-        expect(detail(0.5f) == std::pair{LaneDetail::Octave, LaneDetail::None});
-        expect(detail(0.1f) == std::pair{LaneDetail::None, LaneDetail::None});
+        expect(getLaneDetail(12.0f) == LaneDetail::rows);
+        expect(getLaneDetail(4.0f) == LaneDetail::rows);
+        expect(getLaneDetail(3.0f) == LaneDetail::octaves, "too short for a line per lane");
+        expect(getLaneDetail(0.25f) == LaneDetail::octaves);
+        expect(getLaneDetail(0.2f) == LaneDetail::none);
     }
 
 private:

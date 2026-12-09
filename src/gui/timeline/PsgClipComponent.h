@@ -84,6 +84,8 @@ protected:
 private:
     /** The view's part of the clip, in this component's coordinates. */
     PaintView getViewPaintView() const;
+    /** The track's view of its PSG clips: notes, not registers. */
+    bool showsNotes() const;
     /** Note lanes and notes, or registers. */
     void paintContent(Graphics& g, const PaintView& view);
     void paintRegisters(Graphics& g, const PaintView& view);

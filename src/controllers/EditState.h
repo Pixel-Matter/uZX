@@ -349,6 +349,13 @@ public:
     int getHeight() const noexcept;
     void setTrackHeight(int h);
 
+    /** What the track's PSG clips show: their notes on the row's pitch axis, or the chip's registers. One
+        view for the row, as one piano keyboard stands beside it. On the track's VIEWSTATE as IDs::paintMode,
+        notes when absent; saved with the edit, not undoable. */
+    enum class PsgView { notes, registers };
+    static PsgView getPsgView(const ValueTree& trackState);
+    static void setPsgView(ValueTree trackState, PsgView view);
+
     class Listener {
         public: virtual ~Listener() = default;
         virtual void trackViewStateChanged() = 0;

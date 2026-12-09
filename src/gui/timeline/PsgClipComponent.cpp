@@ -838,8 +838,8 @@ void PsgClipComponent::valueTreePropertyChanged(juce::ValueTree& tree, const juc
         ++contentRevision_;
         repaint();
     }
-    // The listener sits on the whole edit; another clip's mode is not ours to repaint.
-    else if (property == IDs::paintMode && tree == clip->state) {
+    // Notes or registers: the track's choice (TrackViewState::getPsgView). Rare, so any track's repaints.
+    else if (property == IDs::paintMode) {
         ++contentRevision_;
         repaint();
     }
@@ -878,8 +878,13 @@ PsgClipComponent::PaintView PsgClipComponent::getViewPaintView() const {
     return {toX, viewX.getIntersectionWith({0.0f, static_cast<float>(getWidth())})};
 }
 
+bool PsgClipComponent::showsNotes() const {
+    const auto* track = clip->getTrack();
+    return track == nullptr || TrackViewState::getPsgView(track->state) == TrackViewState::PsgView::notes;
+}
+
 void PsgClipComponent::paintContent(Graphics& g, const PaintView& view) {
-    if ((int) clip->state.getProperty(IDs::paintMode, 0) == 0) {
+    if (showsNotes()) {
         paintNoteLanes(g, view);
         paintTicksOverLanes(g, view);
         paintNotes(g, view);
@@ -890,26 +895,26 @@ void PsgClipComponent::paintContent(Graphics& g, const PaintView& view) {
 
 /** The right-click menu of a PSG clip's body and header. */
 static void showPsgClipMenu(PsgClip& psgClip, const EditViewState& view) {
-    const int mode = psgClip.state.getProperty(IDs::paintMode, 0);
+    using PsgView = TrackViewState::PsgView;
+    const auto* track = psgClip.getTrack();
+    const auto trackState = track != nullptr ? track->state : ValueTree();
+    const bool notes = TrackViewState::getPsgView(trackState) == PsgView::notes;
 
-    // The body repaints on the paint mode change.
+    // The track's view: every PSG clip on its row shows the same, and repaints on the change.
     PopupMenu m;
-    m.addItem("Notes", true, mode == 0, [clip = te::Clip::Ptr(&psgClip)] {
-        clip->state.setProperty(IDs::paintMode, 0, nullptr);
-    });
-    m.addItem("Registers", true, mode == 1, [clip = te::Clip::Ptr(&psgClip)] {
-        clip->state.setProperty(IDs::paintMode, 1, nullptr);
-    });
+    m.addItem("Notes", trackState.isValid(), notes, [trackState] { TrackViewState::setPsgView(trackState, PsgView::notes); });
+    m.addItem("Registers", trackState.isValid(), ! notes,
+              [trackState] { TrackViewState::setPsgView(trackState, PsgView::registers); });
     auto& engine = psgClip.edit.engine;
     if (auto* manager = engine.getUIBehaviour().getApplicationCommandManager()) {
         m.addSeparator();
         m.addSubMenu("Zoom", Commands::MainAppCommands::createZoomMenu(manager, !view.disableClipSelection));
         m.addSeparator();
     }
-    m.addItem("Note Lanes", mode == 0, areNoteLanesShown(engine), [&engine] {
+    m.addItem("Note Lanes", notes, areNoteLanesShown(engine), [&engine] {
         setNoteLanesShown(engine, ! areNoteLanesShown(engine));
     });
-    m.addItem("Piano Keys", mode == 0 && areNoteLanesShown(engine), arePianoKeysShown(engine), [&engine] {
+    m.addItem("Piano Keys", notes && areNoteLanesShown(engine), arePianoKeysShown(engine), [&engine] {
         setPianoKeysShown(engine, ! arePianoKeysShown(engine));
     });
     m.addSeparator();
@@ -1140,7 +1145,7 @@ void PsgClipComponent::paintWarnings(Graphics& g) {
     constexpr int chipHeight = 12;
     auto row = getShownArea(*this).reduced(ClipHeader::padX, ClipHeader::padY).withHeight(chipHeight);
     // clear of the note lanes' keys and names
-    if ((int) clip->state.getProperty(IDs::paintMode, 0) == 0)
+    if (showsNotes())
         if (const auto view = getLaneView(getViewPaintView().visibleX))
             row.setLeft(jmax(row.getX(), roundToInt(view->getGutterRight())));
     for (const auto& warning : getPsgClipWarnings(*psgClip)) {
@@ -1169,7 +1174,7 @@ void PsgClipComponent::paintCachedContent(Graphics& g, const PaintView& view) {
 
     // The lanes, with the names and keys at the view's left edge, from their own images under the
     // notes' tiles: the order paintContent() draws them in.
-    const bool notesView = (int) clip->state.getProperty(IDs::paintMode, 0) == 0;
+    const bool notesView = showsNotes();
     if (notesView)
         if (const auto lanes = getLaneView(view.visibleX)) {
             const auto viewX = lanes->getViewX();

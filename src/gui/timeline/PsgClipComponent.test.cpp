@@ -1383,10 +1383,10 @@ public:
         expectSameAt(1513.37 * 0.004 / 0.0031, 0.0031, "zoomed in");
 
         beginTest("Tiles are repainted in the Registers view");
-        clip->state.setProperty(IDs::paintMode, 1, nullptr);
+        TrackViewState::setPsgView(clip->getTrack()->state, TrackViewState::PsgView::registers);
         expectSameAt(800.0, 0.0031, "registers");
         expectSameAt(813.0, 0.0031, "registers, scrolled");
-        clip->state.setProperty(IDs::paintMode, 0, nullptr);
+        TrackViewState::setPsgView(clip->getTrack()->state, TrackViewState::PsgView::notes);
 
         beginTest("Lane names without keys: the lines under them, then the grid column stretched");
         setPianoKeysShown(engine, false);

@@ -61,7 +61,8 @@ File getRendersDirectory(tracktion::Edit& edit);
        such a clip that much early.
     4: MIDI to PSG plays in the project's tuning unless it says to play its own preset (useProjectTuning);
        an older app would play the preset. Older edits have no such choice: convertOlderEditFormat makes
-       their plugins keep their presets. */
+       their plugins keep their presets. A track, not each PSG clip, says whether its PSG clips show notes
+       or registers (TrackViewState::getPsgView): convertOlderEditFormat gives a track its first clip's. */
 inline constexpr int editFormatVersion = 4;
 
 /** The format version an edit file was saved with: 0 for files from before versioning or non-XML ones. */

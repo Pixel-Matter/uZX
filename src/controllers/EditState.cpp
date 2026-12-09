@@ -1,5 +1,6 @@
 #include "EditState.h"
 #include "../models/EditUtilities.h"
+#include "../models/Ids.h"
 #include "../models/PsgFrameRetimer.h"
 
 #include <limits>
@@ -587,6 +588,17 @@ void TrackViewState::removeListener(Listener* l)
 ComponentBoundsConstrainer& TrackViewState::getConstrainer()
 {
     return constrainer;
+}
+
+TrackViewState::PsgView TrackViewState::getPsgView(const ValueTree& trackState)
+{
+    const int view = trackState.getChildWithName(IDs::VIEWSTATE).getProperty(IDs::paintMode, 0);
+    return view == 1 ? PsgView::registers : PsgView::notes;
+}
+
+void TrackViewState::setPsgView(ValueTree trackState, PsgView view)
+{
+    ensure(trackState).setProperty(IDs::paintMode, static_cast<int>(view), nullptr);
 }
 
 ValueTree TrackViewState::ensure(ValueTree trackState)

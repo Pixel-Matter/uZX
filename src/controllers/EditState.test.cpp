@@ -46,6 +46,18 @@ public:
         beginTest("Minimum track height remains enforced");
         resizeHeight(1);
         expectEquals(row.getHeight(), 56);
+
+        beginTest("A track's PSG clips show notes until it is set to registers, which is not an edit to undo");
+        using PsgView = TrackViewState::PsgView;
+        auto edit = te::Edit::createSingleTrackEdit(*te::Engine::getEngines()[0]);
+        auto trackState = te::getAudioTracks(*edit)[0]->state;
+        expect(TrackViewState::getPsgView(trackState) == PsgView::notes);
+        edit->getUndoManager().clearUndoHistory();
+        TrackViewState::setPsgView(trackState, PsgView::registers);
+        expect(TrackViewState::getPsgView(trackState) == PsgView::registers);
+        expect(! edit->getUndoManager().canUndo());
+        TrackViewState::setPsgView(trackState, PsgView::notes);
+        expect(TrackViewState::getPsgView(trackState) == PsgView::notes);
     }
 };
 

@@ -508,7 +508,7 @@ public:
 
             case viewPianoKeys:
                 result.setInfo("Piano Keys",
-                               "Draw a short piano keyboard over the note lanes at the left edge",
+                               "Draw a piano keyboard beside the note lanes, in place of their names",
                                "View", 0);
                 break;
 

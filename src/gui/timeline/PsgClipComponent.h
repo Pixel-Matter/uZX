@@ -69,8 +69,7 @@ public:
     void mouseExit(const MouseEvent& e) override;
     /** The Notes view's notes, as paint() draws them for the view. */
     void paintNotes(Graphics& g);
-    /** The row's lanes, drawn under the notes in the Notes view, with the lane names and
-        piano keys at the view's left edge. */
+    /** The row's lanes, drawn under the notes in the Notes view. */
     void paintNoteLanes(Graphics& g);
 
     /** Where the painters draw: see PsgClipComponent.cpp. */
@@ -85,21 +84,20 @@ private:
     /** The view's part of the clip, in this component's coordinates. */
     PaintView getViewPaintView() const;
     /** The track's view of its PSG clips: notes, not registers. */
-    bool showsNotes() const;
+    bool isNotesView() const;
     /** Note lanes and notes, or registers. */
     void paintContent(Graphics& g, const PaintView& view);
     void paintRegisters(Graphics& g, const PaintView& view);
     void paintNotes(Graphics& g, const PaintView& view);
-    void paintNoteLanes(Graphics& g, const PaintView& view);
-    void paintTicksOverLanes(Graphics& g, const PaintView& view);
+    void paintTicksOverLanes(Graphics& g);
     /** None when the lanes are off, the row has none, or they are too short to draw. */
-    std::optional<LaneView> getLaneView(Range<float> visibleX) const;
+    std::optional<LaneView> getLaneView() const;
     /** paintContent() from cached images: the note lanes, and the notes or registers over them. */
     void paintCachedContent(Graphics& g, const PaintView& view);
 
     /** The notes or registers, cached as images in fixed-width tiles along x, and the note lanes
-        as an image of the gutter and a one-pixel column of the grid. Scrolling blits them; the
-        tile about to scroll in is painted ahead, a slice each frame. */
+        as a one-pixel column of them. Scrolling blits them; the tile about to scroll in is painted
+        ahead, a slice each frame. */
     class ContentTiles;
     std::unique_ptr<ContentTiles> tiles_;
     int contentRevision_ = 0;  // changes of the content other than the clip's geometry and the zoom

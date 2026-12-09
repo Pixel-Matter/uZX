@@ -32,6 +32,10 @@ public:
         return PsgClip::insertTo(track, data, {{te::TimePosition::fromSeconds(startSec), length}, {}}, "notes");
     }
 
+    static bool sameRange(Range<float> a, Range<float> b) {
+        return exactlyEqual(a.getStart(), b.getStart()) && exactlyEqual(a.getEnd(), b.getEnd());
+    }
+
     static std::vector<int> notesOf(const std::vector<NoteLane>& lanes) {
         std::vector<int> notes;
         for (const auto& lane : lanes)
@@ -48,7 +52,7 @@ public:
             auto edit = te::Edit::createSingleTrackEdit(engine);
             TrackPitchAxis axis(*te::getAudioTracks(*edit)[0]);
             expect(axis.getLanes().empty() && ! axis.getKey());
-            expect(axis.getPitchRange() == Range<float>(0.0f, 1.0f));
+            expect(sameRange(axis.getPitchRange(), {0.0f, 1.0f}));
         }
 
         beginTest("One clip: its range, and the lanes and key of its tuning");
@@ -58,7 +62,7 @@ public:
         TrackPitchAxis axis(track);
         int changes = 0;
         axis.onChange = [&changes] { ++changes; };
-        expect(axis.getPitchRange() == low->getPitchRange());
+        expect(sameRange(axis.getPitchRange(), low->getPitchRange()));
         expect(notesOf(axis.getLanes()) == notesOf(makeNoteLanes(low->getTuning().grid)));
         expect(axis.getKey() && axis.getKey()->tonic == static_cast<int>(low->getTuning().key.tonic));
 
@@ -72,14 +76,15 @@ public:
         beginTest("Two clips: the union of their ranges");
         auto second = insertNotes(track, high, 10.0);
         expectAdvances("a clip was added");
-        expect(axis.getPitchRange() == low->getPitchRange().getUnionWith(second->getPitchRange()));
+        expect(sameRange(axis.getPitchRange(), low->getPitchRange().getUnionWith(second->getPitchRange())));
 
         beginTest("A clip that draws no note leaves the range alone");
         uZX::PsgData silence {{}, {50.0, 1}};
         silence.frames.resize(20);
-        auto silent = PsgClip::insertTo(track, silence, {{te::TimePosition::fromSeconds(20.0), te::TimeDuration::fromSeconds(0.4)}, {}}, "silent");
+        const te::ClipPosition later {{te::TimePosition::fromSeconds(20.0), te::TimeDuration::fromSeconds(0.4)}, {}};
+        auto silent = PsgClip::insertTo(track, silence, later, "silent");
         expect(! silent->hasPitches());
-        expect(axis.getPitchRange() == low->getPitchRange().getUnionWith(second->getPitchRange()));
+        expect(sameRange(axis.getPitchRange(), low->getPitchRange().getUnionWith(second->getPitchRange())));
         silent->removeFromParent();
 
         beginTest("Clips with the same table and key: theirs");
@@ -89,7 +94,8 @@ public:
         second->chooseKey({Scale::Tonic(9), true});
         const auto pt1Lanes = notesOf(makeNoteLanes(getBuiltinPeriodGrid(BuiltinTuningType::CustomPT_1_ST)));
         expect(notesOf(axis.getLanes()) == pt1Lanes);
-        expect(axis.getKey() && axis.getKey()->tonic == 9 && axis.getKey()->scale == DetectedKey {Scale::Tonic(9), true}.getScaleType());
+        expect(axis.getKey() && axis.getKey()->tonic == 9
+               && axis.getKey()->scale == DetectedKey {Scale::Tonic(9), true}.getScaleType());
         revision = axis.getRevision();
 
         beginTest("Clips that disagree: the project's tuning and key, at the clock of the track's chip");
@@ -126,7 +132,7 @@ public:
         expectLessThan(axis.getPitchRange().getStart(), low->getPitchRange().getStart());
         second->removeFromParent();
         expectAdvances("a clip was removed");
-        expect(axis.getPitchRange() == low->getPitchRange());
+        expect(sameRange(axis.getPitchRange(), low->getPitchRange()));
         expect(notesOf(axis.getLanes()) == pt1Lanes, "the clip left is alone: its own tuning again");
         const int settled = axis.getRevision();
         edit->getTransport().setPosition(te::TimePosition::fromSeconds(1.0));
@@ -142,6 +148,15 @@ public:
         edit->getTransport().setPosition(te::TimePosition::fromSeconds(2.0));
         TestHelpers::flushMessageQueue();
         expectEquals(changes, 1, "and not of what leaves the axis as it was");
+
+        beginTest("A clip moved to another track takes its notes to that track's axis");
+        auto* other = edit->insertNewAudioTrack(te::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
+        TrackPitchAxis otherAxis(*other);
+        expect(otherAxis.getLanes().empty());
+        revision = axis.getRevision();
+        low->moveTo(*other);
+        expectAdvances("its clip left");
+        expect(axis.getLanes().empty() && ! otherAxis.getLanes().empty());
     }
 };
 

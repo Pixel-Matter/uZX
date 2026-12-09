@@ -152,20 +152,22 @@ public:
             expectEquals(a4PeriodOnceOpened(current), 257, "the project's: 1773400 / 16 / 432");
         }
 
-        beginTest("An edit from before a track chose between notes and registers takes each track's first PSG clip's choice");
+        beginTest("An edit from before tracks chose between notes and registers takes each track's first PSG clip's");
         {
             using PsgView = TrackViewState::PsgView;
             // Format 3 kept the choice on each PSG clip: here registers then notes on the first track, notes
             // then registers on the second
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);
             edit->ensureNumberOfAudioTracks(2);
-            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, {{uZX::PsgRegType::VolumeA, 15}}), {50.0, 1}};
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::VolumeA, 15}};
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
             for (auto* track : tracktion::getAudioTracks(*edit))
                 for (const double start : {0.0, 2.0}) {
                     const tracktion::ClipPosition position {{tracktion::TimePosition::fromSeconds(start),
                                                              tracktion::TimeDuration::fromSeconds(1.0)}, {}};
                     const bool registers = (track == tracktion::getAudioTracks(*edit)[0]) == (start < 1.0);
-                    PsgClip::insertTo(*track, data, position, "PSG")->state.setProperty(IDs::paintMode, registers ? 1 : 0, nullptr);
+                    auto clip = PsgClip::insertTo(*track, data, position, "PSG");
+                    clip->state.setProperty(IDs::paintMode, registers ? 1 : 0, nullptr);
                 }
             edit->state.setProperty("uzxFormatVersion", 3, nullptr);
             const auto older = root.getChildFile("clip-views.uzx");
@@ -175,7 +177,7 @@ public:
             EditFileOps::convertOlderEditFormat(*opened);
             EditFileOps::stampEditFormatVersion(*opened);
             const auto tracks = tracktion::getAudioTracks(*opened);
-            expect(TrackViewState::getPsgView(tracks[0]->state) == PsgView::registers, "its first clip showed registers");
+            expect(TrackViewState::getPsgView(tracks[0]->state) == PsgView::registers, "its first clip's: registers");
             expect(TrackViewState::getPsgView(tracks[1]->state) == PsgView::notes, "its first clip showed notes");
             for (auto* track : tracks)
                 for (auto* clip : track->getClips())

@@ -30,10 +30,6 @@ Current release: `player-v0.8.0-alpha`, the alpha for testers (ad-hoc signed bui
 - [ ] **User guide** and readme proof-read by a human, with the new animated gif
 - [ ] **Release notes**: CHANGELOG entry for the tag
 
-#### P1: important
-
-- [ ] Piano keys/octave lane labels drawn in **the track's own gutter**, not in clips
-
 #### P2: nice to have
 
 - [ ] **DMG background image**, note in background how to pass the gatekeeper with "Open anyway"

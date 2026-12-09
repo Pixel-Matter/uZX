@@ -43,17 +43,12 @@ PsgParamEditorWrapper::PsgParamEditorWrapper(EditViewState& evs, TimelineGrid& g
     addAndMakeVisible(paramList_);
     addAndMakeVisible(editor_);
 
-    // Listen to headersWidth changes
-    editViewState_.state.addListener(this);
-
     // Select default parameter (NoiseIsOnA = row 3)
     paramList_.selectRow(3, false, false);
     editor_.setCurrentParam(PsgParamType(paramTypes_[3]));
 }
 
-PsgParamEditorWrapper::~PsgParamEditorWrapper() {
-    editViewState_.state.removeListener(this);
-}
+PsgParamEditorWrapper::~PsgParamEditorWrapper() = default;
 
 int PsgParamEditorWrapper::getNumRows() {
     return static_cast<int>(paramTypes_.size());
@@ -88,7 +83,7 @@ void PsgParamEditorWrapper::paint(Graphics& g) {
 
 void PsgParamEditorWrapper::resized() {
     auto bounds = getLocalBounds();
-    const int headerWidth = editViewState_.getTrackHeaderWidth();
+    const int timelineLeft = editViewState_.getTimelineLeft();
 
     // Get tab bar width from parent TabbedComponent
     int tabBarWidth = 0;
@@ -108,19 +103,13 @@ void PsgParamEditorWrapper::resized() {
         tabBarWidth = tabbedComponent_->getTabBarDepth();
     }
 
-    // Left area for parameter selector: headerWidth - tabBarWidth - 8px
-    const int listWidth = headerWidth - tabBarWidth - 8;
+    // Left area for parameter selector, up to the timeline: timelineLeft - tabBarWidth - 8px
+    const int listWidth = timelineLeft - tabBarWidth - 8;
     auto leftArea = bounds.removeFromLeft(listWidth);
     paramList_.setBounds(leftArea);
 
     // Right area for the editor
     editor_.setBounds(bounds);
-}
-
-void PsgParamEditorWrapper::valueTreePropertyChanged(ValueTree& tree, const Identifier& property) {
-    if (property == IDs::headersWidth && tree.hasType(IDs::EDITVIEWSTATE)) {
-        resized();
-    }
 }
 
 //==============================================================================

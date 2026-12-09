@@ -1,6 +1,8 @@
 #include "EditState.h"
 
+#include "../gui/timeline/NoteLanes.h"
 #include "../models/EditUtilities.h"
+#include "../models/PsgClip.h"
 #include "../util/TestHelpers.h"
 
 namespace MoTool {
@@ -129,6 +131,67 @@ public:
 };
 
 static VizOptionsTest vizOptionsTest;
+
+//==============================================================================
+/** The column of piano keys between the track headers and the timeline, and where the timeline starts. */
+class TrackKeysWidthTest : public UnitTest
+{
+public:
+    TrackKeysWidthTest() : UnitTest("TrackKeysWidth", "MoTool") {}
+
+    void runTest() override {
+        auto& engine = *te::Engine::getEngines()[0];
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        edit->ensureNumberOfAudioTracks(2);
+        const auto tracks = te::getAudioTracks(*edit);
+        te::SelectionManager selectionManager(engine);
+        EditViewState view(*edit, selectionManager);
+        const bool wereLanes = areNoteLanesShown(engine), wereKeys = arePianoKeysShown(engine);
+        setNoteLanesShown(engine, true);
+        setPianoKeysShown(engine, true);
+        const auto insertPsg = [](te::AudioTrack& track) {
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::VolumeA, 15}};
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
+            PsgClip::insertTo(track, data, {{te::TimePosition(), te::TimeDuration::fromSeconds(1.0)}, {}}, "PSG");
+        };
+        using PsgView = TrackViewState::PsgView;
+
+        beginTest("No column without a PSG clip: the timeline starts after the track headers");
+        tracks[0]->insertMIDIClip({te::TimePosition(), te::TimePosition::fromSeconds(1.0)}, nullptr);
+        expectEquals(view.getTrackKeysWidth(), 0);
+        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth());
+
+        beginTest("With a PSG clip shown as notes: as wide as the piano keys, or without them as the lanes' names");
+        insertPsg(*tracks[1]);
+        expectEquals(view.getTrackKeysWidth(), 32);
+        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth() + 32);
+        setPianoKeysShown(engine, false);
+        expectEquals(view.getTrackKeysWidth(), 43);
+        expectEquals(view.getTrackKeysWidth(), getNoteKeysWidth(engine));
+        setPianoKeysShown(engine, true);
+
+        beginTest("No column with the lanes off, or when no track shows its PSG clips as notes");
+        setNoteLanesShown(engine, false);
+        expectEquals(view.getTrackKeysWidth(), 0);
+        setNoteLanesShown(engine, true);
+        TrackViewState::setPsgView(tracks[1]->state, PsgView::registers);
+        expectEquals(view.getTrackKeysWidth(), 0, "registers have no pitch axis");
+        insertPsg(*tracks[0]);
+        expectEquals(view.getTrackKeysWidth(), 32, "another track shows notes");
+        TrackViewState::setPsgView(tracks[1]->state, PsgView::notes);
+
+        beginTest("The Player has no track headers: its timeline starts after the keys");
+        view.showAsPlayer(false, {});
+        expectEquals(view.getTimelineLeft(), 32);
+        view.showAsPlayer(true, {VizOptions::Layout::scopes});
+        expectEquals(view.getTimelineLeft(), 0, "the scopes alone: no notes, no keys");
+
+        setNoteLanesShown(engine, wereLanes);
+        setPianoKeysShown(engine, wereKeys);
+    }
+};
+
+static TrackKeysWidthTest trackKeysWidthTest;
 
 //==============================================================================
 class ZoomViewStateTest : public UnitTest

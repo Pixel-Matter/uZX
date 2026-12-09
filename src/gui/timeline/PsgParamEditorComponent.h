@@ -79,11 +79,11 @@ private:
 
 /** Wrapper component that adds parameter type selector in the left padding */
 class PsgParamEditorWrapper : public Component,
-                               private ListBoxModel,
-                               private ValueTree::Listener {
+                               private ListBoxModel {
 public:
     PsgParamEditorWrapper(EditViewState& evs, TimelineGrid& g);
     ~PsgParamEditorWrapper() override;
+    /** The editor starts at the timeline's left edge (EditViewState::getTimelineLeft). */
     void resized() override;
     void paint(Graphics& g) override;
 
@@ -91,9 +91,6 @@ public:
     int getNumRows() override;
     void paintListBoxItem(int rowNumber, Graphics& g, int width, int height, bool rowIsSelected) override;
     void listBoxItemClicked(int row, const MouseEvent&) override;
-
-    // ValueTree::Listener overrides
-    void valueTreePropertyChanged(ValueTree& tree, const Identifier& property) override;
 
 private:
     EditViewState& editViewState_;

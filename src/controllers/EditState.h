@@ -289,6 +289,13 @@ public:
     bool shouldSnapPlayheadToGrid() const;
 
     int getTrackHeaderWidth() const;
+    /** Width of the column between the track headers and the timeline where each row has its piano keys, or
+        without them its lanes' names. 0 unless something stands there: the view shows notes, View > Note
+        Lanes is on, and a track showing its PSG clips as notes has one. */
+    int getTrackKeysWidth() const;
+    /** Where the timeline starts in the view, after the track headers and the keys: x = 0 of the ruler, the
+        playhead, the clips and everything else placed in time. */
+    int getTimelineLeft() const { return getTrackHeaderWidth() + getTrackKeysWidth(); }
     /** Width of the track devices at the right of each track row, or in Viz mode of the scopes;
         0 when footers are hidden. */
     int getTrackFooterWidth() const {

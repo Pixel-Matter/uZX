@@ -63,6 +63,10 @@ public:
     void mouseDown(const MouseEvent& e) override;
     void resized() override;
 
+    /** The rows of a body `height` tall that its clips' bodies take: under the clip headers, inset for
+        the ring around a selected clip. The row's piano keys stand beside them. */
+    static Range<int> getClipBodyRows(const EditViewState&, int height);
+
 private:
     void changeListenerCallback(ChangeBroadcaster*) override;
 
@@ -90,6 +94,28 @@ private:
     bool updateClips = false, updatePositions = false, updateRecordClips = false, updateSelection = false;
 };
 
+
+//==============================================================================
+/** What stands beside a track row's note lanes, between its header and its body: the piano keys with
+    the key's notes named on them, or without the keys the lanes' names. Level with the bodies of the
+    row's clips, so each stands beside its lane, and drawn from the row's pitch axis as the lanes are.
+    The lane's colour alone when the row has none to show. Clicks go through to the row. */
+class TrackKeysComponent : public Component,
+                           private ChangeListener {
+public:
+    TrackKeysComponent(EditViewState&, te::Track::Ptr, TrackPitchAxis&);
+    ~TrackKeysComponent() override;
+
+    void paint(Graphics& g) override;
+
+private:
+    /** The track was selected or not, or Note Lanes or Piano Keys changed. */
+    void changeListenerCallback(ChangeBroadcaster*) override { repaint(); }
+
+    EditViewState& editViewState;
+    te::Track::Ptr track;
+    TrackPitchAxis& pitchAxis;
+};
 
 //==============================================================================
 /** In Viz mode with the scopes side by side under the notes, the gap between them: drag it to give the
@@ -134,6 +160,7 @@ public:
     /** What the row's PSG clips place their notes and lanes on. */
     TrackPitchAxis pitchAxis;
     TrackHeaderComponent header;
+    TrackKeysComponent keys;
     TrackBodyComponent body;
     /** The track's devices, fixed, when the view shows footers; in Viz mode its chip's scopes. */
     std::unique_ptr<Component> footer;

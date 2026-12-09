@@ -138,7 +138,9 @@ void TrackPitchAxis::valueTreePropertyChanged(juce::ValueTree& tree, const juce:
     // clips are detected together; its frames and timers; the tempo its frames are placed at. And what the
     // project's lanes are: its tuning, and the clock of a chip. Not the view's or the transport's state,
     // which change every frame of playback.
-    const auto isIn = [&tree](const juce::Identifier& type) { return tree.hasType(type) || tree.getParent().hasType(type); };
+    const auto isIn = [&tree](const juce::Identifier& type) {
+        return tree.hasType(type) || tree.getParent().hasType(type);
+    };
     if (property == uZX::IDs::clock || tree.hasType(tracktion::IDs::TEMPO) || tracktion::Clip::isClipState(tree)
         || (tree == editState_ && Helpers::isProjectTuningProperty(property))
         || isIn(IDs::PSG) || isIn(IDs::TIMERS))
@@ -161,8 +163,8 @@ void TrackPitchAxis::update() const {
         return;
 
     const auto sameKey = [](const PsgClip::Tuning& a, const PsgClip::Tuning& b) {
-        return a.hasKey == b.hasKey
-               && (! a.hasKey || (a.key.tonic.asUnderlying() == b.key.tonic.asUnderlying() && a.key.minor == b.key.minor));
+        const bool same = a.key.tonic.asUnderlying() == b.key.tonic.asUnderlying() && a.key.minor == b.key.minor;
+        return a.hasKey == b.hasKey && (! a.hasKey || same);
     };
 
     std::optional<Range<float>> range;

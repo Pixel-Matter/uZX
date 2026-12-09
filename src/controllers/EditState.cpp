@@ -1,6 +1,8 @@
 #include "EditState.h"
+#include "../gui/timeline/NoteLanes.h"
 #include "../models/EditUtilities.h"
 #include "../models/Ids.h"
+#include "../models/PsgClip.h"
 #include "../models/PsgFrameRetimer.h"
 
 #include <limits>
@@ -548,6 +550,19 @@ int EditViewState::getTrackHeaderWidth() const {
     return showHeaders ? jlimit(minHeadersWidth, maxHeadersWidth, headersWidth.get()) : 0;
 }
 
+int EditViewState::getTrackKeysWidth() const {
+    if (! showsNotes() || ! areNoteLanesShown(edit.engine))
+        return 0;
+    for (auto* track : te::getClipTracks(edit)) {
+        if (TrackViewState::getPsgView(track->state) != TrackViewState::PsgView::notes)
+            continue;
+        for (auto* clip : track->getClips())
+            if (dynamic_cast<PsgClip*>(clip) != nullptr)
+                return getNoteKeysWidth(edit.engine);
+    }
+    return 0;
+}
+
 //==============================================================================
 // TrackViewState
 
@@ -612,7 +627,7 @@ ValueTree TrackViewState::ensure(ValueTree trackState)
 
 void TrackViewState::valueTreePropertyChanged(ValueTree& v, const Identifier& id)
 {
-    if (v == state && id == IDs::height)
+    if (v == state && (id == IDs::height || id == IDs::paintMode))
         listeners.call(&Listener::trackViewStateChanged);
 }
 

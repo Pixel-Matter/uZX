@@ -60,7 +60,7 @@ namespace IDs {
     DECLARE_ID(n)
     DECLARE_ID(e)
     DECLARE_ID(s)
-    DECLARE_ID(paintMode)       // a track's VIEWSTATE: its PSG clips show notes (0 or absent) or registers (1); before format 4, each PSG clip's
+    DECLARE_ID(paintMode)       // a track's VIEWSTATE: its PSG clips show notes (0, absent) or registers (1)
     DECLARE_ID(clipTuningTable) // user-chosen BuiltinTuningType name for a PSG clip; absent = detected
     DECLARE_ID(clipTuningA4)    // user-chosen fitted tuning's A4 (Hz at clipTuningClock) for a PSG clip
     DECLARE_ID(clipTuningClock) // chip clock (Hz) of clipTuningA4; absent = the ZX clock

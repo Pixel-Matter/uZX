@@ -1109,10 +1109,8 @@ public:
         }
         expect(makeNoteLanes({{100, 60}}).empty(), "a single note has no neighbour to bound it");
 
-        beginTest("Lane names stay inside a clip that starts after the view");
+        beginTest("The lanes cross the whole clip, and nothing stands over them");
         {
-            // A 10 s clip at 10..20 s in a 20 s view: the view's left edge is 500 px left
-            // of the clip, and names drawn there would be outside the component.
             auto& engine = *te::Engine::getEngines()[0];
             auto edit = te::Edit::createSingleTrackEdit(engine);
             const auto& pt1 = getBuiltinPeriodGrid(BuiltinTuningType::CustomPT_1_ST);
@@ -1134,40 +1132,50 @@ public:
             TrackPitchAxis axis(*clip->getTrack());
             PsgClipComponent component(view, grid, clip, axis);
             component.setSize(500, 300);
-            // Direct2D images (Windows) expose painted pixels only after the Graphics is destroyed.
-            Image image(Image::ARGB, 500, 300, true);
-            {
-                Graphics g(image);
-                component.paintNoteLanes(g);
-            }
-
-            // Lane lines and the tonic band are opaque greys; names are white at 0.45 or more, so a
-            // white pixel that solid near the left edge is a name.
-            bool nameNearLeftEdge = false;
-            for (int y = 0; y < image.getHeight() && ! nameNearLeftEdge; ++y)
-                for (int x = 0; x < 45 && ! nameNearLeftEdge; ++x) {
-                    const auto c = image.getPixelAt(x, y);
-                    nameNearLeftEdge = c.getFloatAlpha() > 0.35f && c.getBrightness() > 0.9f;
-                }
-            expect(nameNearLeftEdge, "note names must be drawn at the clip's own left edge");
-
-            beginTest("Piano Keys lay a keyboard over the grid's left edge, the key's notes named on it");
             const bool wasPianoKeys = arePianoKeysShown(engine);
-            setPianoKeysShown(engine, true);
-            const auto paintKeys = [&](int height) {
-                component.setSize(500, height);
-                Image image(Image::ARGB, 500, height, true);
+            for (const bool pianoKeys : {false, true}) {
+                setPianoKeysShown(engine, pianoKeys);
+                // Direct2D images (Windows) expose painted pixels only after the Graphics is destroyed.
+                Image image(Image::ARGB, 500, 300, true);
                 {
                     Graphics g(image);
                     component.paintNoteLanes(g);
+                }
+                // A lane line is a row drawn from the clip's first pixel to its last, all in one colour:
+                // names or keys over the lanes would break it.
+                int lines = 0, broken = 0;
+                for (int y = 0; y < image.getHeight(); ++y) {
+                    const auto first = image.getPixelAt(0, y);
+                    if (first.isTransparent())
+                        continue;
+                    ++lines;
+                    for (int x = 1; x < image.getWidth(); ++x)
+                        if (image.getPixelAt(x, y) != first) {
+                            ++broken;
+                            break;
+                        }
+                }
+                expectGreaterThan(lines, 10, "a line for every lane");
+                expectEquals(broken, 0, "the same from edge to edge");
+            }
+
+            beginTest("Piano Keys: a keyboard beside the lanes, the key's notes named on it");
+            setPianoKeysShown(engine, true);
+            const auto paintKeys = [&](int height) {
+                Image image(Image::ARGB, getNoteKeysWidth(engine), height, true);
+                {
+                    Graphics g(image);
+                    if (const auto lanes = makeLaneView(engine, axis, static_cast<float>(height)))
+                        paintNoteKeys(g, *lanes, axis, static_cast<float>(image.getWidth()));
                 }
                 return image;
             };
             clip->chooseKey({Scale::Tonic(4), true});  // E minor: F# is its one black key, F is out
             const auto keys = paintKeys(300);
-            clip->chooseKey({Scale::Tonic(6), true});  // F# minor, in a clip that names tonics only without keys
+            clip->chooseKey({Scale::Tonic(6), true});  // F# minor, in a row that names tonics only without keys
             const auto tonicKeys = paintKeys(100);  // lanes ~6.7 px: keys, but too short to name them all
-            component.setSize(500, 300);
+            setPianoKeysShown(engine, false);
+            const auto names = paintKeys(300), tonicNames = paintKeys(100);
             setPianoKeysShown(engine, wasPianoKeys);
 
             // A row's key colour is what the black keys' width shows besides a name, which is
@@ -1212,11 +1220,7 @@ public:
                 return read;
             };
 
-            int gridPixels = 0;
-            for (int y = 0; y < keys.getHeight(); ++y)
-                for (int x = 50; x < keys.getWidth(); ++x)
-                    gridPixels += keys.getPixelAt(x, y).getFloatAlpha() > 0.0f;
-            expect(gridPixels > 0, "the grid stays across the clip");
+            expectEquals(keys.getWidth(), 32, "the keys' width is the column's");
             const auto read = readKeys(keys);
             expect(read.named[white] > 0 && read.named[black] > 0, "the key's notes are named, F# on its black key");
             expect(read.unnamed[white] > 0 && read.unnamed[black] > 0, "notes out of the key, F and C#, stay unnamed");
@@ -1226,49 +1230,24 @@ public:
             const auto tonicRead = readKeys(tonicKeys);
             expect(tonicRead.unnamed[black] > 0 && tonicRead.unnamed[white] > 0, "the keys are drawn");
             expect(tonicRead.named[black] == 0 && tonicRead.named[white] == 0,
-                   "over the keys, a clip too short to name every lane names none");
-        }
+                   "on the keys, a row too short to name every lane names none");
 
-        beginTest("Lane names stay on the same pixels while the view scrolls by fractions of a pixel");
-        {
-            auto& engine = *te::Engine::getEngines()[0];
-            auto edit = te::Edit::createSingleTrackEdit(engine);
-            const auto& pt1 = getBuiltinPeriodGrid(BuiltinTuningType::CustomPT_1_ST);
-            const int a3 = std::find_if(pt1.begin(), pt1.end(), [](auto& e) { return e.second == 57; })->first;
-            uZX::PsgData data{{}, {50.0, 1}};
-            data.frames.push_back({{uZX::PsgRegType::VolumeA, 12},
-                                   {uZX::PsgRegType::TonePeriodFineA, static_cast<uint8_t>(a3 & 0xff)},
-                                   {uZX::PsgRegType::TonePeriodCoarseA, static_cast<uint8_t>(a3 >> 8)}});
-            for (int i = 0; i < 2999; ++i)
-                data.frames.push_back({});
-            auto clip = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], data,
-                                          {{te::TimePosition(), te::TimeDuration::fromSeconds(60.0)}, {}}, "long");
-            te::SelectionManager selection(engine);
-            EditViewState view(*edit, selection);
-            view.zoom.setViewWidthPx(1000);
-            TimelineGrid grid(view);
-            TrackPitchAxis axis(*clip->getTrack());
-            PsgClipComponent component(view, grid, clip, axis);
-
-            // Placed and drawn the way the track body does it, into the view's own pixels
-            const auto renderAt = [&](double viewStartSec) {
-                view.zoom.setRange({te::TimePosition::fromSeconds(viewStartSec), te::TimeDuration::fromSeconds(10.0)});
-                const int x = roundToInt(view.zoom.timeToX(te::TimePosition()));
-                component.setBounds(x, 0, roundToInt(view.zoom.timeToX(te::TimePosition::fromSeconds(60.0))) - x, 300);
-                Image image(Image::ARGB, 1000, 300, true);
-                {
-                    Graphics g(image);
-                    g.setOrigin(component.getPosition());
-                    component.paintNoteLanes(g);
-                }
-                return image;
+            beginTest("Without the keys: the lanes' names, every one in a tall row, the tonic's in a short one");
+            // Names are white at 0.45 or more on nothing: a row of the column with such a pixel has a name
+            const auto namedRows = [](const Image& image) {
+                int rows = 0;
+                for (int y = 0; y < image.getHeight(); ++y)
+                    for (int x = 0; x < image.getWidth(); ++x)
+                        if (const auto c = image.getPixelAt(x, y);
+                            c.getFloatAlpha() > 0.35f && c.getBrightness() > 0.9f) {
+                            ++rows;
+                            break;
+                        }
+                return rows;
             };
-            const auto before = renderAt(20.0), after = renderAt(20.0 + 0.0137);  // 1.37 px later
-            int differing = 0;
-            for (int y = 0; y < 300; ++y)
-                for (int x = 0; x < 45; ++x)
-                    differing += before.getPixelAt(x, y) != after.getPixelAt(x, y);
-            expectEquals(differing, 0, "names pinned to the view's left edge must not shift or blur");
+            expect(names.getWidth() > keys.getWidth(), "a wider column: a name is longer than a key");
+            expectGreaterThan(namedRows(names), 50, "names down the whole column");
+            expect(namedRows(tonicNames) > 0 && namedRows(tonicNames) < 30, "one name an octave");
         }
 
         beginTest("Level of detail follows the lane height");
@@ -1323,9 +1302,8 @@ public:
         TrackPitchAxis axis(*clip->getTrack());
         PsgClipComponent direct(view, grid, clip, axis);
         CachedClip cached(view, grid, clip, axis);
-        const bool wereLanes = areNoteLanesShown(engine), wereKeys = arePianoKeysShown(engine);
+        const bool wereLanes = areNoteLanesShown(engine);
         setNoteLanesShown(engine, true);
-        setPianoKeysShown(engine, true);
 
         // Placed and drawn the way the track body does it, into the view's own pixels at Retina scale
         const auto render = [&](PsgClipComponent& component) {
@@ -1388,13 +1366,7 @@ public:
         expectSameAt(813.0, 0.0031, "registers, scrolled");
         TrackViewState::setPsgView(clip->getTrack()->state, TrackViewState::PsgView::notes);
 
-        beginTest("Lane names without keys: the lines under them, then the grid column stretched");
-        setPianoKeysShown(engine, false);
-        for (const double startPx : {100.0, 113.0, 900.0, 913.0})
-            expectSameAt(startPx, 0.0031, "no keys, at " + String(startPx) + " px");
-
         setNoteLanesShown(engine, wereLanes);
-        setPianoKeysShown(engine, wereKeys);
     }
 };
 

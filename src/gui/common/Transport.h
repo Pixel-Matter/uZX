@@ -56,6 +56,7 @@ private:
 struct TransportBarOptions {
     bool showRecord = true;
     bool showAutomation = true;
+    bool showProjectTuning = true;   // Studio: the Player's tune has its own tuning, on its clips
     bool readoutsNeedClips = false;  // the Player: before a tune is open, it has no tempo or groove to show
 };
 
@@ -129,7 +130,10 @@ private:
                autoWriteButton_ { "Write" };
 
     // Readouts: a value box and its unit label, laid out with the transport buttons in the middle as
-    //   [ 125.00 ] bpm  [ 50 ] fps  [ 24 ] fpb  [ 6 6 6 6 ] groove  [ 4/4 ] sig   (buttons)   pos [ 5.2.12 ]
+    //   [ 12TET ] tuning  [ C major ] key   [ 125.00 ] bpm  [ 50 ] fps  [ 24 ] fpb  [ 6 6 6 6 ] groove
+    //   [ 4/4 ] sig   (buttons)   pos [ 5.2.12 ]
+    MenuReadout tuningLabel_, keyLabel_;  // the project's tuning and key; each opens a popup of its choices
+    Label tuningUnitLabel_, keyUnitLabel_;
     EditableReadout bpmControl_;
     EditableReadout fpbControl_;
     MenuReadout fpsLabel_;  // opens a popup of allowed rates
@@ -159,6 +163,9 @@ private:
     void showGroove(int framesPerBeat);
     void commitEditedTimeSig();
     void showFpsMenu();
+    void updateTuningLabels();
+    void showTuningMenu();
+    void showKeyMenu();
 
     ReadoutLookAndFeel readoutLookAndFeel_;
 

@@ -1,5 +1,6 @@
 #include "Transport.h"
 #include "../../models/PsgFrameRetimer.h"
+#include "../../models/tuning/ProjectTuning.h"
 
 #include <JuceHeader.h>
 
@@ -74,7 +75,7 @@ public:
             EditViewState viewState(*edit, selectionManager);
             TransportBar bar(viewState, {.showRecord = false, .showAutomation = false});
 
-            const StringArray unitNames {"bpm", "fps", "fpb", "groove", "sig", "pos"};
+            const StringArray unitNames {"tuning", "key", "bpm", "fps", "fpb", "groove", "sig", "pos"};
             int units = 0, editable = 0;
             for (auto* child : bar.getChildren()) {
                 auto* label = dynamic_cast<Label*>(child);
@@ -110,7 +111,7 @@ public:
                     ++controls;
                     expect(! c->getWantsKeyboardFocus(), c->getName());
                 }
-            expect(controls >= 9, "rewind, play, record, loop, follow, read, write, volume and fps");
+            expect(controls >= 11, "rewind, play, record, loop, follow, read, write, volume, fps, tuning and key");
         }
 
         beginTest("The Player shows no readouts before a tune is open, only values a tune has given");
@@ -138,6 +139,75 @@ public:
             expect(bpmShown(playing));
         }
 
+        beginTest("Studio's bar shows the project's tuning and key, and follows them in the edit");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            tracktion::SelectionManager selectionManager(engine);
+            EditViewState viewState(*edit, selectionManager);
+            TransportBar bar(viewState);
+            bar.setSize(1800, TransportBar::height);
+
+            // A readout is the box just left of its unit label
+            const auto readoutOf = [&](const String& unitText) -> MenuReadout* {
+                Label* unit = nullptr;
+                for (auto* child : bar.getChildren())
+                    if (auto* label = dynamic_cast<Label*>(child); label != nullptr && label->getText() == unitText)
+                        unit = label;
+                MenuReadout* readout = nullptr;
+                if (unit != nullptr)
+                    for (auto* child : bar.getChildren())
+                        if (auto* menu = dynamic_cast<MenuReadout*>(child);
+                            menu != nullptr && menu->getRight() <= unit->getX()
+                            && (readout == nullptr || menu->getRight() > readout->getRight()))
+                            readout = menu;
+                return readout;
+            };
+            auto* tuning = readoutOf("tuning");
+            auto* key = readoutOf("key");
+            expect(tuning != nullptr && key != nullptr);
+            if (tuning == nullptr || key == nullptr)
+                return;
+
+            expectEquals(tuning->getText(), String("12TET"));
+            expectEquals(key->getText(), String("C major"));
+            for (auto* readout : {tuning, key}) {
+                expect(readout->isVisible());
+                expect(! readout->isEditable(), "picked from a menu, not typed");
+                expect(readout->getTooltip().contains("click to pick"));
+                expect(readout->getDescription().isNotEmpty(), "a screen reader says what the value is");
+                expect(readout->getX() >= 0, "whole in a bar this wide");
+            }
+            expect(tuning->getRight() < key->getX());
+
+            // Changed anywhere: by its menu, by another window, by undo and redo
+            auto& undo = edit->getUndoManager();
+            undo.beginNewTransaction();
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_2_ASM, 440.0, Scale::Tonic::E, true});
+            expectEquals(tuning->getText(), String("PT #2"));
+            expectEquals(key->getText(), String("E minor"));
+            undo.undo();
+            expectEquals(tuning->getText(), String("12TET"));
+            expectEquals(key->getText(), String("C major"));
+            undo.redo();
+            expectEquals(tuning->getText(), String("PT #2"));
+            expectEquals(key->getText(), String("E minor"));
+        }
+
+        beginTest("The Player's bar has no project tuning: its tune's clips have their own");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            tracktion::SelectionManager selectionManager(engine);
+            EditViewState viewState(*edit, selectionManager);
+            TransportBar player(viewState, {.showRecord = false, .showAutomation = false, .showProjectTuning = false});
+            int menus = 0;
+            for (auto* child : player.getChildren()) {
+                if (auto* label = dynamic_cast<Label*>(child))
+                    expect(label->getText() != "tuning" && label->getText() != "key");
+                menus += dynamic_cast<MenuReadout*>(child) != nullptr ? 1 : 0;
+            }
+            expectEquals(menus, 1, "the frame rate only");
+        }
+
         beginTest("The transport buttons sit in the middle of the bar; in a narrow one, clear of the output section");
         {
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);
@@ -157,8 +227,8 @@ public:
             if (rewind == nullptr || follow == nullptr)
                 return;
 
-            bar.setSize(1600, TransportBar::height);
-            expectWithinAbsoluteError((rewind->getX() + follow->getRight()) / 2, 800, 1);
+            bar.setSize(1800, TransportBar::height);
+            expectWithinAbsoluteError((rewind->getX() + follow->getRight()) / 2, 900, 1);
 
             bar.setSize(800, TransportBar::height);  // the narrowest window
             int outputLeft = bar.getWidth();

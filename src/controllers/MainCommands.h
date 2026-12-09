@@ -68,7 +68,6 @@ public:
         viewZoomOut,
         viewSnapPlayheadToGrid,
         viewNoteLanes,
-        viewPianoKeys,
         viewVizMode,
         viewExitVizMode,
         viewNextVizLayout,
@@ -111,7 +110,7 @@ public:
             // addAutomationTrack,
             trackRenderToAudio, trackRenderToPsg,
             viewZoomToProject, viewZoomToSelection, viewZoomIn, viewZoomOut,
-            viewSnapPlayheadToGrid, viewNoteLanes, viewPianoKeys, viewVizMode, viewExitVizMode,
+            viewSnapPlayheadToGrid, viewNoteLanes, viewVizMode, viewExitVizMode,
             viewNextVizLayout, viewSwitchVizScopes,
             viewZoomFrames, viewZoomRows, viewZoomBeats, viewZoomBars, viewZoomBack,
             settingsAudioMidi, settingsPlugins, settingsTuningTables,
@@ -225,7 +224,6 @@ public:
             menu.addSeparator();
             menu.addCommandItem(manager, MainAppCommands::viewSnapPlayheadToGrid);
             menu.addCommandItem(manager, MainAppCommands::viewNoteLanes);
-            menu.addCommandItem(manager, MainAppCommands::viewPianoKeys);
         } else if (menuName == "Settings") {
            #if ! JUCE_MAC  // in the app menu on macOS
             menu.addCommandItem(manager, MainAppCommands::settingsAudioMidi);
@@ -503,12 +501,6 @@ public:
             case viewNoteLanes:
                 result.setInfo("Note Lanes",
                                "Draw the tuning table's notes as lanes behind PSG clips in the Notes view",
-                               "View", 0);
-                break;
-
-            case viewPianoKeys:
-                result.setInfo("Piano Keys",
-                               "Draw a piano keyboard beside the note lanes, in place of their names",
                                "View", 0);
                 break;
 

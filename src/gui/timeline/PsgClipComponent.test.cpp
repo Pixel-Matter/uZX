@@ -1132,51 +1132,48 @@ public:
             TrackPitchAxis axis(*clip->getTrack());
             PsgClipComponent component(view, grid, clip, axis);
             component.setSize(500, 300);
-            const bool wasPianoKeys = arePianoKeysShown(engine);
-            for (const bool pianoKeys : {false, true}) {
-                setPianoKeysShown(engine, pianoKeys);
-                // Direct2D images (Windows) expose painted pixels only after the Graphics is destroyed.
-                Image image(Image::ARGB, 500, 300, true);
-                {
-                    Graphics g(image);
-                    component.paintNoteLanes(g);
-                }
-                // A lane line is a row drawn from the clip's first pixel to its last, all in one colour:
-                // names or keys over the lanes would break it.
-                int lines = 0, broken = 0;
-                for (int y = 0; y < image.getHeight(); ++y) {
-                    const auto first = image.getPixelAt(0, y);
-                    if (first.isTransparent())
-                        continue;
-                    ++lines;
-                    for (int x = 1; x < image.getWidth(); ++x)
-                        if (image.getPixelAt(x, y) != first) {
-                            ++broken;
-                            break;
-                        }
-                }
-                expectGreaterThan(lines, 10, "a line for every lane");
-                expectEquals(broken, 0, "the same from edge to edge");
+            const bool wereLanes = areNoteLanesShown(engine);
+            setNoteLanesShown(engine, true);
+            // Direct2D images (Windows) expose painted pixels only after the Graphics is destroyed.
+            Image image(Image::ARGB, 500, 300, true);
+            {
+                Graphics g(image);
+                component.paintNoteLanes(g);
             }
+            // A lane line is a row drawn from the clip's first pixel to its last, all in one colour:
+            // names or keys over the lanes would break it.
+            int lines = 0, broken = 0;
+            for (int y = 0; y < image.getHeight(); ++y) {
+                const auto first = image.getPixelAt(0, y);
+                if (first.isTransparent())
+                    continue;
+                ++lines;
+                for (int x = 1; x < image.getWidth(); ++x)
+                    if (image.getPixelAt(x, y) != first) {
+                        ++broken;
+                        break;
+                    }
+            }
+            expectGreaterThan(lines, 10, "a line for every lane");
+            expectEquals(broken, 0, "the same from edge to edge");
 
             beginTest("Piano Keys: a keyboard beside the lanes, the key's notes named on it");
-            setPianoKeysShown(engine, true);
-            const auto paintKeys = [&](int height) {
-                Image image(Image::ARGB, getNoteKeysWidth(engine), height, true);
+            constexpr int keysWidth = EditViewState::pianoKeysWidth;
+            const auto background = Colours::black;
+            const auto paintKeys = [&](NoteKeys mode, int height) {
+                Image keysImage(Image::ARGB, keysWidth, height, true);
                 {
-                    Graphics g(image);
-                    if (const auto lanes = makeLaneView(axis, static_cast<float>(height)))
-                        paintNoteKeys(g, *lanes, axis, arePianoKeysShown(engine), static_cast<float>(image.getWidth()));
+                    Graphics g(keysImage);
+                    if (const auto laneView = makeLaneView(axis, static_cast<float>(height)))
+                        paintNoteKeys(g, *laneView, axis, mode, static_cast<float>(keysWidth), background);
                 }
-                return image;
+                return keysImage;
             };
             clip->chooseKey({Scale::Tonic(4), true});  // E minor: F# is its one black key, F is out
-            const auto keys = paintKeys(300);
+            const auto keys = paintKeys(NoteKeys::piano, 300), blocks = paintKeys(NoteKeys::blocks, 300);
             clip->chooseKey({Scale::Tonic(6), true});  // F# minor, in a row that names tonics only without keys
-            const auto tonicKeys = paintKeys(100);  // lanes ~6.7 px: keys, but too short to name them all
-            setPianoKeysShown(engine, false);
-            const auto names = paintKeys(300), tonicNames = paintKeys(100);
-            setPianoKeysShown(engine, wasPianoKeys);
+            // Lanes ~6.7 px: keys, but too short to name them all
+            const auto tonicKeys = paintKeys(NoteKeys::piano, 100), tonicBlocks = paintKeys(NoteKeys::blocks, 100);
 
             // A row's key colour is what the black keys' width shows besides a name, which is
             // neither black nor white on either key. A key is named when light pixels are on it,
@@ -1188,23 +1185,23 @@ public:
                 int named[2] = {}, unnamed[2] = {};
                 bool whiteNameLeftOfBlackKeys = false, blackNameAtLeftEnd = false;
             };
-            const auto readKeys = [](const Image& image) {
+            const auto readKeys = [](const Image& keysImage) {
                 const auto colourAt = [&](int y) {
                     int dark = 0, light = 0;
                     for (int x = 0; x < 18; ++x) {
-                        const auto c = image.getPixelAt(x, y);
+                        const auto c = keysImage.getPixelAt(x, y);
                         dark += c.getFloatAlpha() > 0.8f && c.getBrightness() < 0.3f;
                         light += c.getFloatAlpha() > 0.8f && c.getBrightness() > 0.9f;
                     }
                     return dark > light ? black : light > dark ? white : none;
                 };
                 KeysRead read;
-                for (int y = 0; y < image.getHeight();) {
+                for (int y = 0; y < keysImage.getHeight();) {
                     const int colour = colourAt(y);
                     bool hasName = false;
-                    for (; y < image.getHeight() && colourAt(y) == colour; ++y)
+                    for (; y < keysImage.getHeight() && colourAt(y) == colour; ++y)
                         for (int x = 0; x < 40 && colour != none; ++x) {
-                            const float brightness = image.getPixelAt(x, y).getBrightness();
+                            const float brightness = keysImage.getPixelAt(x, y).getBrightness();
                             if (colour == black) {
                                 hasName = hasName || (x < 18 && brightness > 0.4f);
                                 read.blackNameAtLeftEnd = read.blackNameAtLeftEnd || (x < 2 && brightness > 0.4f);
@@ -1232,22 +1229,103 @@ public:
             expect(tonicRead.named[black] == 0 && tonicRead.named[white] == 0,
                    "on the keys, a row too short to name every lane names none");
 
-            beginTest("Without the keys: the lanes' names, every one in a tall row, the tonic's in a short one");
-            // Names are white at 0.45 or more on nothing: a row of the column with such a pixel has a name
-            const auto namedRows = [](const Image& image) {
-                int rows = 0;
-                for (int y = 0; y < image.getHeight(); ++y)
-                    for (int x = 0; x < image.getWidth(); ++x)
-                        if (const auto c = image.getPixelAt(x, y);
-                            c.getFloatAlpha() > 0.35f && c.getBrightness() > 0.9f) {
-                            ++rows;
-                            break;
-                        }
-                return rows;
-            };
-            expect(names.getWidth() > keys.getWidth(), "a wider column: a name is longer than a key");
-            expectGreaterThan(namedRows(names), 50, "names down the whole column");
-            expect(namedRows(tonicNames) > 0 && namedRows(tonicNames) < 30, "one name an octave");
+            beginTest("Key Blocks: a block for each lane, as wide as the column and as tall as the lane");
+            {
+                // A row is black or white when it is so from the column's first pixel to its last; a line
+                // between two white blocks is neither, and as long. Rows a name is on are none of these.
+                enum { other, blackRow, whiteRow, lineRow };
+                const auto rowAt = [&](int y) -> int {
+                    int dark = 0, light = 0, line = 0;
+                    for (int x = 0; x < keysWidth; ++x) {
+                        const auto c = blocks.getPixelAt(x, y);
+                        dark += c.getBrightness() < 0.3f;
+                        light += c.getBrightness() > 0.9f;
+                        line += c == blocks.getPixelAt(0, y);
+                    }
+                    return dark == keysWidth    ? blackRow
+                           : light == keysWidth ? whiteRow
+                           : line == keysWidth  ? lineRow
+                                                : other;
+                };
+                const auto layout = makeLaneView(axis, 300.0f)->layout;
+                int blackBlocks = 0, whiteBlocks = 0, separators = 0;
+                for (const auto& lane : axis.getLanes()) {
+                    const int top = roundToInt(layout.normToY(lane.hi)), bottom = roundToInt(layout.normToY(lane.lo));
+                    if (top < 1 || bottom >= blocks.getHeight())
+                        continue;
+                    const auto name = lane.label + " ";
+                    if (MidiMessage::isMidiNoteBlack(lane.note)) {
+                        ++blackBlocks;
+                        expectEquals(rowAt(top), (int) blackRow, name + "starts at its lane's top");
+                        expectEquals(rowAt(bottom - 1), (int) blackRow, name + "ends at its lane's bottom");
+                        expect(rowAt(top - 1) != blackRow && rowAt(bottom) != blackRow, name + "takes its lane alone");
+                    } else {
+                        ++whiteBlocks;
+                        expectEquals(rowAt(top + 1), (int) whiteRow, name + "is white from its top");
+                        expectEquals(rowAt(bottom - 1), (int) whiteRow, name + "is white to its bottom");
+                        // The line under C and F is where the block below, B or E, starts
+                        const bool lineUnder = lane.note % 12 == 0 || lane.note % 12 == 5;
+                        separators += lineUnder;
+                        expectEquals(rowAt(bottom), (int) (lineUnder ? lineRow : blackRow),
+                                     name + (lineUnder ? "has a line under it" : "has a black block under it"));
+                    }
+                }
+                expect(blackBlocks >= 5 && whiteBlocks >= 7 && separators >= 2, "an octave of blocks is in view");
+
+                const auto blocksRead = readKeys(blocks);
+                expectEquals(blocksRead.named[black], read.named[black], "the notes named on the piano keys are named");
+                expectEquals(blocksRead.named[white], read.named[white]);
+                expectEquals(blocksRead.unnamed[black], read.unnamed[black], "and no others");
+                expectEquals(blocksRead.unnamed[white], read.unnamed[white]);
+                const auto shortRead = readKeys(tonicBlocks);
+                expect(shortRead.unnamed[black] > 0 && shortRead.unnamed[white] > 0, "short blocks are drawn");
+                expect(shortRead.named[black] == 0 && shortRead.named[white] == 0, "and unnamed");
+            }
+
+            beginTest("Keys too short to tell apart: the clip's octave lines cross the column, the tonics named");
+            for (const auto mode : {NoteKeys::piano, NoteKeys::blocks}) {
+                constexpr int height = 40;  // lanes ~2.7 px
+                const auto column = paintKeys(mode, height);
+                component.setSize(500, height);
+                Image clipLanes(Image::ARGB, 500, height, true);
+                {
+                    Graphics g(clipLanes);
+                    component.paintNoteLanes(g);
+                }
+                const auto line = background.overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+                const auto clipLine = component.getBackground().overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+                int octaveLines = 0, namedRows = 0;
+                for (int y = 0; y < height; ++y) {
+                    const bool onClip = clipLanes.getPixelAt(250, y) == clipLine;
+                    octaveLines += onClip;
+                    expect(clipLanes.getPixelAt(250, y).isTransparent() || onClip, "the clip draws octave lines alone");
+                    // Names stand at the column's left: its right end shows the lines alone, where keys would be
+                    const auto atRight = column.getPixelAt(keysWidth - 1, y);
+                    expect(onClip ? atRight == line : atRight.isTransparent(),
+                           "row " + String(y) + ": the column has the clip's line, and no key");
+                    bool named = false;
+                    for (int x = 0; x < keysWidth; ++x)
+                        named = named || (column.getPixelAt(x, y) != line && ! column.getPixelAt(x, y).isTransparent());
+                    namedRows += named;
+                }
+                expectGreaterThan(octaveLines, 0);
+                expect(namedRows > 0 && namedRows < 20, "one name an octave");
+            }
+
+            beginTest("The Keys menu has the three modes, the current one ticked, and sets the one chosen");
+            {
+                const auto wereKeys = getNoteKeys(engine);
+                setNoteKeys(engine, NoteKeys::blocks);
+                expectEquals(describe(buildNoteKeysMenu(engine)), String("[ ] Piano Keys, [x] Key Blocks, [ ] Hidden"));
+                choose(buildNoteKeysMenu(engine), "Hidden");
+                expect(getNoteKeys(engine) == NoteKeys::hidden);
+                expectEquals(describe(buildNoteKeysMenu(engine)), String("[ ] Piano Keys, [ ] Key Blocks, [x] Hidden"));
+                choose(buildNoteKeysMenu(engine), "Piano Keys");
+                expect(getNoteKeys(engine) == NoteKeys::piano);
+                expectEquals(describe(buildNoteKeysMenu(engine)), String("[x] Piano Keys, [ ] Key Blocks, [ ] Hidden"));
+                setNoteKeys(engine, wereKeys);
+            }
+            setNoteLanesShown(engine, wereLanes);
         }
 
         beginTest("Level of detail follows the lane height");
@@ -1257,6 +1335,23 @@ public:
         expect(detail(3.0f) == std::pair{LaneDetail::Tonic, LaneDetail::Tonic}, "too short for a line per lane");
         expect(detail(0.5f) == std::pair{LaneDetail::Tonic, LaneDetail::None});
         expect(detail(0.1f) == std::pair{LaneDetail::None, LaneDetail::None});
+    }
+
+private:
+    /** A menu's items in order, each with its tick. */
+    static String describe(const PopupMenu& menu) {
+        StringArray items;
+        for (PopupMenu::MenuItemIterator i(menu); i.next();) {
+            const auto& item = i.getItem();
+            items.add(item.isSeparator ? String("-") : (item.isTicked ? "[x] " : "[ ] ") + item.text);
+        }
+        return items.joinIntoString(", ");
+    }
+
+    static void choose(const PopupMenu& menu, const String& name) {
+        for (PopupMenu::MenuItemIterator i(menu); i.next();)
+            if (i.getItem().text == name)
+                i.getItem().action();
     }
 };
 

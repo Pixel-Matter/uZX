@@ -451,7 +451,8 @@ TrackKeysComponent::~TrackKeysComponent() {
 }
 
 void TrackKeysComponent::paint(Graphics& g) {
-    g.fillAll(getLaneColour(editViewState, editViewState.selectionManager.isSelected(track.get())));
+    const auto background = getLaneColour(editViewState, editViewState.selectionManager.isSelected(track.get()));
+    g.fillAll(background);
     if (TrackViewState::getPsgView(track->state) != TrackViewState::PsgView::notes)
         return;
 
@@ -460,7 +461,7 @@ void TrackKeysComponent::paint(Graphics& g) {
     if (const auto view = makeLaneView(pitchAxis, static_cast<float>(rows.getLength()))) {
         g.reduceClipRegion(0, rows.getStart(), getWidth(), rows.getLength());
         g.setOrigin(0, rows.getStart());
-        paintNoteKeys(g, *view, pitchAxis, arePianoKeysShown(track->edit.engine), static_cast<float>(getWidth()));
+        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(track->edit.engine), static_cast<float>(getWidth()), background);
     }
 }
 

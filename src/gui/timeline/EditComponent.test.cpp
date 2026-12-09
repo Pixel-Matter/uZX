@@ -186,12 +186,17 @@ private:
         }
     }
 
-    /** The rows of the view, as drawn, where the clip draws an octave's line, and those where the keys beside
-        it have a line between two white keys: B | C, an octave's, and E | F. */
+    /** The rows of the view, as drawn, where the clip draws an octave's line, or any lane's, and beside it
+        those where the keys have a line between two white keys (B | C, an octave's, and E | F), where a
+        black key starts or the key under it does, and where the column has an octave's line of its own. */
     struct KeyRows
     {
-        std::vector<int> octaveLines, keyLines;
+        std::vector<int> octaveLines, laneLines, keyLines, blackKeyEdges, columnLines;
     };
+
+    static bool has(const std::vector<int>& rows, int y) {
+        return std::find(rows.begin(), rows.end(), y) != rows.end();
+    }
 
     static KeyRows readKeyRows(Component& editComponent) {
         auto* row = findDescendant<TrackRowComponent>(editComponent);
@@ -203,20 +208,37 @@ private:
 
         // The clip's last second is silent: there a column holds the lanes alone, unless a grid tick is on it
         const auto octaveLine = clip->getBackground().overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+        const auto laneLine = clip->getBackground().overlaidWith(Colors::Timeline::trackGridTickColors[0]);
         for (int x = notes.getRight() - 3; x > notes.getCentreX() && rows.octaveLines.empty(); --x) {
-            for (int y = notes.getY(); y < notes.getBottom(); ++y)
-                if (image.getPixelAt(x, y) == octaveLine)
+            rows.laneLines.clear();
+            for (int y = notes.getY(); y < notes.getBottom(); ++y) {
+                const auto c = image.getPixelAt(x, y);
+                if (c == octaveLine)
                     rows.octaveLines.push_back(y);
+                if (c == octaveLine || c == laneLine)
+                    rows.laneLines.push_back(y);
+            }
             if (std::ssize(rows.octaveLines) > notes.getHeight() / 4)
                 rows.octaveLines.clear();  // a tick
         }
 
         // At the keys' left end a white key is light and a black one dark; a line between two white keys is
-        // one darker row among light ones
+        // one darker row among light ones, and a black key some rows of them
+        // The keys are level with the clip
         const auto isLight = [&](int y) { return image.getPixelAt(keys.getX() + 3, y).getBrightness() > 0.75f; };
-        for (int y = keys.getY() + 1; y < keys.getBottom() - 1; ++y)
+        for (int y = notes.getY() + 1; y < notes.getBottom() - 1; ++y) {
             if (! isLight(y) && isLight(y - 1) && isLight(y + 1))
                 rows.keyLines.push_back(y);
+            else if (isLight(y) != isLight(y - 1) && ! has(rows.keyLines, y - 1))
+                rows.blackKeyEdges.push_back(y);
+        }
+
+        // Above the clips' bodies the column is its background alone; its right end is clear of names
+        const auto columnLine = image.getPixelAt(keys.getX(), keys.getY())
+                                    .overlaidWith(Colors::Timeline::trackGridTickColors[1]);
+        for (int y = keys.getY(); y < keys.getBottom(); ++y)
+            if (image.getPixelAt(keys.getRight() - 1, y) == columnLine)
+                rows.columnLines.push_back(y);
         return rows;
     }
 
@@ -238,18 +260,28 @@ private:
         data.frames.resize(100);
         PsgClip::insertTo(*track, data, {{0_tp, 2_td}, {}}, "PSG");
         te::SelectionManager selectionManager(engine);
-        const bool wereLanes = areNoteLanesShown(engine), wereKeys = arePianoKeysShown(engine);
+        const bool wereLanes = areNoteLanesShown(engine);
+        const auto wereKeys = getNoteKeys(engine);
         setNoteLanesShown(engine, true);
-        setPianoKeysShown(engine, true);
-        constexpr int keysWidth = 40, namesWidth = 43;
+        setNoteKeys(engine, NoteKeys::piano);
+        constexpr int keysWidth = 40;
 
-        const auto expectKeysBesideLanes = [this](Component& view, const String& where) {
-            const auto rows = readKeyRows(view);
-            expect(! rows.octaveLines.empty(), where + ": the clip draws its octaves' lines");
-            for (const int y : rows.octaveLines)
-                expect(std::find(rows.keyLines.begin(), rows.keyLines.end(), y) != rows.keyLines.end(),
-                       where + ": no line between the keys B and C at row " + String(y) + ", where the clip has C's");
-            expect(rows.keyLines.size() > rows.octaveLines.size(), where + ": E | F lines between them");
+        // Piano keys and blocks alike: at the column's left end a black key is as tall as its lane either way
+        const auto expectKeysBesideLanes = [&](Component& view, const String& place) {
+            for (const auto keys : {NoteKeys::blocks, NoteKeys::piano}) {
+                setNoteKeys(engine, keys);
+                const auto where = place + (keys == NoteKeys::blocks ? ", blocks" : ", piano keys");
+                const auto rows = readKeyRows(view);
+                expect(! rows.octaveLines.empty(), where + ": the clip draws its octaves' lines");
+                for (const int y : rows.octaveLines)
+                    expect(has(rows.keyLines, y), where + ": no line between the keys B and C at row " + String(y)
+                                                      + ", where the clip has C's");
+                expect(rows.keyLines.size() > rows.octaveLines.size(), where + ": E | F lines between them");
+                expect(rows.blackKeyEdges.size() >= 10, where + ": an octave's black keys");
+                for (const int y : rows.blackKeyEdges)
+                    expect(has(rows.laneLines, y), where + ": a black key starts or ends at row " + String(y)
+                                                       + ", where the clip has no lane's line");
+            }
         };
 
         beginTest("Studio: the keys stand between the track header and the clips, and the timeline starts after them");
@@ -291,18 +323,27 @@ private:
             expectWithinAbsoluteError(view.zoom.xToTime(300).inSeconds(), before.inSeconds(), 0.02);
             view.zoom.setRange({0_tp, 2_td});
 
-            beginTest("The column follows Piano Keys, Note Lanes and the track's view at once");
-            setPianoKeysShown(engine, false);
+            beginTest("The column follows the keys' mode and the track's view at once, and stays with the lanes off");
+            setNoteKeys(engine, NoteKeys::hidden);
             TestHelpers::flushMessageQueue();
-            expectEquals(ruler->getX(), headerWidth + namesWidth, "names are wider than keys");
-            expectEquals(row->body.getX(), headerWidth + namesWidth);
-            setNoteLanesShown(engine, false);
-            TestHelpers::flushMessageQueue();
-            expectEquals(ruler->getX(), headerWidth, "no lanes: no column");
+            expectEquals(ruler->getX(), headerWidth, "hidden: no column");
             expectEquals(row->body.getX(), headerWidth);
             expectEquals(row->keys.getWidth(), 0);
+            for (const auto keys : {NoteKeys::blocks, NoteKeys::piano}) {
+                setNoteKeys(engine, keys);
+                TestHelpers::flushMessageQueue();
+                expectEquals(ruler->getX(), left);
+                expectEquals(row->body.getX(), left);
+                expectEquals(row->keys.getWidth(), keysWidth);
+            }
+            setNoteLanesShown(engine, false);
+            TestHelpers::flushMessageQueue();
+            expectEquals(ruler->getX(), left, "no lanes: the keys stay");
+            expectEquals(row->keys.getWidth(), keysWidth);
+            const auto withoutLanes = readKeyRows(studio);
+            expect(withoutLanes.laneLines.empty(), "the clip draws no lanes");
+            expect(withoutLanes.keyLines.size() >= 2 && withoutLanes.blackKeyEdges.size() >= 10, "the keys are drawn");
             setNoteLanesShown(engine, true);
-            setPianoKeysShown(engine, true);
             TrackViewState::setPsgView(track->state, TrackViewState::PsgView::registers);
             TestHelpers::flushMessageQueue();
             expectEquals(ruler->getX(), headerWidth, "registers: no column");
@@ -324,10 +365,35 @@ private:
                 return;
             const auto editorX = [&] { return studio.getLocalArea(editor, editor->getLocalBounds()).getX(); };
             expectEquals(editorX(), view.getTrackHeaderWidth() + keysWidth);
-            setPianoKeysShown(engine, false);
+            setNoteKeys(engine, NoteKeys::hidden);
             TestHelpers::flushMessageQueue();
-            expectEquals(editorX(), view.getTrackHeaderWidth() + namesWidth);
-            setPianoKeysShown(engine, true);
+            expectEquals(editorX(), view.getTrackHeaderWidth());
+            setNoteKeys(engine, NoteKeys::piano);
+        }
+
+        beginTest("A row too short for keys: the clip's octave lines go on across the column");
+        {
+            TrackViewState trackView(track->state);
+            const int height = trackView.getHeight();
+            trackView.setTrackHeight(56);
+            EditViewState view(*edit, selectionManager);
+            EditComponent studio(*edit, view, {.showDetailsPanel = false});
+            studio.setSize(1000, 400);
+            TestHelpers::flushMessageQueue();
+            view.zoom.setRange({0_tp, 2_td});
+            TestHelpers::flushMessageQueue();
+            for (const auto keys : {NoteKeys::blocks, NoteKeys::piano}) {
+                setNoteKeys(engine, keys);
+                const auto rows = readKeyRows(studio);
+                expect(! rows.octaveLines.empty(), "the clip draws its octaves' lines");
+                expect(rows.columnLines == rows.octaveLines, "the column has them on the same rows");
+                expect(rows.keyLines.empty() && rows.blackKeyEdges.empty(), "and no keys");
+            }
+            setNoteLanesShown(engine, false);
+            expect(readKeyRows(studio).octaveLines.empty(), "no lanes: the clip draws no lines");
+            expect(! readKeyRows(studio).columnLines.empty(), "the column keeps its own");
+            setNoteLanesShown(engine, true);
+            trackView.setTrackHeight(height);
         }
 
         beginTest("Player: the keys are the first thing in the row, beside the lanes at any row height");
@@ -399,7 +465,7 @@ private:
         }
 
         setNoteLanesShown(engine, wereLanes);
-        setPianoKeysShown(engine, wereKeys);
+        setNoteKeys(engine, wereKeys);
     }
 
     void runLoopLinesTests(te::Engine& engine) {

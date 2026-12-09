@@ -14,8 +14,8 @@ namespace MoTool {
 //==============================================================================
 /**
     The pitch axis of a track row as it is drawn: piano-roll lanes under the notes of its clips, and
-    beside the row, in a column of their own, the lanes' names or a piano keyboard. The row's
-    TrackPitchAxis says which lanes there are and which pitches the row spans; everything here draws them.
+    beside the row, in a column of their own, a key for each lane. The row's TrackPitchAxis says which
+    lanes there are and which pitches the row spans; everything here draws them.
 */
 
 /** How much of the lanes a notes view draws at a lane height (one semitone, in px). */
@@ -62,10 +62,14 @@ std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
     each C, and the tonic's lanes filled. Without a key no lane is filled. */
 void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, Colour background);
 
-/** What stands beside the lanes, from x = 0 to `width`, each beside its lane: the piano keys with the
-    key's notes named on them, C major's without a key, or without the keys the lanes' names. Keys too
-    short to tell apart leave just the names. */
-void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, bool pianoKeys, float width);
+/** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
+    each as wide as the column and as tall as its lane. The key's notes are named on their keys, C major's
+    without a key. Keys too short to tell apart leave, on `background`, the lanes' octave lines as
+    paintNoteLanes() draws them, and each octave's tonic named. */
+void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, float width, Colour background);
+
+/** The keys' modes, the current one ticked: View > Keys. */
+PopupMenu buildNoteKeysMenu(tracktion::Engine&);
 
 /** The timeline grid's beat and bar ticks over the lanes, opaque, so where one crosses a lane line the
     brighter of the two shows, not their blend. The finest ticks stay under the lanes, the colour of

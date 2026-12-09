@@ -908,9 +908,6 @@ static void showPsgClipMenu(PsgClip& psgClip, const EditViewState& view) {
     m.addItem("Note Lanes", notes, areNoteLanesShown(engine), [&engine] {
         setNoteLanesShown(engine, ! areNoteLanesShown(engine));
     });
-    m.addItem("Piano Keys", notes && areNoteLanesShown(engine), arePianoKeysShown(engine), [&engine] {
-        setPianoKeysShown(engine, ! arePianoKeysShown(engine));
-    });
     m.addSeparator();
     auto& settings = engine.getPropertyStorage().getPropertiesFile();
     m.addItem("Show Hex Values on Hover", true, settings.getBoolValue(hexHoverSetting), [&settings] {

@@ -36,7 +36,7 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
 {
     edit.state.addListener(this);  // view state, and clips for the scroll range
     editViewState.zoom.addListener(this);
-    // Note Lanes and Piano Keys make, or widen, the column of keys the timeline starts after
+    // View > Keys shows or hides the column of keys the timeline starts after
     edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
 
     playhead.setAlwaysOnTop(true);

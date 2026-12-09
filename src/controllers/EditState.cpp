@@ -557,20 +557,29 @@ void setNoteLanesShown(tracktion::Engine& engine, bool shouldShow) {
     engine.getPropertyStorage().getPropertiesFile().setValue("showNoteLanes", shouldShow);
 }
 
-bool arePianoKeysShown(tracktion::Engine& engine) {
-    return engine.getPropertyStorage().getPropertiesFile().getBoolValue("noteLanesAsPianoKeys", false);
+namespace {
+// The settings file's names for NoteKeys, in its order
+const StringArray noteKeysNames {"piano", "blocks", "hidden"};
 }
 
-void setPianoKeysShown(tracktion::Engine& engine, bool shouldShow) {
-    engine.getPropertyStorage().getPropertiesFile().setValue("noteLanesAsPianoKeys", shouldShow);
+NoteKeys getNoteKeys(tracktion::Engine& engine) {
+    auto& settings = engine.getPropertyStorage().getPropertiesFile();
+    // Before the modes there was a switch: a piano keyboard, or the lanes' names, which the blocks replace
+    const auto* defaultName = settings.getBoolValue("noteLanesAsPianoKeys") ? "piano" : "blocks";
+    const int index = noteKeysNames.indexOf(settings.getValue("noteKeys", defaultName));
+    return index < 0 ? NoteKeys::blocks : static_cast<NoteKeys>(index);
+}
+
+void setNoteKeys(tracktion::Engine& engine, NoteKeys keys) {
+    engine.getPropertyStorage().getPropertiesFile().setValue("noteKeys", noteKeysNames[static_cast<int>(keys)]);
 }
 
 int getNoteKeysWidth(tracktion::Engine& engine) {
-    return arePianoKeysShown(engine) ? EditViewState::pianoKeysWidth : EditViewState::noteNamesWidth;
+    return getNoteKeys(engine) == NoteKeys::hidden ? 0 : EditViewState::pianoKeysWidth;
 }
 
 int EditViewState::getTrackKeysWidth() const {
-    if (! showsNotes() || ! areNoteLanesShown(edit.engine))
+    if (! showsNotes())
         return 0;
     for (auto* track : te::getClipTracks(edit)) {
         if (TrackViewState::getPsgView(track->state) != TrackViewState::PsgView::notes)

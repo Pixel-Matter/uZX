@@ -11,6 +11,7 @@
 #include "../gui/common/Utilities.h"
 #include "../gui/main/AboutDialog.h"
 #include "../gui/main/UpdateDialog.h"
+#include "../gui/timeline/NoteLanes.h"
 #include "../gui/timeline/PsgClipComponent.h"
 #include "../gui/timeline/TimelineGrid.h"
 #include "../gui/video/RenderVideoDialog.h"
@@ -411,7 +412,7 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewSnapPlayheadToGrid);
             menu.addCommandItem(&commandManager_, MainAppCommands::viewNoteLanes);
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewPianoKeys);
+            menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewVizMode);
             menu.addSubMenu("Viz Options",
@@ -432,6 +433,7 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
     auto menu = MainAppCommands::createMenu(&commandManager_, menuName);
 
     if (menuName == "View") {
+        menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));  // after Note Lanes, the last there
         if (auto* edit = MoToolApp::getArrangerController().getEdit()) {
             menu.addSeparator();
             menu.addSubMenu("Timecode Format", Helpers::buildTimecodeFormatMenu(*edit));
@@ -601,11 +603,6 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
 
         case MainAppCommands::viewNoteLanes:
             result.setTicked(areNoteLanesShown(engine_));
-            break;
-
-        case MainAppCommands::viewPianoKeys:
-            result.setActive(areNoteLanesShown(engine_));
-            result.setTicked(arePianoKeysShown(engine_));
             break;
 
         case MainAppCommands::viewVizMode:
@@ -899,11 +896,6 @@ bool AppController::perform(const InvocationInfo& info) {
 
         case MainAppCommands::viewNoteLanes:
             setNoteLanesShown(engine_, ! areNoteLanesShown(engine_));
-            commandManager_.commandStatusChanged();
-            break;
-
-        case MainAppCommands::viewPianoKeys:
-            setPianoKeysShown(engine_, ! arePianoKeysShown(engine_));
             commandManager_.commandStatusChanged();
             break;
 

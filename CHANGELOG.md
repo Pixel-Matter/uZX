@@ -12,7 +12,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Notes view
 - The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning and key when they agree, else of the project's
 - **Notes** and **Registers**, in a PSG clip's right-click menu, switch the whole track: every PSG clip on it shows the same view. A project saved before gives each track the view of its first PSG clip
-- The piano keys and the lanes' names stand in a column of their own, between the track header and the timeline, where they covered the first notes in view of every clip. The lanes cross the whole clip, and the ruler, playhead and clips start after the column
+- The keys stand in a column of their own, between the track header and the timeline, where the piano keys and the lanes' names covered the first notes in view of every clip. The lanes cross the whole clip, and the ruler, playhead and clips start after the column
+- **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen
+- The keys are shown with **Note Lanes** on or off. In a row too short for keys, the clips' octave lines go on across the column
 
 ### MIDI to PSG
 - **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved

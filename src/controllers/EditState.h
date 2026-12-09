@@ -289,9 +289,9 @@ public:
     bool shouldSnapPlayheadToGrid() const;
 
     int getTrackHeaderWidth() const;
-    /** Width of the column between the track headers and the timeline where each row has its piano keys, or
-        without them its lanes' names. 0 unless something stands there: the view shows notes, View > Note
-        Lanes is on, and a track showing its PSG clips as notes has one. */
+    /** Width of the column between the track headers and the timeline where each row has its keys. 0 unless
+        something stands there: the view shows notes, View > Keys is not Hidden, and a track showing its PSG
+        clips as notes has one. */
     int getTrackKeysWidth() const;
     /** Where the timeline starts in the view, after the track headers and the keys: x = 0 of the ruler, the
         playhead, the clips and everything else placed in time. */
@@ -305,9 +305,8 @@ public:
     }
 
     static constexpr int footerWidth = 264;  // the narrowest: an AY chip and a level meter, 8 apart and from each side
-    /** The keys column's widths: a piano key long enough for a note's name right of the black keys, or
-        without the keys a lane's name, C♯4, with a gap before it. */
-    static constexpr int pianoKeysWidth = 40, noteNamesWidth = 43;
+    /** The keys column's width: a piano key long enough for a note's name right of the black keys. */
+    static constexpr int pianoKeysWidth = 40;
 
     bool showHeaders = true;  // per app, not saved: the Player hides them
     bool showFooters = false;  // per app, not saved: the Player shows them
@@ -394,12 +393,20 @@ private:
 bool areNoteLanesShown(tracktion::Engine&);
 void setNoteLanesShown(tracktion::Engine&, bool shouldShow);
 
-/** Whether the note lanes get a piano keyboard beside them, where their names are otherwise
-    (View > Piano Keys). An app setting, like areNoteLanesShown(). */
-bool arePianoKeysShown(tracktion::Engine&);
-void setPianoKeysShown(tracktion::Engine&, bool shouldShow);
+/** What the column beside the track rows shows of a row's notes (View > Keys): a piano keyboard, a block
+    for each lane as at the edge of a piano roll, or nothing. An app setting, like areNoteLanesShown(), and
+    apart from it: the keys stand beside the notes with the lanes on or off. */
+enum class NoteKeys
+{
+    piano,
+    blocks,
+    hidden
+};
 
-/** The width of what stands beside the lanes: the piano keys, or without them the lanes' names. */
+NoteKeys getNoteKeys(tracktion::Engine&);
+void setNoteKeys(tracktion::Engine&, NoteKeys);
+
+/** The width of the keys, piano keys and blocks alike: 0 when they are hidden. */
 int getNoteKeysWidth(tracktion::Engine&);
 
 }  // namespace MoTool

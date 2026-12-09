@@ -25,11 +25,6 @@ struct PsgFrameColumns
     int period = 4, hz = 0, note = 0, cents = 0;
 };
 
-/** The grid's note nearest a tone period and the cents the period sounds above it (below, if negative).
-    The grid is continued by octaves past the table's ends, as the note lanes are. An empty name if the
-    grid has no notes. */
-std::pair<String, int> getNearestNote(const PeriodGrid& grid, double tonePeriod);
-
 /** The frame hover's lines for a clip's timers at a frame, as coloured runs; empty when none runs there.
     A line for each running timer: what began this stretch of it if it began at this frame (start or mod),
     the pitch and duty of what it writes, its base value and timer lane; then a line for each register it
@@ -56,17 +51,14 @@ String getPsgClipInfo(const PsgClip&);
 int getPsgLegendWidth();
 void paintPsgLegend(Graphics& g, Rectangle<int> area);
 
-/** Lanes for every note of a grid, lowest first, continued by octaves past the grid's
-    ends to the limits of the tone range. */
-std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid);
-
 //==============================================================================
 class PsgClipComponent : public MidiClipComponent,
                          private juce::ValueTree::Listener,
                          private juce::ChangeListener,
                          private juce::Timer {
 public:
-    PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip::Ptr c);
+    /** `axis` is the pitch axis of the clip's track row: the notes and the lanes are placed on it. */
+    PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip::Ptr c, TrackPitchAxis& axis);
     ~PsgClipComponent() override;
 
     PsgClip* getPsgClip();
@@ -77,7 +69,7 @@ public:
     void mouseExit(const MouseEvent& e) override;
     /** The Notes view's notes, as paint() draws them for the view. */
     void paintNotes(Graphics& g);
-    /** Tuning-grid guide lines, drawn under the notes in the Notes view, with the lane names and
+    /** The row's lanes, drawn under the notes in the Notes view, with the lane names and
         piano keys at the view's left edge. */
     void paintNoteLanes(Graphics& g);
 
@@ -98,6 +90,8 @@ private:
     void paintNotes(Graphics& g, const PaintView& view);
     void paintNoteLanes(Graphics& g, const PaintView& view);
     void paintTicksOverLanes(Graphics& g, const PaintView& view);
+    /** None when the lanes are off, the row has none, or they are too short to draw. */
+    std::optional<LaneView> getLaneView(Range<float> visibleX) const;
     /** paintContent() from cached images: the note lanes, and the notes or registers over them. */
     void paintCachedContent(Graphics& g, const PaintView& view);
 
@@ -123,8 +117,7 @@ private:
     std::optional<Point<float>> hoverMouse_;  // where the mouse last moved to over the clip
     friend class PsgClipPaintingTest;
 
-    std::vector<NoteLane> lanes_;  // rebuilt when the clip's tuning revision changes
-    int lanesRevision_ = -1;
+    TrackPitchAxis& pitchAxis_;
 
     /** The noise band, pre-rendered once per height at full opacity and one pixel wide: each frame's
         band is a stretched blit of it, not a gradient evaluated per pixel. */

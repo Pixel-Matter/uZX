@@ -233,10 +233,11 @@ void TrackHeaderComponent::resized() {
 //==============================================================================
 
 //==============================================================================
-TrackBodyComponent::TrackBodyComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t)
+TrackBodyComponent::TrackBodyComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t, TrackPitchAxis& axis)
     : editViewState(evs)
     , track(t)
     , grid(g)
+    , pitchAxis(axis)
 {
     track->state.addListener(this);
     editViewState.zoom.addListener(this);
@@ -386,7 +387,7 @@ void TrackBodyComponent::buildClips() {
             if (dynamic_cast<te::WaveAudioClip*>(c))
                 cc = new AudioClipComponent(editViewState, grid, c);
             else if (psg)  // must go before MidiClip
-                cc = new PsgClipComponent(editViewState, grid, c);
+                cc = new PsgClipComponent(editViewState, grid, c, pitchAxis);
             else if (dynamic_cast<te::MidiClip*>(c))
                 cc = new MidiClipComponent(editViewState, grid, c);
             else
@@ -453,8 +454,9 @@ void VizScopesGap::mouseDrag(const MouseEvent& e) {
 
 //==============================================================================
 TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t)
-    : header(evs, t)
-    , body(evs, g, t)
+    : pitchAxis(*t)
+    , header(evs, t)
+    , body(evs, g, t, pitchAxis)
     , editViewState(evs)
     , track(t)
     , trackViewState(t->state)
@@ -484,6 +486,7 @@ TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Tr
     }
 
     trackViewState.addListener(this);
+    pitchAxis.onChange = [this] { body.repaint(); };
 }
 
 TrackRowComponent::~TrackRowComponent() {

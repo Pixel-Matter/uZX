@@ -132,7 +132,8 @@ public:
         beginTest("Clicking a clip's body moves the playhead and selects nothing");
         {
             TimelineGrid grid(view);
-            PsgClipComponent body(view, grid, clip);
+            TrackPitchAxis axis(*clip->getTrack());
+            PsgClipComponent body(view, grid, clip, axis);
             body.setBounds(0, 0, 400, 100);
             selection.deselectAll();
             const auto now = Time::getCurrentTime();
@@ -185,7 +186,8 @@ public:
         TimelineGrid grid(view);
         const bool wereLanes = areNoteLanesShown(engine);
         setNoteLanesShown(engine, false);
-        PsgClipComponent component(view, grid, clip);
+        TrackPitchAxis axis(*clip->getTrack());
+        PsgClipComponent component(view, grid, clip, axis);
         component.setBounds(0, 0, 1000, 200);
         Image image(Image::ARGB, 1000, 200, true);
         {

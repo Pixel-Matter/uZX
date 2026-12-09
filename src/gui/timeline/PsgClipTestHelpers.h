@@ -31,7 +31,8 @@ inline Image renderPsgClip(te::Engine& engine, uZX::PsgData data, int width, int
     view.zoom.setRange({te::TimePosition() + frameDuration * visibleFrames.getStart(),
                         frameDuration * visibleFrames.getLength()});
     TimelineGrid grid(view);
-    PsgClipComponent component(view, grid, clip);
+    TrackPitchAxis axis(*clip->getTrack());
+    PsgClipComponent component(view, grid, clip, axis);
     const double frameWidth = static_cast<double>(width) / visibleFrames.getLength();
     component.setSize(roundToInt(frameWidth * static_cast<double>(data.frames.size())), height);
     Image image(Image::ARGB, width, height, true);

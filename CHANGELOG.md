@@ -8,6 +8,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - A project has a tuning and a key of its own, equal temperament in C major until set. Studio's transport bar shows them at its left end: click **tuning** or **key** to pick another. A just intonation is built on the key's tonic
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
 
+### Timeline
+- The PSG clips of a track share one pitch axis in the Notes view: the row spans the pitches of all of them, and its lanes are those of the clips' tuning and key when they agree, else of the project's
+
 ### MIDI to PSG
 - **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved
 

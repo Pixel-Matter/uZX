@@ -119,7 +119,7 @@ Every change is one undo step. Tools on the digit keys, which [ux.md](../ux.md) 
 | Need | Today |
 | --- | --- |
 | A MIDI clip's notes on the timeline | `MidiClipComponent`: paints them, takes no note gestures |
-| Note lanes, names, piano keys | `src/gui/timeline/NoteLanes.*`: `paintNoteLanes` draws a list of `NoteLane` for a `NotesLayout`. Only `PsgClipComponent` uses it, with lanes from its tuning's `PeriodGrid` |
+| Note lanes, names, piano keys | `src/gui/timeline/NoteLanes.*`: `paintNoteLanes` draws a list of `NoteLane` for a `NotesLayout`. Only `PsgClipComponent` uses it, with the lanes, key and pitch range of its track row's `TrackPitchAxis` (`src/viewmodels/timeline/`), which makes them from the `PeriodGrid` of the row's PSG clips or of the project's tuning |
 | A clip handle apart from its body | `ClipHeader`, with `getLegendWidth` and `paintLegend` for the slots |
 | A band under the notes of a row | `TrackRowComponent`'s scopes band in Viz mode |
 | Selected notes | `tracktion::SelectedMidiEvents` |

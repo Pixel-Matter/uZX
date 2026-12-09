@@ -43,6 +43,7 @@ set(SHARED_SOURCES
 
     viewmodels/tuning/TuningPlayer.cpp
     viewmodels/tuning/MultitrackMidiPreview.cpp
+    viewmodels/timeline/TrackPitchAxis.cpp
 
     plugins/uZX/aychip/aychip.cpp
     plugins/uZX/aychip/AYPlugin.cpp
@@ -174,6 +175,7 @@ set(TEST_SOURCES
 
     viewmodels/tuning/TuningViewModel.test.cpp
     viewmodels/tuning/MultitrackMidiPreview.test.cpp
+    viewmodels/timeline/TrackPitchAxis.test.cpp
 
     gui/timeline/TimelineGrid.test.cpp
     gui/timeline/Ruler.test.cpp

@@ -56,7 +56,8 @@ public:
                         view.zoom.setRange({te::TimePosition::fromSeconds(512.0 / 50.0),
                                             te::TimeDuration::fromSeconds(visibleFrames / 50.0)});
                         TimelineGrid grid(view);
-                        PsgClipComponent component(view, grid, clip);
+                        TrackPitchAxis axis(*clip->getTrack());
+                        PsgClipComponent component(view, grid, clip, axis);
                         const double pixelsPerFrame = double(display.width) / visibleFrames;
                         component.setSize(roundToInt(2048 * pixelsPerFrame), display.height);
                         Image image(Image::RGB, display.width * display.scale, display.height * display.scale, true);

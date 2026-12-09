@@ -149,6 +149,7 @@ juce::Range<float> PsgClip::getPitchRange() const {
     }
 
     cachedPitchRange_ = { min, max };
+    hasPitches_ = hasNotes;
     return cachedPitchRange_;
 }
 

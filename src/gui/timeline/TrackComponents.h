@@ -8,6 +8,7 @@
 #include "TimelineGrid.h"
 
 #include "../../controllers/EditState.h"
+#include "../../viewmodels/timeline/TrackPitchAxis.h"
 
 #include <common/Utilities.h>  // from Tracktion, for FlaggedAsyncUpdater
 
@@ -53,7 +54,8 @@ class TrackBodyComponent : public Component,
                        private ChangeListener,
                        private TimelineGrid::Listener {
 public:
-    TrackBodyComponent(EditViewState&, TimelineGrid& g, te::Track::Ptr);
+    /** The row's pitch axis is for its PSG clips. */
+    TrackBodyComponent(EditViewState&, TimelineGrid& g, te::Track::Ptr, TrackPitchAxis&);
     ~TrackBodyComponent() override;
 
     void paint(Graphics& g) override;
@@ -79,6 +81,7 @@ private:
     EditViewState& editViewState;
     te::Track::Ptr track;
     TimelineGrid& grid;
+    TrackPitchAxis& pitchAxis;
 
     OwnedArray<ClipComponent> clips;
     OwnedArray<ClipHeader> clipHeaders;
@@ -128,6 +131,8 @@ public:
     static constexpr int resizerHeight = 2;        // Studio's divider
     static constexpr int playerDividerHeight = Space::margin;  // the Player's and Viz mode's, between panels
 
+    /** What the row's PSG clips place their notes and lanes on. */
+    TrackPitchAxis pitchAxis;
     TrackHeaderComponent header;
     TrackBodyComponent body;
     /** The track's devices, fixed, when the view shows footers; in Viz mode its chip's scopes. */

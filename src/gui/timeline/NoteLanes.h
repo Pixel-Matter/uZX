@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 
-#include "../../models/tuning/Scales.h"
+#include "../../viewmodels/timeline/TrackPitchAxis.h"
 #include "TimelineGrid.h"
 
 namespace MoTool {
@@ -16,14 +16,6 @@ namespace MoTool {
     piano keyboard at the left edge of the view. A clip says which lanes there are and where its pitch
     range sits; everything here draws them.
 */
-
-/** One piano-roll lane: a note's band in normalized pitch, bounded by the midpoints to its neighbours. */
-struct NoteLane
-{
-    float lo, hi;
-    int note;
-    String label;
-};
 
 /** How much of the lanes a notes view draws at a lane height (one semitone, in px). */
 struct LaneDetail
@@ -83,13 +75,6 @@ struct LaneView
 
 /** None when the lanes are off, or too short to draw. */
 std::optional<LaneView> makeLaneView(tracktion::Engine&, const NotesLayout&);
-
-/** The key the lanes are drawn for: its tonic's lanes are filled, and its notes are named on the keys. */
-struct LaneKey
-{
-    int tonic;  // pitch class, 0 = C
-    Scale::ScaleType scale;
-};
 
 /** The lanes that intersect the repaint area, on `background`: a line between neighbours, a brighter
     one under each C, names, and the piano keys. Without a key no lane is filled and the keys name C major. */

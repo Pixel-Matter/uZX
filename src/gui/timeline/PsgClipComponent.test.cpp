@@ -672,7 +672,8 @@ public:
             TimelineGrid grid(view);
             Component top;
             top.setSize(400, 200);
-            PsgClipComponent component(view, grid, clip);
+            TrackPitchAxis axis(*clip->getTrack());
+            PsgClipComponent component(view, grid, clip, axis);
             top.addAndMakeVisible(component);
             component.setBounds(0, 0, 400, 200);
             const auto moveTo = [&] (Point<float> pos) {
@@ -1130,7 +1131,8 @@ public:
             view.zoom.setViewWidthPx(1000);
             view.zoom.setRange({te::TimePosition(), te::TimeDuration::fromSeconds(20.0)});
             TimelineGrid grid(view);
-            PsgClipComponent component(view, grid, clip);
+            TrackPitchAxis axis(*clip->getTrack());
+            PsgClipComponent component(view, grid, clip, axis);
             component.setSize(500, 300);
             // Direct2D images (Windows) expose painted pixels only after the Graphics is destroyed.
             Image image(Image::ARGB, 500, 300, true);
@@ -1245,7 +1247,8 @@ public:
             EditViewState view(*edit, selection);
             view.zoom.setViewWidthPx(1000);
             TimelineGrid grid(view);
-            PsgClipComponent component(view, grid, clip);
+            TrackPitchAxis axis(*clip->getTrack());
+            PsgClipComponent component(view, grid, clip, axis);
 
             // Placed and drawn the way the track body does it, into the view's own pixels
             const auto renderAt = [&](double viewStartSec) {
@@ -1317,8 +1320,9 @@ public:
         EditViewState view(*edit, selection);
         view.zoom.setViewWidthPx(1000);
         TimelineGrid grid(view);
-        PsgClipComponent direct(view, grid, clip);
-        CachedClip cached(view, grid, clip);
+        TrackPitchAxis axis(*clip->getTrack());
+        PsgClipComponent direct(view, grid, clip, axis);
+        CachedClip cached(view, grid, clip, axis);
         const bool wereLanes = areNoteLanesShown(engine), wereKeys = arePianoKeysShown(engine);
         setNoteLanesShown(engine, true);
         setPianoKeysShown(engine, true);

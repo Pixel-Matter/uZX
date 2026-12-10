@@ -8,6 +8,9 @@ runs:
       shell: bash
       # A mirror outage makes apt retry for over an hour; fail in minutes instead
       run: |
+        # The runner's own cloud mirror (priority:1) stalls at times, and apt fails over only on errors, never on
+        # slowness (actions/runner-images#14823): drop it, so apt uses archive.ubuntu.com
+        sudo sed -i '/priority:1/d' /etc/apt/apt-mirrors.txt || true
         sudo timeout 5m apt-get update -q
         # No libwebkit2gtk: the app builds with JUCE_WEB_BROWSER=0, and its 100-odd packages timed this out
         sudo timeout 10m apt-get install -y \

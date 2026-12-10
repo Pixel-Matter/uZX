@@ -6,6 +6,7 @@
 #include "../../models/PsgFrameRetimer.h"
 #include "../../models/PsgTempoDetector.h"
 #include "../../models/tuning/ProjectTuning.h"
+#include "KeyMenu.h"
 #include "LookAndFeel.h"
 
 #include <common/Utilities.h>
@@ -545,22 +546,17 @@ void TransportBar::showTuningMenu() {
 void TransportBar::showKeyMenu() {
     const auto current = Helpers::getProjectTuning(edit_);
 
-    PopupMenu menu;
-    for (const bool minor : {false, true}) {
-        if (minor)
-            menu.addColumnBreak();  // major keys in one column, minor keys in the next
-        for (int tonic = 0; tonic < 12; ++tonic) {
-            const DetectedKey key {Scale::Tonic(tonic), minor, 1.0f};
-            const bool ticked = key.tonic == current.tonic && minor == current.minor;
-            menu.addItem(key.getName(), true, ticked, [this, key] {
-                auto tuning = Helpers::getProjectTuning(edit_);
-                tuning.tonic = key.tonic;
-                tuning.minor = key.minor;
-                Helpers::setProjectTuning(edit_, tuning);
-            });
-        }
-    }
-    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&keyLabel_));
+    buildKeyMenu(current.getKey())
+        .showMenuAsync(PopupMenu::Options().withTargetComponent(&keyLabel_),
+                       [safe = Component::SafePointer<TransportBar>(this)](int id) {
+                           if (safe == nullptr || id == 0)
+                               return;
+                           auto tuning = Helpers::getProjectTuning(safe->edit_);
+                           const auto key = getKeyForMenuId(id, tuning.getKey());
+                           tuning.tonic = key.tonic;
+                           tuning.scale = key.scale;
+                           Helpers::setProjectTuning(safe->edit_, tuning);
+                       });
 }
 
 } // namespace MoTool

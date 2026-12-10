@@ -351,12 +351,31 @@ float PitchHistogram::getShareOnPeriods(const std::vector<int>& ascendingPeriods
 }
 
 //==============================================================================
-String DetectedKey::getName() const {
-    return String::fromUTF8(tonic.getLongLabel().data()) + (minor ? " minor" : " major");
+String getKeyScaleName(Scale::ScaleType scale) {
+    return scale == Scale::ScaleType::IonianOrMajor    ? String("Major")
+           : scale == Scale::ScaleType::AeolianOrMinor ? String("Minor")
+                                                       : Scale::getNameForType(scale);
 }
 
-Scale::ScaleType DetectedKey::getScaleType() const {
-    return minor ? Scale::ScaleType::AeolianOrMinor : Scale::ScaleType::IonianOrMajor;
+Scale::ScaleType readKeyScale(const juce::ValueTree& state, const juce::Identifier& scaleId,
+                              const juce::Identifier& minorId) {
+    if (! state.hasProperty(scaleId))
+        return state[minorId] ? Scale::ScaleType::AeolianOrMinor : Scale::ScaleType::IonianOrMajor;
+    const auto scale = juce::VariantConverter<Scale::ScaleType>::fromVar(state[scaleId]);
+    return scale.isValid() && scale != Scale::ScaleType::User ? scale : Scale::ScaleType(Scale::ScaleType::IonianOrMajor);
+}
+
+void writeKeyScale(juce::ValueTree& state, const juce::Identifier& scaleId, const juce::Identifier& minorId,
+                   Scale::ScaleType scale, juce::UndoManager* um) {
+    state.setProperty(scaleId, juce::VariantConverter<Scale::ScaleType>::toVar(scale), um);
+    state.removeProperty(minorId, um);
+}
+
+String DetectedKey::getName() const {
+    // "E minor" as keys are written; a mode keeps its capital, "D Dorian"
+    const bool plain = scale == Scale::ScaleType::IonianOrMajor || scale == Scale::ScaleType::AeolianOrMinor;
+    const auto name = getKeyScaleName(scale);
+    return String::fromUTF8(tonic.getLongLabel().data()) + " " + (plain ? name.toLowerCase() : name);
 }
 
 std::vector<DetectedKey> rankKeys(const std::array<float, 12>& pitchClasses) {
@@ -365,10 +384,11 @@ std::vector<DetectedKey> rankKeys(const std::array<float, 12>& pitchClasses) {
     for (int tonic = 0; tonic < 12; ++tonic) {
         for (bool minor : {false, true}) {
             const auto& profile = minor ? kkMinor : kkMajor;
+            const auto scale = minor ? Scale::ScaleType::AeolianOrMinor : Scale::ScaleType::IonianOrMajor;
             std::array<float, 12> rotated{};
             for (int pc = 0; pc < 12; ++pc)
                 rotated[static_cast<size_t>(pc)] = profile[static_cast<size_t>((pc - tonic + 12) % 12)];
-            keys.push_back({Scale::Tonic(tonic), minor, pearson(pitchClasses, rotated)});
+            keys.push_back({Scale::Tonic(tonic), scale, pearson(pitchClasses, rotated)});
         }
     }
     std::stable_sort(

@@ -129,7 +129,7 @@ std::optional<DetectedKey> TrackPitchAxis::getKey() const {
 }
 
 static bool sameKey(const std::optional<DetectedKey>& a, const std::optional<DetectedKey>& b) {
-    return a.has_value() == b.has_value() && (! a || (a->tonic == b->tonic && a->minor == b->minor));
+    return a.has_value() == b.has_value() && (! a || a->isSameKey(*b));
 }
 
 int TrackPitchAxis::getRevision() const {

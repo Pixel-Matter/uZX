@@ -398,7 +398,7 @@ std::optional<double> getTrackChipClock(const PsgClip& clip) {
 bool isTuningProperty(const juce::Identifier& property) {
     return property == IDs::clipTuningTable || property == IDs::clipTuningA4 || property == IDs::clipTuningClock
         || property == IDs::clipTuningSystem || property == IDs::clipTuningTonic
-        || property == IDs::clipKeyTonic || property == IDs::clipKeyMinor;
+        || property == IDs::clipKeyTonic || property == IDs::clipKeyScale || property == IDs::clipKeyMinor;
 }
 
 /** Global app setting: show periods and volumes in hex in the frame hover. */

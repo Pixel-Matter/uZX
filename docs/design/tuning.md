@@ -103,7 +103,7 @@ A PSG file carries periods, not a tuning, so the clip's tuning and key are detec
 2. Every tracker table is scored by the share of note-frames that land exactly on its periods. Tables sharing over 90% of their periods count as one candidate.
 3. Each computed system is **fitted**: 12TET over A4, the just intonations over tonic and A4 (`TuningFit`). A just intonation has to beat 12TET, and a fit has to beat the best table, by more than `TuningDetection::tieGap` (5%).
 4. Periods fix pitch only relative to the clock, so a fit is reported at the ZX Spectrum clock unless the Pentagon clock brings its A4 to 440 Hz. The Atari ST and Amstrad clocks are never guessed; the user picks them, and `atClock()` re-expresses the fit.
-5. The key is the best of the 24 major/minor keys by Krumhansl-Kessler profile correlation over the pitch classes; `keyTie` marks a call too close to make.
+5. The key is the best of the 24 major/minor keys by Krumhansl-Kessler profile correlation over the pitch classes; `keyTie` marks a call too close to make. A key (`DetectedKey`) is a tonic and a `Scale::ScaleType`: detection gives the Ionian or the Aeolian only, since a mode has the notes of its relative major and the profiles cannot tell their tonics apart. The user picks any other scale (`KeyMenu.h`), stored by name as `clipKeyScale` on a clip and `projectKeyScale` on the edit; files saved before have the `clipKeyMinor` / `projectKeyMinor` flag, which is read and replaced on the next choice.
 
 Clips that play together, such as the chips of a Turbo Sound set, are detected as one tune (`detectTuningTogether`). The result is cached on the clip; the user's choice (`chooseTuningTable`, `chooseFit`) overrides it and is saved with the edit, `clearTuningChoice` returns to detection.
 

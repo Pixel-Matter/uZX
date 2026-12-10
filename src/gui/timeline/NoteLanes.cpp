@@ -65,7 +65,7 @@ LaneRow getLaneRow(int note, NoteLanes lanes, const DetectedKey& key) {
     const int interval = note - static_cast<int>(key.tonic);
     if ((interval % 12 + 12) % 12 == 0)
         return LaneRow::root;
-    const bool dark = lanes == NoteLanes::scale ? ! Scale(key.getScaleType()).isIntervalInScale(interval)
+    const bool dark = lanes == NoteLanes::scale ? ! Scale(key.scale).isIntervalInScale(interval)
                                                 : MidiMessage::isMidiNoteBlack(note);
     return dark ? LaneRow::dark : LaneRow::light;
 }

@@ -6,6 +6,7 @@
 #include "PsgClipTestHelpers.h"
 #include "TimelineGrid.h"
 #include "TuningPickerComponent.h"
+#include "../common/KeyMenu.h"
 #include "../common/LookAndFeel.h"
 #include "../../formats/psg/PsgData.h"
 #include "../../models/TimerTestBank.h"
@@ -1172,9 +1173,9 @@ public:
                 }
                 return keysImage;
             };
-            clip->chooseKey({Scale::Tonic(0), false});
+            clip->chooseKey({Scale::Tonic(0), Scale::ScaleType::IonianOrMajor});
             const auto cMajorKeys = paintKeys(NoteKeys::piano, 300), cMajorBlocks = paintKeys(NoteKeys::blocks, 300);
-            clip->chooseKey({Scale::Tonic(4), true});  // E minor: F# is its one black key, F is out
+            clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::AeolianOrMinor});  // E minor: F# is its one black key, F is out
             const auto keys = paintKeys(NoteKeys::piano, 300), blocks = paintKeys(NoteKeys::blocks, 300);
             expect(sameImage(keys, cMajorKeys) && sameImage(blocks, cMajorBlocks),
                    "the column is the same for an E minor clip as for a C major one: F named, F# not");
@@ -1350,9 +1351,9 @@ public:
             for (const auto mode : {NoteKeys::piano, NoteKeys::blocks}) {
                 constexpr int height = 40;  // lanes ~2.7 px
                 const auto column = paintKeys(mode, height);
-                clip->chooseKey({Scale::Tonic(0), false});
+                clip->chooseKey({Scale::Tonic(0), Scale::ScaleType::IonianOrMajor});
                 expect(sameImage(column, paintKeys(mode, height)), "the same in C major as in E minor");
-                clip->chooseKey({Scale::Tonic(4), true});
+                clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::AeolianOrMinor});
                 component.setSize(500, height);
                 Image clipLanes(Image::ARGB, 500, height, true);
                 {
@@ -1473,8 +1474,8 @@ public:
             auto cMajor = insert(0.0, true), gMinor = insert(1.0, true), silent = insert(2.0, false);
             for (auto& clip : {cMajor, gMinor})
                 clip->chooseTuningTable(BuiltinTuningType::CustomPT_1_ST);
-            cMajor->chooseKey({Scale::Tonic(0), false});
-            gMinor->chooseKey({Scale::Tonic(7), true});
+            cMajor->chooseKey({Scale::Tonic(0), Scale::ScaleType::IonianOrMajor});
+            gMinor->chooseKey({Scale::Tonic(7), Scale::ScaleType::AeolianOrMinor});
             expect(! silent->getTuning().hasKey);
 
             te::SelectionManager selection(engine);
@@ -1562,10 +1563,17 @@ public:
             }
             setNoteLanes(engine, NoteLanes::scale);
 
-            gMinor->chooseKey({Scale::Tonic(9), true});
+            gMinor->chooseKey({Scale::Tonic(9), Scale::ScaleType::AeolianOrMinor});
             shades = shadesOf(second);
             expect(shades.root == std::set {9} && shades.dark == outOfCMajor, "A minor chosen: its root, its scale");
-            gMinor->chooseKey({Scale::Tonic(9), false});
+            gMinor->chooseKey({Scale::Tonic(2), Scale::ScaleType::Dorian});
+            shades = shadesOf(second);
+            expect(shades.root == std::set {2} && shades.dark == outOfCMajor, "D Dorian: the white keys from D");
+            gMinor->chooseKey({Scale::Tonic(9), Scale::ScaleType::MinorPentatonic});
+            shades = shadesOf(second);
+            expect(shades.root == std::set {9} && shades.light == std::set {0, 2, 4, 7},
+                   "A minor pentatonic: its five notes, A C D E G");
+            gMinor->chooseKey({Scale::Tonic(9), Scale::ScaleType::IonianOrMajor});
             expect(shadesOf(second).dark == std::set {0, 3, 5, 7, 10}, "A major: the scale follows a major key too");
             expect(shadesOf(first).root == std::set {0}, "and the other clip keeps its own");
 
@@ -1580,7 +1588,7 @@ public:
             TestHelpers::flushMessageQueue();  // the settings' change reaches the cached clip
             const auto cachedBefore = paintWhole(cachedThird);
             expect(sameImage(cachedBefore, paintWhole(third)), "a clip that follows playback paints the same lanes");
-            Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, false});
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, Scale::ScaleType::IonianOrMajor});
             shades = shadesOf(third);
             expect(shades.root == std::set {2} && shades.dark == std::set {0, 3, 5, 8, 10},
                    "the project's key changed, D major: a clip without one follows");
@@ -1588,7 +1596,7 @@ public:
             const auto cachedAfter = paintWhole(cachedThird);
             expect(! sameImage(cachedAfter, cachedBefore) && sameImage(cachedAfter, paintWhole(third)),
                    "and its cached lanes are painted again for it");
-            Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, true});
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, Scale::ScaleType::AeolianOrMinor});
             expect(shadesOf(third).dark == std::set {1, 3, 6, 8, 11}, "D minor: its scale, the tonic unchanged");
             const auto cachedMinor = paintWhole(cachedThird);
             expect(! sameImage(cachedMinor, cachedAfter) && sameImage(cachedMinor, paintWhole(third)),
@@ -1785,12 +1793,12 @@ public:
 
         beginTest("Tiles are repainted when the clip's key changes, for its root, and its scale in Scale");
         expectSameAt(800.0, 0.0031, "before");
-        clip->chooseKey({Scale::Tonic(4), true});
+        clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::AeolianOrMinor});
         expectSameAt(800.0, 0.0031, "E minor chosen");
         setNoteLanes(engine, NoteLanes::scale);
         TestHelpers::flushMessageQueue();  // the settings file tells the clips of the change
         expectSameAt(800.0, 0.0031, "Scale chosen");
-        clip->chooseKey({Scale::Tonic(4), false});
+        clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::IonianOrMajor});
         expectSameAt(800.0, 0.0031, "E major chosen");
         setNoteLanes(engine, NoteLanes::piano);
         TestHelpers::flushMessageQueue();
@@ -1833,6 +1841,41 @@ public:
         edit.reset();
         expect(weak.get() == nullptr, "the picker must not keep the clip alive past its Edit");
         picker.reset();  // must not touch the deleted clip or Edit
+
+        beginTest("The scale box sets the key's scale and keeps its tonic; the key box names a key it does not list");
+        {
+            auto keyEdit = te::Edit::createSingleTrackEdit(engine);
+            PsgClip::Ptr keyClip = PsgClip::insertTo(*te::getAudioTracks(*keyEdit)[0], data,
+                                                     {{te::TimePosition(), te::TimeDuration::fromSeconds(1.0)}, {}}, "k");
+            keyClip->chooseKey({Scale::Tonic::D, Scale::ScaleType::AeolianOrMinor});
+            TuningPickerComponent keyPicker(*keyClip);
+            const auto boxWith = [&](const String& text) {
+                for (auto* child : keyPicker.getChildren())
+                    if (auto* box = dynamic_cast<ComboBox*>(child); box != nullptr && box->getText().startsWith(text))
+                        return box;
+                return static_cast<ComboBox*>(nullptr);
+            };
+            auto* scaleBox = boxWith("Minor");
+            expect(scaleBox != nullptr && boxWith("D minor") != nullptr, "D minor: listed with the detected keys");
+            if (scaleBox == nullptr)
+                return;
+            scaleBox->setSelectedId(getScaleMenuId(Scale::ScaleType::Dorian), sendNotificationSync);
+            expectEquals(keyClip->getTuning().key.getName(), String("D Dorian"));
+            TestHelpers::flushMessageQueue();
+            expectEquals(scaleBox->getText(), String("Dorian"));
+            auto* keyBox = boxWith("D Dorian");
+            expect(keyBox != nullptr, "the key box names the key, which is none of the detected");
+            if (keyBox == nullptr)
+                return;
+            keyBox->setSelectedId(1, sendNotificationSync);  // the best detected key
+            TestHelpers::flushMessageQueue();
+            const auto detected = keyClip->getTuning().keys.front();
+            expect(keyClip->getTuning().key.isSameKey(detected), "a detected key sets tonic and scale");
+            expectEquals(scaleBox->getText(), getKeyScaleName(detected.scale));
+            scaleBox->setSelectedId(getScaleMenuId(Scale::ScaleType::HarmonicMinor), sendNotificationSync);
+            expectEquals(keyClip->getTuning().key.getName(),
+                         Scale::getTonicName(detected.tonic) + " Harmonic Minor", "a scale of a submenu");
+        }
     }
 };
 

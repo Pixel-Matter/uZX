@@ -231,9 +231,7 @@ public:
             pcs[11] = 0.05f;  // B
             const auto keys = rankKeys(pcs);
             expectEquals(keys.front().getName(), String("A minor"));
-            expect(keys.front().minor);
-            expectEquals(static_cast<int>(keys.front().getScaleType()),
-                         static_cast<int>(Scale::ScaleType::AeolianOrMinor));
+            expect(keys.front().scale == Scale::ScaleType::AeolianOrMinor);
         }
 
         beginTest("Folded histogram puts grid notes on bin multiples");
@@ -339,7 +337,7 @@ public:
             logMessage("TUNING\t" + file.getFileNameWithoutExtension() + "\t" + grid + "\t"
                        + String(r.getFit().a4Frequency, 1) + "\t" + String(r.share, 3) + "\t"
                        + String((int) r.tableTie) + "\t" + String(static_cast<int>(r.getKey().tonic)) + "\t"
-                       + String((int) r.getKey().minor) + "\t" + String((int) r.keyTie) + "\t"
+                       + String((int) (r.getKey().scale == Scale::ScaleType::AeolianOrMinor)) + "\t" + String((int) r.keyTie) + "\t"
                        + pcs.joinIntoString(","));
             StringArray fits;
             for (const auto& fit : r.fits)

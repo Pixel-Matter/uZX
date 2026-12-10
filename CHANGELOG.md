@@ -6,6 +6,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Projects
 - A project has a tuning and a key of its own, equal temperament in C major until set. Studio's transport bar shows them in two boxes at its left end, each as wide as its name: click one to pick another. A just intonation is built on the key's tonic
+- A key is a tonic and a scale, not only major or minor: the modes, the harmonic and melodic minor and their modes, pentatonic, blues, symmetrical, exotic and bebop scales. The project's key menu has the twelve tonics in one column and the scales in the next, the less common ones in submenus by family; a PSG clip's **Tuning and Key…** has a scale box beside the detected keys, which stay major and minor. **Scale** note lanes and Key Blocks shade the rows of the scale chosen, and clips on a track share a key when tonic and scale are the same
 - Studio: the automation **Read** and **Write** buttons are two square icon buttons, without their caption, so the whole transport bar fits a 1440 px wide window
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
 

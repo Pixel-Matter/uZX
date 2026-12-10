@@ -182,7 +182,7 @@ public:
             };
             expect(fits(*tuning) && fits(*key));
             const int tuningWidth = tuning->getWidth(), keyWidth = key->getWidth();
-            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_0_PT33, 440.0, Scale::Tonic::GSharp, true});
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_0_PT33, 440.0, Scale::Tonic::GSharp, Scale::ScaleType::AeolianOrMinor});
             expectEquals(tuning->getText(), String("PT #0 (3.3)"));
             expect(fits(*tuning) && fits(*key), "the longest names");
             expect(tuning->getWidth() > tuningWidth && key->getWidth() > keyWidth);
@@ -195,7 +195,7 @@ public:
             // Changed anywhere: by its menu, by another window, by undo and redo
             auto& undo = edit->getUndoManager();
             undo.beginNewTransaction();
-            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_2_ASM, 440.0, Scale::Tonic::E, true});
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_2_ASM, 440.0, Scale::Tonic::E, Scale::ScaleType::AeolianOrMinor});
             expectEquals(tuning->getText(), String("PT #2"));
             expectEquals(key->getText(), String("E minor"));
             undo.undo();

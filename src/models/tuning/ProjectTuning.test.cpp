@@ -21,7 +21,7 @@ public:
             const auto tuning = Helpers::getProjectTuning(*edit);
             expect(tuning.table == BuiltinTuningType::EqualTemperament);
             expectEquals(tuning.a4Frequency, 440.0);
-            expect(tuning.tonic == Scale::Tonic::C && ! tuning.minor);
+            expect(tuning.tonic == Scale::Tonic::C && tuning.scale == Scale::ScaleType::IonianOrMajor);
             expectEquals(tuning.getLabel(), String("12TET"));
             expectEquals(tuning.getKeyName(), String("C major"));
             expect(tuning.usesA4());
@@ -34,13 +34,13 @@ public:
             const auto isChosen = [this](const ProjectTuning& t) {
                 expect(t.table == BuiltinTuningType::Just5Limit);
                 expectEquals(t.a4Frequency, 432.0);
-                expect(t.tonic == Scale::Tonic::E && t.minor);
+                expect(t.tonic == Scale::Tonic::E && t.scale == Scale::ScaleType::AeolianOrMinor);
                 expectEquals(t.getLabel(), String("5L JI"));
                 expectEquals(t.getKeyName(), String("E minor"));
             };
 
             undo.beginNewTransaction();
-            Helpers::setProjectTuning(*edit, {BuiltinTuningType::Just5Limit, 432.0, Scale::Tonic::E, true});
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::Just5Limit, 432.0, Scale::Tonic::E, Scale::ScaleType::AeolianOrMinor});
             isChosen(Helpers::getProjectTuning(*edit));
 
             auto reloaded = tracktion::Edit::createEdit(
@@ -50,7 +50,7 @@ public:
             undo.undo();
             expect(Helpers::getProjectTuning(*edit).table == BuiltinTuningType::EqualTemperament);
             expectEquals(Helpers::getProjectTuning(*edit).a4Frequency, 440.0);
-            expect(! Helpers::getProjectTuning(*edit).minor);
+            expect(Helpers::getProjectTuning(*edit).scale == Scale::ScaleType::IonianOrMajor);
             undo.redo();
             isChosen(Helpers::getProjectTuning(*edit));
         }
@@ -66,7 +66,7 @@ public:
             } listener;
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);
             edit->state.addListener(&listener);
-            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_2_ASM, 440.0, Scale::Tonic::A, true});
+            Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_2_ASM, 440.0, Scale::Tonic::A, Scale::ScaleType::AeolianOrMinor});
             expect(listener.changes > 0);
             expectEquals(listener.others, 0);
             const int before = listener.changes;
@@ -86,14 +86,37 @@ public:
             auto tuning = Helpers::getProjectTuning(*edit);
             expect(tuning.table == BuiltinTuningType::EqualTemperament);
             expectEquals(tuning.a4Frequency, 440.0);
-            expect(tuning.tonic == Scale::Tonic::C && ! tuning.minor, "a key without a tonic is no key");
+            expect(tuning.tonic == Scale::Tonic::C && tuning.scale == Scale::ScaleType::IonianOrMajor, "a key without a tonic is no key");
 
             state.setProperty(IDs::projectTuningTable, "Pythagorean", nullptr);
             state.setProperty(IDs::projectKeyTonic, 9, nullptr);
             tuning = Helpers::getProjectTuning(*edit);
             expect(tuning.table == BuiltinTuningType::Pythagorean);
             expectEquals(tuning.a4Frequency, 440.0, "the A4 is still unreadable");
-            expectEquals(tuning.getKeyName(), String("A minor"));
+            expectEquals(tuning.getKeyName(), String("A minor"), "a file saved before keys had scales: its minor flag");
+        }
+
+        beginTest("A key in any of Scale's scales is kept by name, in place of the minor flag of earlier files");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            auto& state = edit->state;
+            state.setProperty(IDs::projectKeyTonic, 2, nullptr);
+            state.setProperty(IDs::projectKeyMinor, true, nullptr);
+            auto tuning = Helpers::getProjectTuning(*edit);
+            expectEquals(tuning.getKeyName(), String("D minor"));
+            tuning.scale = Scale::ScaleType::Dorian;
+            Helpers::setProjectTuning(*edit, tuning);
+            expectEquals(state[IDs::projectKeyScale].toString(), String("Dorian"));
+            expect(! state.hasProperty(IDs::projectKeyMinor), "one account of the scale");
+            auto reloaded = tracktion::Edit::createEdit(
+                {engine, state.createCopy(), tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))});
+            expectEquals(Helpers::getProjectTuning(*reloaded).getKeyName(), String("D Dorian"));
+            expect(Helpers::getProjectTuning(*reloaded).scale == Scale::ScaleType::Dorian);
+
+            state.setProperty(IDs::projectKeyScale, "ScaleFromTheFuture", nullptr);
+            expectEquals(Helpers::getProjectTuning(*edit).getKeyName(), String("D major"), "a scale this build has not");
+            state.setProperty(IDs::projectKeyScale, "User", nullptr);
+            expectEquals(Helpers::getProjectTuning(*edit).getKeyName(), String("D major"), "a scale without notes");
         }
 
         beginTest("A computed tuning is worked out for the chip's clock and the A4");
@@ -112,7 +135,7 @@ public:
 
         beginTest("A just intonation is built on the key's tonic");
         {
-            const ProjectTuning tuning {BuiltinTuningType::Just5Limit, 440.0, Scale::Tonic::E, true};
+            const ProjectTuning tuning {BuiltinTuningType::Just5Limit, 440.0, Scale::Tonic::E, Scale::ScaleType::AeolianOrMinor};
             const auto system = tuning.makeTuningSystem(zx);
             auto* reference = dynamic_cast<RationalTuning*>(system->getReferenceTuning());
             expect(reference != nullptr);
@@ -127,7 +150,7 @@ public:
 
         beginTest("A tracker table is its own periods at any clock, whatever the A4");
         {
-            const ProjectTuning tuning {BuiltinTuningType::CustomPT_2_ASM, 432.0, Scale::Tonic::C, false};
+            const ProjectTuning tuning {BuiltinTuningType::CustomPT_2_ASM, 432.0, Scale::Tonic::C, Scale::ScaleType::IonianOrMajor};
             expect(! tuning.usesA4());
             expectEquals(tuning.getLabel(), String("PT #2"));
             expectEquals(tuning.makeTuningSystem(zx)->midiNoteToPeriod(a4), 249);

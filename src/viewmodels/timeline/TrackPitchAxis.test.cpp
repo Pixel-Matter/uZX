@@ -89,30 +89,37 @@ public:
         beginTest("Clips with the same table: theirs, whatever their keys");
         low->chooseTuningTable(BuiltinTuningType::CustomPT_1_ST);
         second->chooseTuningTable(BuiltinTuningType::CustomPT_1_ST);
-        low->chooseKey({Scale::Tonic(9), true});
-        second->chooseKey({Scale::Tonic(4), true});
+        low->chooseKey({Scale::Tonic(9), Scale::ScaleType::AeolianOrMinor});
+        second->chooseKey({Scale::Tonic(4), Scale::ScaleType::AeolianOrMinor});
         const auto pt1Lanes = notesOf(makeNoteLanes(getBuiltinPeriodGrid(BuiltinTuningType::CustomPT_1_ST)));
         expect(notesOf(axis.getLanes()) == pt1Lanes, "A minor and E minor agree on PT #1");
         revision = axis.getRevision();
 
         beginTest("Keys that differ: the row has none, however they change");
         expect(! axis.getKey().has_value(), "A minor and E minor");
-        second->chooseKey({Scale::Tonic(7), false});
+        second->chooseKey({Scale::Tonic(7), Scale::ScaleType::IonianOrMajor});
         expectEquals(axis.getRevision(), revision);
         expect(notesOf(axis.getLanes()) == pt1Lanes);
         expect(! axis.getKey().has_value(), "A minor and G major");
 
         beginTest("Keys that agree: the row's");
-        second->chooseKey({Scale::Tonic(9), true});
+        second->chooseKey({Scale::Tonic(9), Scale::ScaleType::AeolianOrMinor});
         expectAdvances("both in A minor");
-        expect(axis.getKey() && axis.getKey()->tonic == Scale::Tonic(9) && axis.getKey()->minor);
+        expect(axis.getKey() && axis.getKey()->tonic == Scale::Tonic(9) && axis.getKey()->scale == Scale::ScaleType::AeolianOrMinor);
         expect(notesOf(axis.getLanes()) == pt1Lanes, "the lanes as they were");
-        second->chooseKey({Scale::Tonic(7), false});
+        second->chooseKey({Scale::Tonic(9), Scale::ScaleType::Dorian});
+        expectAdvances("one tonic, two scales");
+        expect(! axis.getKey().has_value(), "A minor and A Dorian are two keys");
+        low->chooseKey({Scale::Tonic(9), Scale::ScaleType::Dorian});
+        expectAdvances("both in A Dorian");
+        expect(axis.getKey() && axis.getKey()->scale == Scale::ScaleType::Dorian);
+        low->chooseKey({Scale::Tonic(9), Scale::ScaleType::AeolianOrMinor});
+        second->chooseKey({Scale::Tonic(7), Scale::ScaleType::IonianOrMajor});
         expectAdvances("apart again");
         expect(! axis.getKey().has_value());
 
         beginTest("Clips that disagree: the project's tuning, at the clock of the track's chip");
-        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, false});
+        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, Scale::ScaleType::IonianOrMajor});
         auto& chip = Helpers::ensureAYPluginOnTrack(track);
         chip.staticParams.chipClock.setStoredValue(1.75);
         revision = axis.getRevision();
@@ -121,7 +128,7 @@ public:
         const auto project = Helpers::getProjectTuning(*edit);
         const auto lanesAt = [&](double clock) { return makeNoteLanes(project.makePeriodGrid(clock)); };
         expectWithinAbsoluteError(axis.getLanes()[40].lo, lanesAt(1.75e6)[40].lo, 1.0e-6f);
-        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::E, true});
+        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::E, Scale::ScaleType::AeolianOrMinor});
         expectEquals(axis.getRevision(), revision, "the project's key alone moves no equal-tempered lane");
 
         beginTest("The revision advances when the project's tuning or the chip's clock changes");
@@ -129,7 +136,7 @@ public:
         expectAdvances("the chip's clock changed");
         expectWithinAbsoluteError(axis.getLanes()[40].lo, lanesAt(2.0e6)[40].lo, 1.0e-6f);
         edit->getUndoManager().beginNewTransaction();
-        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::E, true});
+        Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::E, Scale::ScaleType::AeolianOrMinor});
         expectAdvances("the project's tuning changed");
         edit->getUndoManager().undo();
         expectAdvances("and was undone");
@@ -150,7 +157,7 @@ public:
         beginTest("Listeners hear of any number of changes once");
         TestHelpers::flushMessageQueue();
         changes = 0;
-        low->chooseKey({Scale::Tonic(0), false});
+        low->chooseKey({Scale::Tonic(0), Scale::ScaleType::IonianOrMajor});
         low->chooseTuningTable(BuiltinTuningType::CustomPT_2_ASM);
         TestHelpers::flushMessageQueue();
         expectEquals(changes, 1);
@@ -177,13 +184,13 @@ public:
             auto quietClip = PsgClip::insertTo(keyTrack, quiet, {{te::TimePosition(), te::TimeDuration::fromSeconds(0.4)}, {}}, "quiet");
             expect(! quietClip->getTuning().hasKey);
             TrackPitchAxis keyAxis(keyTrack);
-            Helpers::setProjectTuning(*keyEdit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, true});
-            expect(keyAxis.getKey() && keyAxis.getKey()->tonic == Scale::Tonic::D && keyAxis.getKey()->minor,
+            Helpers::setProjectTuning(*keyEdit, {BuiltinTuningType::EqualTemperament, 440.0, Scale::Tonic::D, Scale::ScaleType::AeolianOrMinor});
+            expect(keyAxis.getKey() && keyAxis.getKey()->tonic == Scale::Tonic::D && keyAxis.getKey()->scale == Scale::ScaleType::AeolianOrMinor,
                    "the project's D minor");
             auto tune = insertNotes(keyTrack, aMinor, 1.0);
-            tune->chooseKey({Scale::Tonic::D, true});
+            tune->chooseKey({Scale::Tonic::D, Scale::ScaleType::AeolianOrMinor});
             expect(keyAxis.getKey() && keyAxis.getKey()->tonic == Scale::Tonic::D, "and a clip in D minor agrees");
-            tune->chooseKey({Scale::Tonic(9), true});
+            tune->chooseKey({Scale::Tonic(9), Scale::ScaleType::AeolianOrMinor});
             expect(! keyAxis.getKey().has_value(), "one in A minor does not");
         }
     }

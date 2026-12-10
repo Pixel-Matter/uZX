@@ -54,6 +54,12 @@ A `.uzx` project you open takes your changes in the same way, written to the fil
 
 **File → Save** (`Cmd+S`) writes the changes at once. A tune you opened has no `.uzx` file yet, so Save asks where to put one, as **File → Save As** (`Cmd+Shift+S`) always does. **File → Reveal in Finder** (**Show in Explorer** on Windows, **Show in Folder** on Linux) shows the saved file; it stays off until the project has one.
 
+### Project Info
+
+**File → Project Info...** holds what the project says of itself: a field each for its title, author and year, the party, compo and place of its release, as on [zxart.ee](https://zxart.ee), its album, genre, tracker, platform and description, and under **Other** any pairs of your own, a `key=value` line each, such as `group=Skrju`. A key is lowercase letters, digits and `_`; μZX makes anything else you type into one, so `Ripped by` becomes `ripped_by`. **OK** saves them with the project, as one step you can undo.
+
+A tune opened into a project with no clips, as every tune the Player opens is, fills in what it states and the project leaves empty: a tracker module's title, author and tracker, such as `ProTracker 3.5`, and its platform; a TAYM's title, author, tracker, system and comment. **File → Render Video...** tags the video with them.
+
 ### Transport Bar
 
 <!-- guide-figure:player-overview -->
@@ -126,6 +132,8 @@ For a moment after you enter Viz mode or press either key, the top of the screen
 
 μZX remembers these settings, and the folder, for the next render.
 
+The video is tagged with the project's info (see [Project Info](#project-info)): the title, author, year, album, genre and description go in the MP4's own tags, and the rest, such as the party and place, in its description tag, a `Label: value` line each.
+
 ### AY Chip and Level Meter
 
 Each track ends on the right in its own AY chip and level meter, so a Turbo Sound tune shows one chip per track. Drag the gap to the left of the chips to make them wider, for wider scopes, or back down to their narrowest. Here you can adjust:
@@ -181,7 +189,7 @@ Same controls as μZX Player, plus the ones below. In a window too narrow for al
 
 ### Importing PSG Files
 
-**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [Opening Files](#opening-files)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. A file of a Turbo Sound set brings up the same question as in the Player (see [Opening Files](#opening-files)).
+**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [Opening Files](#opening-files)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Project Info](#project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Opening Files](#opening-files)).
 
 ### Rendering a Video
 
@@ -449,14 +457,14 @@ Click a cell to preview the note through the AY emulator using the current play 
 |-----------|-------------|
 | `.psg` | Raw PSG register dump, the standard format for AY chip music |
 | `.taym` | TAYM: an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
-| `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.txt`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr`, `.ftc` | ZX Spectrum tracker modules, opened and imported as PSG register dumps with their title, note table and rows (see [Tracker Modules](#tracker-modules)) |
+| `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.txt`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr`, `.ftc` | ZX Spectrum tracker modules, opened and imported as PSG register dumps with their title, author, note table and rows (see [Tracker Modules](#tracker-modules)) |
 | `.uzx` | μZX project: a timeline with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one: it says so and leaves the file untouched |
 
 ### Tracker Modules
 
 μZX opens ZX Spectrum tracker modules as well: Pro Tracker 1, 2 and 3 (`.pt1`, `.pt2`, `.pt3`, Turbo Sound PT3 files included), Vortex Tracker II text modules (`.vt2`, or `.txt` from its early versions; Turbo Sound files included), Sound Tracker (`.stc`, `.st1`, `.st3`), Sound Tracker Pro (`.stp`), ASC Sound Master (`.asc`, `.as0`), SQ-Tracker (`.sqt`), Pro Sound Creator (`.psc`), Pro Sound Maker (`.psm`), Global Tracker (`.gtr`) and Fast Tracker (`.ftc`). The format is recognised from the file's content.
 
-μZX plays the module with [zxtune](https://github.com/vitamin-caig/zxtune)'s players up to where the tune loops and opens the result like a PSG file: each AY chip on its own track, two or three for Turbo Sound, named after the module's title, or after the file when the module has none.
+μZX plays the module with [zxtune](https://github.com/vitamin-caig/zxtune)'s players up to where the tune loops and opens the result like a PSG file: each AY chip on its own track, two or three for Turbo Sound, named after the module's title, or after the file when the module has none. The title, the author and the tracker the module names become the project's info when it opens into a project with no clips (see [Project Info](#project-info)).
 
 The module also brings what a PSG file lacks: its note table becomes the tune's tuning table when μZX has that table (see **Tuning table and key** under μZX Studio's Timeline), and its rows set the tempo (see the BPM control under [Transport Bar](#transport-bar)). A module that loops back past its start, after an intro, sets the loop range from its loop to its end (see **Loop range** under [Timeline](#timeline)). A Vortex Tracker module also brings the chip clock and the frame rate it was written for, such as a Pentagon's 1.75 MHz and 48.828 Hz; the clock is set on the tracks the module gets to itself, and the frame rate on the project. Other tracker modules store neither, and none stores the chip type or stereo layout, so those stay as they are.
 

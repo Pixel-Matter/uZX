@@ -201,8 +201,11 @@ std::optional<TrackerModule> readTaymModule(const juce::MemoryBlock& bytes) {
     if (module.chips.empty())
         return {};
 
-    if (const auto title = readInfo(taym, "title"); title.isNotEmpty())
-        module.metadata.set("title", title);
+    // INFO's conventional keys, as a project's metadata names them
+    for (const auto& [info, key] : {std::pair {"title", "title"}, {"author", "artist"}, {"tracker", "tracker"},
+                                    {"system", "platform"}, {"comment", "comment"}})
+        if (const auto value = readInfo(taym, info); value.isNotEmpty())
+            module.metadata.set(key, value);
     readTuning(taym, module);
     module.rowStarts = readRowStarts(taym, module.chips.front().psg.frames.size());
     if (taym.trak.loop_frame != TAYM_NO_LOOP && taym.trak.loop_frame < module.chips.front().psg.frames.size())

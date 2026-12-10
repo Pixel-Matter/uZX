@@ -29,6 +29,7 @@ set(SHARED_SOURCES
     models/PsgTempoDetector.cpp
     models/Selectable.cpp
     models/EditUtilities.cpp
+    models/ProjectMetadata.cpp
     models/SnapLadder.cpp
 
     models/tuning/Ratios.cpp
@@ -87,6 +88,7 @@ set(GUI_SOURCES
     gui/common/Transport.cpp
     gui/main/AboutDialog.cpp
     gui/main/UpdateDialog.cpp
+    gui/main/ProjectInfoDialog.cpp
     gui/main/MainWindow.cpp
     gui/main/PlayerDocument.cpp
     gui/main/Footer.cpp
@@ -158,6 +160,7 @@ set(TEST_SOURCES
     models/PsgRowEvidence.test.cpp
     models/PsgTempoDetector.test.cpp
     models/ProjectFps.test.cpp
+    models/ProjectMetadata.test.cpp
     models/SnapLadder.test.cpp
     models/tuning/Ratios.test.cpp
     models/tuning/TuningTable.test.cpp

@@ -272,6 +272,17 @@ public:
             }
         }
 
+        beginTest("INFO's title, author, tracker, system and comment are the tune's metadata, and nothing else");
+        {
+            const auto tune = readTaymModule(withInfo(makeAtariStTaym(), {"title=Tune", "author=Megus", "tracker=Bitphase",
+                                                                          "system=Atari ST", "comment=Hi", "a4=441"}));
+            expect(tune.has_value());
+            if (tune) {
+                expectEquals(tune->metadata.getDescription(),
+                             juce::String("title = Tune, artist = Megus, tracker = Bitphase, platform = Atari ST, comment = Hi, "));
+            }
+        }
+
         beginTest("Each chip has its own clock and type");
         {
             const auto tune = readTaymModule(makeTwoChipTaym());

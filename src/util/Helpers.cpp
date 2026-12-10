@@ -6,6 +6,7 @@
 #include "../models/EditUtilities.h"
 #include "../models/PsgClip.h"
 #include "../models/PsgTempoDetector.h"
+#include "../models/ProjectMetadata.h"
 
 #include <algorithm>
 #include <atomic>
@@ -192,6 +193,8 @@ uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start,
                                te::AudioTrack* firstTrack) {
     Array<PsgClip*> clips;
+    const bool emptyProject =
+        std::ranges::all_of(te::getAudioTracks(edit), [](const auto* track) { return track->getClips().isEmpty(); });
     std::list<uZX::TrackerModule> tunes;  // their data, for the tempo detection below
     std::vector<const uZX::PsgData*> chips;
     std::vector<uZX::AYChipPlugin*> newChips;  // on tracks that were empty: their settings are the tune's
@@ -267,6 +270,11 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
         const auto loopStart = PsgList::getEditTime(first, (int) looped->loopFrame);  // wherever the clip put it
         edit.getTransport().setLoopRange({loopStart, first.getPosition().getEnd()});
     }
+
+    // A project the tune is all of says what the tune says of itself, the first file first
+    if (emptyProject)
+        for (const auto& tune : tunes)
+            ProjectMetadata::fillEmpty(edit, tune.metadata);
     return clips;
 }
 

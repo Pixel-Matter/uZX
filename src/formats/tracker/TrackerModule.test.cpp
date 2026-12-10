@@ -52,6 +52,21 @@ public:
             }
         }
 
+        beginTest("A module names its author, tracker and platform when it states them");
+        {
+            const auto module = readTrackerModule(load("hypergy.pt3"));
+            expect(module.has_value());
+            if (module) {
+                expectEquals(module->metadata["artist"], String("karbo"));
+                expectEquals(module->metadata["tracker"], String("ProTracker 3.5"));
+                expectEquals(module->metadata["platform"], String("ZX Spectrum"));
+            }
+            if (const auto vortex = readTrackerModule(load(";-).pt3")))
+                expectEquals(vortex->metadata["tracker"], String("Vortex Tracker II 1.0 module"), "no colon");
+            if (const auto stc = readTrackerModule(load("Agent-X_-_Film_Music_002.stc")))
+                expect(! stc->metadata.containsKey("artist"), "an STC has no author");
+        }
+
         beginTest("A Turbo Sound pair plays both chips for the first module's length");
         {
             const auto first = load("hypergy.pt3");
@@ -87,6 +102,8 @@ public:
                 expectWithinAbsoluteError(module->chips[0].psg.getFrameRate(), 50.0, 1e-9, "no IntFreq: 50 Hz");
                 expect(! module->chips[0].clock.has_value(), "no ChipFreq");
                 expectEquals(module->metadata["title"], String("little girl with big yellow bow"), "one title, as they are the same");
+                expectEquals(module->metadata["artist"], String("karbofos [Drink Lover's] 2k6"),
+                             "the second module's empty author adds nothing");
                 // PlayOrder=0,1,0,13,L2,...: patterns of 64, 64, 64 and 62 rows come before the loop
                 expect(module->rowStarts.size() > 254, "rows past the loop start");
                 if (module->rowStarts.size() > 254) {

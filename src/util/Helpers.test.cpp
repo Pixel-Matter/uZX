@@ -2,6 +2,7 @@
 
 #include "../models/Behavior.h"
 #include "../models/EditUtilities.h"
+#include "../models/ProjectMetadata.h"
 #include "../models/PsgClip.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/tracker/TrackerModule.h"
@@ -169,6 +170,21 @@ public:
                                           1e-6, "where the clip plays the loop's first frame");
                 expectWithinAbsoluteError(loop.getEnd().inSeconds(), clips[0]->getPosition().getEnd().inSeconds(), 1e-9);
             }
+        }
+
+        beginTest("A tune opened into an empty project gives it its title and author; into one with clips, not");
+        {
+            const auto module = File(UZX_ZXTUNE_REGRESSION_DIR).getChildFile("hypergy.pt3");
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            Helpers::importPsgFiles(*edit, {module});
+            const auto metadata = ProjectMetadata::get(*edit);
+            expectEquals(metadata["title"], String("hypergy #2"));
+            expectEquals(metadata["artist"], String("karbo"));
+
+            auto withClips = te::Edit::createSingleTrackEdit(engine);
+            Helpers::importPsgFiles(*withClips, {files[0]});
+            Helpers::importPsgFiles(*withClips, {module});
+            expectEquals(ProjectMetadata::get(*withClips).size(), 0, "a PSG file says nothing, and then it had clips");
         }
 
         beginTest("One undo takes the import out of the edit, and nothing else");

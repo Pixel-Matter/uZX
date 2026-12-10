@@ -1,4 +1,5 @@
 #include "VideoExport.h"
+#include "../../models/ProjectMetadata.h"
 
 #include <algorithm>
 
@@ -192,7 +193,11 @@ juce::StringArray encodeArgs(const Settings& s, const juce::File& video) {
     return args;
 }
 
-juce::StringArray muxArgs(const Settings& s, const juce::File& video, const juce::File& wav, const juce::File& dest) {
+juce::StringArray muxArgs(const Settings& s,
+                          const juce::StringPairArray& metadata,
+                          const juce::File& video,
+                          const juce::File& wav,
+                          const juce::File& dest) {
     juce::StringArray args{"-hide_banner",
                            "-loglevel",
                            "error",
@@ -216,6 +221,20 @@ juce::StringArray muxArgs(const Settings& s, const juce::File& video, const juce
         args.addArray(juce::StringArray{"-b:a", "384k"});  // YouTube's recommendation for stereo
     else if (s.audio == Settings::Audio::opus)
         args.addArray(juce::StringArray{"-b:a", "256k"});
+
+    // Not -movflags use_metadata_tags, which would keep every key: QuickTime and Finder then read none
+    static const juce::StringArray mp4Tags{"title", "artist", "date", "comment", "album", "genre"};
+    juce::StringArray description;
+    for (int i = 0; i < metadata.size(); ++i) {
+        const auto& key = metadata.getAllKeys()[i];
+        const auto& value = metadata.getAllValues()[i];
+        if (mp4Tags.contains(key))
+            args.addArray(juce::StringArray{"-metadata", key + "=" + value});
+        else
+            description.add(ProjectMetadata::labelFor(key) + ": " + value);
+    }
+    if (!description.isEmpty())
+        args.addArray(juce::StringArray{"-metadata", "description=" + description.joinIntoString("\n")});
 
     args.addArray(juce::StringArray{"-movflags", "+faststart", dest.getFullPathName()});
     return args;

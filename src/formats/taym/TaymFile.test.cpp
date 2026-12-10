@@ -64,7 +64,7 @@ bool sameWrites(const std::vector<TaymTimerWrite>& a, const std::vector<TaymTime
 
 /** The timer commands a clip's playback MIDI carries, by frame, read as the chip reads them.
     `firstFrame` is the frame at the sequence's time 0. */
-CommandsByFrame commandsOnTheWire(PsgClip& clip, int firstFrame, int& bankSeen) {
+CommandsByFrame commandsOnTheWire(PsgClip& clip, int firstFrame, std::vector<int>& banksSeen) {
     const auto sequence = clip.createPlaybackMidiSequence(te::MidiList::TimeBase::seconds);
     const int baseChannel = clip.getPsg().getMidiChannel().getChannelNumber();
     TimerDecoder decoder;
@@ -75,7 +75,7 @@ CommandsByFrame commandsOnTheWire(PsgClip& clip, int firstFrame, int& bankSeen) 
         if (decoder.isEmpty())
             return;
         if (const auto bank = decoder.takeBank())
-            bankSeen = *bank;
+            banksSeen.push_back(*bank);
         const auto commands = decoder.takeCommands();
         if (std::any_of(commands.begin(), commands.end(), [](const TaymMods& m) { return m.command != TAYM_CMD_EMPTY; }))
             byFrame[firstFrame + juce::roundToInt(frameTime * 50.0)] = commands;
@@ -355,9 +355,10 @@ public:
         {
             expect(bank != nullptr);
             expect(clip->getTimers().getBankNumber() > 0);
-            int bankSeen = 0;
-            const auto onTheWire = commandsOnTheWire(*clip, 0, bankSeen);
-            expectEquals(bankSeen, clip->getTimers().getBankNumber(), "the clip's bank is chosen");
+            std::vector<int> banksSeen;
+            const auto onTheWire = commandsOnTheWire(*clip, 0, banksSeen);
+            expect(banksSeen == std::vector<int> {clip->getTimers().getBankNumber(), 0},
+                   "the clip's bank is chosen, and none at its end, which stops the timers");
 
             const auto expected = runTimers(bank, inFile, frames);
             const auto played = runTimers(bank, onTheWire, frames);
@@ -432,9 +433,9 @@ public:
             }
             expect(running > 0, "the case this test is about");
 
-            int bankSeen = 0;
-            const auto onTheWire = commandsOnTheWire(*clip, cut, bankSeen);
-            expectEquals(bankSeen, clip->getTimers().getBankNumber());
+            std::vector<int> banksSeen;
+            const auto onTheWire = commandsOnTheWire(*clip, cut, banksSeen);
+            expect(! banksSeen.empty() && banksSeen.front() == clip->getTimers().getBankNumber());
             expect(! onTheWire.empty() && onTheWire.begin()->first >= cut, "nothing from before the cut");
             const auto expected = runTimers(bank, fromTheCut, frames);
             expect(expected.size() > 100000);
@@ -446,9 +447,9 @@ public:
             clip->getTimers().set({}, 0, {}, nullptr);
             expect(clip->getTimers().isEmpty() && clip->getTimers().getBankNumber() == 0);
             expect(! clip->state.getChildWithName(MoTool::IDs::TIMERS).isValid());
-            int bankSeen = 0;
-            expect(commandsOnTheWire(*clip, 0, bankSeen).empty());
-            expectEquals(bankSeen, 0);
+            std::vector<int> banksSeen;
+            expect(commandsOnTheWire(*clip, 0, banksSeen).empty());
+            expect(std::ranges::all_of(banksSeen, [](int bank) { return bank == 0; }), "no bank");
         }
     }
 };
@@ -601,9 +602,9 @@ public:
                 expectEquals(found->getTimers().getEvents().size(), size_t {396 + 5401 + 29});
                 expect(found->getTimers().getBank() != nullptr && found->getTimers().getBank()->getNumTimers() == 3);
                 expect(found->getTimers().getBankNumber() > 0);
-                int bankSeen = 0;
-                expect(! commandsOnTheWire(*found, 0, bankSeen).empty(), "and plays them");
-                expectEquals(bankSeen, found->getTimers().getBankNumber());
+                std::vector<int> banksSeen;
+                expect(! commandsOnTheWire(*found, 0, banksSeen).empty(), "and plays them");
+                expect(! banksSeen.empty() && banksSeen.front() == found->getTimers().getBankNumber());
             }
             file.deleteFile();
         }

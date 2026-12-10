@@ -467,6 +467,22 @@ bool PsgList::isFrameBeforeClip(int frameIndex, const PsgClip& clip, te::MidiLis
     return false;
 }
 
+double PsgList::getLastTimeInBase(const PsgClip& clip, te::MidiList::TimeBase timeBase) {
+    // Tracktion drops the events at the clip's end itself; far less than a sample before it, they play
+    constexpr double beforeEnd = 1.0e-6;
+    switch (timeBase) {
+        case te::MidiList::TimeBase::beatsRaw:  // the inverse of getRawEditBeats
+            return (clip.getEndBeat() - clip.getContentStartBeat()).inBeats() + clip.getLoopStartBeats().inBeats()
+                   - beforeEnd;
+        case te::MidiList::TimeBase::beats:
+            return (clip.getEndBeat() - clip.getStartBeat()).inBeats() - beforeEnd;
+        case te::MidiList::TimeBase::seconds:
+            [[fallthrough]];
+        default:
+            return clip.getPosition().getLength().inSeconds() - beforeEnd;
+    }
+}
+
 [[nodiscard]] juce::MidiMessageSequence PsgList::exportToPlaybackMidiSequence(PsgClip& clip, te::MidiList::TimeBase timeBase) const {
     // DBG("Exporting PSG to MIDI sequence, channel " << getMidiChannel().getChannelNumber() << ", timebase " << (timeBase == te::MidiList::TimeBase::beats ? "beats" : "seconds"));
     PsgParamsMidiWriter writer {getMidiChannel().getChannelNumber()};
@@ -501,6 +517,15 @@ bool PsgList::isFrameBeforeClip(int frameIndex, const PsgClip& clip, te::MidiLis
             writer.write(getTimeInBase(*f, clip, timeBase), f->getData());
         }
     }
+
+    // The chip holds the last frame's sound until told otherwise: what plays after the clip, a render's
+    // tail or an empty stretch of the track, is silent
+    writer.write(getLastTimeInBase(clip, timeBase), {{PsgParamType::VolumeA, 0},
+                                                     {PsgParamType::VolumeB, 0},
+                                                     {PsgParamType::VolumeC, 0},
+                                                     {PsgParamType::EnvelopeIsOnA, 0},
+                                                     {PsgParamType::EnvelopeIsOnB, 0},
+                                                     {PsgParamType::EnvelopeIsOnC, 0}});
     return writer.getSequence();
 }
 

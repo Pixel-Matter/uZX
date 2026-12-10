@@ -171,6 +171,9 @@ void ClipTimers::addToPlaybackSequence(juce::MidiMessageSequence& sequence, cons
             add(0.0, encoder.restart(timer));
         for (; event != events_.end(); ++event)
             add(PsgList::getFrameTimeInBase(event->frameIndex, clip, timeBase), encoder.encode(event->timer, event->command));
+
+        // Timers write to the chip on their own: they stop with the clip, which leaves the chip silent
+        add(PsgList::getLastTimeInBase(clip, timeBase), TimerCC::encodeBank(0));
     }
 
     // Appended in time order above; merged with the frames' messages in one sort, which keeps equal times

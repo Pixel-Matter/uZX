@@ -178,6 +178,10 @@ public:
         takes the offset off and chases the controllers itself.) */
     static bool isFrameBeforeClip(int frameIndex, const PsgClip&, te::MidiList::TimeBase);
 
+    /** The last time of the clip that Tracktion still plays, just before its end, in a playback sequence's
+        time base: where the clip lets go of the chip. */
+    static double getLastTimeInBase(const PsgClip&, te::MidiList::TimeBase);
+
     /** Creates a juce::MidiMessageSequence from the list in order to be played back
         The sequence will be in terms of edit time, either in seconds or beats
         @param PsgClip      The clip boundries to use

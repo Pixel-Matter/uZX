@@ -33,6 +33,9 @@ void DetailsPanelComponent::resized() {
     auto bounds = getLocalBounds();
     bounds.removeFromLeft(8);
     tabbedComponent.setBounds(bounds.reduced(0, 8));
+    // EditComponent calls this when the timeline's left edge moves too: Clip Parameters starts its editor
+    // there, though the panel keeps its size
+    tabbedComponent.getTabContentComponent(0)->resized();
 }
 
 void DetailsPanelComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {

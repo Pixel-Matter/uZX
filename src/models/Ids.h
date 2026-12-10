@@ -60,7 +60,7 @@ namespace IDs {
     DECLARE_ID(n)
     DECLARE_ID(e)
     DECLARE_ID(s)
-    DECLARE_ID(paintMode)
+    DECLARE_ID(paintMode)       // a track's VIEWSTATE: its PSG clips show notes (0, absent) or registers (1)
     DECLARE_ID(clipTuningTable) // user-chosen BuiltinTuningType name for a PSG clip; absent = detected
     DECLARE_ID(clipTuningA4)    // user-chosen fitted tuning's A4 (Hz at clipTuningClock) for a PSG clip
     DECLARE_ID(clipTuningClock) // chip clock (Hz) of clipTuningA4; absent = the ZX clock
@@ -83,6 +83,10 @@ namespace IDs {
     DECLARE_ID(projectFps)
     DECLARE_ID(timecodeDisplayMode) // TimecodeDisplayMode of the timeline ruler/grid
     DECLARE_ID(gridSubdivision) // space-separated frame counts per subdivision group within a beat
+    DECLARE_ID(projectTuningTable) // the project's BuiltinTuningType name (ProjectTuning); absent = equal temperament
+    DECLARE_ID(projectTuningA4)    // A4 (Hz) of the project's tuning when it is a computed one; absent = 440
+    DECLARE_ID(projectKeyTonic)    // the project's key tonic (0 = C .. 11 = B), a just intonation's too; absent = C major
+    DECLARE_ID(projectKeyMinor)    // the project's key mode (true = minor)
 
     #undef DECLARE_ID
 }  // namespace IDs

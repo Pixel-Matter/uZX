@@ -233,10 +233,11 @@ void TrackHeaderComponent::resized() {
 //==============================================================================
 
 //==============================================================================
-TrackBodyComponent::TrackBodyComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t)
+TrackBodyComponent::TrackBodyComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t, TrackPitchAxis& axis)
     : editViewState(evs)
     , track(t)
     , grid(g)
+    , pitchAxis(axis)
 {
     track->state.addListener(this);
     editViewState.zoom.addListener(this);
@@ -352,6 +353,13 @@ void TrackBodyComponent::handleAsyncUpdate() {
         repaint();
 }
 
+Range<int> TrackBodyComponent::getClipBodyRows(const EditViewState& evs, int height) {
+    // Inset top and bottom, so a selected clip's ring fits around it
+    constexpr int inset = ClipComponent::ringWidth;
+    const int top = inset + (evs.showClipHeaders ? ClipHeader::height : 0);
+    return {top, jmax(top, height - inset)};
+}
+
 void TrackBodyComponent::resized() {
     const auto clipX = [this](te::Clip& c) {
         auto pos = c.getPosition();
@@ -360,17 +368,14 @@ void TrackBodyComponent::resized() {
         return Range<int>(x1, x2);
     };
 
-    // Inset top and bottom, so a selected clip's ring fits around it
-    constexpr int inset = ClipComponent::ringWidth;
-    const int headerHeight = editViewState.showClipHeaders ? ClipHeader::height : 0;
+    const auto rows = getClipBodyRows(editViewState, getHeight());
     for (auto cc : clips) {
         const auto x = clipX(cc->getClip());
-        cc->setBounds(x.getStart(), inset + headerHeight, x.getLength(),
-                      jmax(0, getHeight() - headerHeight - 2 * inset));
+        cc->setBounds(x.getStart(), rows.getStart(), x.getLength(), rows.getLength());
     }
     for (auto header : clipHeaders) {
         const auto x = clipX(header->getClip());
-        header->setBounds(x.getStart(), inset, x.getLength(), ClipHeader::height);
+        header->setBounds(x.getStart(), ClipComponent::ringWidth, x.getLength(), ClipHeader::height);
     }
 }
 
@@ -386,7 +391,7 @@ void TrackBodyComponent::buildClips() {
             if (dynamic_cast<te::WaveAudioClip*>(c))
                 cc = new AudioClipComponent(editViewState, grid, c);
             else if (psg)  // must go before MidiClip
-                cc = new PsgClipComponent(editViewState, grid, c);
+                cc = new PsgClipComponent(editViewState, grid, c, pitchAxis);
             else if (dynamic_cast<te::MidiClip*>(c))
                 cc = new MidiClipComponent(editViewState, grid, c);
             else
@@ -430,6 +435,39 @@ void TrackBodyComponent::buildRecordClips() {
 }
 
 //==============================================================================
+TrackKeysComponent::TrackKeysComponent(EditViewState& evs, te::Track::Ptr t, TrackPitchAxis& axis)
+    : editViewState(evs)
+    , track(t)
+    , pitchAxis(axis)
+{
+    setInterceptsMouseClicks(false, false);
+    editViewState.selectionManager.addChangeListener(this);
+    track->edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
+}
+
+TrackKeysComponent::~TrackKeysComponent() {
+    track->edit.engine.getPropertyStorage().getPropertiesFile().removeChangeListener(this);
+    editViewState.selectionManager.removeChangeListener(this);
+}
+
+void TrackKeysComponent::paint(Graphics& g) {
+    const auto background = getLaneColour(editViewState, editViewState.selectionManager.isSelected(track.get()));
+    g.fillAll(background);
+    if (TrackViewState::getPsgView(track->state) != TrackViewState::PsgView::notes)
+        return;
+
+    // As tall as the row's clips draw their lanes, and from the same axis
+    const auto rows = TrackBodyComponent::getClipBodyRows(editViewState, getHeight());
+    if (const auto view = makeLaneView(pitchAxis, static_cast<float>(rows.getLength()))) {
+        g.reduceClipRegion(0, rows.getStart(), getWidth(), rows.getLength());
+        g.setOrigin(0, rows.getStart());
+        auto& engine = track->edit.engine;
+        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(engine), getNoteLanes(engine), static_cast<float>(getWidth()),
+                      background);
+    }
+}
+
+//==============================================================================
 VizScopesGap::VizScopesGap(EditViewState& evs) : editViewState(evs) {
     setMouseCursor(MouseCursor::UpDownResizeCursor);
 }
@@ -453,14 +491,17 @@ void VizScopesGap::mouseDrag(const MouseEvent& e) {
 
 //==============================================================================
 TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Track::Ptr t)
-    : header(evs, t)
-    , body(evs, g, t)
+    : pitchAxis(*t)
+    , header(evs, t)
+    , keys(evs, t, pitchAxis)
+    , body(evs, g, t, pitchAxis)
     , editViewState(evs)
     , track(t)
     , trackViewState(t->state)
     , resizer(this, &trackViewState.getConstrainer(), ResizableEdgeComponent::Edge::bottomEdge)
 {
     addAndMakeVisible(header);
+    addAndMakeVisible(keys);
     addAndMakeVisible(body);
     addAndMakeVisible(resizer);
 
@@ -484,6 +525,10 @@ TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Tr
     }
 
     trackViewState.addListener(this);
+    pitchAxis.onChange = [this] {
+        keys.repaint();
+        body.repaint();
+    };
 }
 
 TrackRowComponent::~TrackRowComponent() {
@@ -521,10 +566,15 @@ void TrackRowComponent::paint(Graphics& g) {
 
 void TrackRowComponent::trackViewStateChanged() {
     resized();
+    keys.repaint();  // notes or registers
 }
 
-void TrackRowComponent::mouseDown(const MouseEvent&) {
-    editViewState.selectionManager.selectOnly(track.get());
+void TrackRowComponent::mouseDown(const MouseEvent& e) {
+    // The keys take no clicks of their own: a right click on them opens their menu here
+    if (e.mods.isPopupMenu() && keys.getBounds().contains(e.getPosition()))
+        buildKeysColumnMenu(track->edit.engine).showMenuAsync({});
+    else
+        editViewState.selectionManager.selectOnly(track.get());
 }
 
 Rectangle<int> TrackRowComponent::takeFooterArea(Rectangle<int>& r) {
@@ -551,6 +601,8 @@ void TrackRowComponent::resized() {
     header.setVisible(headerWidth > 0);  // the Player's: 0 px wide, its name and buttons were still in the accessibility tree
     if (footer != nullptr)
         footer->setBounds(takeFooterArea(r));
+    // As tall as the body, so each key is beside its lane
+    keys.setBounds(r.removeFromLeft(editViewState.getTrackKeysWidth()));
     body.setBounds(r);
 
     // do not remove
@@ -725,16 +777,16 @@ int TracksContainerComponent::getIdealHeight() const {
 
 void TracksContainerComponent::resized() {
     // also get called on updated zoom
-    const auto headerWidth = editViewState.getTrackHeaderWidth();
+    const auto timelineLeft = editViewState.getTimelineLeft();
     auto r = getLocalBounds();
     setSize(r.getWidth(), getHeight());
     r = getLocalBounds();
 
-    trackHeaderOverlay.setBounds(r.withWidth(headerWidth));
+    trackHeaderOverlay.setBounds(r.withWidth(editViewState.getTrackHeaderWidth()));
     if (hasFooterGap()) {
         constexpr int minNotesWidth = 160;
         const int minWidth = editViewState.vizMode ? EditViewState::minVizScopesWidth : EditViewState::footerWidth;
-        trackFooterOverlay.setMaximumWidth(jmax(minWidth, getWidth() - headerWidth - minNotesWidth));
+        trackFooterOverlay.setMaximumWidth(jmax(minWidth, getWidth() - timelineLeft - minNotesWidth));
         trackFooterOverlay.setBounds(r.withLeft(r.getRight() - editViewState.getTrackFooterWidth()));
     }
 
@@ -780,8 +832,8 @@ void TracksContainerComponent::resized() {
     }
 
     gridRect = Rectangle<int>(
-        headerWidth, y,
-        getWidth() - headerWidth - editViewState.getTrackFooterWidth(),
+        timelineLeft, y,
+        getWidth() - timelineLeft - editViewState.getTrackFooterWidth(),
         getHeight() - y
     );
 }

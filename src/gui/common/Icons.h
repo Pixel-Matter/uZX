@@ -19,6 +19,8 @@ const Path& toStart();
 const Path& loop();
 const Path& followScroll();  // an arrow
 const Path& followPage();    // an arrow to a bar
+const Path& automationRead();   // a line
+const Path& automationWrite();  // a line through its points
 const Path& power();
 const Path& menu();
 const Path& add();

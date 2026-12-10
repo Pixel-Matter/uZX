@@ -6,6 +6,7 @@
 #include "../../../gui/common/ComboBindingWithPresets.h"
 #include "../../../gui/common/ComboBoxWithOverrideId.h"
 #include "../../../gui/common/ParamBindings.h"
+#include "../../../gui/common/ToggleButton.h"
 
 namespace MoTool::uZX {
 
@@ -39,7 +40,11 @@ private:
     struct TuningGroup {
         TuningGroup(NotesToPsgPluginUI& ui);
         void resize(Rectangle<int>& r);
+        /** The preset can be picked only while it is what plays. */
+        void update();
 
+        NotesToPsgPlugin& plugin;
+        ToggleButton followProject;
         Label label;
         ComboBox combo;
         ComboBoxParamEndpointBinding binding;

@@ -190,13 +190,15 @@ def capture_figures(build, work):
         print("Captured Player transport/timeline and AY panel", flush=True)
 
     with application(build, "uZX", work, EXAMPLE) as (pid, window):
-        resize(pid, window, 1280, 800)
+        resize(pid, window, 1360, 800)  # Studio's transport bar needs 1324 points to show whole
         menu(pid, "View > Zoom > Zoom to Project")
         scene = observe(pid, window, work / "studio-before.png")
         track = element(scene, TRACK, "textField")
         origin = scene["coordinate_context"]["logical_bounds"][0]
         b = track["bounds"]
-        click_at(pid, window, scene, b["x"] + b["width"] + 40 - origin[0], b["y"] + 60 - origin[1])
+        # shortcut: 90 points right of the track's name is inside the clip, past the piano keys column
+        # (40 points wide, NoteLanes.cpp); update it if that column widens.
+        click_at(pid, window, scene, b["x"] + b["width"] + 90 - origin[0], b["y"] + 60 - origin[1])
         scene = observe(pid, window, work / "studio-selected.png")
         # JUCE exposes painted list items as Row N, not their visible parameter names.
         b = element(scene, "Row 1")["bounds"]

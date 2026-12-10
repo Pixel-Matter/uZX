@@ -39,9 +39,11 @@ set(SHARED_SOURCES
     models/tuning/AutoTuning.cpp
     models/tuning/TuningTable.cpp
     models/tuning/TuningDetector.cpp
+    models/tuning/ProjectTuning.cpp
 
     viewmodels/tuning/TuningPlayer.cpp
     viewmodels/tuning/MultitrackMidiPreview.cpp
+    viewmodels/timeline/TrackPitchAxis.cpp
 
     plugins/uZX/aychip/aychip.cpp
     plugins/uZX/aychip/AYPlugin.cpp
@@ -158,6 +160,7 @@ set(TEST_SOURCES
     models/tuning/Ratios.test.cpp
     models/tuning/TuningTable.test.cpp
     models/tuning/TuningDetector.test.cpp
+    models/tuning/ProjectTuning.test.cpp
     models/tuning/EqualTemperamentTuning.test.cpp
     models/tuning/AutoTuning.test.cpp
     models/tuning/Scales.test.cpp
@@ -172,6 +175,7 @@ set(TEST_SOURCES
 
     viewmodels/tuning/TuningViewModel.test.cpp
     viewmodels/tuning/MultitrackMidiPreview.test.cpp
+    viewmodels/timeline/TrackPitchAxis.test.cpp
 
     gui/timeline/TimelineGrid.test.cpp
     gui/timeline/Ruler.test.cpp

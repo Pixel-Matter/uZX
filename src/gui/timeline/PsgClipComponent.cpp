@@ -9,6 +9,7 @@
 #include "../../models/Ids.h"
 #include "../../models/PsgSoundingStates.h"
 #include "../../models/PsgTempoDetector.h"
+#include "../../models/tuning/ProjectTuning.h"
 #include "../../plugins/uZX/aychip/AYPlugin.h"
 
 #include <algorithm>
@@ -390,9 +391,7 @@ void drawLowEnvelopeArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, 
 /** The clock of the AY chip on the clip's track, if the track has one. */
 std::optional<double> getTrackChipClock(const PsgClip& clip) {
     auto* track = clip.getClipTrack();
-    if (auto* chip = track != nullptr ? track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>() : nullptr)
-        return chip->staticParams.chipClock.getStoredValue() * uZX::MHz;
-    return std::nullopt;
+    return track != nullptr ? MoTool::getTrackChipClock(*track) : std::nullopt;
 }
 
 /** Clip properties the tuning and key are read from. */
@@ -694,13 +693,14 @@ public:
     struct Key {
         te::TimeDuration timePerPixel;
         te::ClipPosition position;
-        int width, height, scalePercent, revision;
+        int width, height, scalePercent, revision, axisRevision;
         uint32 background;  // the lane lines are opaque, blended onto it
 
         bool operator==(const Key& o) const {
             return timePerPixel == o.timePerPixel && position.time == o.position.time
                 && position.offset == o.position.offset && width == o.width && height == o.height
-                && scalePercent == o.scalePercent && revision == o.revision && background == o.background;
+                && scalePercent == o.scalePercent && revision == o.revision && axisRevision == o.axisRevision
+                && background == o.background;
         }
     };
 
@@ -741,39 +741,30 @@ public:
             paintTile(getTile(ahead, scale), ahead, sliceWidth, scale, painter);
     }
 
-    /** Blits the note lanes, which hold nothing that moves with time: the gutter as it is, and
-        right of it, over grid, one device pixel column of the grid stretched. Each is painted by
-        painter, in this component's coordinates, when its size changes. */
-    void paintLanes(Graphics& g, Rectangle<int> gutter, Rectangle<int> grid, float scale,
-                    const std::function<void(Graphics&)>& painter) {
-        const auto update = [&](Image& image, Rectangle<int> area, int width) {
-            const int height = roundToInt(area.getHeight() * scale);
-            if (image.getWidth() == width && image.getHeight() == height)
-                return;
-            image = Image(Image::ARGB, width, height, true);
-            Graphics ig(image);
+    /** Blits the note lanes over area, which hold nothing that moves with time: one device pixel
+        column of them, stretched. It is painted by painter, in this component's coordinates, when
+        its height changes. */
+    void paintLanes(Graphics& g, Rectangle<int> area, float scale, const std::function<void(Graphics&)>& painter) {
+        if (area.isEmpty())
+            return;
+        if (const int height = roundToInt(area.getHeight() * scale); laneColumn.getHeight() != height) {
+            laneColumn = Image(Image::ARGB, 1, height, true);
+            Graphics ig(laneColumn);
             ig.addTransform(AffineTransform::scale(scale));
             ig.setOrigin(-area.getPosition());
             painter(ig);
-        };
+        }
         Graphics::ScopedSaveState state(g);
         g.setOpacity(1.0f);
-        if (! gutter.isEmpty()) {
-            update(gutterImage, gutter, roundToInt(gutter.getWidth() * scale));
-            g.drawImageTransformed(gutterImage, AffineTransform::scale(1.0f / scale).translated(gutter.getPosition().toFloat()));
-        }
-        if (! grid.isEmpty()) {
-            update(gridColumn, grid, 1);
-            g.setImageResamplingQuality(Graphics::lowResamplingQuality);  // copies of the column, not blends
-            g.drawImage(gridColumn, grid.toFloat());
-        }
+        g.setImageResamplingQuality(Graphics::lowResamplingQuality);  // copies of the column, not blends
+        g.drawImage(laneColumn, area.toFloat());
     }
 
     const Key key;
     const ClipXMapping toX;  // the content's x, as of when the tiles were first painted
 
 private:
-    Image gutterImage, gridColumn;
+    Image laneColumn;
     struct Tile {
         Image image;
         int painted = 0;  // px painted from the tile's left
@@ -806,13 +797,15 @@ private:
 };
 
 //==============================================================================
-PsgClipComponent::PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip::Ptr c)
+PsgClipComponent::PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip::Ptr c, TrackPitchAxis& axis)
     : MidiClipComponent(evs, g, c)
+    , pitchAxis_(axis)
     // , vblankAttachment_(this, [this](double) { onVBlank(); })
 {
     // setBufferedToImage(true);
-    // Tempo and the clip's tuning, see valueTreePropertyChanged().
+    // Tempo, the view mode and the keys, see valueTreePropertyChanged().
     editViewState.edit.state.addListener(this);
+    projectKey_ = Helpers::getProjectTuning(clip->edit).getKey();
     // App settings such as Note Lanes. Track bodies are buffered to images, so a window
     // repaint would not reach this component: it has to repaint itself.
     clip->edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
@@ -838,8 +831,15 @@ void PsgClipComponent::valueTreePropertyChanged(juce::ValueTree& tree, const juc
         ++contentRevision_;
         repaint();
     }
-    // The listener sits on the whole edit; another clip's tuning is not ours to repaint.
-    else if ((isTuningProperty(property) || property == IDs::paintMode) && tree == clip->state) {
+    // Notes or registers: the track's choice (TrackViewState::getPsgView). Rare, so any track's repaints.
+    else if (property == IDs::paintMode) {
+        ++contentRevision_;
+        repaint();
+    }
+    // The lanes are shaded for the clip's own key, or the project's for a clip without one: its tonic and scale
+    else if ((tree == clip->state && isTuningProperty(property))
+             || (tree == editViewState.edit.state && Helpers::isProjectTuningProperty(property))) {
+        projectKey_ = Helpers::getProjectTuning(clip->edit).getKey();
         ++contentRevision_;
         repaint();
     }
@@ -878,10 +878,15 @@ PsgClipComponent::PaintView PsgClipComponent::getViewPaintView() const {
     return {toX, viewX.getIntersectionWith({0.0f, static_cast<float>(getWidth())})};
 }
 
+bool PsgClipComponent::isNotesView() const {
+    const auto* track = clip->getTrack();
+    return track == nullptr || TrackViewState::getPsgView(track->state) == TrackViewState::PsgView::notes;
+}
+
 void PsgClipComponent::paintContent(Graphics& g, const PaintView& view) {
-    if ((int) clip->state.getProperty(IDs::paintMode, 0) == 0) {
-        paintNoteLanes(g, view);
-        paintTicksOverLanes(g, view);
+    if (isNotesView()) {
+        paintNoteLanes(g);
+        paintTicksOverLanes(g);
         paintNotes(g, view);
     } else {
         paintRegisters(g, view);
@@ -890,28 +895,26 @@ void PsgClipComponent::paintContent(Graphics& g, const PaintView& view) {
 
 /** The right-click menu of a PSG clip's body and header. */
 static void showPsgClipMenu(PsgClip& psgClip, const EditViewState& view) {
-    const int mode = psgClip.state.getProperty(IDs::paintMode, 0);
+    using PsgView = TrackViewState::PsgView;
+    const auto* track = psgClip.getTrack();
+    const auto trackState = track != nullptr ? track->state : ValueTree();
+    const bool notes = TrackViewState::getPsgView(trackState) == PsgView::notes;
 
-    // The body repaints on the paint mode change.
+    // The track's view: every PSG clip on its row shows the same, and repaints on the change.
     PopupMenu m;
-    m.addItem("Notes", true, mode == 0, [clip = te::Clip::Ptr(&psgClip)] {
-        clip->state.setProperty(IDs::paintMode, 0, nullptr);
-    });
-    m.addItem("Registers", true, mode == 1, [clip = te::Clip::Ptr(&psgClip)] {
-        clip->state.setProperty(IDs::paintMode, 1, nullptr);
-    });
+    const auto addView = [&](const String& name, PsgView psgView) {
+        m.addItem(name, trackState.isValid(), notes == (psgView == PsgView::notes),
+                  [trackState, psgView] { TrackViewState::setPsgView(trackState, psgView); });
+    };
+    addView("Notes", PsgView::notes);
+    addView("Registers", PsgView::registers);
     auto& engine = psgClip.edit.engine;
     if (auto* manager = engine.getUIBehaviour().getApplicationCommandManager()) {
         m.addSeparator();
         m.addSubMenu("Zoom", Commands::MainAppCommands::createZoomMenu(manager, !view.disableClipSelection));
         m.addSeparator();
     }
-    m.addItem("Note Lanes", mode == 0, areNoteLanesShown(engine), [&engine] {
-        setNoteLanesShown(engine, ! areNoteLanesShown(engine));
-    });
-    m.addItem("Piano Keys", mode == 0 && areNoteLanesShown(engine), arePianoKeysShown(engine), [&engine] {
-        setPianoKeysShown(engine, ! arePianoKeysShown(engine));
-    });
+    m.addSubMenu("Note Lanes", buildNoteLanesMenu(engine), notes);
     m.addSeparator();
     auto& settings = engine.getPropertyStorage().getPropertiesFile();
     m.addItem("Show Hex Values on Hover", true, settings.getBoolValue(hexHoverSetting), [&settings] {
@@ -1100,140 +1103,27 @@ void PsgClipComponent::paintRegisters(Graphics& g, const PaintView& view) {
     });
 }
 
-static NotesLayout makeNotesLayout(const PsgClip& clip, Rectangle<int> bounds, Range<float> visibleX) {
-    const auto pitchRange = clip.getPitchRange();
-    const auto height = static_cast<float>(bounds.getHeight());
-    return {
-        pitchRange,
-        height / (pitchRange.getLength() * PsgParamType{PsgParamType::TonePeriodA}.getScale().octaves() * 12.0f),
-        visibleX,
-        height
-    };
-}
-
-/** A grid's notes and their tone periods, continued past the table's ends.
-
-    Tables stop at C1 and B8, but tone periods reach down to the octave below C1 and up to period 8,
-    up to a whole octave above B8. The notes continue past both ends by octaves of the outermost
-    table octave, with exact (unrounded) periods so they stay even. */
-static std::map<int, double> getNotePeriods(const PeriodGrid& grid) {
-    const auto toneScale = PsgParamType{PsgParamType::TonePeriodA}.getScale();
-    std::map<int, double> periodOf;
-    for (const auto& [period, note] : grid)
-        periodOf.try_emplace(note, period);
-    if (periodOf.empty())
-        return periodOf;
-    const int lowest = periodOf.begin()->first, highest = periodOf.rbegin()->first;
-    for (int note = lowest - 1; note >= 0; --note) {
-        auto octaveUp = periodOf.find(note + 12);
-        if (octaveUp == periodOf.end() || octaveUp->second * 2.0 > toneScale.end * 2.0)
-            break;
-        periodOf[note] = octaveUp->second * 2.0;
-    }
-    for (int note = highest + 1;; ++note) {
-        auto octaveDown = periodOf.find(note - 12);
-        if (octaveDown == periodOf.end() || octaveDown->second / 2.0 < 4.0)
-            break;
-        periodOf[note] = octaveDown->second / 2.0;
-    }
-    return periodOf;
-}
-
-/** A note's name with its octave. Composed rather than getMidiNoteName(): notes above B8 go past MIDI note 127. */
-static String getNoteName(int note) {
-    return MidiMessage::getMidiNoteName(note % 12, true, false, 4) + String(note / 12 - 1);
-}
-
-std::pair<String, int> getNearestNote(const PeriodGrid& grid, double tonePeriod) {
-    const auto periodOf = getNotePeriods(grid);
-    if (periodOf.empty() || tonePeriod <= 0.0)
-        return {};
-    // A shorter period sounds higher: the cents above a note are those its period is longer by
-    int nearest = periodOf.begin()->first;
-    double cents = 1200.0 * std::log2(periodOf.begin()->second / tonePeriod);
-    for (const auto& [note, period] : periodOf) {
-        const double above = 1200.0 * std::log2(period / tonePeriod);
-        if (std::abs(above) < std::abs(cents)) {
-            nearest = note;
-            cents = above;
-        }
-    }
-    return {getNoteName(nearest), roundToInt(cents)};
-}
-
-std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid) {
-    // Grid notes by rising pitch, in the normalized space the painter uses, so a lane is
-    // centred exactly where a note on that grid period is drawn.
-    const auto toneScale = PsgParamType{PsgParamType::TonePeriodA}.getScale();
-    std::vector<std::pair<float, int>> notes;
-    notes.reserve(grid.size() + 48);
-    int lowest = std::numeric_limits<int>::max(), highest = std::numeric_limits<int>::min();
-    for (auto it = grid.rbegin(); it != grid.rend(); ++it) {
-        notes.emplace_back(toneScale.valueToNormalized(it->first), it->second);
-        lowest = jmin(lowest, it->second);
-        highest = jmax(highest, it->second);
-    }
-    if (notes.size() < 2)
-        return {};
-
-    // The lanes continue past the table's ends with the notes its octaves continue to
-    const auto periodOf = getNotePeriods(grid);
-    std::vector<std::pair<float, int>> below, above;
-    for (auto note = periodOf.find(lowest - 1); note != periodOf.end(); note = periodOf.find(note->first - 1))
-        below.emplace_back(toneScale.valueToNormalized(static_cast<float>(note->second)), note->first);
-    for (auto note = periodOf.find(highest + 1); note != periodOf.end(); note = periodOf.find(note->first + 1))
-        above.emplace_back(toneScale.valueToNormalized(static_cast<float>(note->second)), note->first);
-    notes.insert(notes.begin(), below.rbegin(), below.rend());
-    notes.insert(notes.end(), above.begin(), above.end());
-
-    std::vector<NoteLane> lanes;
-    lanes.reserve(notes.size());
-    for (size_t i = 0; i < notes.size(); ++i) {
-        const float centre = notes[i].first;
-        // The outermost lanes mirror their inner neighbour's spacing.
-        const float below = i > 0 ? notes[i - 1].first : centre - (notes[i + 1].first - centre);
-        const float above = i + 1 < notes.size() ? notes[i + 1].first : centre + (centre - notes[i - 1].first);
-        const int note = notes[i].second;
-        lanes.push_back({ (below + centre) * 0.5f, (centre + above) * 0.5f, note, getNoteName(note) });
-    }
-    return lanes;
-}
-
-/** None when the lanes are off, the clip is empty, the tuning has no grid, or the lanes are
-    too short to draw. */
-static std::optional<LaneView> getLaneView(const PsgClip& clip, Rectangle<int> bounds, Range<float> visibleX) {
-    if (clip.getPsg().isEmpty() || clip.getTuning().grid.size() < 2)
+std::optional<LaneView> PsgClipComponent::getLaneView() const {
+    if (getNoteLanes(clip->edit.engine) == NoteLanes::hidden)
         return std::nullopt;
-    return makeLaneView(clip.edit.engine, makeNotesLayout(clip, bounds, visibleX));
+    return makeLaneView(pitchAxis_, static_cast<float>(getHeight()));
 }
 
-/** Piano-roll lanes for the clip's tuning grid, under the notes, which are never snapped
-    to them: drift, bends and portamento stay where the chip plays them. The lane list is
-    rebuilt only when the clip's tuning changes; each paint draws the lanes that intersect
-    the repaint area. */
+/** Piano-roll lanes for the row's tuning grid, under the notes, which are never snapped
+    to them: drift, bends and portamento stay where the chip plays them. Each paint draws
+    the lanes that intersect the repaint area. */
 void PsgClipComponent::paintNoteLanes(Graphics& g) {
-    paintNoteLanes(g, getViewPaintView());
+    if (const auto view = getLaneView())
+        MoTool::paintNoteLanes(g, *view, pitchAxis_, getNoteLanes(clip->edit.engine), getKey(), getBackground());
 }
 
-void PsgClipComponent::paintNoteLanes(Graphics& g, const PaintView& paintView) {
-    auto* psgClip = getPsgClip();
-    const auto view = psgClip != nullptr ? getLaneView(*psgClip, getLocalBounds(), paintView.visibleX) : std::nullopt;
-    if (! view)
-        return;
-
-    const auto& tuning = psgClip->getTuning();
-    if (lanesRevision_ != tuning.revision) {
-        lanes_ = makeNoteLanes(tuning.grid);
-        lanesRevision_ = tuning.revision;
-    }
-    const auto key = tuning.hasKey ? std::optional<LaneKey>{{static_cast<int>(tuning.key.tonic), tuning.key.getScaleType()}}
-                                   : std::nullopt;
-    MoTool::paintNoteLanes(g, *view, lanes_, key, getBackground());
+DetectedKey PsgClipComponent::getKey() {
+    const auto* psgClip = getPsgClip();
+    return psgClip != nullptr ? psgClip->getTuning().keyOr(projectKey_) : projectKey_;
 }
 
-void PsgClipComponent::paintTicksOverLanes(Graphics& g, const PaintView& view) {
-    auto* psgClip = getPsgClip();
-    if (const auto lanes = psgClip != nullptr ? getLaneView(*psgClip, getLocalBounds(), view.visibleX) : std::nullopt)
+void PsgClipComponent::paintTicksOverLanes(Graphics& g) {
+    if (const auto lanes = getLaneView())
         MoTool::paintTicksOverLanes(g, *lanes, grid, getX(), getBackground());
 }
 
@@ -1243,10 +1133,6 @@ void PsgClipComponent::paintWarnings(Graphics& g) {
         return;
     constexpr int chipHeight = 12;
     auto row = getShownArea(*this).reduced(ClipHeader::padX, ClipHeader::padY).withHeight(chipHeight);
-    // clear of the note lanes' keys and names
-    if ((int) clip->state.getProperty(IDs::paintMode, 0) == 0)
-        if (const auto view = getLaneView(*psgClip, getLocalBounds(), getViewPaintView().visibleX))
-            row.setLeft(jmax(row.getX(), roundToInt(view->getGutterRight())));
     for (const auto& warning : getPsgClipWarnings(*psgClip)) {
         const int width = ClipHeader::getWarningWidth(warning);
         if (width > row.getWidth())
@@ -1263,25 +1149,21 @@ bool PsgClipComponent::shouldCacheContent() const {
 void PsgClipComponent::paintCachedContent(Graphics& g, const PaintView& view) {
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
     const ContentTiles::Key key {view.toX.timePerPixel, clip->getPosition(), getWidth(), getHeight(),
-                                 roundToInt(scale * 100.0f), contentRevision_, getBackground().getARGB()};
+                                 roundToInt(scale * 100.0f), contentRevision_, pitchAxis_.getRevision(),
+                                 getBackground().getARGB()};
     auto shift = tiles_ != nullptr && tiles_->key == key ? tiles_->getShift(view.toX) : std::nullopt;
     if (! shift) {
         tiles_ = std::make_unique<ContentTiles>(key, view.toX);
         shift = 0;
     }
 
-    // The lanes, with the names and keys at the view's left edge, from their own images under the
-    // notes' tiles: the order paintContent() draws them in.
-    const bool notesView = (int) clip->state.getProperty(IDs::paintMode, 0) == 0;
-    if (auto* psgClip = getPsgClip(); psgClip != nullptr && notesView)
-        if (const auto lanes = getLaneView(*psgClip, getLocalBounds(), view.visibleX)) {
-            const auto viewX = lanes->getViewX();
-            const int gridX = lanes->getGridX();
-            tiles_->paintLanes(g, {viewX.getStart(), 0, gridX - viewX.getStart(), getHeight()},
-                               {gridX, 0, viewX.getEnd() - gridX, getHeight()}, scale,
-                               [&](Graphics& lg) { paintNoteLanes(lg, view); });
-            paintTicksOverLanes(g, view);
-        }
+    // The lanes, from their own image under the notes' tiles: the order paintContent() draws them in.
+    const bool notesView = isNotesView();
+    if (notesView && getLaneView()) {
+        tiles_->paintLanes(g, g.getClipBounds().withY(0).withHeight(getHeight()), scale,
+                           [&](Graphics& lg) { paintNoteLanes(lg); });
+        paintTicksOverLanes(g);
+    }
 
     tiles_->paint(g, *shift, scale, g.getClipBounds(), getShownArea(*this),
                   [this, notesView](Graphics& tg, const PaintView& tileView) {
@@ -1382,7 +1264,7 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
         return;
 
     const ClipVisibility vis {*psgClip, frames, view, getLocalBounds(), g.getClipBounds()};
-    const auto layout = makeNotesLayout(*psgClip, vis.rect, view.visibleX);
+    const auto layout = makeNotesLayout(pitchAxis_.getPitchRange(), static_cast<float>(vis.rect.getHeight()));
 
     const auto pitchRange = layout.pitchRange;
     const float noteHeight = layout.noteHeight;
@@ -1391,7 +1273,7 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
     const int noiseSpread = static_cast<int>(std::floor(noteHeight * NoiseSpreadInNoteHeights));
 
     auto normToY = [&] (float norm) { return layout.normToY(norm); };
-    const Range<float> visibleX = layout.visibleX;
+    const Range<float> visibleX = view.visibleX;
     const Rectangle<float> viewport {visibleX.getStart(), 0.0f, visibleX.getLength(), float(vis.rect.getHeight())};
 
     // What sounds in each visible stretch is the model's; here it is placed at the view's scale and drawn

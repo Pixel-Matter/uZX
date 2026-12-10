@@ -84,6 +84,8 @@ public:
     /** Returns the normalized pitch range across all frames in the clip.
         Cached and automatically invalidated when PSG data changes. */
     juce::Range<float> getPitchRange() const;
+    /** False when the clip draws no note: getPitchRange() is then the whole axis, which says nothing. */
+    bool hasPitches() const { getPitchRange(); return hasPitches_; }
 
     //==============================================================================
     /** The clips of this clip's tune, this one included: the PSG clips of its edit imported
@@ -120,6 +122,9 @@ public:
         bool keyChosen = false;
         bool uncertain = false;
         int revision = 0;   // changes whenever any field above may have changed
+
+        /** The clip's key, or `projectKey` for a clip without one. */
+        DetectedKey keyOr(const DetectedKey& projectKey) const { return hasKey ? key : projectKey; }
     };
 
     /** Cached until the detection or the clip's tuning properties change. */
@@ -162,6 +167,7 @@ private:
     std::unique_ptr<PsgList> psgList;
     ClipTimers timers_;
     mutable juce::Range<float> cachedPitchRange_ { 0.0f, 1.0f };
+    mutable bool hasPitches_ = false;
     mutable int pitchRangeVersion_ = -1;
     mutable std::optional<PitchHistogram> histogram_;
     mutable std::pair<int, int> histogramKey_ {-1, -1};  // data version, end frame

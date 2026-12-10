@@ -1,6 +1,8 @@
 #include "EditState.h"
 
+#include "../gui/timeline/NoteLanes.h"
 #include "../models/EditUtilities.h"
+#include "../models/PsgClip.h"
 #include "../util/TestHelpers.h"
 
 namespace MoTool {
@@ -46,6 +48,18 @@ public:
         beginTest("Minimum track height remains enforced");
         resizeHeight(1);
         expectEquals(row.getHeight(), 56);
+
+        beginTest("A track's PSG clips show notes until it is set to registers, which is not an edit to undo");
+        using PsgView = TrackViewState::PsgView;
+        auto edit = te::Edit::createSingleTrackEdit(*te::Engine::getEngines()[0]);
+        auto trackState = te::getAudioTracks(*edit)[0]->state;
+        expect(TrackViewState::getPsgView(trackState) == PsgView::notes);
+        edit->getUndoManager().clearUndoHistory();
+        TrackViewState::setPsgView(trackState, PsgView::registers);
+        expect(TrackViewState::getPsgView(trackState) == PsgView::registers);
+        expect(! edit->getUndoManager().canUndo());
+        TrackViewState::setPsgView(trackState, PsgView::notes);
+        expect(TrackViewState::getPsgView(trackState) == PsgView::notes);
     }
 };
 
@@ -117,6 +131,127 @@ public:
 };
 
 static VizOptionsTest vizOptionsTest;
+
+//==============================================================================
+/** The column of keys between the track headers and the timeline: its mode, the lanes', and where the timeline
+    starts. */
+class TrackKeysWidthTest : public UnitTest
+{
+public:
+    TrackKeysWidthTest() : UnitTest("TrackKeysWidth", "MoTool") {}
+
+    void runTest() override {
+        auto& engine = *te::Engine::getEngines()[0];
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        edit->ensureNumberOfAudioTracks(2);
+        const auto tracks = te::getAudioTracks(*edit);
+        te::SelectionManager selectionManager(engine);
+        EditViewState view(*edit, selectionManager);
+        auto& settings = engine.getPropertyStorage().getPropertiesFile();
+        const char* const oldSwitch = "noteLanesAsPianoKeys";  // Piano Keys on or off, before the modes
+        const char* const oldLanesSwitch = "showNoteLanes";    // the lanes on or off, before their modes
+        StringPairArray stored;
+        for (const auto* key : {"noteKeys", oldSwitch, "noteLanes", oldLanesSwitch})
+            if (settings.containsKey(key))
+                stored.set(key, settings.getValue(key));
+
+        beginTest("The keys' mode: blocks until set, kept as a name in the settings");
+        settings.removeValue("noteKeys");
+        settings.removeValue(oldSwitch);
+        expect(getNoteKeys(engine) == NoteKeys::blocks);
+        for (const auto keys : {NoteKeys::piano, NoteKeys::hidden, NoteKeys::blocks}) {
+            setNoteKeys(engine, keys);
+            expect(getNoteKeys(engine) == keys);
+        }
+        expectEquals(settings.getValue("noteKeys"), String("blocks"));
+        settings.setValue("noteKeys", "names");
+        expect(getNoteKeys(engine) == NoteKeys::blocks, "a mode this version has not: the default");
+
+        beginTest("The Piano Keys switch of earlier versions carries over until a mode is chosen");
+        settings.removeValue("noteKeys");
+        settings.setValue(oldSwitch, true);
+        expect(getNoteKeys(engine) == NoteKeys::piano);
+        settings.setValue(oldSwitch, false);
+        expect(getNoteKeys(engine) == NoteKeys::blocks, "the lanes' names it meant are the blocks now");
+        settings.setValue(oldSwitch, true);
+        setNoteKeys(engine, NoteKeys::hidden);
+        expect(getNoteKeys(engine) == NoteKeys::hidden, "the mode chosen since wins");
+        settings.removeValue(oldSwitch);
+
+        beginTest("The lanes' mode: the piano pattern until set, kept as a name in the settings");
+        settings.removeValue("noteLanes");
+        settings.removeValue(oldLanesSwitch);
+        expect(getNoteLanes(engine) == NoteLanes::piano);
+        for (const auto lanes : {NoteLanes::scale, NoteLanes::grid, NoteLanes::hidden, NoteLanes::piano}) {
+            setNoteLanes(engine, lanes);
+            expect(getNoteLanes(engine) == lanes);
+        }
+        expectEquals(settings.getValue("noteLanes"), String("piano"));
+        setNoteLanes(engine, NoteLanes::scale);
+        expectEquals(settings.getValue("noteLanes"), String("scale"));
+        settings.setValue("noteLanes", "stripes");
+        expect(getNoteLanes(engine) == NoteLanes::piano, "a mode this version has not: the default");
+
+        beginTest("The Note Lanes switch of earlier versions carries over until a mode is chosen");
+        settings.removeValue("noteLanes");
+        settings.setValue(oldLanesSwitch, false);
+        expect(getNoteLanes(engine) == NoteLanes::hidden, "lanes off: hidden");
+        settings.setValue(oldLanesSwitch, true);
+        expect(getNoteLanes(engine) == NoteLanes::piano, "lanes on: the piano pattern");
+        settings.setValue(oldLanesSwitch, false);
+        setNoteLanes(engine, NoteLanes::scale);
+        expect(getNoteLanes(engine) == NoteLanes::scale, "the mode chosen since wins");
+        settings.removeValue(oldLanesSwitch);
+
+        setNoteLanes(engine, NoteLanes::piano);
+        setNoteKeys(engine, NoteKeys::piano);
+        const auto insertPsg = [](te::AudioTrack& track) {
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::VolumeA, 15}};
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
+            PsgClip::insertTo(track, data, {{te::TimePosition(), te::TimeDuration::fromSeconds(1.0)}, {}}, "PSG");
+        };
+        using PsgView = TrackViewState::PsgView;
+
+        beginTest("No column without a PSG clip: the timeline starts after the track headers");
+        tracks[0]->insertMIDIClip({te::TimePosition(), te::TimePosition::fromSeconds(1.0)}, nullptr);
+        expectEquals(view.getTrackKeysWidth(), 0);
+        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth());
+
+        beginTest("With a PSG clip shown as notes: as wide as the keys, of either kind, with the lanes on or off");
+        insertPsg(*tracks[1]);
+        expectEquals(view.getTrackKeysWidth(), 40);
+        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth() + 40);
+        setNoteKeys(engine, NoteKeys::blocks);
+        expectEquals(view.getTrackKeysWidth(), 40);
+        setNoteLanes(engine, NoteLanes::hidden);
+        expectEquals(view.getTrackKeysWidth(), 40, "the keys don't need the lanes");
+        setNoteKeys(engine, NoteKeys::piano);
+        expectEquals(view.getTrackKeysWidth(), 40);
+        setNoteLanes(engine, NoteLanes::piano);
+
+        beginTest("No column when the keys are hidden, or when no track shows its PSG clips as notes");
+        setNoteKeys(engine, NoteKeys::hidden);
+        expectEquals(view.getTrackKeysWidth(), 0);
+        expectEquals(view.getTimelineLeft(), view.getTrackHeaderWidth());
+        setNoteKeys(engine, NoteKeys::piano);
+        TrackViewState::setPsgView(tracks[1]->state, PsgView::registers);
+        expectEquals(view.getTrackKeysWidth(), 0, "registers have no pitch axis");
+        insertPsg(*tracks[0]);
+        expectEquals(view.getTrackKeysWidth(), 40, "another track shows notes");
+        TrackViewState::setPsgView(tracks[1]->state, PsgView::notes);
+
+        beginTest("The Player has no track headers: its timeline starts after the keys");
+        view.showAsPlayer(false, {});
+        expectEquals(view.getTimelineLeft(), 40);
+        view.showAsPlayer(true, {VizOptions::Layout::scopes});
+        expectEquals(view.getTimelineLeft(), 0, "the scopes alone: no notes, no keys");
+
+        for (const auto* key : {"noteKeys", oldSwitch, "noteLanes", oldLanesSwitch})
+            stored.containsKey(key) ? settings.setValue(key, stored[key]) : settings.removeValue(key);
+    }
+};
+
+static TrackKeysWidthTest trackKeysWidthTest;
 
 //==============================================================================
 class ZoomViewStateTest : public UnitTest

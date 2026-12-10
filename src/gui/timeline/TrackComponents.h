@@ -8,6 +8,7 @@
 #include "TimelineGrid.h"
 
 #include "../../controllers/EditState.h"
+#include "../../viewmodels/timeline/TrackPitchAxis.h"
 
 #include <common/Utilities.h>  // from Tracktion, for FlaggedAsyncUpdater
 
@@ -53,13 +54,18 @@ class TrackBodyComponent : public Component,
                        private ChangeListener,
                        private TimelineGrid::Listener {
 public:
-    TrackBodyComponent(EditViewState&, TimelineGrid& g, te::Track::Ptr);
+    /** The row's pitch axis is for its PSG clips. */
+    TrackBodyComponent(EditViewState&, TimelineGrid& g, te::Track::Ptr, TrackPitchAxis&);
     ~TrackBodyComponent() override;
 
     void paint(Graphics& g) override;
     void paintOverChildren(Graphics& g) override;
     void mouseDown(const MouseEvent& e) override;
     void resized() override;
+
+    /** The rows of a body `height` tall that its clips' bodies take: under the clip headers, inset for
+        the ring around a selected clip. The row's keys stand beside them. */
+    static Range<int> getClipBodyRows(const EditViewState&, int height);
 
 private:
     void changeListenerCallback(ChangeBroadcaster*) override;
@@ -79,6 +85,7 @@ private:
     EditViewState& editViewState;
     te::Track::Ptr track;
     TimelineGrid& grid;
+    TrackPitchAxis& pitchAxis;
 
     OwnedArray<ClipComponent> clips;
     OwnedArray<ClipHeader> clipHeaders;
@@ -87,6 +94,29 @@ private:
     bool updateClips = false, updatePositions = false, updateRecordClips = false, updateSelection = false;
 };
 
+
+//==============================================================================
+/** What stands beside a track row's notes, between its header and its body: the keys, as a piano's or as
+    blocks (View > Keys), with the white keys named on them. Level with the bodies of the row's clips, so
+    each stands beside its lane, and drawn from the row's pitch axis as the lanes are. The lane's colour
+    alone when the row has none to show. Clicks go through to the row, which selects its track, or on a
+    right click opens the keys' menu. */
+class TrackKeysComponent : public Component,
+                           private ChangeListener {
+public:
+    TrackKeysComponent(EditViewState&, te::Track::Ptr, TrackPitchAxis&);
+    ~TrackKeysComponent() override;
+
+    void paint(Graphics& g) override;
+
+private:
+    /** The track was selected or not, or the keys' mode changed. */
+    void changeListenerCallback(ChangeBroadcaster*) override { repaint(); }
+
+    EditViewState& editViewState;
+    te::Track::Ptr track;
+    TrackPitchAxis& pitchAxis;
+};
 
 //==============================================================================
 /** In Viz mode with the scopes side by side under the notes, the gap between them: drag it to give the
@@ -128,7 +158,10 @@ public:
     static constexpr int resizerHeight = 2;        // Studio's divider
     static constexpr int playerDividerHeight = Space::margin;  // the Player's and Viz mode's, between panels
 
+    /** What the row's PSG clips place their notes and lanes on. */
+    TrackPitchAxis pitchAxis;
     TrackHeaderComponent header;
+    TrackKeysComponent keys;
     TrackBodyComponent body;
     /** The track's devices, fixed, when the view shows footers; in Viz mode its chip's scopes. */
     std::unique_ptr<Component> footer;

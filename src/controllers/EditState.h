@@ -289,6 +289,13 @@ public:
     bool shouldSnapPlayheadToGrid() const;
 
     int getTrackHeaderWidth() const;
+    /** Width of the column between the track headers and the timeline where each row has its keys. 0 unless
+        something stands there: the view shows notes, View > Keys is not Hidden, and a track showing its PSG
+        clips as notes has one. */
+    int getTrackKeysWidth() const;
+    /** Where the timeline starts in the view, after the track headers and the keys: x = 0 of the ruler, the
+        playhead, the clips and everything else placed in time. */
+    int getTimelineLeft() const { return getTrackHeaderWidth() + getTrackKeysWidth(); }
     /** Width of the track devices at the right of each track row, or in Viz mode of the scopes;
         0 when footers are hidden. */
     int getTrackFooterWidth() const {
@@ -298,6 +305,8 @@ public:
     }
 
     static constexpr int footerWidth = 264;  // the narrowest: an AY chip and a level meter, 8 apart and from each side
+    /** The keys column's width: a piano key long enough for a note's name right of the black keys. */
+    static constexpr int pianoKeysWidth = 40;
 
     bool showHeaders = true;  // per app, not saved: the Player hides them
     bool showFooters = false;  // per app, not saved: the Player shows them
@@ -349,6 +358,13 @@ public:
     int getHeight() const noexcept;
     void setTrackHeight(int h);
 
+    /** What the track's PSG clips show: their notes on the row's pitch axis, or the chip's registers. One
+        view for the row, as one piano keyboard stands beside it. On the track's VIEWSTATE as IDs::paintMode,
+        notes when absent; saved with the edit, not undoable. */
+    enum class PsgView { notes, registers };
+    static PsgView getPsgView(const ValueTree& trackState);
+    static void setPsgView(ValueTree trackState, PsgView view);
+
     class Listener {
         public: virtual ~Listener() = default;
         virtual void trackViewStateChanged() = 0;
@@ -369,5 +385,37 @@ private:
 
     void valueTreePropertyChanged(ValueTree& v, const Identifier& id) override;
 };
+
+//==============================================================================
+/** What notes views draw behind the notes of PSG clips (View > Note Lanes): a row for each lane, dark for a
+    black key or for a pitch out of the clip's key, the key's root lighter either way; a line between every two
+    lanes alone; or nothing. An app setting rather than an edit property: the Player opens every file into a
+    fresh edit, where an edit property would reset. The settings file broadcasts a change. */
+enum class NoteLanes
+{
+    piano,
+    scale,
+    grid,
+    hidden
+};
+
+NoteLanes getNoteLanes(tracktion::Engine&);
+void setNoteLanes(tracktion::Engine&, NoteLanes);
+
+/** What the column beside the track rows shows of a row's notes (View > Keys): a piano keyboard, a block
+    for each lane as at the edge of a piano roll, or nothing. An app setting, like getNoteLanes(), and
+    apart from it: the keys stand beside the notes with the lanes shown or hidden. */
+enum class NoteKeys
+{
+    piano,
+    blocks,
+    hidden
+};
+
+NoteKeys getNoteKeys(tracktion::Engine&);
+void setNoteKeys(tracktion::Engine&, NoteKeys);
+
+/** The width of the keys, piano keys and blocks alike: 0 when they are hidden. */
+int getNoteKeysWidth(tracktion::Engine&);
 
 }  // namespace MoTool

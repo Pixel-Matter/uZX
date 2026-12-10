@@ -240,13 +240,13 @@ Font MoLookAndFeel::getLabelFont(Label& label) {
     return font;
 }
 
-void MoLookAndFeel::drawToggleButton(Graphics& g, ToggleButton& button, bool shouldDrawButtonAsHighlighted,
+void MoLookAndFeel::drawToggleButton(Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                      bool shouldDrawButtonAsDown) {
     const auto tickWidth = jmin(15.0f, (float) button.getHeight() * 0.75f) * 1.1f;  // as JUCE's
     drawTickBox(g, button, 4.0f, ((float) button.getHeight() - tickWidth) * 0.5f, tickWidth, tickWidth,
                 button.getToggleState(), button.isEnabled(), shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
 
-    g.setColour(button.findColour(ToggleButton::textColourId));
+    g.setColour(button.findColour(juce::ToggleButton::textColourId));
     g.setFont(withDefaultMetrics(Fonts::ui(Fonts::fit(jmin(Fonts::body, (float) button.getHeight() * 0.6f)))));
     if (! button.isEnabled())
         g.setOpacity(0.5f);

@@ -11,6 +11,7 @@
 #include "../gui/common/Utilities.h"
 #include "../gui/main/AboutDialog.h"
 #include "../gui/main/UpdateDialog.h"
+#include "../gui/timeline/NoteLanes.h"
 #include "../gui/timeline/PsgClipComponent.h"
 #include "../gui/timeline/TimelineGrid.h"
 #include "../gui/video/RenderVideoDialog.h"
@@ -410,8 +411,8 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
             menu.addSubMenu("Zoom", MainAppCommands::createZoomMenu(&commandManager_, false));
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewSnapPlayheadToGrid);
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewNoteLanes);
-            menu.addCommandItem(&commandManager_, MainAppCommands::viewPianoKeys);
+            menu.addSubMenu("Note Lanes", buildNoteLanesMenu(engine_));
+            menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));
             menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::viewVizMode);
             menu.addSubMenu("Viz Options",
@@ -432,6 +433,8 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
     auto menu = MainAppCommands::createMenu(&commandManager_, menuName);
 
     if (menuName == "View") {
+        menu.addSubMenu("Note Lanes", buildNoteLanesMenu(engine_));  // after Snap Playhead to Grid, the last there
+        menu.addSubMenu("Keys", buildNoteKeysMenu(engine_));
         if (auto* edit = MoToolApp::getArrangerController().getEdit()) {
             menu.addSeparator();
             menu.addSubMenu("Timecode Format", Helpers::buildTimecodeFormatMenu(*edit));
@@ -598,15 +601,6 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             result.setActive(view != nullptr && view->zoom.canZoomBack());
             break;
         }
-
-        case MainAppCommands::viewNoteLanes:
-            result.setTicked(areNoteLanesShown(engine_));
-            break;
-
-        case MainAppCommands::viewPianoKeys:
-            result.setActive(areNoteLanesShown(engine_));
-            result.setTicked(arePianoKeysShown(engine_));
-            break;
 
         case MainAppCommands::viewVizMode:
             // with no tune, Viz mode hides the empty tracks and shows only black; once on, it can be left
@@ -897,16 +891,6 @@ bool AppController::perform(const InvocationInfo& info) {
             }
             break;
 
-        case MainAppCommands::viewNoteLanes:
-            setNoteLanesShown(engine_, ! areNoteLanesShown(engine_));
-            commandManager_.commandStatusChanged();
-            break;
-
-        case MainAppCommands::viewPianoKeys:
-            setPianoKeysShown(engine_, ! arePianoKeysShown(engine_));
-            commandManager_.commandStatusChanged();
-            break;
-
         case MainAppCommands::viewVizMode:
         case MainAppCommands::viewExitVizMode: {
             auto& player = MoToolApp::getPlayerController();
@@ -1137,6 +1121,7 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
     rescaleAllMidiClipsToFit(*edit_);
     edit_->playInStopEnabled = true;
     migrateTimecodeDisplaySettings(*edit_);  // a new edit shows bars | beats | frames
+    EditFileOps::convertOlderEditFormat(*edit_);
     EditFileOps::stampEditFormatVersion(*edit_);
     useGlobalMasterVolume();
     edit_->getTransport().ensureContextAllocated();

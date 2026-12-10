@@ -36,6 +36,8 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
 {
     edit.state.addListener(this);  // view state, and clips for the scroll range
     editViewState.zoom.addListener(this);
+    // View > Keys shows or hides the column of keys the timeline starts after
+    edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
 
     playhead.setAlwaysOnTop(true);
 
@@ -98,8 +100,13 @@ void EditComponent::updateEmptyHint() {
 
 EditComponent::~EditComponent() {
     tracksContainer.removeMouseListener(this);
+    edit.engine.getPropertyStorage().getPropertiesFile().removeChangeListener(this);
     edit.state.removeListener(this);
     editViewState.zoom.removeListener(this);
+}
+
+void EditComponent::changeListenerCallback(ChangeBroadcaster*) {
+    markAndUpdate(updateSizes);
 }
 
 void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Identifier& i) {
@@ -109,6 +116,8 @@ void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Ide
         } else if (i == IDs::vizScopesShare) {
             tracksContainer.resized();  // the rows keep their size, and share it anew
         }
+    } else if (v.hasType(IDs::VIEWSTATE) && i == IDs::paintMode) {
+        markAndUpdate(updateSizes);  // a track showing notes, or no longer: the keys' column comes or goes
     } else if (te::Clip::isClipState(v) && (i == te::IDs::start || i == te::IDs::length)) {
         markAndUpdate(updateScrollRange);
     }
@@ -118,6 +127,7 @@ void EditComponent::valueTreeChildAdded(ValueTree&, ValueTree& c) {
     if (te::Clip::isClipState(c) || te::TrackList::isTrack(c)) {
         markAndUpdate(updateScrollRange);
         markAndUpdate(updateEmpty);
+        markAndUpdate(updateSizes);  // the first PSG clip brings the keys' column
     }
 }
 
@@ -125,6 +135,7 @@ void EditComponent::valueTreeChildRemoved(ValueTree&, ValueTree& c, int) {
     if (te::Clip::isClipState(c) || te::TrackList::isTrack(c)) {
         markAndUpdate(updateScrollRange);
         markAndUpdate(updateEmpty);
+        markAndUpdate(updateSizes);
     }
 }
 
@@ -146,6 +157,7 @@ void EditComponent::scrollBarMoved(ScrollBar*, double newRangeStart) {
 void EditComponent::handleAsyncUpdate() {
     if (compareAndReset(updateSizes)) {
         resized();
+        tracksContainer.resized();  // its size may be the same, and the timeline's left edge in it not
     }
     if (compareAndReset(updateScrollRange))
         updateScrollBar();
@@ -161,7 +173,7 @@ void EditComponent::paint(Graphics& g) {
 void EditComponent::resized() {
     // also get called on updated zoom
     const int rulerHeight = editViewState.vizMode ? 0 : 24;
-    const auto headerWidth = editViewState.getTrackHeaderWidth();
+    const auto timelineLeft = editViewState.getTimelineLeft();
     const auto scrollbarWidth = getLookAndFeel().getDefaultScrollbarWidth();
     auto r = getLocalBounds();
 
@@ -176,8 +188,10 @@ void EditComponent::resized() {
     const bool fittedTracksScroll = options.autoFitTrackHeights && tracksContainer.getMinimumHeight() > tracksHeight;
     const auto footerWidth = editViewState.getTrackFooterWidth() + (fittedTracksScroll ? scrollbarWidth : 0);
 
-    editViewState.zoom.setViewWidthPx(r.getWidth() - headerWidth - footerWidth);
-    const auto timeline = [=](Rectangle<int> b) { return b.withTrimmedLeft(headerWidth).withTrimmedRight(footerWidth); };
+    editViewState.zoom.setViewWidthPx(r.getWidth() - timelineLeft - footerWidth);
+    const auto timeline = [=](Rectangle<int> b) {
+        return b.withTrimmedLeft(timelineLeft).withTrimmedRight(footerWidth);
+    };
     timeScrollBar.setBounds(timeline(scrollBarArea));
     playhead.setBounds(timeline(r));
     const auto rulerRow = r.removeFromTop(rulerHeight);
@@ -242,8 +256,7 @@ void EditComponent::TimeScrollBar::mouseMagnify(const MouseEvent& e, float scale
 
 void EditComponent::ZoomableViewport::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
     if (e.mods.isCommandDown()) {
-        auto headerWidth = editViewState.getTrackHeaderWidth();
-        editViewState.zoom.zoomAroundX(wheel.deltaY, e.x - headerWidth);
+        editViewState.zoom.zoomAroundX(wheel.deltaY, e.x - editViewState.getTimelineLeft());
     } else if (e.mods.isShiftDown() || (fittedTracks && ! getVerticalScrollBar().isVisible())
                || std::abs(wheel.deltaX) > std::abs(wheel.deltaY)) {
         // sideways swipes, and any wheel over fitted tracks that don't scroll (Player), scroll the timeline
@@ -254,7 +267,7 @@ void EditComponent::ZoomableViewport::mouseWheelMove(const MouseEvent& e, const 
 }
 
 void EditComponent::ZoomableViewport::mouseMagnify(const MouseEvent& e, float scale) {
-    editViewState.zoom.magnifyAroundX(scale, e.x - editViewState.getTrackHeaderWidth());
+    editViewState.zoom.magnifyAroundX(scale, e.x - editViewState.getTimelineLeft());
 }
 
 }  // namespace MoTool

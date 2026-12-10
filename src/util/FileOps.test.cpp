@@ -3,6 +3,11 @@
 #include "FileOps.h"
 #include "Helpers.h"
 #include "TestHelpers.h"
+#include "../controllers/EditState.h"
+#include "../models/Ids.h"
+#include "../models/PsgClip.h"
+#include "../models/tuning/ProjectTuning.h"
+#include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 
 namespace MoTool::Tests {
 
@@ -110,6 +115,81 @@ public:
             const auto newer = root.getChildFile("newer.uzx");
             newer.replaceWithText(R"(<EDIT uzxFormatVersion="99"><TRACKS/></EDIT>)");
             expectEquals(EditFileOps::readEditFormatVersion(newer), 99);
+        }
+
+        beginTest("An edit from before MIDI to PSG followed the project tuning keeps playing its presets");
+        {
+            // Format 3 knew only the preset, and that is what the plugin played
+            const auto write = [&](const File& file, int version) {
+                auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+                auto plugin = edit->getPluginCache().createNewPlugin(uZX::NotesToPsgPlugin::xmlTypeName, {});
+                tracktion::getAudioTracks(*edit)[0]->pluginList.insertPlugin(plugin, 0, nullptr);
+                dynamic_cast<uZX::NotesToPsgPlugin&>(*plugin).staticParams.tuningTable.setStoredValue(
+                    BuiltinTuningType::CustomPT_2_ASM);
+                if (version < 4)
+                    plugin->state.removeProperty(uZX::IDs::useProjectTuning, nullptr);
+                edit->state.setProperty("uzxFormatVersion", version, nullptr);
+                expect(edit->state.createXml()->writeTo(file));
+            };
+            // Opened as BaseController::setEdit does; then the user picks a project tuning
+            const auto a4PeriodOnceOpened = [&](const File& file) {
+                auto edit = tracktion::loadEditFromFile(engine, file);
+                EditFileOps::convertOlderEditFormat(*edit);
+                EditFileOps::stampEditFormatVersion(*edit);
+                Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, false});
+                auto* plugin =
+                    tracktion::getAudioTracks(*edit)[0]->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
+                expect(plugin != nullptr);
+                return plugin != nullptr ? plugin->getTuningSystem().midiNoteToPeriod(69) : 0;
+            };
+
+            const auto older = root.getChildFile("format3.uzx");
+            write(older, 3);
+            expectEquals(a4PeriodOnceOpened(older), 249, "the saved preset, ProTracker #2");
+
+            const auto current = root.getChildFile("format4.uzx");
+            write(current, EditFileOps::editFormatVersion);
+            expectEquals(a4PeriodOnceOpened(current), 257, "the project's: 1773400 / 16 / 432");
+        }
+
+        beginTest("An edit from before tracks chose between notes and registers takes each track's first PSG clip's");
+        {
+            using PsgView = TrackViewState::PsgView;
+            // Format 3 kept the choice on each PSG clip: here registers then notes on the first track, notes
+            // then registers on the second
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            edit->ensureNumberOfAudioTracks(2);
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::VolumeA, 15}};
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
+            for (auto* track : tracktion::getAudioTracks(*edit))
+                for (const double start : {0.0, 2.0}) {
+                    const tracktion::ClipPosition position {{tracktion::TimePosition::fromSeconds(start),
+                                                             tracktion::TimeDuration::fromSeconds(1.0)}, {}};
+                    const bool registers = (track == tracktion::getAudioTracks(*edit)[0]) == (start < 1.0);
+                    auto clip = PsgClip::insertTo(*track, data, position, "PSG");
+                    clip->state.setProperty(IDs::paintMode, registers ? 1 : 0, nullptr);
+                }
+            edit->state.setProperty("uzxFormatVersion", 3, nullptr);
+            const auto older = root.getChildFile("clip-views.uzx");
+            expect(edit->state.createXml()->writeTo(older));
+
+            auto opened = tracktion::loadEditFromFile(engine, older);
+            EditFileOps::convertOlderEditFormat(*opened);
+            EditFileOps::stampEditFormatVersion(*opened);
+            const auto tracks = tracktion::getAudioTracks(*opened);
+            expect(TrackViewState::getPsgView(tracks[0]->state) == PsgView::registers, "its first clip's: registers");
+            expect(TrackViewState::getPsgView(tracks[1]->state) == PsgView::notes, "its first clip showed notes");
+            for (auto* track : tracks)
+                for (auto* clip : track->getClips())
+                    expect(! clip->state.hasProperty(IDs::paintMode), "the clips no longer say");
+
+            // Saved in this format, the track's choice is read back as it is
+            TrackViewState::setPsgView(tracks[1]->state, PsgView::registers);
+            const auto current = root.getChildFile("track-views.uzx");
+            expect(opened->state.createXml()->writeTo(current));
+            auto reopened = tracktion::loadEditFromFile(engine, current);
+            EditFileOps::convertOlderEditFormat(*reopened);
+            expect(TrackViewState::getPsgView(tracktion::getAudioTracks(*reopened)[1]->state) == PsgView::registers);
         }
 
         root.deleteRecursively();

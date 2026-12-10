@@ -1,7 +1,10 @@
 #include "FileOps.h"
 
 #include "../controllers/App.h"
+#include "../controllers/EditState.h"
 #include "../controllers/PropertyStorage.h"
+#include "../models/Ids.h"
+#include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 
 namespace MoTool::EditFileOps {
 
@@ -215,6 +218,35 @@ int readEditFormatVersion(const File& editFile) {
     // The root element alone: the version sits on EDIT, no need to parse the whole edit
     auto root = XmlDocument(editFile).getDocumentElement(true);
     return root != nullptr ? root->getIntAttribute(FORMAT_VERSION_ATTR) : 0;
+}
+
+/** Before format 4 each PSG clip chose between its notes and the registers. A track has one view now,
+    as one piano keyboard stands beside its row: it takes its first PSG clip's. */
+static void movePsgViewsToTracks(const ValueTree& tree) {
+    for (auto child : tree) {
+        if (te::TrackList::isTrack(child)) {
+            bool first = true, registers = false;
+            for (auto clip : child) {
+                if (! clip.hasType(IDs::PSGCLIP))
+                    continue;
+                if (std::exchange(first, false))
+                    registers = static_cast<int>(clip[IDs::paintMode]) == 1;
+                clip.removeProperty(IDs::paintMode, nullptr);
+            }
+            // After the loop: setting the view may add the track's view state, a child of the one walked
+            if (registers)
+                TrackViewState::setPsgView(child, TrackViewState::PsgView::registers);
+        }
+        movePsgViewsToTracks(child);
+    }
+}
+
+void convertOlderEditFormat(te::Edit& edit) {
+    const int version = edit.state.getProperty(FORMAT_VERSION_ATTR, 0);
+    if (version < 4) {
+        uZX::NotesToPsgPlugin::keepPresetTunings(edit.state);
+        movePsgViewsToTracks(edit.state);
+    }
 }
 
 void stampEditFormatVersion(te::Edit& edit) {

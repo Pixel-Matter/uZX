@@ -25,11 +25,6 @@ struct PsgFrameColumns
     int period = 4, hz = 0, note = 0, cents = 0;
 };
 
-/** The grid's note nearest a tone period and the cents the period sounds above it (below, if negative).
-    The grid is continued by octaves past the table's ends, as the note lanes are. An empty name if the
-    grid has no notes. */
-std::pair<String, int> getNearestNote(const PeriodGrid& grid, double tonePeriod);
-
 /** The frame hover's lines for a clip's timers at a frame, as coloured runs; empty when none runs there.
     A line for each running timer: what began this stretch of it if it began at this frame (start or mod),
     the pitch and duty of what it writes, its base value and timer lane; then a line for each register it
@@ -56,17 +51,14 @@ String getPsgClipInfo(const PsgClip&);
 int getPsgLegendWidth();
 void paintPsgLegend(Graphics& g, Rectangle<int> area);
 
-/** Lanes for every note of a grid, lowest first, continued by octaves past the grid's
-    ends to the limits of the tone range. */
-std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid);
-
 //==============================================================================
 class PsgClipComponent : public MidiClipComponent,
                          private juce::ValueTree::Listener,
                          private juce::ChangeListener,
                          private juce::Timer {
 public:
-    PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip::Ptr c);
+    /** `axis` is the pitch axis of the clip's track row: the notes and the lanes are placed on it. */
+    PsgClipComponent(EditViewState& evs, TimelineGrid& g, te::Clip::Ptr c, TrackPitchAxis& axis);
     ~PsgClipComponent() override;
 
     PsgClip* getPsgClip();
@@ -77,8 +69,7 @@ public:
     void mouseExit(const MouseEvent& e) override;
     /** The Notes view's notes, as paint() draws them for the view. */
     void paintNotes(Graphics& g);
-    /** Tuning-grid guide lines, drawn under the notes in the Notes view, with the lane names and
-        piano keys at the view's left edge. */
+    /** The row's lanes, drawn under the notes in the Notes view, shaded for the clip's key. */
     void paintNoteLanes(Graphics& g);
 
     /** Where the painters draw: see PsgClipComponent.cpp. */
@@ -92,21 +83,27 @@ protected:
 private:
     /** The view's part of the clip, in this component's coordinates. */
     PaintView getViewPaintView() const;
+    /** The track's view of its PSG clips: notes, not registers. */
+    bool isNotesView() const;
     /** Note lanes and notes, or registers. */
     void paintContent(Graphics& g, const PaintView& view);
     void paintRegisters(Graphics& g, const PaintView& view);
     void paintNotes(Graphics& g, const PaintView& view);
-    void paintNoteLanes(Graphics& g, const PaintView& view);
-    void paintTicksOverLanes(Graphics& g, const PaintView& view);
+    void paintTicksOverLanes(Graphics& g);
+    /** None when the lanes are hidden, the row has none, or they are too short to draw. */
+    std::optional<LaneView> getLaneView() const;
+    /** The key the lanes are shaded for: the clip's own, else the project's. */
+    DetectedKey getKey();
     /** paintContent() from cached images: the note lanes, and the notes or registers over them. */
     void paintCachedContent(Graphics& g, const PaintView& view);
 
     /** The notes or registers, cached as images in fixed-width tiles along x, and the note lanes
-        as an image of the gutter and a one-pixel column of the grid. Scrolling blits them; the
-        tile about to scroll in is painted ahead, a slice each frame. */
+        as a one-pixel column of them. Scrolling blits them; the tile about to scroll in is painted
+        ahead, a slice each frame. */
     class ContentTiles;
     std::unique_ptr<ContentTiles> tiles_;
     int contentRevision_ = 0;  // changes of the content other than the clip's geometry and the zoom
+    DetectedKey projectKey_;  // followed in valueTreePropertyChanged()
 
     void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;
     void changeListenerCallback(ChangeBroadcaster*) override;
@@ -123,8 +120,7 @@ private:
     std::optional<Point<float>> hoverMouse_;  // where the mouse last moved to over the clip
     friend class PsgClipPaintingTest;
 
-    std::vector<NoteLane> lanes_;  // rebuilt when the clip's tuning revision changes
-    int lanesRevision_ = -1;
+    TrackPitchAxis& pitchAxis_;
 
     /** The noise band, pre-rendered once per height at full opacity and one pixel wide: each frame's
         band is a stretched blit of it, not a gradient evaluated per pixel. */

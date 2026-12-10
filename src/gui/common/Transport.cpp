@@ -5,6 +5,7 @@
 #include "../../models/Ids.h"
 #include "../../models/PsgFrameRetimer.h"
 #include "../../models/PsgTempoDetector.h"
+#include "../../models/tuning/ProjectTuning.h"
 #include "LookAndFeel.h"
 
 #include <common/Utilities.h>
@@ -108,8 +109,10 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
 
     if (options_.showRecord)
         addAndMakeVisible(recordButton_);
+    if (options_.showProjectTuning)
+        for (auto* c : {&tuningLabel_, &keyLabel_})
+            addAndMakeVisible(c);
     if (options_.showAutomation) {
-        addAndMakeVisible(automationLabel_);
         addAndMakeVisible(autoReadButton_);
         addAndMakeVisible(autoWriteButton_);
     }
@@ -150,8 +153,8 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     }
 
     if (options_.showAutomation) {
-        for (auto* button : {&autoReadButton_, &autoWriteButton_})
-            button->setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
+        autoReadButton_.setTooltip("Read automation: parameters follow their automation curves during playback");
+        autoWriteButton_.setTooltip("Write automation: control movements are recorded as automation");
         autoReadButton_.setClickingTogglesState(true);
         autoReadButton_.onClick = [this] {
             auto& arm = edit_.getAutomationRecordManager();
@@ -164,7 +167,6 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
             auto& arm = edit_.getAutomationRecordManager();
             arm.setWritingAutomation(!arm.isWritingAutomation());
         };
-
     }
 
     loopButton_.setToggleState(transport_.looping, dontSendNotification);
@@ -192,9 +194,12 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     readoutLookAndFeel_.setupReadoutLabel(divControl_);
     readoutLookAndFeel_.setupReadoutLabel(timeSigLabel_);
     readoutLookAndFeel_.setupReadoutLabel(fpsLabel_);
+    readoutLookAndFeel_.setupReadoutLabel(tuningLabel_);
+    readoutLookAndFeel_.setupReadoutLabel(keyLabel_);
     readoutLookAndFeel_.setupReadoutLabel(transportReadout_);
     // Values end at their units, on their right; the position's label is on its left
-    for (auto* value : std::initializer_list<Label*> {&bpmControl_, &fpsLabel_, &fpbControl_, &divControl_, &timeSigLabel_})
+    for (auto* value : std::initializer_list<Label*> {&bpmControl_, &fpsLabel_, &fpbControl_, &divControl_,
+                                                      &timeSigLabel_})
         value->setJustificationType(Justification::right);
 
     // Editing the position box seeks the transport.
@@ -208,7 +213,6 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     struct { Label& label; const char* text; } units[] = {
         { bpmUnitLabel_, "bpm" }, { fpsUnitLabel_, "fps" }, { fpbUnitLabel_, "fpb" },
         { divUnitLabel_, "groove" }, { sigUnitLabel_, "sig" }, { posLabel_, "pos" },
-        { automationLabel_, "Automation" },
     };
     for (auto& u : units) {
         u.label.setText(u.text, dontSendNotification);
@@ -219,33 +223,46 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
 
     // Each value and its unit say what the value is and how to change it: nothing else shows they can be.
     // A screen reader reads the value as the label's title, then what it is, then the tooltip as help.
-    struct { Label& value; Label& unit; const char* what; const char* tip; } tips[] = {
-        { bpmControl_, bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
-        { fpsLabel_, fpsUnitLabel_, "Frame rate", "Frames per second: click to pick another rate" },
-        { fpbControl_, fpbUnitLabel_, "Frames per beat", "Frames per beat: click to type another, from 4 to 150" },
-        { divControl_, divUnitLabel_, "Groove", "Frames in each group of a beat, such as 6 6 6 6: click to type your own" },
-        { timeSigLabel_, sigUnitLabel_, "Time signature", "Time signature: click to type another, such as 3/4 or 6/8" },
-        { transportReadout_, posLabel_, "Position", "Playhead position: click to type one and jump there" },
+    // The tuning and the key have no unit: their tooltips alone name them.
+    struct { Label& value; Label* unit; const char* what; const char* tip; } tips[] = {
+        { tuningLabel_, nullptr, "Project tuning",
+          "The project's tuning, which MIDI to PSG plays unless it has its own preset: click to pick another" },
+        { keyLabel_, nullptr, "Project key",
+          "The project's key; a just intonation is built on its tonic: click to pick another" },
+        { bpmControl_, &bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
+        { fpsLabel_, &fpsUnitLabel_, "Frame rate", "Frames per second: click to pick another rate" },
+        { fpbControl_, &fpbUnitLabel_, "Frames per beat", "Frames per beat: click to type another, from 4 to 150" },
+        { divControl_, &divUnitLabel_, "Groove",
+          "Frames in each group of a beat, such as 6 6 6 6: click to type your own" },
+        { timeSigLabel_, &sigUnitLabel_, "Time signature",
+          "Time signature: click to type another, such as 3/4 or 6/8" },
+        { transportReadout_, &posLabel_, "Position", "Playhead position: click to type one and jump there" },
     };
     for (auto& t : tips) {
         t.value.setDescription(t.what);
         t.value.setTooltip(t.tip);
-        t.unit.setTooltip(t.tip);
+        if (t.unit != nullptr)
+            t.unit->setTooltip(t.tip);
     }
     masterVolumeSlider_.setTitle("Master volume");
 
-    // The fps readout picks from a fixed set of rates via a popup, not free text.
-    fpsLabel_.setEditable(false, false, false);
+    // The fps, tuning and key readouts pick from a fixed set via a popup, not free text.
+    for (auto* readout : {&fpsLabel_, &tuningLabel_, &keyLabel_})
+        readout->setEditable(false, false, false);
     fpsLabel_.onShowMenu = [this] { showFpsMenu(); };
+    tuningLabel_.onShowMenu = [this] { showTuningMenu(); };
+    keyLabel_.onShowMenu = [this] { showKeyMenu(); };
 
     updateTimeLabels(transport_.getPosition());
+    updateTuningLabels();
 
     // ponytail: decided once; the Player builds a new bar for each tune it opens. Watch the clips if one bar
     // ever has to show them appear.
     if (options_.readoutsNeedClips && ! Helpers::hasClips(edit_))
         for (auto& t : tips) {
             t.value.setVisible(false);
-            t.unit.setVisible(false);
+            if (t.unit != nullptr)
+                t.unit->setVisible(false);
         }
 }
 
@@ -310,6 +327,13 @@ void TransportBar::resized() {
         alignBaseline(unit, value);
     };
 
+    // First from the left, so the first to go where the bar is too narrow: it is set once for a project.
+    // No unit follows them, so each is as wide as its text, from "12TET" to "PT #0 (3.3)"
+    if (options_.showProjectTuning) {
+        auto fitted = [&](Label& value) { return textWidth(value) + value.getBorderSize().getLeftAndRight(); };
+        place(tuningLabel_, fitted(tuningLabel_), readoutGap);
+        place(keyLabel_, fitted(keyLabel_), groupGap);
+    }
     placeReadout(bpmControl_, w * 3, bpmUnitLabel_, readoutGap);
     placeReadout(fpsLabel_, w * 2, fpsUnitLabel_, readoutGap);
     placeReadout(fpbControl_, w * 2, fpbUnitLabel_, readoutGap);
@@ -332,9 +356,8 @@ void TransportBar::resized() {
 
     if (options_.showAutomation) {
         x += groupGap;
-        place(automationLabel_, textWidth(automationLabel_), labelGap);
-        place(autoReadButton_, w * 2, buttonGap);
-        place(autoWriteButton_, w * 2, 0);
+        placeButton(autoReadButton_, buttonGap);
+        placeButton(autoWriteButton_, 0);
     }
 
     // The transport buttons sit in the middle of the whole bar. Where the block doesn't fit there, it moves
@@ -368,6 +391,8 @@ void TransportBar::valueTreePropertyChanged(ValueTree& tree, const Identifier& p
         updateTimeLabels(transport_.getPosition());
     } else if (tree == edit_.state && prop == IDs::gridSubdivision) {
         updateTimeLabels(transport_.getPosition());
+    } else if (tree == edit_.state && Helpers::isProjectTuningProperty(prop)) {
+        updateTuningLabels();
     }
 }
 
@@ -489,6 +514,53 @@ void TransportBar::showFpsMenu() {
                      [this, fps] { PsgTempo::setProjectFrameRate(edit_, fps); });
     }
     menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&fpsLabel_));
+}
+
+void TransportBar::updateTuningLabels() {
+    const auto tuning = Helpers::getProjectTuning(edit_);
+    tuningLabel_.setText(tuning.getLabel(), dontSendNotification);
+    keyLabel_.setText(tuning.getKeyName(), dontSendNotification);
+    resized();  // the two are as wide as their text
+}
+
+void TransportBar::showTuningMenu() {
+    const auto current = Helpers::getProjectTuning(edit_);
+
+    PopupMenu menu;
+    const auto count = static_cast<int>(BuiltinTuningType::size());
+    for (int i = 0; i < count; ++i) {
+        const BuiltinTuningType table(i);
+        // The computed tunings, then the tracker tables
+        if (i > 0 && isTrackerTable(table) != isTrackerTable(BuiltinTuningType(i - 1)))
+            menu.addSeparator();
+        menu.addItem(String(table.getLabel().data()), true, table == current.table, [this, table] {
+            auto tuning = Helpers::getProjectTuning(edit_);
+            tuning.table = table;
+            Helpers::setProjectTuning(edit_, tuning);
+        });
+    }
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&tuningLabel_));
+}
+
+void TransportBar::showKeyMenu() {
+    const auto current = Helpers::getProjectTuning(edit_);
+
+    PopupMenu menu;
+    for (const bool minor : {false, true}) {
+        if (minor)
+            menu.addColumnBreak();  // major keys in one column, minor keys in the next
+        for (int tonic = 0; tonic < 12; ++tonic) {
+            const DetectedKey key {Scale::Tonic(tonic), minor, 1.0f};
+            const bool ticked = key.tonic == current.tonic && minor == current.minor;
+            menu.addItem(key.getName(), true, ticked, [this, key] {
+                auto tuning = Helpers::getProjectTuning(edit_);
+                tuning.tonic = key.tonic;
+                tuning.minor = key.minor;
+                Helpers::setProjectTuning(edit_, tuning);
+            });
+        }
+    }
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&keyLabel_));
 }
 
 } // namespace MoTool

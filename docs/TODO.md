@@ -76,7 +76,6 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
 - [ ] Snap notes to envelope periods (round periods to nearest integer divisible by 16)
 - [ ] Tuning system store in ValueTree with name and id
 - [ ] Add score points for TuningSystem (scale notes and all notes)
-- [ ] Integrate to Edit value tree, global and per-clip
 - [ ] Show defined notes in the grid
 - [ ] Show VT tracker notes range
 - [ ] Auto-tune to note (adjust A4 or clock frequency)

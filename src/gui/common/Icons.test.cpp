@@ -20,6 +20,8 @@ public:
                                    &Icons::loop(),
                                    &Icons::followScroll(),
                                    &Icons::followPage(),
+                                   &Icons::automationRead(),
+                                   &Icons::automationWrite(),
                                    &Icons::power(),
                                    &Icons::menu(),
                                    &Icons::add(),

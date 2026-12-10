@@ -149,6 +149,7 @@ juce::Range<float> PsgClip::getPitchRange() const {
     }
 
     cachedPitchRange_ = { min, max };
+    hasPitches_ = hasNotes;
     return cachedPitchRange_;
 }
 
@@ -247,9 +248,7 @@ const juce::Identifier* const tuningChoiceIds[] {
     &IDs::clipTuningTonic, &IDs::clipKeyTonic,    &IDs::clipKeyMinor
 };
 
-// A chosen fit has an A4 within a semitone or so of 440 Hz at a chip's clock; anything far
-// outside that is a damaged or foreign value.
-constexpr double minChosenA4 = 300.0, maxChosenA4 = 600.0;
+// A chosen fit's clock is a chip's; anything far outside is a damaged or foreign value.
 constexpr double minChosenClock = 0.5e6, maxChosenClock = 4.0e6;
 
 /** The fit stored in a clip's state, if one is there and readable. A choice made before
@@ -263,7 +262,7 @@ std::optional<TuningFit> readChosenFit(const juce::ValueTree& state) {
     const int tonic = state.getProperty(IDs::clipTuningTonic, 0);
     const bool fitted = std::find(std::begin(fittedSystems), std::end(fittedSystems), fit.system.asEnum())
                         != std::end(fittedSystems);
-    if (! (std::isfinite(fit.a4Frequency) && fit.a4Frequency >= minChosenA4 && fit.a4Frequency <= maxChosenA4)
+    if (! (std::isfinite(fit.a4Frequency) && fit.a4Frequency >= minTuningA4 && fit.a4Frequency <= maxTuningA4)
         || ! (std::isfinite(fit.chipClock) && fit.chipClock >= minChosenClock && fit.chipClock <= maxChosenClock)
         || ! fitted || tonic < 0 || tonic >= 12)
         return std::nullopt;

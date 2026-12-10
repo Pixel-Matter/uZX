@@ -18,6 +18,7 @@ namespace IDs {
     DECLARE_ID(midiBase)
     DECLARE_ID(midiChans)
     DECLARE_ID(tuningTable)
+    DECLARE_ID(useProjectTuning)
     DECLARE_ID(chipClock)
     DECLARE_ID(scaleType)
     #undef DECLARE_ID
@@ -58,6 +59,8 @@ public:
 
         ParameterValue<int>     baseMidiChannel {{"midiBase",    IDs::midiBase,    "MIDI",          "PSG output channels",
                                                   1, {1, 16 - 3, 1}}};
+        ParameterValue<bool>    useProjectTuning {{"useProjectTuning", IDs::useProjectTuning, "Project tuning",
+                                                   "Play in the project's tuning and key, not the preset below", true}};
         ParameterValue<TunType> tuningTable     {{"tuningTable", IDs::tuningTable, "Tuning preset", "Selected tuning table",
                                                   TunType::EqualTemperament, TunType::getLabels()}};
         // ParameterValue<Scale::ScaleType> scaleType {{"scaleType", IDs::scaleType, "Scale", "Selected scale type",
@@ -68,13 +71,20 @@ public:
         template<typename Visitor>
         void visit(Visitor&& visitor) {
             visitor(baseMidiChannel);
+            visitor(useProjectTuning);
             visitor(tuningTable);
             // visitor(scaleType);
             // visitor(chipClock);
         }
     };
 
+    /** Makes every MIDI to PSG in an edit play its own preset. For an edit saved before the plugin could
+        follow the project tuning, where the preset is what it played. */
+    static void keepPresetTunings(const ValueTree& editState);
+
     // specific for MidiToPsg methods
+    /** The tuning the notes play in: the project's at the chip's clock while useProjectTuning is on, else
+        the preset; or whatever setTuningSystem gave last. */
     TuningSystem& getTuningSystem() const;
     /** The clock of the chip the notes play on: the first AY chip after this plugin, or the AY's
         default without one. The chip owns it; this plugin follows it and never sets it. The same
@@ -111,8 +121,24 @@ private:
         void valueTreeChildOrderChanged(ValueTree& parent, int, int) override;
     };
 
+    /** Listens to the edit for a change of the project tuning, undo and redo included. */
+    class ProjectTuningWatcher : public ValueTree::Listener {
+    public:
+        explicit ProjectTuningWatcher(NotesToPsgPlugin& p) : plugin(p), editState(p.edit.state) {
+            editState.addListener(this);
+        }
+        ~ProjectTuningWatcher() override { editState.removeListener(this); }
+
+    private:
+        NotesToPsgPlugin& plugin;
+        ValueTree editState;
+
+        void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
+    };
+
     double chipClock_;
     ChipWatcher chipWatcher {*this};
+    ProjectTuningWatcher projectTuningWatcher {*this};
 
     void followChip();
     void valueTreeParentChanged(ValueTree&) override;

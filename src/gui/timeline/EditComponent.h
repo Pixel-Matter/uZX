@@ -29,7 +29,8 @@ class EditComponent final : public Component,
                       private FlaggedAsyncUpdater,  // for marking and updating asynchronously
                       private ValueTree::Listener,
                       private ZoomViewState::Listener,
-                      private ScrollBar::Listener
+                      private ScrollBar::Listener,
+                      private ChangeListener
                     {
 public:
     EditComponent(te::Edit&, EditViewState&, EditComponentOptions opts = {});
@@ -42,6 +43,7 @@ private:
     void viewRangeChanged() override;
     void updateScrollBar();
     void scrollBarMoved(ScrollBar*, double newRangeStart) override;
+    void changeListenerCallback(ChangeBroadcaster*) override;
 
     void handleAsyncUpdate() override;
     void resized() override;

@@ -80,7 +80,7 @@ Separate editors win in general DAWs for reasons that are weaker here. A session
 
 ## The editor
 
-**Pitch axis.** One lane per MIDI key, all the same height, drawn as the Notes view of a PSG clip draws its lanes and piano keys, and named by the tuning preset of the track's MIDI to PSG. The row's pitch range is the track's `getMidiVisibleProportion()` and `getMidiVerticalOffset()`, which `MidiClipComponent` reads already and Tracktion saves. Dragging on the piano keys moves the range as dragging the ruler moves time: up and down scrolls, sideways zooms.
+**Pitch axis.** One lane per MIDI key, all the same height, drawn as the Notes view of a PSG clip draws its lanes and as the row's column of piano keys draws its keys, and named by the tuning the track's MIDI to PSG plays: the project's, unless the plugin is set to its own preset. The row's pitch range is the track's `getMidiVisibleProportion()` and `getMidiVerticalOffset()`, which `MidiClipComponent` reads already and Tracktion saves. Dragging on the piano keys moves the range as dragging the ruler moves time: up and down scrolls, sideways zooms.
 
 **Time axis.** The timeline's own: its zoom, its grid and its snap interval. A note's start and length snap to the grid the ruler shows.
 
@@ -119,7 +119,7 @@ Every change is one undo step. Tools on the digit keys, which [ux.md](../ux.md) 
 | Need | Today |
 | --- | --- |
 | A MIDI clip's notes on the timeline | `MidiClipComponent`: paints them, takes no note gestures |
-| Note lanes, names, piano keys | `src/gui/timeline/NoteLanes.*`: `paintNoteLanes` draws a list of `NoteLane` for a `NotesLayout`. Only `PsgClipComponent` uses it, with lanes from its tuning's `PeriodGrid` |
+| Note lanes, names, piano keys | A track row has one pitch axis, `TrackPitchAxis` (`src/viewmodels/timeline/`): its pitch range and its `NoteLane` list, made from the `PeriodGrid` of the row's PSG clips or of the project's tuning. The key is each clip's own. `src/gui/timeline/NoteLanes.*` draws it: `paintNoteLanes` the lanes under a clip's notes, a row each, shaded by `getLaneRow` for the clip's key as a piano pattern or by its scale, the tonic lightest, by the app's `NoteLanes` setting, and `paintNoteKeys` the keys beside them, named by pitch alone, as a piano's or as blocks by its `NoteKeys` setting (`getNoteLanes` and `getNoteKeys` in `src/controllers/EditState.h`), both for the `LaneView` that `makeLaneView` gives for the axis and a height, whose `LaneDetail` is one ladder for both: rows and keys from 3 px a semitone, below that octave lines. `PsgClipComponent` draws the lanes; `TrackKeysComponent`, a column of the row between its header and its body, draws the keys level with the clips' bodies. It takes no mouse yet: clicks go to the row, where a right click on the column opens `buildKeysColumnMenu` |
 | A clip handle apart from its body | `ClipHeader`, with `getLegendWidth` and `paintLegend` for the slots |
 | A band under the notes of a row | `TrackRowComponent`'s scopes band in Viz mode |
 | Selected notes | `tracktion::SelectedMidiEvents` |
@@ -132,7 +132,7 @@ Every change is one undo step. Tools on the digit keys, which [ux.md](../ux.md) 
 
 Refactor first, then change behaviour. Each step leaves something a user can do.
 
-1. **Notes in place**: insert a MIDI clip; a MIDI clip draws its lanes and keys with `paintNoteLanes`; add, move, resize, delete and select notes; undo; a note sounds when clicked; the bottom panel keeps the devices.
+1. **Notes in place**: insert a MIDI clip; a MIDI clip draws its lanes with `paintNoteLanes` and its row's `TrackKeysComponent` the keys, from an axis the row gives them; add, move, resize, delete and select notes; undo; a note sounds when clicked; the bottom panel keeps the devices.
 2. **Velocity lane.**
 3. **Palette and selector**: the palette in the project, an instrument per slot in the instrument plugin, controller 102 from note colour, notes in their slot's colour, the palette half of the instruments panel.
 4. **Timbre lane**, and the instrument reading channel 1's controllers for its whole zone.

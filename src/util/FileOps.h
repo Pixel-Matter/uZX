@@ -58,11 +58,19 @@ File getRendersDirectory(tracktion::Edit& edit);
        (PsgList converts older clips); the chip controllers in MIDI clips have MIDI's value ranges: a switch
        is on from 64, controller 70 is one of eight envelope shapes, controller 2 sweeps the noise periods.
     3: a PSG clip may start with empty frames before its first frame (psgLeadIn); an older app would play
-       such a clip that much early. */
-inline constexpr int editFormatVersion = 3;
+       such a clip that much early.
+    4: MIDI to PSG plays in the project's tuning unless it says to play its own preset (useProjectTuning);
+       an older app would play the preset. Older edits have no such choice: convertOlderEditFormat makes
+       their plugins keep their presets. A track, not each PSG clip, says whether its PSG clips show notes
+       or registers (TrackViewState::getPsgView): convertOlderEditFormat gives a track its first clip's. */
+inline constexpr int editFormatVersion = 4;
 
 /** The format version an edit file was saved with: 0 for files from before versioning or non-XML ones. */
 int readEditFormatVersion(const File& editFile);
+
+/** Converts an edit loaded in an older format to this build's. Call it before stampEditFormatVersion, which
+    forgets the format the edit came in. */
+void convertOlderEditFormat(tracktion::Edit& edit);
 
 /** Marks the edit as being in this build's format; every save from then on writes it. */
 void stampEditFormatVersion(tracktion::Edit& edit);

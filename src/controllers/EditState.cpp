@@ -1,5 +1,7 @@
 #include "EditState.h"
 #include "../models/EditUtilities.h"
+#include "../models/Ids.h"
+#include "../models/PsgClip.h"
 #include "../models/PsgFrameRetimer.h"
 
 #include <limits>
@@ -547,6 +549,53 @@ int EditViewState::getTrackHeaderWidth() const {
     return showHeaders ? jlimit(minHeadersWidth, maxHeadersWidth, headersWidth.get()) : 0;
 }
 
+namespace {
+// The settings file's names for NoteLanes and NoteKeys, in their order
+const StringArray noteLanesNames {"piano", "scale", "grid", "hidden"};
+const StringArray noteKeysNames {"piano", "blocks", "hidden"};
+}
+
+NoteLanes getNoteLanes(tracktion::Engine& engine) {
+    auto& settings = engine.getPropertyStorage().getPropertiesFile();
+    // Before the modes there was a switch: the lanes, which the piano pattern replaces, or none
+    const auto* defaultName = settings.getBoolValue("showNoteLanes", true) ? "piano" : "hidden";
+    const int index = noteLanesNames.indexOf(settings.getValue("noteLanes", defaultName));
+    return index < 0 ? NoteLanes::piano : static_cast<NoteLanes>(index);
+}
+
+void setNoteLanes(tracktion::Engine& engine, NoteLanes lanes) {
+    engine.getPropertyStorage().getPropertiesFile().setValue("noteLanes", noteLanesNames[static_cast<int>(lanes)]);
+}
+
+NoteKeys getNoteKeys(tracktion::Engine& engine) {
+    auto& settings = engine.getPropertyStorage().getPropertiesFile();
+    // Before the modes there was a switch: a piano keyboard, or the lanes' names, which the blocks replace
+    const auto* defaultName = settings.getBoolValue("noteLanesAsPianoKeys") ? "piano" : "blocks";
+    const int index = noteKeysNames.indexOf(settings.getValue("noteKeys", defaultName));
+    return index < 0 ? NoteKeys::blocks : static_cast<NoteKeys>(index);
+}
+
+void setNoteKeys(tracktion::Engine& engine, NoteKeys keys) {
+    engine.getPropertyStorage().getPropertiesFile().setValue("noteKeys", noteKeysNames[static_cast<int>(keys)]);
+}
+
+int getNoteKeysWidth(tracktion::Engine& engine) {
+    return getNoteKeys(engine) == NoteKeys::hidden ? 0 : EditViewState::pianoKeysWidth;
+}
+
+int EditViewState::getTrackKeysWidth() const {
+    if (! showsNotes())
+        return 0;
+    for (auto* track : te::getClipTracks(edit)) {
+        if (TrackViewState::getPsgView(track->state) != TrackViewState::PsgView::notes)
+            continue;
+        for (auto* clip : track->getClips())
+            if (dynamic_cast<PsgClip*>(clip) != nullptr)
+                return getNoteKeysWidth(edit.engine);
+    }
+    return 0;
+}
+
 //==============================================================================
 // TrackViewState
 
@@ -589,6 +638,17 @@ ComponentBoundsConstrainer& TrackViewState::getConstrainer()
     return constrainer;
 }
 
+TrackViewState::PsgView TrackViewState::getPsgView(const ValueTree& trackState)
+{
+    const int view = trackState.getChildWithName(IDs::VIEWSTATE).getProperty(IDs::paintMode, 0);
+    return view == 1 ? PsgView::registers : PsgView::notes;
+}
+
+void TrackViewState::setPsgView(ValueTree trackState, PsgView view)
+{
+    ensure(trackState).setProperty(IDs::paintMode, static_cast<int>(view), nullptr);
+}
+
 ValueTree TrackViewState::ensure(ValueTree trackState)
 {
     if (auto existing = trackState.getChildWithName(IDs::VIEWSTATE); existing.isValid())
@@ -600,7 +660,7 @@ ValueTree TrackViewState::ensure(ValueTree trackState)
 
 void TrackViewState::valueTreePropertyChanged(ValueTree& v, const Identifier& id)
 {
-    if (v == state && id == IDs::height)
+    if (v == state && (id == IDs::height || id == IDs::paintMode))
         listeners.call(&Listener::trackViewStateChanged);
 }
 

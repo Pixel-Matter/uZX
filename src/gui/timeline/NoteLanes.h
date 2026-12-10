@@ -5,104 +5,98 @@
 #include <optional>
 #include <vector>
 
-#include "../../models/tuning/Scales.h"
+#include "../../viewmodels/timeline/TrackPitchAxis.h"
+#include "../../controllers/EditState.h"
 #include "TimelineGrid.h"
 
 namespace MoTool {
 
 //==============================================================================
 /**
-    The pitch axis of a notes view: piano-roll lanes under a clip's notes, with their names and a short
-    piano keyboard at the left edge of the view. A clip says which lanes there are and where its pitch
-    range sits; everything here draws them.
+    The pitch axis of a track row as it is drawn: piano-roll lanes under the notes of its clips, and
+    beside the row, in a column of their own, a key for each lane. The row's TrackPitchAxis says which
+    lanes there are and which pitches the row spans; everything here draws them.
 */
 
-/** One piano-roll lane: a note's band in normalized pitch, bounded by the midpoints to its neighbours. */
-struct NoteLane
+/** How much of the lanes a notes view draws at a lane height (one semitone, in px), one ladder for the
+    clips and the keys beside them: a row for every lane, and the keys; the octaves alone, a line under
+    each C, and in the clips the key's root; or none. */
+enum class LaneDetail
 {
-    float lo, hi;
-    int note;
-    String label;
-};
-
-/** How much of the lanes a notes view draws at a lane height (one semitone, in px). */
-struct LaneDetail
-{
-    enum Level
-    {
-        None,
-        Tonic,
-        All
-    };
-    Level lines = None;
-    Level labels = None;
+    none,
+    octaves,
+    rows
 };
 
 LaneDetail getLaneDetail(float noteHeight);
 
-/** Whether notes views draw note lanes (View > Note Lanes). An app setting rather than
-    an edit property: the Player opens every file into a fresh edit, where an edit property
-    would reset. The settings file broadcasts a change. */
-bool areNoteLanesShown(tracktion::Engine&);
-void setNoteLanesShown(tracktion::Engine&, bool shouldShow);
-
-/** Whether the note lanes get a short piano keyboard over their left edge in the view
-    (View > Piano Keys). An app setting, like areNoteLanesShown(). */
-bool arePianoKeysShown(tracktion::Engine&);
-void setPianoKeysShown(tracktion::Engine&, bool shouldShow);
-
-/** Vertical mapping of a notes view: the clip's pitch range over the component
-    height, the height of one semitone, and the visible slice of the clip in x. */
+/** Vertical mapping of a notes view: the row's pitch range over the height of its clips'
+    bodies, and the height of one semitone. */
 struct NotesLayout
 {
     Range<float> pitchRange;  // normalized pitch, as NoteLane's
     float noteHeight;
-    Range<float> visibleX;  // the view's part of the clip, in the clip component's coordinates
     float height;
 
     float normToY(float norm) const { return (pitchRange.getEnd() - norm) / pitchRange.getLength() * height; }
 };
+
+/** How a view `height` tall places the notes of a row that spans `pitchRange`. */
+NotesLayout makeNotesLayout(Range<float> pitchRange, float height);
 
 /** The note lanes as a notes view draws them now. */
 struct LaneView
 {
     NotesLayout layout;
     LaneDetail detail;
-    bool pianoKeys;  // keys too short to tell apart leave just the grid
-
-    /** Where the names start: right of the black keys when the keys are shown, but a black
-        key's own name starts at its left end. */
-    float getLabelX() const;
-    /** Where the keys and names end: right of it is clear of them. */
-    float getGutterRight() const;
-    /** The whole pixels of the view's part of the clip, and where the grid starts in them, right of
-        the keys and names. */
-    Range<int> getViewX() const;
-    int getGridX() const;
 };
 
-/** None when the lanes are off, or too short to draw. */
-std::optional<LaneView> makeLaneView(tracktion::Engine&, const NotesLayout&);
+/** The lanes of a row's axis in a notes view `height` tall, the same for the row's clips and its keys.
+    None when the row has none, or they are too short to draw. */
+std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
 
-/** The key the lanes are drawn for: its tonic's lanes are filled, and its notes are named on the keys. */
-struct LaneKey
+/** How a lane's row is shaded under a clip's notes: darker, as the clip, or lighter, the key's root. */
+enum class LaneRow
 {
-    int tonic;  // pitch class, 0 = C
-    Scale::ScaleType scale;
+    dark,
+    light,
+    root
 };
 
-/** The lanes that intersect the repaint area, on `background`: a line between neighbours, a brighter
-    one under each C, names, and the piano keys. Without a key no lane is filled and the keys name C major. */
-void paintNoteLanes(Graphics&,
-                    const LaneView&,
-                    const std::vector<NoteLane>&,
-                    const std::optional<LaneKey>&,
+/** The row of `note`'s lane under a clip in `key`: the root for the key's tonic, whatever the lanes; else
+    dark for a black key in the piano pattern, or for a pitch out of the key's scale (the natural minor for
+    a minor key) in the scale's; else light. */
+LaneRow getLaneRow(int note, NoteLanes, const DetectedKey& key);
+
+/** The lanes across the repaint area, on `background`, for a clip in `key`. Rows tall enough are shaded
+    by getLaneRow(), with a line where two rows alike meet, as the key blocks have between B and C and
+    between E and F; shorter rows are not. Grid lanes shade no row: that line goes under every lane. Either
+    way a brighter line goes under each C. */
+void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, NoteLanes, const DetectedKey& key,
                     Colour background);
 
-/** The timeline grid's beat and bar ticks over the lanes' grid, opaque, so where one crosses a lane
-    line the brighter of the two shows, not their blend. The finest ticks stay under the lanes, the
-    colour of their lines; none cross the keys and names. `clipX` is the clip component's x in the
-    track body, where the ticks are. */
+/** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
+    each as wide as the column and as tall as its lane. Blocks beside Scale lanes are black and white by the
+    row's key (TrackPitchAxis::getKey()) when it has one. The white keys are named on their keys, each C
+    the boldest, or the key's root for blocks by a scale. Keys too short to tell apart leave, on
+    `background`, the lanes' octave lines as paintNoteLanes()
+    draws them (none when the lanes are hidden), each C named where its line is. */
+void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, NoteLanes, float width,
+                   Colour background);
+
+/** The keys' modes, the current one ticked: View > Keys. */
+PopupMenu buildNoteKeysMenu(tracktion::Engine&);
+
+/** The lanes' modes, the current one ticked: View > Note Lanes. */
+PopupMenu buildNoteLanesMenu(tracktion::Engine&);
+
+/** The menu of the keys' column: the keys' modes, then the lanes'. */
+PopupMenu buildKeysColumnMenu(tracktion::Engine&);
+
+/** The timeline grid's beat and bar ticks over the lanes, opaque, so where one crosses a lane line the
+    brighter of the two shows, not their blend. The finest ticks stay under the lanes, showing through
+    their rows, the colour of their lines. `clipX` is the clip component's x in the track body, where the
+    ticks are. */
 void paintTicksOverLanes(Graphics&, const LaneView&, TimelineGrid&, int clipX, Colour background);
 
 }  // namespace MoTool

@@ -21,7 +21,7 @@ Download μZX Player from its [releases on GitHub](https://github.com/Pixel-Matt
 | System | macOS 11 Big Sur or later | Windows 10 version 1607 or later | Built and tested on Ubuntu 24.04 |
 | Processor | Apple Silicon or Intel: one universal app runs natively on both | 64-bit Intel or AMD (x64) | 64-bit Intel or AMD (x86_64) |
 | Signature | Ad-hoc signed, not notarized by Apple | Unsigned | Unsigned |
-| Disk space | 70 MB installed (27 MB download) | 12 MB download | 11 MB download |
+| Disk space | 70 MB installed (27 MB download) | 32 MB unpacked (12 MB download) | 32 MB installed (11 MB download) |
 
 All three need an audio output device that runs at 44.1 kHz or more.
 

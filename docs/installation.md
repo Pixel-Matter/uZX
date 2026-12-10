@@ -12,8 +12,6 @@ Download μZX Player from its [releases on GitHub](https://github.com/Pixel-Matt
 | Windows | `uZXPlayer-<version>-windows-x64.zip` |
 | Linux | `uZXPlayer-<version>-linux-x86_64.tar.gz` |
 
-μZX Studio, an early prototype, has its own `v…` releases. It installs the same way, from files that start with `uZX-` instead of `uZXPlayer-`, and on Linux as `uzx-studio`.
-
 `SHA256SUMS.txt` beside them lists each file's checksum. To check a download, compare it with the output of `shasum -a 256 <file>` on macOS, `sha256sum <file>` on Linux, or `Get-FileHash <file>` in PowerShell on Windows.
 
 ## System Requirements
@@ -35,6 +33,8 @@ All three need an audio output device that runs at 44.1 kHz or more.
 1. Open the `.dmg` and drag **μZX Player** to **Applications**.
 2. Open the app from Applications. macOS says it can't verify that the app is free of malware, because Apple hasn't notarized it. Close the message.
 3. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** beside μZX Player. Click **Open Anyway** again in the dialog and enter your password.
+
+The app is ad-hoc signed: the signature shows that the app hasn't changed since it was built, but it doesn't say who built it, and Apple hasn't checked it. That is why macOS asks before the first launch of each new version.
 
 Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** is in **System Preferences → Security & Privacy → General**.
 
@@ -77,7 +77,7 @@ Or download a build from [ffmpeg.org](https://ffmpeg.org/download.html) and clic
 
 ## Updating
 
-**Help → Check for Updates...** (on macOS, in the app menu under **About**) asks GitHub for the releases of the app you are in and compares the newest with yours. When there is a newer one, the window links to its release page, where the notes and downloads are; when yours is the latest, it links to the list of all releases. The Player and Studio are released apart, so each looks only for its own. Nothing is downloaded or installed for you, and the app looks only when you ask.
+**Help → Check for Updates...** (on macOS, in the app menu under **About**) asks GitHub for the Player's releases and compares the newest with yours. When there is a newer one, the window links to its release page, where the notes and downloads are; when yours is the latest, it links to the list of all releases. Nothing is downloaded or installed for you, and the app looks only when you ask.
 
 To update, quit μZX and install the new release over the old one:
 

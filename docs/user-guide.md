@@ -12,7 +12,7 @@ The screenshots show the macOS build using the [Guide demo project](../tests/fix
 | **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player and Studio |
 | **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. An early prototype, not ready for testing yet |
 
-To download and install the apps, see [Installation](installation.md): system requirements, the first launch past Gatekeeper or SmartScreen, FFmpeg for video export, and updating.
+To download and install μZX Player, see [Installation](installation.md): system requirements, the first launch past Gatekeeper or SmartScreen, FFmpeg for video export, and updating.
 
 ### Updating
 

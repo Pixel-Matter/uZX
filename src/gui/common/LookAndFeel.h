@@ -151,7 +151,7 @@ struct Timeline {
     /** The note lanes' rows over a clip's background, which the light rows keep: a dark row darker, and the
         key's root lighter. Neutral, as the notes are in many hues; translucent, so the timeline grid shows
         through. On Viz mode's near-black, a dark row barely differs. */
-    inline static const Colour darkLane = Theme::dark.withAlpha(0.25f);
+    inline static const Colour darkLane = Theme::dark.withAlpha(0.15f);
     inline static const Colour rootLane = Theme::light.withAlpha(0.06f);
 
     inline static const Colour grid         = Palette::slate600;

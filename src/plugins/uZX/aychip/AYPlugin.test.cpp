@@ -151,6 +151,23 @@ public:
             expectSilent(chip);
             expect(! transport.isPlaying(), "play does not resume");
         }
+
+        beginTest("Play past the clip's end silences the chip, for a clip trimmed at its start too");
+        {
+            auto* clip = track->getClips().getFirst();
+            for (auto trimmedTo : {0_tp, 1_tp}) {
+                clip->setStart(trimmedTo, true, false);
+                TestHelpers::flushMessageQueue();
+                transport.setPosition(2.9_tp);  // the clip ends at 3.02 s, on frame 150's last moment
+                transport.play(false);
+                TestHelpers::processBlocks(engine, 2);
+                expectEquals(int(chip.getChipRegisters().getRaw(PsgRegType::VolumeA)), 8, "the clip still sounds");
+
+                TestHelpers::processBlocks(engine, 20);
+                expectSilent(chip);
+                transport.stop(false, false);
+            }
+        }
     }
 
 private:

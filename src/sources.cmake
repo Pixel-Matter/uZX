@@ -143,6 +143,7 @@ set(TEST_SOURCES
     formats/taym/TaymFile.test.cpp
     formats/tuning/TuningCsv.test.cpp
 
+    models/Behavior.test.cpp
     models/PsgCC.test.cpp
     models/TimerCC.test.cpp
     models/ClipTimers.test.cpp

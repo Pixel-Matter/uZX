@@ -4,6 +4,11 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+## [player-v0.8.1-alpha] - 2026-12-10
+
+### Audio devices
+- Fixed: after switching from a one-channel output to a stereo one, everything played on the left channel. An output's channels always play as stereo pairs
+
 ## [player-v0.8.0-alpha] - 2026-12-08
 
 ### Projects

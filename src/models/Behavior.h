@@ -23,6 +23,28 @@ public:
         return false;
     }
 
+    /** Wave devices are always the device's channels in stereo pairs. Tracktion's own layout is saved per driver
+        type, not per device: one saved for a one-channel device stuck on a stereo one as two mono outputs, and
+        everything played on the left. Nothing here lets the user group channels, so none is kept. */
+    bool isDescriptionOfWaveDevicesSupported() override {
+        return true;
+    }
+
+    void describeWaveDevices(std::vector<te::WaveDeviceDescription>& devices, juce::AudioIODevice& device,
+                             bool isInput) override {
+        const auto names = isInput ? device.getInputChannelNames() : device.getOutputChannelNames();
+        devices = stereoPairs(names.size());
+    }
+
+    /** Channels in pairs, the last one alone if there is an odd number. */
+    static std::vector<te::WaveDeviceDescription> stereoPairs(int numChannels) {
+        std::vector<te::WaveDeviceDescription> devices;
+        for (int i = 0; i < numChannels; i += 2)
+            devices.push_back(te::WaveDeviceDescription::withNumChannels(
+                {}, (uint32_t) i, (uint32_t) juce::jmin(2, numChannels - i), true));
+        return devices;
+    }
+
     te::Clip::Ptr createCustomClipForState(
         const juce::ValueTree& v, te::EditItemID id, te::ClipOwner& targetParent
     ) override {

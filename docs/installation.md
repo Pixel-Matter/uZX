@@ -21,8 +21,14 @@ Download μZX Player from its [releases on GitHub](https://github.com/Pixel-Matt
 | System | macOS 11 Big Sur or later | Windows 10 version 1607 or later | Built and tested on Ubuntu 24.04 |
 | Processor | Apple Silicon or Intel: one universal app runs natively on both | 64-bit Intel or AMD (x64) | 64-bit Intel or AMD (x86_64) |
 | Signature | Ad-hoc signed, not notarized by Apple | Unsigned | Unsigned |
+| Disk space | 70 MB installed (27 MB download) | 12 MB download | 11 MB download |
 
 All three need an audio output device that runs at 44.1 kHz or more.
+
+Plan on 500 MB of free memory. The Player holds the whole tune in memory, so it needs more for a longer tune with more chips, and a little more for a bigger window. Measured with the macOS release on an Apple Silicon Mac, while playing:
+
+- A 2-minute tune for one chip at 50 Hz, in a 1280 × 800 window: 225 MB.
+- A 3-minute Turbo Sound tune for two chips at 200 Hz, 37,000 frames per chip: 280 to 330 MB in a 1280 × 800 window, and 360 MB full screen on a 2560 × 1440 display, up to 430 MB while the tune opens.
 
 - **Windows**: the app is a single `.exe` with its runtime built in, so there is nothing else to install.
 - **Linux**: the app draws through X11, so it needs an X11 desktop, or XWayland on a Wayland one, and plays through ALSA. **Check for Updates** needs libcurl, which the app loads only when you use it. The build is made on Ubuntu 24.04, so a distribution older than that may lack the library versions it needs.

@@ -1,4 +1,4 @@
-# μZX Player
+# μZX Player: AY / YM Chiptune Player & Visualizer
 
 [![CI](https://github.com/Pixel-Matter/uZX/actions/workflows/ci.yml/badge.svg)](https://github.com/Pixel-Matter/uZX/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Pixel-Matter/uZX?include_prereleases&sort=semver&filter=player-v*&label=release)](https://github.com/Pixel-Matter/uZX/releases?q=player-v&expanded=true)
@@ -9,7 +9,7 @@
 [![Built with JUCE](https://img.shields.io/badge/built%20with-JUCE-8DC63F)](https://juce.com/)
 [![Powered by Tracktion Engine](https://img.shields.io/badge/powered%20by-Tracktion%20Engine-00A9FF)](https://github.com/Tracktion/tracktion_engine/)
 
-A player for AY-3-8910 / YM2149 chip music from the ZX Spectrum, Amstrad CPC, MSX and Atari ST. It shows what the chip plays: each channel's notes, envelope and noise on a timeline, and a scope for each channel. macOS is the supported platform; the Windows and Linux builds are previews, unsigned and less tested.
+μZX Player plays AY-3-8910 / YM2149 chip music from the ZX Spectrum, Amstrad CPC, MSX and Atari ST, and shows what the chip plays: each channel's notes, envelope and noise on a timeline, and a scope for each channel. macOS is the supported platform; the Windows and Linux builds are previews, unsigned and less tested.
 
 ```text
       █▌█▌█▌  █▌█▌█▌  █▌  █▌  █▌█▌█▌  █▌                ,--------.   ,---.

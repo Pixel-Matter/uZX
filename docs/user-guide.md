@@ -8,7 +8,7 @@ The screenshots show the macOS build using the [Guide demo project](../tests/fix
 
 | App | Description |
 |-----|-------------|
-| **μZX Player** | Player with visualization for `.psg` files, `.taym` files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
+| **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, `.taym` files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
 | **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player and Studio |
 | **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. An early prototype, not ready for testing yet |
 

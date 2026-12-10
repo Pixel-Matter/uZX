@@ -31,7 +31,7 @@ jobs:
           cat > site/_config.yml <<'YAML'
           title: μZX Player
           # The home page's title adds it, so short; else it is the repo's long description
-          description: Plays AY-3-8910 / YM2149 chip music and shows what the chip plays
+          description: AY / YM Chiptune Player & Visualizer
           url: https://pixelmatter.org
           baseurl: /uZX
           github:

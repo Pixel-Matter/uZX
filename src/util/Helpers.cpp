@@ -202,7 +202,7 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
             continue;
 
         auto& tune = tunes.emplace_back(std::move(*read));
-        const auto name = tune.title.isNotEmpty() ? tune.title : f.getFileNameWithoutExtension();
+        const auto name = tune.metadata.getValue("title", f.getFileNameWithoutExtension());
         for (size_t i = 0; i < tune.chips.size(); ++i) {
             const auto& tuneChip = tune.chips[i];
             auto& data = tune.chips[i].psg;

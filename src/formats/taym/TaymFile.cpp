@@ -201,7 +201,8 @@ std::optional<TrackerModule> readTaymModule(const juce::MemoryBlock& bytes) {
     if (module.chips.empty())
         return {};
 
-    module.title = readInfo(taym, "title");
+    if (const auto title = readInfo(taym, "title"); title.isNotEmpty())
+        module.metadata.set("title", title);
     readTuning(taym, module);
     module.rowStarts = readRowStarts(taym, module.chips.front().psg.frames.size());
     if (taym.trak.loop_frame != TAYM_NO_LOOP && taym.trak.loop_frame < module.chips.front().psg.frames.size())

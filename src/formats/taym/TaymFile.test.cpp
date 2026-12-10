@@ -202,7 +202,7 @@ public:
                 expectEquals(tune->chips.size(), size_t {1});
                 expectEquals(tune->chips[0].psg.frames.size(), size_t {9477});
                 expectEquals(tune->chips[0].psg.getFrameRate(), 50.0);
-                expectEquals(tune->title, juce::String("atarized"));
+                expectEquals(tune->metadata["title"], juce::String("atarized"));
                 expect(tune->chips[0].clock == std::optional<double> {1773400.0});
                 expect(tune->chips[0].type.has_value() && *tune->chips[0].type == ChipType {TypeEnum::AY});
                 // 396 starts, 5401 modulates and 29 stops, 3 of them where the tune loops,

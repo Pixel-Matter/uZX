@@ -177,7 +177,7 @@ private:
     mutable int detectionRevision_ = 0;
     mutable std::optional<Tuning> tuning_;
     mutable int tuningDetectionRevision_ = -1;
-    mutable std::array<juce::var, 7> tuningChoice_;
+    mutable std::array<juce::var, 8> tuningChoice_;
     mutable int tuningRevision_ = 0;
 
     Tuning resolveTuning() const;

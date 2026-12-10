@@ -245,7 +245,7 @@ const TuningDetection& PsgClip::getTuningDetection() const {
 namespace {
 const juce::Identifier* const tuningChoiceIds[] {
     &IDs::clipTuningTable, &IDs::clipTuningA4,    &IDs::clipTuningClock, &IDs::clipTuningSystem,
-    &IDs::clipTuningTonic, &IDs::clipKeyTonic,    &IDs::clipKeyMinor
+    &IDs::clipTuningTonic, &IDs::clipKeyTonic,    &IDs::clipKeyScale,    &IDs::clipKeyMinor
 };
 
 // A chosen fit's clock is a chip's; anything far outside is a damaged or foreign value.
@@ -319,7 +319,7 @@ PsgClip::Tuning PsgClip::resolveTuning() const {
 
     const int tonic = state.getProperty(IDs::clipKeyTonic, -1);
     if (tonic >= 0 && tonic < 12) {
-        tuning.key = { Scale::Tonic(tonic), static_cast<bool>(state[IDs::clipKeyMinor]), 1.0f };
+        tuning.key = { Scale::Tonic(tonic), readKeyScale(state, IDs::clipKeyScale, IDs::clipKeyMinor), 1.0f };
         tuning.hasKey = tuning.keyChosen = true;
     } else if (detection.hasNotes) {
         tuning.key = tuning.keys.front();
@@ -356,7 +356,7 @@ void PsgClip::chooseKey(const DetectedKey& key) {
     for (auto* clip : getTuneClips()) {
         auto* um = clip->getUndoManager();
         clip->state.setProperty(IDs::clipKeyTonic, static_cast<int>(key.tonic), um);
-        clip->state.setProperty(IDs::clipKeyMinor, key.minor, um);
+        writeKeyScale(clip->state, IDs::clipKeyScale, IDs::clipKeyMinor, key.scale, um);
     }
 }
 

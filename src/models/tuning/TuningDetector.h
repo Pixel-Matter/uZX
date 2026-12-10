@@ -97,12 +97,24 @@ struct PitchHistogram
 struct DetectedKey
 {
     Scale::Tonic tonic;
-    bool minor = false;
+    Scale::ScaleType scale = Scale::ScaleType::IonianOrMajor;  // detection tells the major from the natural minor only
     float correlation = 0.0f;
 
-    String getName() const;  // "E minor"
-    Scale::ScaleType getScaleType() const;
+    String getName() const;  // "E minor", "D Dorian"
+    /** The same tonic and scale, however sure of them. */
+    bool isSameKey(const DetectedKey& other) const { return tonic == other.tonic && scale == other.scale; }
 };
+
+/** A key's scale as menus name it: "Major" and "Minor" for the Ionian and the Aeolian, else Scale's own name. */
+String getKeyScaleName(Scale::ScaleType);
+
+/** A stored key's scale: the one `scaleId` names, or of a file saved before keys had scales, the major
+    or minor `minorId` flags. A name this build has not is the major. */
+Scale::ScaleType readKeyScale(const juce::ValueTree&, const juce::Identifier& scaleId, const juce::Identifier& minorId);
+
+/** Stores a key's scale under `scaleId`, in place of the flag of earlier files. */
+void writeKeyScale(juce::ValueTree&, const juce::Identifier& scaleId, const juce::Identifier& minorId,
+                   Scale::ScaleType, juce::UndoManager*);
 
 /** The 24 major/minor keys ranked by Krumhansl-Kessler profile correlation, best first. */
 std::vector<DetectedKey> rankKeys(const std::array<float, 12>& pitchClasses);

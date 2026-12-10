@@ -223,7 +223,7 @@ public:
         beginTest("The finest ticks show through the lanes' rows; where a tick crosses a lane line the brighter shows");
         {
             setNoteLanes(engine, NoteLanes::piano);
-            clip->chooseKey({Scale::Tonic(9), false});  // A major, for a lighter root row
+            clip->chooseKey({Scale::Tonic(9), Scale::ScaleType::IonianOrMajor});  // A major, for a lighter root row
             component.setBounds(0, 0, 1000, 600);  // tall enough to shade every row
             Image lanes(Image::ARGB, 1000, 600, true);
             {

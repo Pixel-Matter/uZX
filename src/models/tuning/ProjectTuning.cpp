@@ -12,7 +12,7 @@ std::unique_ptr<TuningSystem> ProjectTuning::makeTuningSystem(double chipClock) 
     if (usesA4()) {
         tuning->setClockFrequency(chipClock);
         tuning->setReferenceTuning(
-            makeReferenceTuningSystem(options.tuningSystemType, tonic, getKey().getScaleType(), a4Frequency));
+            makeReferenceTuningSystem(options.tuningSystemType, tonic, scale, a4Frequency));
     }
     return tuning;
 }
@@ -37,7 +37,7 @@ ProjectTuning getProjectTuning(tracktion::Edit& edit) {
 
     if (const int tonic = state.getProperty(IDs::projectKeyTonic, -1); tonic >= 0 && tonic < 12) {
         tuning.tonic = Scale::Tonic(tonic);
-        tuning.minor = state[IDs::projectKeyMinor];
+        tuning.scale = readKeyScale(state, IDs::projectKeyScale, IDs::projectKeyMinor);
     }
     return tuning;
 }
@@ -48,12 +48,12 @@ void setProjectTuning(tracktion::Edit& edit, const ProjectTuning& tuning) {
     state.setProperty(IDs::projectTuningTable, juce::VariantConverter<BuiltinTuningType>::toVar(tuning.table), um);
     state.setProperty(IDs::projectTuningA4, tuning.a4Frequency, um);
     state.setProperty(IDs::projectKeyTonic, static_cast<int>(tuning.tonic.asUnderlying()), um);
-    state.setProperty(IDs::projectKeyMinor, tuning.minor, um);
+    writeKeyScale(state, IDs::projectKeyScale, IDs::projectKeyMinor, tuning.scale, um);
 }
 
 bool isProjectTuningProperty(const juce::Identifier& property) {
     return property == IDs::projectTuningTable || property == IDs::projectTuningA4
-        || property == IDs::projectKeyTonic || property == IDs::projectKeyMinor;
+        || property == IDs::projectKeyTonic || property == IDs::projectKeyScale || property == IDs::projectKeyMinor;
 }
 
 }  // namespace Helpers

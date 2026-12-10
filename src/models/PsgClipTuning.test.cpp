@@ -108,7 +108,7 @@ public:
                 pt0Clip->chooseTuningTable(BuiltinTuningType::CustomPT_0_PT);
                 expectEquals(pt0Clip->getTuning().key.getName(), String("A minor"));
                 expectEquals(pt0Clip->getTuning().keys.front().getName(), String("A minor"));
-                pt0Clip->chooseKey({Scale::Tonic(4), true});  // an explicit key survives a table change
+                pt0Clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::AeolianOrMinor});  // an explicit key survives a table change
                 pt0Clip->chooseTuningTable(BuiltinTuningType::CustomPT_3_REAL);
                 expectEquals(pt0Clip->getTuning().key.getName(), String("E minor"));
             }
@@ -153,7 +153,7 @@ public:
             auto lastNoteFrames = [&timed] { return timed->getTuningDetection().histogram.tone.at(200); };
             const auto start = timed->getPosition().getStart();
             expectEquals(lastNoteFrames(), 10);
-            timed->chooseKey({Scale::Tonic(2), false});
+            timed->chooseKey({Scale::Tonic(2), Scale::ScaleType::IonianOrMajor});
 
             const int detectionRevision = timed->getTuningDetectionRevision();
             const int tuningRevision = timed->getTuning().revision;
@@ -246,12 +246,33 @@ public:
             clip->state.setProperty(IDs::clipKeyTonic, 14, nullptr);
             expect(!clip->getTuning().keyChosen);
             expectEquals(clip->getTuning().key.getName(), String("A minor"));
-            clip->chooseKey({Scale::Tonic(4), true});
+            clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::AeolianOrMinor});
             expect(clip->getTuning().keyChosen);
             expectEquals(clip->getTuning().key.getName(), String("E minor"));
             clip->clearTuningChoice();
             expect(!clip->getTuning().keyChosen && !clip->getTuning().tableChosen);
             expectEquals(clip->getTuning().key.getName(), String("A minor"));
+        }
+
+        beginTest("A chosen key has any of Scale's scales; a clip saved before has its minor flag");
+        {
+            clip->state.setProperty(IDs::clipKeyTonic, 4, nullptr);
+            clip->state.setProperty(IDs::clipKeyMinor, true, nullptr);
+            expectEquals(clip->getTuning().key.getName(), String("E minor"), "as saved before keys had scales");
+            clip->state.setProperty(IDs::clipKeyMinor, false, nullptr);
+            expectEquals(clip->getTuning().key.getName(), String("E major"));
+
+            clip->chooseKey({Scale::Tonic(4), Scale::ScaleType::Phrygian});
+            expectEquals(clip->getTuning().key.getName(), String("E Phrygian"));
+            expect(clip->getTuning().keyChosen && clip->getTuning().key.scale == Scale::ScaleType::Phrygian);
+            expectEquals(clip->state[IDs::clipKeyScale].toString(), String("Phrygian"));
+            expect(! clip->state.hasProperty(IDs::clipKeyMinor), "the scale's name replaces the flag");
+            clip->state.setProperty(IDs::clipKeyScale, "ScaleFromTheFuture", nullptr);
+            expectEquals(clip->getTuning().key.getName(), String("E major"), "a scale this build has not");
+
+            clip->clearTuningChoice();
+            expect(! clip->getTuning().keyChosen && ! clip->state.hasProperty(IDs::clipKeyScale));
+            expectEquals(clip->getTuning().key.getName(), String("A minor"), "detected again: major or minor only");
         }
 
         beginTest("A clip without audible notes has no table, key or doubt");
@@ -295,7 +316,7 @@ public:
                 expectEquals(clip->getTuning().key.getName(), String("A minor"));
                 expectEquals(clip->getTuning().tableLabel, String("PT #1"));
             }
-            rest->chooseKey({Scale::Tonic(0), false, 1.0f});
+            rest->chooseKey({Scale::Tonic(0), Scale::ScaleType::IonianOrMajor, 1.0f});
             expectEquals(triad->getTuning().key.getName(), String("C major"));
             expect(triad->getTuning().keyChosen);
             triad->clearTuningChoice();

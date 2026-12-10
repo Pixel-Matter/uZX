@@ -146,9 +146,9 @@ public:
 
         beginTest("It plays a change of the project tuning, and its undo and redo");
         {
-            setProject({BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, false});
+            setProject({BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, Scale::ScaleType::IonianOrMajor});
             expectEquals(a4Period(), 257);  // 1773400 / 16 / 432
-            setProject({BuiltinTuningType::CustomPT_0_PT, 432.0, Scale::Tonic::C, false});
+            setProject({BuiltinTuningType::CustomPT_0_PT, 432.0, Scale::Tonic::C, Scale::ScaleType::IonianOrMajor});
             expectEquals(a4Period(), 231);  // the table's own period
             expectEquals(converter.getTuningSystem().getClockFrequency(), 1625000.0);
             undo.undo();
@@ -181,7 +181,7 @@ public:
         {
             converter.staticParams.useProjectTuning.setStoredValue(false);
             expectEquals(a4Period(), 252, "the preset: equal temperament at 440 Hz");
-            setProject({BuiltinTuningType::CustomPT_0_PT, 440.0, Scale::Tonic::C, false});
+            setProject({BuiltinTuningType::CustomPT_0_PT, 440.0, Scale::Tonic::C, Scale::ScaleType::IonianOrMajor});
             expectEquals(a4Period(), 252);
             converter.staticParams.tuningTable.setStoredValue(BuiltinTuningType::CustomPT_2_ASM);
             expectEquals(a4Period(), 249);

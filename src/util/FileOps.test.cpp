@@ -136,7 +136,7 @@ public:
                 auto edit = tracktion::loadEditFromFile(engine, file);
                 EditFileOps::convertOlderEditFormat(*edit);
                 EditFileOps::stampEditFormatVersion(*edit);
-                Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, false});
+                Helpers::setProjectTuning(*edit, {BuiltinTuningType::EqualTemperament, 432.0, Scale::Tonic::C, Scale::ScaleType::IonianOrMajor});
                 auto* plugin =
                     tracktion::getAudioTracks(*edit)[0]->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
                 expect(plugin != nullptr);

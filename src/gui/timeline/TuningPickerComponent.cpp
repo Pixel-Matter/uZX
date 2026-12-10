@@ -5,6 +5,7 @@
 
 #include "../../controllers/MainCommands.h"
 #include "../../models/Ids.h"
+#include "../common/KeyMenu.h"
 #include "../common/LookAndFeel.h"
 #include "../common/Utilities.h"
 
@@ -93,6 +94,12 @@ TuningPickerComponent::TuningPickerComponent(PsgClip& clip)
         if (c != nullptr && selected > 0 && selected <= static_cast<int>(listedKeys_.size()))
             c->chooseKey(listedKeys_[static_cast<size_t>(selected - 1)]);
     };
+    addScaleItems(*scaleBox_.getRootMenu(), {});
+    scaleBox_.setTitle("Scale");
+    scaleBox_.onChange = [this] {
+        if (auto* c = clip_.get(); c != nullptr && c->getTuning().hasKey)
+            c->chooseKey(getKeyForMenuId(scaleBox_.getSelectedId(), c->getTuning().key));
+    };
     detectedButton_.onClick = [this] {
         if (auto* c = clip_.get())
             c->clearTuningChoice();
@@ -109,6 +116,7 @@ TuningPickerComponent::TuningPickerComponent(PsgClip& clip)
 
     for (auto* c : std::initializer_list<Component*>{
              &tableLabel_, &tableBox_, &detectedButton_, &clockLabel_, &clockBox_, &a4Label_, &keyLabel_, &keyBox_,
+             &scaleBox_,
              histogramView_.get(), &tablesButton_})
         addAndMakeVisible(c);
 
@@ -156,7 +164,7 @@ void TuningPickerComponent::close() {
 }
 
 void TuningPickerComponent::resized() {
-    constexpr int labelWidth = 90, buttonWidth = 110;
+    constexpr int labelWidth = 90, buttonWidth = 110, scaleWidth = 170;
     auto area = getLocalBounds().reduced(Space::dialog);
     auto row = area.removeFromTop(Controls::height);
     tableLabel_.setBounds(row.removeFromLeft(labelWidth));
@@ -170,6 +178,7 @@ void TuningPickerComponent::resized() {
     area.removeFromTop(Space::related);
     row = area.removeFromTop(Controls::height);
     keyLabel_.setBounds(row.removeFromLeft(labelWidth));
+    scaleBox_.setBounds(row.removeFromRight(scaleWidth));
     keyBox_.setBounds(row.reduced(Space::tight, 0));
 
     // The histogram, then the way to the tables themselves under it
@@ -268,16 +277,22 @@ void TuningPickerComponent::refresh() {
     const bool sameRanking =
         listedKeys_.size() == tuning.keys.size()
         && std::equal(listedKeys_.begin(), listedKeys_.end(), tuning.keys.begin(), [](const auto& a, const auto& b) {
-               return a.tonic == b.tonic && a.minor == b.minor;
+               return a.isSameKey(b);
            });
     if (!sameRanking)
         rebuildKeyList(tuning.keys);
+    // The keys listed are the detected ones, major and minor; a key in another scale is named in their place
+    keyBox_.setSelectedId(0, dontSendNotification);
     for (size_t i = 0; i < listedKeys_.size(); ++i)
-        if (tuning.hasKey && listedKeys_[i].tonic == tuning.key.tonic && listedKeys_[i].minor == tuning.key.minor)
+        if (tuning.hasKey && listedKeys_[i].isSameKey(tuning.key))
             keyBox_.setSelectedId(static_cast<int>(i) + 1, dontSendNotification);
+    if (tuning.hasKey && keyBox_.getSelectedId() == 0)
+        keyBox_.setText(tuning.key.getName(), dontSendNotification);
+    scaleBox_.setEnabled(tuning.hasKey);
+    scaleBox_.setSelectedId(tuning.hasKey ? getScaleMenuId(tuning.key.scale) : 0, dontSendNotification);
 
     detectedButton_.setEnabled(tuning.tableChosen || tuning.keyChosen);
-    const Scale scale(tuning.key.getScaleType());
+    const Scale scale(tuning.key.scale);
     const int tonic = tuning.hasKey ? static_cast<int>(tuning.key.tonic) : -1;
     std::array<bool, 12> inKey{};
     for (int pc = 0; pc < 12 && tonic >= 0; ++pc)

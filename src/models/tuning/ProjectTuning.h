@@ -14,21 +14,21 @@ namespace MoTool {
     play on.
 
     It lives on the edit's root as IDs::projectTuningTable, projectTuningA4, projectKeyTonic and
-    projectKeyMinor; see Helpers::getProjectTuning. */
+    projectKeyScale; see Helpers::getProjectTuning. */
 struct ProjectTuning
 {
     BuiltinTuningType table = BuiltinTuningType::EqualTemperament;
     double a4Frequency = 440.0;            // of a computed tuning; a tracker table has its own periods
     Scale::Tonic tonic = Scale::Tonic::C;  // the key's, and a just intonation's
-    bool minor = false;
+    Scale::ScaleType scale = Scale::ScaleType::IonianOrMajor;  // the key's
 
     /** False for a tracker table, which the A4 does not change. */
     bool usesA4() const { return ! isTrackerTable(table); }
     /** The key in the shape a PSG clip's has. */
-    DetectedKey getKey() const { return {tonic, minor, 1.0f}; }
+    DetectedKey getKey() const { return {tonic, scale, 1.0f}; }
 
     String getLabel() const { return String(table.getShortLabel().data()); }  // "12TET", "PT #2"
-    String getKeyName() const { return getKey().getName(); }                  // "E minor"
+    String getKeyName() const { return getKey().getName(); }                  // "E minor", "D Dorian"
 
     /** The tuning on a chip at this clock. A computed tuning is worked out for the clock, at the A4 and,
         for a just intonation, on the key's tonic; a tracker table is its own periods at any clock. */

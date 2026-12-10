@@ -46,6 +46,7 @@ private:
     ComboBox clockBox_;
     ComboBox tableBox_;
     ComboBox keyBox_;
+    ComboBox scaleBox_;  // the key's scale: any of Scale's, where detection tells major from minor only
     TextButton detectedButton_{"Use detected"};
     TextButton tablesButton_{"Tuning Tables..."};  // the tables themselves, in their own window
     std::unique_ptr<HistogramView> histogramView_;

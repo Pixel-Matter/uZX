@@ -83,6 +83,7 @@ set(GUI_SOURCES
     controllers/RememberedStereo.cpp
 
     # gui/nodes/GraphEditorPanel.cpp
+    gui/common/KeyMenu.cpp
     gui/common/Transport.cpp
     gui/main/AboutDialog.cpp
     gui/main/UpdateDialog.cpp
@@ -209,6 +210,7 @@ set(TEST_SOURCES
     gui/common/ParamBindings.test.cpp
     gui/common/LookAndFeel.test.cpp
     gui/common/Icons.test.cpp
+    gui/common/KeyMenu.test.cpp
     gui/common/Transport.test.cpp
     gui/common/LevelMeter.test.cpp
 )

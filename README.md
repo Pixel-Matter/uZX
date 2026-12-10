@@ -27,6 +27,8 @@
 
 ![μZX Player](docs/uzx-player.gif)
 
+[uZX Sessions](https://www.youtube.com/@uZX-Sessions) on YouTube collects music visualizations made with μZX Player. Watch a few to see what it shows before you download it.
+
 ## What it plays
 
 - PSG register dumps (`.psg`), and Turbo Sound sets of two or three files as one tune
@@ -54,11 +56,9 @@ Each tune keeps its changes: open it again and they are back. **File → Save** 
 
 ## Download
 
-Take the newest [Player release](https://github.com/Pixel-Matter/uZX/releases?q=player-v&expanded=true), tagged `player-v…`, and download `uZXPlayer-<version>-macOS.dmg`. Windows (`-windows-x64.zip`) and Linux (`-linux-x86_64.tar.gz`) builds are there too, unsigned and less tested; see [Installing on Windows](docs/user-guide.md#installing-on-windows) and [on Linux](docs/user-guide.md#installing-on-linux).
+Take the newest [Player release](https://github.com/Pixel-Matter/uZX/releases?q=player-v&expanded=true), tagged `player-v…`, and download `uZXPlayer-<version>-macOS.dmg`. Open it and drag the app to **Applications**; the first launch needs **Open Anyway** in System Settings → Privacy & Security, because the app isn't notarized by Apple. Windows (`-windows-x64.zip`) and Linux (`-linux-x86_64.tar.gz`) builds are there too, unsigned and less tested.
 
-### macOS setup
-
-Open the `.dmg` and drag the app to **Applications**. The app isn't notarized by Apple, so the first launch needs **Open Anyway** in System Settings → Privacy & Security; see [Installing on macOS](docs/user-guide.md#installing-on-macos).
+[Installation](docs/installation.md) has the system requirements, step-by-step setup for each system, FFmpeg for video export, and updating.
 
 ### Tunes at 100 or 200 Hz
 
@@ -91,6 +91,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed build instructions, prerequi
 
 ## Documentation
 
+- [Installation](docs/installation.md): system requirements, setup on macOS, Windows and Linux, FFmpeg, updating
 - [User Guide](docs/user-guide.md): everything in the Player, with all shortcuts; Studio and Tuning too
 - [Roadmap](docs/ROADMAP.md): planned features and release milestones
 - [Design notes](docs/README.md): tuning, PSG timing, parameter binding, and the index of all docs

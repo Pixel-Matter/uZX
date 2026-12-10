@@ -2,6 +2,7 @@
 
 | For | Document | What it is |
 | --- | --- | --- |
+| Users | [installation.md](installation.md) | Downloads, system requirements, installing and updating on each platform, FFmpeg for video export |
 | Users | [user-guide.md](user-guide.md) | Everything a user can see or do in Player, Studio and Tuning; the one list of shortcuts |
 | Users | [psg-visualization.md](psg-visualization.md) | How to read the notes view of a PSG clip, with generated reference sheets |
 | Planning | [ROADMAP.md](ROADMAP.md) | Open work by milestone, highest priority first |

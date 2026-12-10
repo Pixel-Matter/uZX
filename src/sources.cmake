@@ -10,6 +10,7 @@ set(SHARED_SOURCES
     formats/psg/TurboSound.cpp
 
     formats/tracker/TrackerModule.cpp
+    formats/zxart/ZxArtName.cpp
     formats/taym/TaymFile.cpp
     formats/tuning/TuningCsv.cpp
 
@@ -145,6 +146,7 @@ set(TEST_SOURCES
     formats/psg/TurboSound.test.cpp
 
     formats/tracker/TrackerModule.test.cpp
+    formats/zxart/ZxArtName.test.cpp
     formats/taym/TaymFile.test.cpp
     formats/tuning/TuningCsv.test.cpp
 

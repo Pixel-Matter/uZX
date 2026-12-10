@@ -3,6 +3,7 @@
 #include "../formats/psg/TurboSound.h"
 #include "../formats/taym/TaymFile.h"
 #include "../formats/tracker/TrackerModule.h"
+#include "../formats/zxart/ZxArtName.h"
 #include "../models/EditUtilities.h"
 #include "../models/PsgClip.h"
 #include "../models/PsgTempoDetector.h"
@@ -206,6 +207,12 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
 
         auto& tune = tunes.emplace_back(std::move(*read));
         const auto name = tune.metadata.getValue("title", f.getFileNameWithoutExtension());
+        // What the file's zxart name adds to what the tune says of itself, such as its year and party;
+        // after the track's name above, which stays the tune's own title or the file's name
+        const auto named = uZX::readZxArtName(f.getFileNameWithoutExtension());
+        for (const auto& key : named.getAllKeys())
+            if (! tune.metadata.containsKey(key))
+                tune.metadata.set(key, named[key]);
         for (size_t i = 0; i < tune.chips.size(); ++i) {
             const auto& tuneChip = tune.chips[i];
             auto& data = tune.chips[i].psg;

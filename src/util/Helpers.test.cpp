@@ -187,6 +187,17 @@ public:
             expectEquals(ProjectMetadata::get(*withClips).size(), 0, "a PSG file says nothing, and then it had clips");
         }
 
+        beginTest("A file's zxart name fills in what its tune leaves out");
+        {
+            const auto file = File(UZX_FIXTURES_DIR).getChildFile("modules/nq - Frontiers (2016).pt3");
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            Helpers::importPsgFiles(*edit, {file});
+            const auto metadata = ProjectMetadata::get(*edit);
+            expectEquals(metadata["date"], String("2016"), "the year from the name");
+            expect(metadata["artist"].isNotEmpty() && metadata["artist"] != "nq",
+                   "the author the module states, not the name's: " + metadata["artist"]);
+        }
+
         beginTest("One undo takes the import out of the edit, and nothing else");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);

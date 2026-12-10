@@ -58,7 +58,7 @@ A `.uzx` project you open takes your changes in the same way, written to the fil
 
 **File → Project Info...** holds what the project says of itself: a field each for its title, author and year, the party, compo and place of its release, as on [zxart.ee](https://zxart.ee), its album, genre, tracker, platform and description, and under **Other** any pairs of your own, a `key=value` line each, such as `group=Skrju`. A key is lowercase letters, digits and `_`; μZX makes anything else you type into one, so `Ripped by` becomes `ripped_by`. **OK** saves them with the project, as one step you can undo.
 
-A tune opened into a project with no clips, as every tune the Player opens is, fills in what it states and the project leaves empty: a tracker module's title, author and tracker, such as `ProTracker 3.5`, and its platform; a TAYM's title, author, tracker, system and comment. **File → Render Video...** tags the video with them.
+A tune opened into a project with no clips, as every tune the Player opens is, fills in what it states and the project leaves empty: a tracker module's title, author and tracker, such as `ProTracker 3.5`, and its platform; a TAYM's title, author, tracker, system and comment. A file named as [zxart.ee](https://zxart.ee) names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out, such as the year, party and place of `nq - Frontiers (2016) (ZX Enhanced compo 2016, 2).pt3`. Underscores in the name count as spaces, a track number in front such as `04_` is skipped, a year before 1978 or after this one is taken as part of the title, and other bracketed words stay in the title, as in `Jam (main theme)`. **File → Render Video...** tags the video with them.
 
 ### Transport Bar
 

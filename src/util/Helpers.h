@@ -38,7 +38,8 @@ uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track);
     module's note table, when uZX has it, is chosen for the tune, its rows set the tempo
     grid, and a loop that goes back past its start sets the loop range, from there to the end of
     the clip. Into a project with no clips, the tunes bring their title, author and the like (see
-    ProjectMetadata::fillEmpty). Returns the clips added. */
+    ProjectMetadata::fillEmpty), and the files' zxart names what the tunes leave out (see
+    uZX::readZxArtName). Returns the clips added. */
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start = {},
                                te::AudioTrack* firstTrack = nullptr);
 

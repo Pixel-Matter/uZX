@@ -12,25 +12,11 @@ The screenshots show the macOS build using the [Guide demo project](../tests/fix
 | **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player and Studio |
 | **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. An early prototype, not ready for testing yet |
 
-### Installing on macOS
-
-1. Download the `.dmg` from [Releases](https://github.com/Pixel-Matter/uZX/releases), open it and drag the app to **Applications**.
-2. Open the app. macOS says it can't verify the app, because it isn't notarized by Apple. Click **Done**.
-3. In **System Settings → Privacy & Security**, click **Open Anyway** beside the app's name, then **Open Anyway** again and enter your password.
-
-Later launches open the app directly.
-
-### Installing on Windows
-
-Unzip the `.zip` and run the `.exe` in it, such as `μZX Player.exe`; it needs no installer. The app isn't signed, so SmartScreen says **Windows protected your PC** the first time: click **More info**, then **Run anyway**. Later launches open the app directly.
-
-### Installing on Linux
-
-Unpack the `.tar.gz` and run `./install.sh` in the folder it makes. It copies the app to `~/.local/bin`, as `uzx-player` or `uzx-studio`, and adds it with its icon to the applications menu; run it again after unpacking a newer release. To try the app without installing it, run `./uzx-player` in the folder.
+To download and install the apps, see [Installation](installation.md): system requirements, the first launch past Gatekeeper or SmartScreen, FFmpeg for video export, and updating.
 
 ### Updating
 
-**Help → Check for Updates...** (on macOS, in the app menu under **About**) asks GitHub for the releases of the app you are in and compares the newest with yours. When there is a newer one, the window links to its release page, where the notes and downloads are; when yours is the latest, it links to the list of all releases. The Player and Studio are released apart, so each looks only for its own. Nothing is downloaded or installed for you, and the app looks only when you ask.
+**Help → Check for Updates...** (on macOS, in the app menu under **About**) looks for a newer release of the app you are in and links to it; see [Updating](installation.md#updating).
 
 ## μZX Player
 
@@ -131,7 +117,7 @@ For a moment after you enter Viz mode or press either key, the top of the screen
 
 - **Show**, **Scopes**, **Colours** and **Decorations** are Viz mode's options, as in **View → Viz Options**: notes and scopes, notes or scopes; the scopes stacked or side by side; Slate or Classic Black and White; the notes' decorations Auto, once a frame is 3 pixels wide, or Always, which keeps them in a video zoomed out to beats or bars. Changing them here changes Viz mode too; in the Player, the view behind the dialog shows each choice.
 - **Zoom** is the timeline zoom of the video: **As on screen**, the zoom of the view you see, or **Frames**, **Groove Rows**, **Beats** or **Bars**, the **View → Zoom** levels, which give one frame, beat or bar 16 pixels of the **Render** size, and a row 32, using the tempo and meter at the start of the tune.
-- **ffmpeg** encodes the video. μZX looks for it on the `PATH`, and on macOS and Linux in `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin` too. If it isn't found, install it: `brew install ffmpeg` on macOS; `winget install Gyan.FFmpeg` on Windows, then start μZX again, as it reads the `PATH` when it starts; `sudo apt install ffmpeg` on Debian or Ubuntu. Or download it from [ffmpeg.org](https://ffmpeg.org/download.html), or click **Choose...** to point to it.
+- **ffmpeg** encodes the video. μZX finds it on the `PATH` and in the usual install folders; if it isn't found, install it as in [Installing FFmpeg](installation.md#installing-ffmpeg-for-video-export), or click **Choose...** to point to it.
 - **Render** is the size the frames are drawn at, from 1280 × 720 to 3840 × 2160: the notes, scopes and labels are laid out as in a window that size. **Output** scales the frames up by a whole number, up to 8K, each drawn pixel becoming a sharp square block: 1280 × 720 at ×3 makes a 4K video of a 720p view.
 - **Frame rate**: 60, 50, 48, 30, 25 or 24 fps. At 60 the notes scroll most smoothly on most screens.
 - **Video**: H.264 plays everywhere; HEVC (H.265) and AV1 make smaller files, for 4K and 8K. **Quality** is High, Very high or Near lossless. A codec your ffmpeg can't encode is greyed out.
@@ -494,12 +480,13 @@ When play starts, lands or resumes inside a timer effect, the effect plays from 
 
 - **No sound.** An **Audio Problem** message says what is wrong with the audio device: none is selected, it could not be opened, it isn't running, or it runs at a sample rate under 44.1 kHz. Click **Open Audio Settings**, or open them later with `Cmd+,` (**Settings → Audio Settings...**; on macOS, **Settings...** in the app menu), and pick an output device at 44.1 kHz or more. If the device works and you still hear nothing, look at the level meters: no output there means the master volume knob, a chip's **Volume**, or its A, B and C channels, muted in red, are turned down.
 - **Crackles.** The **DSP** bar of the CPU meter near full means the sound engine can't keep up: pick a larger buffer size in the audio settings.
-- **A file doesn't open.** **Can't Open File** means it isn't a PSG file, a TAYM file or a tracker module μZX reads, or it holds no music; `.ay` files, which hold Z80 code, aren't among them. **Can't Open Project** saying a project "was saved by a newer μZX" means this app needs [updating](#updating).
+- **A file doesn't open.** **Can't Open File** means it isn't a PSG file, a TAYM file or a tracker module μZX reads, or it holds no music; `.ay` files, which hold Z80 code, aren't among them. **Can't Open Project** saying a project "was saved by a newer μZX" means this app needs [updating](installation.md#updating).
 - **A tune plays two or four times too slowly.** It was written for 100 or 200 Hz, which most PSG files don't record: pick its rate under **fps** (see [Opening Files](#opening-files)).
-- **The app doesn't start.** On macOS the first launch needs **Open Anyway** ([Installing on macOS](#installing-on-macos)); on Windows, **More info → Run anyway** ([Installing on Windows](#installing-on-windows)).
+- **The app doesn't start.** On macOS the first launch needs **Open Anyway** ([Installing on macOS](installation.md#installing-on-macos)); on Windows, **More info → Run anyway** ([Installing on Windows](installation.md#installing-on-windows)). Check the [system requirements](installation.md#system-requirements) too.
 
 ## See Also
 
+- [Installation](installation.md): system requirements, installing, FFmpeg and updating
 - [ROADMAP.md](ROADMAP.md): planned features and release milestones
 - [Tuning systems](design/tuning.md): background on tuning theory used in μZX Tuning
 - [Vision](motool/vision.md): long-term project vision

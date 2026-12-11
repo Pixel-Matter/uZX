@@ -12,7 +12,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **File → Project Info...** holds a project's title, author, year, party, compo, place, album, genre, tracker, platform and description, and any `key=value` pairs of your own. A tracker module or [TAYM](https://github.com/ruguevara/taym) opened into a project with no clips fills in what it states, such as a PT3's author and the tracker it was made in, and a file named as zxart.ee names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out. **Render Video** tags the video with them
 
 ### Opening files
-- Player: **File → Open Demo** opens one of three tunes that come with it, listed by format, by Megus, nq and Otomata Labs, so there is something to hear and watch before you find your own. A demo keeps your changes as any tune does
+- Player: **File → Open Demo** opens one of eight tunes that come with it, by permission of their authors, listed by format, so there is something to hear and watch before you find your own. A demo keeps your changes as any tune does
 
 ### Notes view
 - The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning table when they agree, else of the project's tuning

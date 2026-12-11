@@ -75,15 +75,31 @@ public:
             s.codec = Settings::Codec::hevc;
             s.audio = Settings::Audio::alac;
             const auto dest = temp.getChildFile("out.mp4");
-            auto args = muxArgs(s, temp.getChildFile("v.mp4"), temp.getChildFile("a.wav"), dest);
+            auto args = muxArgs(s, {}, temp.getChildFile("v.mp4"), temp.getChildFile("a.wav"), dest);
             expect(args.joinIntoString(" ").contains("-c:v copy -tag:v hvc1 -c:a alac -movflags"));
             expectEquals(args[args.size() - 1], dest.getFullPathName());
 
             s.codec = Settings::Codec::h264;
             s.audio = Settings::Audio::aac;
-            args = muxArgs(s, temp.getChildFile("v.mp4"), temp.getChildFile("a.wav"), dest);
+            args = muxArgs(s, {}, temp.getChildFile("v.mp4"), temp.getChildFile("a.wav"), dest);
             expect(!args.contains("hvc1"));
             expect(args.joinIntoString(" ").contains("-c:a aac -b:a 384k"));
+        }
+
+        beginTest("The video is tagged with the project's metadata, the keys MP4 has no tag for in its description");
+        {
+            juce::StringPairArray metadata;
+            metadata.set("title", "Tune");
+            metadata.set("artist", "Megus");
+            metadata.set("tracker", "ChipNomad");
+            metadata.set("party", "CC 2005");
+            metadata.set("ripped_by", "Me");
+            const auto dest = temp.getChildFile("out.mp4");
+            const auto args = muxArgs({}, metadata, temp.getChildFile("v.mp4"), temp.getChildFile("a.wav"), dest);
+            expect(args.contains("title=Tune") && args.contains("artist=Megus"));
+            expect(args.contains("description=Tracker: ChipNomad\nParty: CC 2005\nripped_by: Me"), "labelled by their fields");
+            expectEquals(args[args.indexOf("title=Tune") - 1], juce::String("-metadata"));
+            expectEquals(args[args.size() - 1], dest.getFullPathName());
         }
 
         beginTest("Encoders are read from ffmpeg's list, not from its legend");

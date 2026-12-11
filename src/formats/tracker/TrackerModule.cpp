@@ -54,7 +54,11 @@ std::optional<TrackerModule> readTrackerModule(const juce::MemoryBlock& bytes) {
             chip.frames.push_back(frame);
         }
     }
-    module.title = juce::String::fromUTF8(tune->Title.data(), (int) tune->Title.size()).trim();
+    for (const auto& [key, text] : {std::pair {"title", &tune->Title}, {"artist", &tune->Author},
+                                    {"tracker", &tune->Program}, {"date", &tune->Date},
+                                    {"comment", &tune->Comment}, {"platform", &tune->Platform}})
+        if (const auto value = juce::String::fromUTF8(text->data(), (int) text->size()).trim(); value.isNotEmpty())
+            module.metadata.set(key, value);
     module.table = presetFor(tune->NoteTable);
     module.rowStarts = tune->RowStarts;
     module.patternStarts = tune->PatternStarts;

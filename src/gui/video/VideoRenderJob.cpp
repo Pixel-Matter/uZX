@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "../../models/ProjectMetadata.h"
 #include "../../plugins/uZX/scope/ScopePluginUI.h"
 #include "../main/PlayerDocument.h"
 
@@ -23,6 +24,7 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
                                const juce::File& program,
                                const juce::File& dest)
     : ThreadPoolJobWithProgress("Rendering video"), edit(e), settings(s), ffmpeg(program),
+      metadata(ProjectMetadata::get(e)),
       sections(Video::playedSections(e.getLength().inSeconds(),
                                      {e.getTransport().getLoopRange().getStart().inSeconds(),
                                       e.getTransport().getLoopRange().getEnd().inSeconds()},
@@ -196,7 +198,7 @@ void VideoRenderJob::finishEncoding() {
 
     if (encoder.getExitCode() != 0)
         error = "ffmpeg could not encode the video." + ffmpegErrors();
-    else if (!muxer.start(ffmpegCommand(Video::muxArgs(settings, video.getFile(), sound.getFile(), output.getFile())),
+    else if (!muxer.start(ffmpegCommand(Video::muxArgs(settings, metadata, video.getFile(), sound.getFile(), output.getFile())),
                           log.getFile()))
         error = "Could not start ffmpeg at " + ffmpeg.getFullPathName() + ".";
     else

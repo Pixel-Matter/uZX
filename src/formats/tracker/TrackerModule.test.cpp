@@ -43,13 +43,28 @@ public:
                 expect(module.has_value(), String(expected.file) + " reads as a module");
                 if (! module)
                     continue;
-                expectEquals(module->title, String(expected.title), expected.file);
+                expectEquals(module->metadata["title"], String(expected.title), expected.file);
                 expect(module->table.has_value() == expected.table.has_value(), String(expected.file) + ": table");
                 if (module->table && expected.table)
                     expectEquals(String(module->table->getLabel().data()),
                                  String(BuiltinTuningType(*expected.table).getLabel().data()), expected.file);
                 expectRows(module->rowStarts, expected.rowFrames, expected.file);
             }
+        }
+
+        beginTest("A module names its author, tracker and platform when it states them");
+        {
+            const auto module = readTrackerModule(load("hypergy.pt3"));
+            expect(module.has_value());
+            if (module) {
+                expectEquals(module->metadata["artist"], String("karbo"));
+                expectEquals(module->metadata["tracker"], String("ProTracker 3.5"));
+                expectEquals(module->metadata["platform"], String("ZX Spectrum"));
+            }
+            if (const auto vortex = readTrackerModule(load(";-).pt3")))
+                expectEquals(vortex->metadata["tracker"], String("Vortex Tracker II 1.0 module"), "no colon");
+            if (const auto stc = readTrackerModule(load("Agent-X_-_Film_Music_002.stc")))
+                expect(! stc->metadata.containsKey("artist"), "an STC has no author");
         }
 
         beginTest("A Turbo Sound pair plays both chips for the first module's length");
@@ -72,7 +87,7 @@ public:
                 expectSameFrames({chips[1].psg.frames.begin(), chips[1].psg.frames.begin() + overlap}, secondAlone,
                                  "chip 2 until its own loop");
                 expect(module->rowStarts == alone->rowStarts, "the first module's rows");
-                expectEquals(module->title, String("hypergy #2/:-)"), "both titles, as they differ");
+                expectEquals(module->metadata["title"], String("hypergy #2/:-)"), "both titles, as they differ");
                 expect(module->table.has_value(), "both on PT #2: one table");
             }
         }
@@ -86,7 +101,9 @@ public:
             if (module) {
                 expectWithinAbsoluteError(module->chips[0].psg.getFrameRate(), 50.0, 1e-9, "no IntFreq: 50 Hz");
                 expect(! module->chips[0].clock.has_value(), "no ChipFreq");
-                expectEquals(module->title, String("little girl with big yellow bow"), "one title, as they are the same");
+                expectEquals(module->metadata["title"], String("little girl with big yellow bow"), "one title, as they are the same");
+                expectEquals(module->metadata["artist"], String("karbofos [Drink Lover's] 2k6"),
+                             "the second module's empty author adds nothing");
                 // PlayOrder=0,1,0,13,L2,...: patterns of 64, 64, 64 and 62 rows come before the loop
                 expect(module->rowStarts.size() > 254, "rows past the loop start");
                 if (module->rowStarts.size() > 254) {

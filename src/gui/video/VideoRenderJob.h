@@ -19,7 +19,7 @@ class PlayerDocumentComponent;
     Renders an edit to a video file. Plays the edit offline one video frame of sound at a time and draws
     each frame as the Player's Viz mode shows it, at the zoom on screen; ffmpeg encodes the frames as they
     come, then adds the sound. With loops, the sound of each played section (see Video::playedSections)
-    renders on its own, and the sections are joined before ffmpeg adds them. Create and delete on the
+    renders on its own, and Video::joinSounds joins them before ffmpeg adds them. Create and delete on the
     message thread; run with UIBehaviour::runTaskWithProgressBar.
 */
 class VideoRenderJob : public tracktion::ThreadPoolJobWithProgress,
@@ -38,6 +38,12 @@ public:
     /** Once finished: why it failed; empty if it was written or cancelled. */
     juce::String getError() const { return error; }
 
+    /** The stretches of the timeline a render plays: Video::playedSections of the edit's loop range. */
+    static juce::Array<juce::Range<double>> playedSections(tracktion::Edit&, int loops);
+    /** How a render's sound is rendered, but for its time and file: every track, without the master volume,
+        as floats at Video::Settings::sampleRate, for Video::joinSounds. */
+    static tracktion::Renderer::Parameters soundParameters(tracktion::Edit&);
+
 private:
     enum class Stage
     {
@@ -51,8 +57,6 @@ private:
     void setStage(Stage, const juce::String& name);
     /** On the message thread: starts rendering the current section's sound, into a file of its own. */
     bool startSection();
-    /** Writes the sections' sound one after another into the sound file. */
-    bool joinSections();
     void renderFrames();
     void finishEncoding();
     void finishMuxing();

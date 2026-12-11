@@ -70,6 +70,16 @@ Most `.psg` files don't record the frame rate they were written for, so μZX ope
 
 The rate stays: the Player keeps it for that tune and brings it back when you open the tune again, and a `.uzx` project keeps it too. See [Opening Files](docs/user-guide.md#opening-files) in the User Guide.
 
+### Batch rendering
+
+The Player renders files and folders to WAV or video from the command line, with no window:
+
+```bash
+"/Applications/μZX Player.app/Contents/MacOS/μZX Player" --render-wav --render-video --loops 1 --turbo-sound --out ~/Renders ~/Tunes
+```
+
+`--render-wav` and `--render-video` choose the outputs; `--loops <n>` plays the loop range n more times where looping is on; `--turbo-sound` mixes a Turbo Sound tune's chip files into one file; `--out <folder>` sets where they go, beside each source otherwise. Video uses the settings Render Video last used. See [Rendering from the Command Line](docs/user-guide.md#rendering-from-the-command-line).
+
 ## μZX Studio
 
 The Player is the first app of a larger project. **μZX Studio**, the long-term main product, is an editor for writing AY music: a timeline of tracks and clips, MIDI played through chip instruments and effects into the emulated chip, tuning systems, and multiple chips. It is an early prototype of the core and the UI, not ready for testing yet; its `v…` releases are development snapshots.

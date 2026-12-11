@@ -2,6 +2,7 @@
 #include "TuningController.h"
 #include "PlayerController.h"
 #include "MainController.h"
+#include "BatchRender.h"
 #include "../version.h"
 
 namespace MoTool {
@@ -42,6 +43,8 @@ bool MoToolApp::hasMidiControl() {
 }
 
 bool MoToolApp::moreThanOneInstanceAllowed()  {
+    if (BatchRender::isRequested(getCommandLineParameterArray()))
+        return true;  // renders beside a running app, rather than handing it the files
    #if JUCE_LINUX
     // ponytail: JUCE can't hand a file to the running Player on Linux (MessageManager::broadcastMessage is
     // a TODO there), so the file wouldn't open at all; each launch runs on its own instead. A socket or a
@@ -53,6 +56,18 @@ bool MoToolApp::moreThanOneInstanceAllowed()  {
 }
 
 void MoToolApp::initialise(const String& commandLineParameters) {
+    if (BatchRender::isRequested(getCommandLineParameterArray())) {
+       #if JUCE_MAC
+        Process::setDockIconVisible(false);
+       #endif
+        // ponytail: on Windows the app has no console, so prints nothing; the exit code still tells
+        MessageManager::callAsync([this] {
+            setApplicationReturnValue(BatchRender::run(getCommandLineParameterArray(), getApplicationName()));
+            quit();
+        });
+        return;
+    }
+
     // Not in the constructor: a second launch that hands its files to the running Player never gets here,
     // so it doesn't start an engine, or load and save the startup edit, only to quit
     appController_ = std::make_unique<AppController>();
@@ -76,7 +91,8 @@ void MoToolApp::initialise(const String& commandLineParameters) {
 }
 
 void MoToolApp::anotherInstanceStarted(const String& commandLine) {
-    if (target_ != Target::uZXTuning && commandLine.isNotEmpty()) {
+    // A batch render has no controllers; macOS hands it the files it renders, as files to open
+    if (appController_ != nullptr && target_ != Target::uZXTuning && commandLine.isNotEmpty()) {
         getActiveController().handleOpenCommandLine(commandLine);
         getActiveController().bringWindowToFront();
     }

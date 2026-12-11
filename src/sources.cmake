@@ -80,6 +80,7 @@ set(GUI_SOURCES
     controllers/TuningController.cpp
     controllers/PlayerController.cpp
     controllers/App.cpp
+    controllers/BatchRender.cpp
     controllers/EditState.cpp
     controllers/PlayheadClock.cpp
     controllers/RememberedStereo.cpp

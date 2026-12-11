@@ -25,6 +25,10 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Transport and timeline
 - The playhead snaps to single frames while you hold `Cmd`, as loop edges do, when you click or scrub; with **Snap Playhead to Grid** off it lands on the nearest frame rather than between two
 
+### Rendering
+- The Player renders from the command line, with no window: `--render-wav`, `--render-video` or both, `--out <folder>`, then tunes, projects or folders, to batch-render a whole folder from a script. Video uses the settings Render Video last used
+- `--loops <n>` plays the loop range n more times in what has looping on, and plays the rest once; `--turbo-sound` mixes the chip files of a Turbo Sound tune into one WAV or video
+
 ### Tracker modules and TAYM
 - Fixed: a Vortex Tracker Turbo Sound module whose second chip has no title or author no longer adds a `/` to the first chip's
 

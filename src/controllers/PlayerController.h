@@ -30,6 +30,10 @@ public:
     void setVizMode(bool on);
     bool isVizMode() const noexcept { return vizMode_; }
 
+    /** A new edit of the tune files, each on a track with its chip, at the remembered stereo and the clock
+        its tuning fits; saved as editFile, once saved. Nullptr if none of them imports. */
+    static std::unique_ptr<te::Edit> createTuneEdit(te::Engine&, const Array<File>& files, const File& editFile);
+
 private:
     PropertiesFile& getAppSettings();
     std::unique_ptr<te::Edit> createOrLoadStartupEdit() override;

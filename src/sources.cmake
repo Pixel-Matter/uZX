@@ -12,6 +12,7 @@ set(SHARED_SOURCES
     formats/tracker/TrackerModule.cpp
     formats/zxart/ZxArtName.cpp
     formats/taym/TaymFile.cpp
+    formats/mtc/MtcFile.cpp
     formats/tuning/TuningCsv.cpp
 
     controllers/ParamEndpoint.cpp
@@ -151,6 +152,7 @@ set(TEST_SOURCES
     formats/tracker/TrackerModule.test.cpp
     formats/zxart/ZxArtName.test.cpp
     formats/taym/TaymFile.test.cpp
+    formats/mtc/MtcFile.test.cpp
     formats/tuning/TuningCsv.test.cpp
 
     models/Behavior.test.cpp

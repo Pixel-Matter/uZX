@@ -33,6 +33,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - `--loops <n>` plays the loop range n more times in what has looping on, and plays the rest once; `--turbo-sound` mixes the chip files of a Turbo Sound tune into one WAV or video
 
 ### Tracker modules and TAYM
+- MTC files, zxtune's Multitrack Container, open as one tune, each chip on its own track: zxart.ee keeps Turbo Sound tunes of two or three PSG files or tracker modules this way, as `.mtc` and sometimes `.mct`. The Player is their default app in Finder
 - Fixed: a Vortex Tracker Turbo Sound module whose second chip has no title or author no longer adds a `/` to the first chip's
 
 ### MIDI to PSG

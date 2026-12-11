@@ -1,4 +1,5 @@
 #include "Helpers.h"
+#include "../formats/mtc/MtcFile.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/psg/TurboSound.h"
 #include "../formats/taym/TaymFile.h"
@@ -125,46 +126,51 @@ namespace {
 
 const StringArray psgExtensions {"psg"};  // not .ay: AYEmul files are Z80 code, which needs an emulator to play
 
-/** Reads a PSG file, else a TAYM, else a tracker module; shows an error and returns nothing when the
-    file is none of them or holds no music. A PSG file reads as a module of one chip without a title,
-    table or rows. */
-std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
-    uZX::PsgFile psg(file);
-    if (psg.ensureRead()) {
+/** Reads a tune from its bytes: a PSG, else a TAYM, else an MTC of tunes read as these are, else a tracker
+    module. Empty when the bytes are none of them or hold no music. A PSG reads as a module of one chip without
+    a title, table or rows. */
+std::optional<uZX::TrackerModule> readTune(const MemoryBlock& bytes) {
+    uZX::PsgFile psg {File()};
+    if (psg.readFrom(bytes.getData(), bytes.getSize())) {
         uZX::TrackerModule tune;
         tune.chips.emplace_back().psg = std::move(psg.getData());
         return tune;
     }
+    if (uZX::looksLikeTaym(bytes))
+        return uZX::readTaymModule(bytes);
+    if (uZX::looksLikeMtc(bytes))
+        return uZX::readMtcModule(bytes, readTune);
 
-    // The largest Vortex Tracker text modules are a few hundred KB. A TAYM has a command for every timer
-    // in every frame: a megabyte or two for a long tune.
-    constexpr int64 maxModuleSize = 4 * 1024 * 1024;
-    constexpr int64 maxTaymSize = 64 * 1024 * 1024;
+    // The largest Vortex Tracker text modules are a few hundred KB
+    constexpr size_t maxModuleSize = 4 * 1024 * 1024;
+    if (bytes.getSize() <= maxModuleSize)
+        return uZX::readTrackerModule(bytes);
+    return {};
+}
+
+/** Reads a tune file (see readTune); shows an error and returns nothing when it is none uZX opens or holds no
+    music, and a warning when a TAYM opens without some of its timers. */
+std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
+    // A TAYM, the largest, has a command for every timer in every frame: a megabyte or two for a long tune
+    constexpr int64 maxTuneFileSize = 64 * 1024 * 1024;
     MemoryBlock bytes;
-    if (file.getSize() <= maxTaymSize && file.loadFileAsData(bytes)) {
-        if (uZX::looksLikeTaym(bytes)) {
-            if (auto tune = uZX::readTaymModule(bytes)) {
-                const bool unplayable = std::any_of(tune->chips.begin(), tune->chips.end(),
-                                                    [](const auto& chip) { return chip.timers.unplayable; });
-                if (unplayable)
-                    AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-                        "Timer Effects Left Out",
-                        "'" + file.getFileName() + "' has more timers on a chip, or more timer lanes or actions, "
-                        "than can be played here. It opens without those timer effects.",
-                        "OK");
-                return tune;
-            }
-        } else if (bytes.getSize() <= static_cast<size_t>(maxModuleSize)) {
-            if (auto module = uZX::readTrackerModule(bytes))
-                return module;
-        }
+    auto tune = file.getSize() <= maxTuneFileSize && file.loadFileAsData(bytes) ? readTune(bytes) : std::nullopt;
+    if (! tune) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+            "Can't Open File",
+            "'" + file.getFileName() + "' is not a PSG file, a TAYM file, a tracker module or an MTC of those, "
+            "or contains no music.",
+            "OK");
+        return {};
     }
 
-    AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-        "Can't Open File",
-        "'" + file.getFileName() + "' is not a PSG file, a TAYM file or a tracker module, or contains no music.",
-        "OK");
-    return {};
+    if (std::ranges::any_of(tune->chips, [](const auto& chip) { return chip.timers.unplayable; }))
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+            "Timer Effects Left Out",
+            "'" + file.getFileName() + "' has more timers on a chip, or more timer lanes or actions, "
+            "than can be played here. It opens without those timer effects.",
+            "OK");
+    return tune;
 }
 
 }  // namespace
@@ -172,12 +178,14 @@ std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
 bool isTuneFile(const File& file) {
     return file.hasFileExtension(psgExtensions.joinIntoString(";") + ";"
                                  + uZX::getTaymExtensions().joinIntoString(";") + ";"
+                                 + uZX::getMtcExtensions().joinIntoString(";") + ";"
                                  + uZX::getTrackerModuleExtensions().joinIntoString(";"));
 }
 
 String getTuneFileWildcard() {
     StringArray patterns;
-    for (const auto* extensions : {&psgExtensions, &uZX::getTaymExtensions(), &uZX::getTrackerModuleExtensions()})
+    for (const auto* extensions : {&psgExtensions, &uZX::getTaymExtensions(), &uZX::getMtcExtensions(),
+                                   &uZX::getTrackerModuleExtensions()})
         for (const auto& extension : *extensions)
             patterns.add("*." + extension);
     return patterns.joinIntoString(";");

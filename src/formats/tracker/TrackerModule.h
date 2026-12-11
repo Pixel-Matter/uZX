@@ -34,7 +34,9 @@ struct TrackerModule {
         Timers timers;
     };
 
-    std::vector<Chip> chips;     // one per chip (two or three for Turbo Sound), all the same length
+    /** One per chip, two or three for Turbo Sound: all the same length, but for an MTC's, each as long as its
+        track, as the files of a Turbo Sound set are. */
+    std::vector<Chip> chips;
     /** What the tune says of itself, keyed as a project's metadata (ProjectMetadata); only what it states. */
     juce::StringPairArray metadata;
     /** The tracker's note table, when it is one of uZX's presets; else left to detection. */

@@ -42,6 +42,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### MIDI to PSG
 - **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved
 
+### About
+- The greets name the authors of the demo tunes too
+
 ## [player-v0.8.1-alpha] - 2026-12-10
 
 ### Audio devices

@@ -169,7 +169,8 @@ void ScrollerComponent::paint(Graphics& g) {
 }
 
 AboutDialogComponent::AboutDialogComponent()
-    : greets_(String("Greets to diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar")
+    : greets_(String("Greets to diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar, fatalsnipe, EA, Chiyoko,")
+              + " Abstract 64, Natt, Alex Winston, Rei8bit, Otomata Labs"
               + " and all ZX Spectrum musicians and demosceners!") {
     setOpaque(true);
 

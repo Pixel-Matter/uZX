@@ -241,7 +241,8 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
     // A fitted tuning only guesses the clock; a tune that states it was written for that one
     else if (const auto& fit = clips.getFirst()->getTuning().fit; fit && tuneClock)
         clips.getFirst()->chooseFit(atClock(*fit, *tuneClock));
-    PsgTempo::applyToEdit(clips, chips, facts.rowStarts, facts.patternStarts, facts.loopFrame);
+    PsgTempo::applyToEdit(clips, chips,
+                          {.rows = facts.rowStarts, .patterns = facts.patternStarts, .loopFrame = facts.loopFrame});
 
     // A tune that loops plays looping in a project it is all of, from its loop to its end; the frames keep their times
     // through the tempo above. Into a project with other clips only a loop back past its start sets the loop range,

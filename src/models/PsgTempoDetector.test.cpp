@@ -350,7 +350,7 @@ public:
         {
             // A swing as wide as speeds 2 and 6: detection only takes rows up to 2 frames apart.
             auto wide = makeTune(3000, {2, 6}, 4);
-            auto known = PsgTempo::detect({&wide}, rowsOf(3000, {2, 6}));
+            auto known = PsgTempo::detect({&wide}, {.rows = rowsOf(3000, {2, 6})});
             expect(static_cast<bool>(known));
             expect(known->rowFrames == std::vector<int>{2, 6}, rowPattern(known->rowFrames));
             // 4 rows (16 frames) would be 187.5 BPM: 8 rows, 4 whole swing pairs, make the beat.
@@ -361,7 +361,7 @@ public:
             // An 8-row groove (Bad Apple!! by nq) keeps its 8 rows in one beat of 21 frames.
             const std::vector<int> groove {3, 3, 3, 2, 3, 2, 3, 2};
             auto grooved = makeTune(3000, groove, 8);
-            auto eight = PsgTempo::detect({&grooved}, rowsOf(3000, groove));
+            auto eight = PsgTempo::detect({&grooved}, {.rows = rowsOf(3000, groove)});
             expect(eight->rowFrames == groove, rowPattern(eight->rowFrames));
             expectEquals(eight->rowsPerBeat, 8);
             expectEquals(eight->framesPerBeat, 21);
@@ -372,7 +372,7 @@ public:
             auto rows = rowsOf(70, {7});
             for (auto start : rowsOf(3000 - 70, {6}))
                 rows.push_back(70 + start);
-            auto withIntro = PsgTempo::detect({&tune}, rows);
+            auto withIntro = PsgTempo::detect({&tune}, {.rows = rows});
             expect(withIntro->rowFrames == std::vector<int>{6}, "the speed 90% of the rows have");
             expectEquals(withIntro->firstRowFrame, 0);
 
@@ -382,7 +382,7 @@ public:
             for (auto start : rowsOf(960, {5, 5, 3, 3}))
                 afterIntro.push_back(160 + start);
             auto long16 = makeTune(160 + 960, {4}, 4);
-            auto intro = PsgTempo::detect({&long16}, afterIntro);
+            auto intro = PsgTempo::detect({&long16}, {.rows = afterIntro});
             expect(intro->rowFrames == std::vector<int>{5, 5, 3, 3}, rowPattern(intro->rowFrames));
             expectEquals(intro->framesPerBeat, 32);
 
@@ -390,7 +390,7 @@ public:
             // row pattern repeats, but the tune is made of 14-frame rounds.
             const std::vector<int> varied {3, 5, 3, 3, 3, 5, 3, 3, 3, 5, 3, 3, 4, 4, 3, 3};
             auto variedTune = makeTune(2800, {4}, 4);
-            auto variedRows = PsgTempo::detect({&variedTune}, rowsOf(2800, varied));
+            auto variedRows = PsgTempo::detect({&variedTune}, {.rows = rowsOf(2800, varied)});
             expect(variedRows->rowFrames == std::vector<int>{3, 5, 3, 3}, rowPattern(variedRows->rowFrames));
             expectEquals(variedRows->framesPerBeat, 28);
 
@@ -399,13 +399,13 @@ public:
             for (auto start : rowsOf(1350, {9}))
                 twoSpeeds.push_back(700 + start);
             auto twoTune = makeTune(700 + 1350, {4}, 4);
-            auto sections = PsgTempo::detect({&twoTune}, twoSpeeds);
+            auto sections = PsgTempo::detect({&twoTune}, {.rows = twoSpeeds});
             expect(sections->rowFrames == std::vector<int>{9}, rowPattern(sections->rowFrames));
 
             // A grid needs no notes once the module gives its rows; one row is no grid.
             auto quiet = makeTune(60, {6}, 4);
-            expect(static_cast<bool>(PsgTempo::detect({&quiet}, rowsOf(60, {6}))));
-            expect(!PsgTempo::detect({&quiet}, {0}), "a single row falls back to detection");
+            expect(static_cast<bool>(PsgTempo::detect({&quiet}, {.rows = rowsOf(60, {6})})));
+            expect(!PsgTempo::detect({&quiet}, {.rows = {0}}), "a single row falls back to detection");
         }
 
         beginTest("A module whose rows follow no pattern: its beat lasts as long as that many rows usually do");
@@ -419,7 +419,7 @@ public:
             for (const auto& round : rounds)
                 rows.insert(rows.end(), round.begin(), round.end());
             auto tune = makeTune(6000, rows, 8);
-            auto result = PsgTempo::detect({&tune}, rowsOf(6000, rows));
+            auto result = PsgTempo::detect({&tune}, {.rows = rowsOf(6000, rows)});
             expect(result.hasValue());
             if (result) {
                 // six or eight rows to the beat, and one of them is the short one
@@ -440,11 +440,11 @@ public:
                     starts.push_back(rows[row]);
                 return starts;
             };
-            auto free = PsgTempo::detect({&tune}, rows);
+            auto free = PsgTempo::detect({&tune}, {.rows = rows});
             expectEquals(free->rowsPerBeat, 6, "by what repeats, without patterns");
-            auto fits = PsgTempo::detect({&tune}, rows, patternsOf(48));
+            auto fits = PsgTempo::detect({&tune}, {.rows = rows, .patterns = patternsOf(48)});
             expectEquals(fits->rowsPerBeat, 6, "48 rows hold 8 beats of 6 rows");
-            auto vetoed = PsgTempo::detect({&tune}, rows, patternsOf(64));
+            auto vetoed = PsgTempo::detect({&tune}, {.rows = rows, .patterns = patternsOf(64)});
             expectEquals(vetoed->rowsPerBeat, 8, "64 rows hold no whole number of 6-row beats");
             expectEquals(vetoed->framesPerBeat, 24);
             expect(vetoed->meterClear && vetoed->beatsPerBar == 4, "8 beats a pattern: bars of 4, not of 3");
@@ -455,7 +455,7 @@ public:
             std::vector<size_t> twelveBeats;
             for (size_t row = 0; row < plainRows.size(); row += 48)
                 twelveBeats.push_back(plainRows[row]);
-            auto either = PsgTempo::detect({&plain}, plainRows, twelveBeats);
+            auto either = PsgTempo::detect({&plain}, {.rows = plainRows, .patterns = twelveBeats});
             expect(! either->meterClear, "an unclear meter is not made clear by patterns both fill");
         }
 
@@ -464,21 +464,21 @@ public:
             // Speed 6, 4 rows to the beat: bars of 96 frames. 2880 frames after frame 120 are 30 bars.
             auto tune = makeTune(3000, {6}, 4);
             const auto rows = rowsOf(3000, {6});
-            const auto looped = PsgTempo::detect({&tune}, rows, {}, size_t {120});
+            const auto looped = PsgTempo::detect({&tune}, {.rows = rows, .loopFrame = 120});
             expect(looped.hasValue());
             if (looped) {
                 expectEquals(looped->framesPerBeat * looped->beatsPerBar, 96);
                 expectEquals(looped->firstRowFrame, 24, "120 is a bar line, so 24 is the first");
                 expect(! looped->silentLeadIn, "the frames before the first bar line sound");
             }
-            const auto partBar = PsgTempo::detect({&tune}, rows, {}, size_t {126});
+            const auto partBar = PsgTempo::detect({&tune}, {.rows = rows, .loopFrame = 126});
             expect(partBar.hasValue() && partBar->firstRowFrame == 0, "a loop of part of a bar places nothing");
-            const auto toStart = PsgTempo::detect({&tune}, rows, {}, size_t {0});
+            const auto toStart = PsgTempo::detect({&tune}, {.rows = rows, .loopFrame = 0});
             expect(toStart.hasValue() && toStart->firstRowFrame == 0, "a loop to the start is the first row");
             std::vector<size_t> patterns;
             for (size_t row = 0; row < rows.size(); row += 32)
                 patterns.push_back(rows[row]);
-            const auto withPatterns = PsgTempo::detect({&tune}, rows, patterns, size_t {120});
+            const auto withPatterns = PsgTempo::detect({&tune}, {.rows = rows, .patterns = patterns, .loopFrame = 120});
             expect(withPatterns.hasValue() && withPatterns->firstRowFrame == 0, "patterns place the bars, not the loop");
         }
 
@@ -490,7 +490,7 @@ public:
             std::vector<size_t> patterns{rows[0]};
             for (size_t row = 4; row < rows.size(); row += 32)
                 patterns.push_back(rows[row]);
-            auto result = PsgTempo::detect({&tune}, rows, patterns);
+            auto result = PsgTempo::detect({&tune}, {.rows = rows, .patterns = patterns});
             expect(result.hasValue());
             if (result) {
                 expectEquals(result->framesPerBeat, 24);
@@ -501,14 +501,14 @@ public:
             std::vector<size_t> plain;
             for (size_t row = 0; row < rows.size(); row += 32)
                 plain.push_back(rows[row]);
-            expectEquals(PsgTempo::detect({&tune}, rows, plain)->firstRowFrame, 0);
+            expectEquals(PsgTempo::detect({&tune}, {.rows = rows, .patterns = plain})->firstRowFrame, 0);
 
             // On import the clip stays on its bar line and starts with rests, so the bar line after the pickup is bar 2
             auto& engine = *tracktion::Engine::getEngines()[0];
             auto edit = Edit::createSingleTrackEdit(engine);
             const auto length = tracktion::TimeDuration::fromSeconds(tune.getLengthSeconds());
             auto clip = PsgClip::insertTo(*getAudioTracks(*edit)[0], tune, {{0_tp, length}, {}}, "pickup");
-            PsgTempo::applyToEdit({clip.get()}, {&tune}, rows, patterns);
+            PsgTempo::applyToEdit({clip.get()}, {&tune}, {.rows = rows, .patterns = patterns});
             expectWithinAbsoluteError(clip->getPosition().getStart().inSeconds(), 0.0, 1.0e-9);
             expectEquals(clip->getLeadInFrames(), 96 - 24);
             expectWithinAbsoluteError(PsgList::getEditTime(*clip, 24).inSeconds(), 96.0 / 50.0, 1.0e-6, "bar 2");
@@ -783,10 +783,10 @@ public:
                 std::vector<const PsgData*> moduleChips;
                 for (const auto& chip : module->chips)
                     moduleChips.push_back(&chip.psg);
-                const auto at50 = PsgTempo::detect(moduleChips, module->rowStarts);
+                const auto at50 = PsgTempo::detect(moduleChips, {.rows = module->rowStarts});
                 for (auto& chip : module->chips)
                     chip.psg.options.frameRate = 100.0;
-                const auto at100 = PsgTempo::detect(moduleChips, module->rowStarts);
+                const auto at100 = PsgTempo::detect(moduleChips, {.rows = module->rowStarts});
                 expect(at50 && at100, "detected at both rates");
                 if (at50 && at100) {
                     expectEquals(at50->framesPerBeat, 32);
@@ -1047,7 +1047,7 @@ public:
             for (const auto& chip : module->chips)
                 chips.push_back(&chip.psg);
             const auto& starts = module->rowStarts;
-            const auto own = PsgTempo::detect(chips, starts, module->patternStarts);
+            const auto own = PsgTempo::detect(chips, {.rows = starts, .patterns = module->patternStarts});
             if (!own)
                 continue;
             const auto playRate = (int) std::max<size_t>(1, chips.front()->options.playRate);

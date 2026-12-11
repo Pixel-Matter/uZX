@@ -934,27 +934,18 @@ juce::Optional<Result> detect(const uZX::PsgData& data) {
     return detect(Chips{&data});
 }
 
-juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips) {
-    return detect(chips, {});
+juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips, const Known& known) {
+    return analyse(chips, known).result;
 }
 
-juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips,
-                              const std::vector<size_t>& knownRows,
-                              const std::vector<size_t>& knownPatterns,
-                              std::optional<size_t> loopFrame) {
-    return analyse(chips, knownRows, knownPatterns, loopFrame).result;
-}
-
-Analysis analyse(const std::vector<const uZX::PsgData*>& chips,
-                 const std::vector<size_t>& knownRows,
-                 const std::vector<size_t>& knownPatterns,
-                 std::optional<size_t> loopFrame) {
+Analysis analyse(const std::vector<const uZX::PsgData*>& chips, const Known& known) {
     using RowsFrom = Analysis::RowsFrom;
     Analysis analysis;
     if (chips.empty())
         return analysis;
+    const auto& knownRows = known.rows;
     const bool rowsKnown = knownRows.size() > 1;
-    const Patterns patterns(knownRows, rowsKnown ? knownPatterns : std::vector<size_t>{});
+    const Patterns patterns(knownRows, rowsKnown ? known.patterns : std::vector<size_t>{});
     analysis.noteStarts = summedOverChips(chips, onsetEnergy);
     const auto& noteStarts = analysis.noteStarts;
     const auto& data = *chips.front();  // the chips of one tune share the frame rate
@@ -1061,9 +1052,9 @@ Analysis analyse(const std::vector<const uZX::PsgData*>& chips,
     // A tune with no patterns to place its bars: a loop back past its start that runs whole bars to the end
     // starts a bar, so the loop snaps to bars. A loop of part of a bar says nothing of where they start.
     if (const auto total = data.frames.size();
-        !patterns.known() && loopFrame && *loopFrame > 0 && *loopFrame < total && barFrames > 0
-        && (total - *loopFrame) % barFrames == 0) {
-        leadIn = (int) (*loopFrame % barFrames);
+        !patterns.known() && known.loopFrame && *known.loopFrame > 0 && *known.loopFrame < total && barFrames > 0
+        && (total - *known.loopFrame) % barFrames == 0) {
+        leadIn = (int) (*known.loopFrame % barFrames);
         result.firstRowFrame = leadIn * playRate;
     }
 
@@ -1119,12 +1110,10 @@ void applyTempo(const juce::Array<PsgClip*>& clips, const Result& result) {
 
 void applyToEdit(const juce::Array<PsgClip*>& clips,
                  const std::vector<const uZX::PsgData*>& chips,
-                 const std::vector<size_t>& knownRows,
-                 const std::vector<size_t>& knownPatterns,
-                 std::optional<size_t> loopFrame) {
+                 const Known& known) {
     if (clips.isEmpty() || !areOnlyClipsInEdit(clips))
         return;
-    const auto result = detect(chips, knownRows, knownPatterns, loopFrame);
+    const auto result = detect(chips, known);
     if (!result)
         return;
 

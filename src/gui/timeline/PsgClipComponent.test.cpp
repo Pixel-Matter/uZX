@@ -161,8 +161,14 @@ public:
         }
         auto unmappedTone = withTones(1, 1);
         unmappedTone.frames[0].setTonePeriod(0, 1);
-        expect(equalImages(renderData(unmappedTone, 100, 600), renderData(withTones(0, 1), 100, 600)),
-               "An omitted tone pitch still uses the band ownership fallback");
+        {
+            // Below the top edge, where its arrow is
+            const Rectangle<int> belowArrow {0, 14, 100, 586};
+            const auto omitted = renderData(unmappedTone, 100, 600), toneless = renderData(withTones(0, 1), 100, 600);
+            expect(equalImages(omitted.getClippedImage(belowArrow), toneless.getClippedImage(belowArrow)),
+                   "An omitted tone pitch still uses the band ownership fallback");
+            expect(! equalImages(omitted, toneless), "and is marked by its arrow");
+        }
 
         beginTest("Noise pixels sit outside notes, within three quarters of a note height, and identify enabled channels");
         const auto plainNotes = renderData(withTones(7, 0));
@@ -472,6 +478,24 @@ public:
         for (int y = 280; y < 300; ++y)
             for (int x = 0; x < 100; ++x)
                 expect(noEnvelope.getPixelAt(x, y).isTransparent());
+
+        beginTest("A tone too high to be a note draws an upward arrow at the top in its channel's colour");
+        {
+            const auto hasOutlineAtTop = [&](uZX::PsgData data) {
+                const auto image = renderData(std::move(data));
+                for (int y = 0; y < 14; ++y)
+                    for (int x = 0; x < 100; ++x)
+                        if (image.getPixelAt(x, y) == Colors::PSG::B)
+                            return true;
+                return false;
+            };
+            auto highTone = withTones(2, 0, 2);
+            highTone.frames[0].setTonePeriod(1, 3);
+            expect(hasOutlineAtTop(highTone), "B's tone at period 3, on the envelope");
+            expect(! hasOutlineAtTop(withTones(0, 0, 2)), "no tone, no arrow");
+            highTone.frames[0].setVolumeAndEnvMod(1, 0, false);
+            expect(! hasOutlineAtTop(highTone), "a silent channel has no arrow");
+        }
 
         beginTest("Envelope pitch has its own color while its tone retains the channel color");
         const uZX::PsgData envelopeData {

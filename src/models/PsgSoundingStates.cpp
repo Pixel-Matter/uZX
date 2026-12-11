@@ -60,6 +60,11 @@ void PsgSoundingStates::add(int from, int to, int storedFrame, bool startsFrame,
         const bool onEnvelope = data.getRaw(T(T::EnvelopeIsOnA + ch)) > 0;
         if (envelopeIsLow && onEnvelope)
             state.lowEnvelopeChannels |= static_cast<uint8_t>(1u << ch);
+        const bool audible = onEnvelope || data.getRaw(T(T::VolumeA + ch)) > 0;
+        if (audible && data.getRaw(T(T::ToneIsOnA + ch)) > 0 && data.getRaw(T(T::TonePeriodA + ch)) < hearableMinTonePeriod) {
+            state.highToneChannels |= static_cast<uint8_t>(1u << ch);
+            state.highToneOnEnvelope = state.highToneOnEnvelope || onEnvelope;
+        }
         if (data.getRaw(T(T::NoiseIsOnA + ch)) > 0)
             state.noiseLevels[static_cast<size_t>(ch)] = getPsgVolumeLevel(data.getRaw(T(T::VolumeA + ch)), onEnvelope);
     }

@@ -9,6 +9,7 @@ set(SHARED_SOURCES
 
     formats/psg/TurboSound.cpp
 
+    formats/TuneFile.cpp
     formats/tracker/TrackerModule.cpp
     formats/zxart/ZxArtName.cpp
     formats/taym/TaymFile.cpp

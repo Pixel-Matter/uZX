@@ -1,8 +1,7 @@
 #include "Helpers.h"
-#include "../formats/mtc/MtcFile.h"
+#include "../formats/TuneFile.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/psg/TurboSound.h"
-#include "../formats/taym/TaymFile.h"
 #include "../formats/tracker/TrackerModule.h"
 #include "../formats/zxart/ZxArtName.h"
 #include "../models/EditUtilities.h"
@@ -124,37 +123,13 @@ te::AudioTrack* addAndSelectAudioTrack(te::Edit& edit, te::SelectionManager& sel
 
 namespace {
 
-const StringArray psgExtensions {"psg"};  // not .ay: AYEmul files are Z80 code, which needs an emulator to play
-
-/** Reads a tune from its bytes: a PSG, else a TAYM, else an MTC of tunes read as these are, else a tracker
-    module. Empty when the bytes are none of them or hold no music. A PSG reads as a module of one chip without
-    a title, table or rows. */
-std::optional<uZX::TrackerModule> readTune(const MemoryBlock& bytes) {
-    uZX::PsgFile psg {File()};
-    if (psg.readFrom(bytes.getData(), bytes.getSize())) {
-        uZX::TrackerModule tune;
-        tune.chips.emplace_back().psg = std::move(psg.getData());
-        return tune;
-    }
-    if (uZX::looksLikeTaym(bytes))
-        return uZX::readTaymModule(bytes);
-    if (uZX::looksLikeMtc(bytes))
-        return uZX::readMtcModule(bytes, readTune);
-
-    // The largest Vortex Tracker text modules are a few hundred KB
-    constexpr size_t maxModuleSize = 4 * 1024 * 1024;
-    if (bytes.getSize() <= maxModuleSize)
-        return uZX::readTrackerModule(bytes);
-    return {};
-}
-
-/** Reads a tune file (see readTune); shows an error and returns nothing when it is none uZX opens or holds no
+/** Reads a tune file (see uZX::readTune); shows an error and returns nothing when it is none uZX opens or holds no
     music, and a warning when a TAYM opens without some of its timers. */
 std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
     // A TAYM, the largest, has a command for every timer in every frame: a megabyte or two for a long tune
     constexpr int64 maxTuneFileSize = 64 * 1024 * 1024;
     MemoryBlock bytes;
-    auto tune = file.getSize() <= maxTuneFileSize && file.loadFileAsData(bytes) ? readTune(bytes) : std::nullopt;
+    auto tune = file.getSize() <= maxTuneFileSize && file.loadFileAsData(bytes) ? uZX::readTune(bytes) : std::nullopt;
     if (! tune) {
         AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
             "Can't Open File",
@@ -176,19 +151,11 @@ std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
 }  // namespace
 
 bool isTuneFile(const File& file) {
-    return file.hasFileExtension(psgExtensions.joinIntoString(";") + ";"
-                                 + uZX::getTaymExtensions().joinIntoString(";") + ";"
-                                 + uZX::getMtcExtensions().joinIntoString(";") + ";"
-                                 + uZX::getTrackerModuleExtensions().joinIntoString(";"));
+    return file.hasFileExtension(uZX::getTuneExtensions().joinIntoString(";"));
 }
 
 String getTuneFileWildcard() {
-    StringArray patterns;
-    for (const auto* extensions : {&psgExtensions, &uZX::getTaymExtensions(), &uZX::getMtcExtensions(),
-                                   &uZX::getTrackerModuleExtensions()})
-        for (const auto& extension : *extensions)
-            patterns.add("*." + extension);
-    return patterns.joinIntoString(";");
+    return "*." + uZX::getTuneExtensions().joinIntoString(";*.");
 }
 
 uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {

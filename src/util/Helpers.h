@@ -22,7 +22,7 @@ te::AudioTrack* addAndSelectAudioTrack(te::Edit& edit, te::SelectionManager& sel
 // te::AutomationTrack* addAndSelectAutomationTrack(te::Edit& edit, te::SelectionManager& selectionManager);
 
 /** Whether the file's extension is one of a tune uZX imports: a PSG register dump, a TAYM, an MTC or a
-    tracker module (see uZX::getTrackerModuleExtensions). */
+    tracker module (see uZX::getTuneExtensions). */
 bool isTuneFile(const File& file);
 /** The same extensions as a file chooser wildcard: "*.psg;*.taym;*.pt3;...". */
 String getTuneFileWildcard();

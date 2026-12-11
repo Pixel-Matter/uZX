@@ -9,7 +9,7 @@
 #include "../../models/PsgClip.h"
 #include "../../plugins/uZX/aychip/AYPlugin.h"
 #include "../../util/Helpers.h"
-#include "../psg/PsgFile.h"
+#include "../TuneFile.h"
 
 namespace MoTool::Tests {
 
@@ -50,16 +50,6 @@ juce::MemoryBlock psg(std::initializer_list<uint8> volumes) {
     return out.getMemoryBlock();
 }
 
-/** A track's data read as a PSG. */
-std::optional<TrackerModule> readPsg(const juce::MemoryBlock& bytes) {
-    PsgFile file{juce::File()};
-    if (!file.readFrom(bytes.getData(), bytes.getSize()))
-        return {};
-    TrackerModule tune;
-    tune.chips.emplace_back().psg = std::move(file.getData());
-    return tune;
-}
-
 }  // namespace
 
 class MtcTests : public juce::UnitTest
@@ -81,7 +71,7 @@ public:
         beginTest("An MTC's tracks are the tune's chips, in track order, each as long as its own");
         {
             expect(looksLikeMtc(tune));
-            const auto read = readMtcModule(tune, readPsg);
+            const auto read = readMtcModule(tune, readPsgModule);
             expect(read.has_value());
             if (read) {
                 expectEquals(read->chips.size(), size_t{2});
@@ -100,7 +90,7 @@ public:
 
         beginTest("NAME, AUTH and ANNO are the tune's title, author and description; a PROP is not");
         {
-            const auto read = readMtcModule(tune, readPsg);
+            const auto read = readMtcModule(tune, readPsgModule);
             if (read) {
                 expectEquals(read->metadata["title"], juce::String("Tune"));
                 expectEquals(read->metadata["artist"], juce::String("Someone"));
@@ -116,7 +106,7 @@ public:
             };
             const auto untitled =
                 chunk("MTC1", {chunk("AUTH", {text("Someone")}), track("First", psg({1})), track("Second", psg({2}))});
-            const auto read = readMtcModule(untitled, readPsg);
+            const auto read = readMtcModule(untitled, readPsgModule);
             expect(read.has_value());
             if (read) {
                 expectEquals(read->metadata["title"], juce::String("First"), "the first track's");
@@ -124,14 +114,14 @@ public:
             }
 
             const auto titled = chunk("MTC1", {chunk("NAME", {text("Tune")}), track("First", psg({1}))});
-            if (const auto titledRead = readMtcModule(titled, readPsg))
+            if (const auto titledRead = readMtcModule(titled, readPsgModule))
                 expectEquals(titledRead->metadata["title"], juce::String("Tune"));
         }
 
         beginTest("The first track that states a note table, rows or a loop states them for the tune");
         {
             const auto readWithRows = [](const juce::MemoryBlock& bytes) {
-                auto read = readPsg(bytes);
+                auto read = readPsgModule(bytes);
                 if (read && read->chips.front().psg.frames.size() == 3) {
                     read->table = BuiltinTuningType(BuiltinTuningEnum::CustomPT_2_ASM);
                     read->rowStarts = {0, 2};
@@ -151,7 +141,7 @@ public:
         beginTest("Anything but a well-formed MTC1 with readable tracks is no tune");
         {
             const auto refused = [this](const juce::MemoryBlock& bytes, const juce::String& what) {
-                expect(!readMtcModule(bytes, readPsg).has_value(), what);
+                expect(!readMtcModule(bytes, readPsgModule).has_value(), what);
             };
             const auto withSize = [&](size_t offset, int size) {
                 auto bytes = tune;
@@ -202,7 +192,7 @@ public:
         {
             MtcTrackReader readNested;
             readNested = [&readNested](const juce::MemoryBlock& bytes) {
-                return looksLikeMtc(bytes) ? readMtcModule(bytes, readNested) : readPsg(bytes);
+                return looksLikeMtc(bytes) ? readMtcModule(bytes, readNested) : readPsgModule(bytes);
             };
             expect(readMtcModule(tune, readNested).has_value());
             expect(!readMtcModule(chunk("MTC1", {chunk("TRCK", {chunk("DATA", {tune})})}), readNested).has_value());

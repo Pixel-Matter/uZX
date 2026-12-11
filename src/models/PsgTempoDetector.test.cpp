@@ -9,6 +9,7 @@
 #include "formats/psg/PsgFile.h"
 #include "models/EditUtilities.h"
 #include "models/PsgFrameRetimer.h"
+#include "formats/TuneFile.h"
 #include "formats/mtc/MtcFile.h"
 #include "formats/tracker/TrackerModule.h"
 #include "models/PsgRowEvidence.h"
@@ -726,13 +727,11 @@ public:
             .getChildFile("Abstract 64, Natt, Pator, wbcbz7 - 200% (TS) (2024) (Xenium 2024, 1).mtc")
             .loadFileAsData(mtc);
         std::vector<PsgData> chips;
-        uZX::readMtcModule(mtc, [&chips](const MemoryBlock& track) {
-            PsgFile psg{File()};
-            psg.readFrom(track.getData(), track.getSize());
-            chips.push_back(psg.getData());
-            chips.back().options.frameRate = 50.0;
-            return std::optional<uZX::TrackerModule>(uZX::TrackerModule{});
-        });
+        if (const auto tune = uZX::readMtcModule(mtc, uZX::readPsgModule))
+            for (const auto& chip : tune->chips) {
+                chips.push_back(chip.psg);
+                chips.back().options.frameRate = 50.0;
+            }
         expect(chips.size() == 2 && !chips[0].isEmpty() && !chips[1].isEmpty(), "the demo's two chips read");
         if (chips.size() != 2 || chips[0].isEmpty() || chips[1].isEmpty())
             return;

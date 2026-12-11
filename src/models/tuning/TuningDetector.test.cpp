@@ -252,11 +252,13 @@ public:
             expectWithinAbsoluteError(offGrid, 0.0f, 0.001f);
         }
 
-        beginTest("Corpus fixtures detect the known table and key");
+        // Last: it returns without the corpus. That is local, not in the repository (see UZX_CORPUS_DIR in
+        // src/CMakeLists.txt), so CI and a fresh clone skip it.
+        beginTest("Corpus tunes detect the known table and key");
         {
-            const auto dir = File(UZX_FIXTURES_DIR).getChildFile("psg");
+            const auto dir = File(UZX_CORPUS_DIR).getChildFile("psg");
             if (!dir.isDirectory()) {
-                logMessage("fixtures missing at " + dir.getFullPathName() + ", skipping");
+                logMessage("no local corpus at " + dir.getFullPathName() + ", skipping");
                 return;
             }
             struct Expected
@@ -275,7 +277,7 @@ public:
             };
             for (const auto& e : expected) {
                 const auto files = dir.findChildFiles(File::findFiles, false, String(e.prefix) + "*.psg");
-                expectEquals(files.size(), 1, String("fixture ") + e.prefix);
+                expectEquals(files.size(), 1, String("corpus tune ") + e.prefix);
                 if (files.isEmpty())
                     continue;
                 const auto hist = histogramOfFile(files.getFirst());

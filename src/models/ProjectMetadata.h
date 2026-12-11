@@ -45,6 +45,9 @@ void set(tracktion::Edit&, const juce::StringPairArray&);
 /** Sets each of `pairs` the project has no value for, as part of the current undo step: an opened
     tune's title, author and the like, which the user's own never give way to. */
 void fillEmpty(tracktion::Edit&, const juce::StringPairArray&);
+/** Sets each of `pairs` that `into` has no value for, as the Edit's fillEmpty does: what the first to state a
+    key says stands. Empty values are left out. */
+void fillEmpty(juce::StringPairArray& into, const juce::StringPairArray& pairs);
 
 /** `text` lowercased, with each run of characters other than a-z, 0-9 and _ made one _, and none at
     either end; with a _ in front if it starts with a digit. Empty if nothing is left. */

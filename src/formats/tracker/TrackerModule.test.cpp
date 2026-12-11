@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "TrackerModule.h"
+#include "../../util/TestHelpers.h"
 
 namespace MoTool::uZX {
 
@@ -107,7 +108,7 @@ public:
                 // PlayOrder=0,1,0,13,L2,...: patterns of 64, 64, 64 and 62 rows come before the loop
                 expect(module->rowStarts.size() > 254, "rows past the loop start");
                 if (module->rowStarts.size() > 254) {
-                    expectEquals((int) module->loopFrame, (int) module->rowStarts[254], "loops to its fifth position");
+                    expectEquals((int) module->loopFrame.value_or(0), (int) module->rowStarts[254], "loops to its fifth position");
                     expect(module->patternStarts.size() > 4, "a pattern start for every position played");
                     const size_t firstRows[] = {0, 64, 128, 192, 254};
                     for (size_t k = 0; k < 5 && k < module->patternStarts.size(); ++k)
@@ -129,16 +130,16 @@ public:
             }
         }
 
-        beginTest("A Turbo Sound PT3 written for 200 Hz reads as two chips at 50 Hz: PT3 stores no rate");
+        beginTest("A Turbo Sound PT3 written for the Pentagon reads as two chips at 50 Hz: PT3 stores no rate");
         {
-            // zxart.ee/tune/86777: n1k-o's Frontiers, for a YM at 1.75 MHz and 200 Hz interrupts (Atari)
+            // zxart.ee/tune/86846: n1k-o's Bad Apple!!, for a YM at 1.75 MHz and 48.828 Hz interrupts (Pentagon)
             MemoryBlock bytes;
-            const auto file = File(UZX_FIXTURES_DIR).getChildFile("modules/nq - Frontiers (2016).pt3");
-            expect(file.loadFileAsData(bytes), "missing fixture");
+            const auto file = TestHelpers::demoFile("nq - Bad Apple");
+            expect(file.loadFileAsData(bytes), "missing demo tune");
             const auto module = readTrackerModule(bytes);
             expect(module.has_value() && module->chips.size() == 2, "two chips");
             if (module && module->chips.size() == 2) {
-                expectWithinAbsoluteError(module->chips[0].psg.getFrameRate(), 50.0, 1e-9, "the 200 Hz is not in the file");
+                expectWithinAbsoluteError(module->chips[0].psg.getFrameRate(), 50.0, 1e-9, "its rate is not in the file");
                 expect(! module->chips[0].clock.has_value(), "nor the clock");
             }
         }
@@ -148,6 +149,27 @@ public:
         expect(! readTrackerModule(MemoryBlock("not a tracker module at all", 27)).has_value());
         const uint8 psg[] {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0x07, 0x38};
         expect(! readTrackerModule(MemoryBlock(psg, sizeof(psg))).has_value(), "PSG files have their own reader");
+
+        beginTest("Files of one tune: the first to state a fact states it for the tune, whatever the others state");
+        {
+            TrackerModule rows, looped, facts;
+            rows.rowStarts = {0, 6};
+            rows.metadata.set("title", "First");
+            looped.rowStarts = {0, 3};
+            looped.loopFrame = 12;
+            looped.table = BuiltinTuningType(BuiltinTuningEnum::CustomPT_2_ASM);
+            looped.metadata.set("title", "Second");
+            looped.metadata.set("artist", "Someone");
+            looped.chips.emplace_back();
+            addFacts(facts, rows);
+            addFacts(facts, looped);
+            expect(facts.rowStarts == std::vector<size_t> {0, 6}, "the first file's rows");
+            expect(facts.loopFrame == size_t {12}, "the loop of the second, the first to state one");
+            expect(facts.table.has_value(), "the second's table");
+            expectEquals(facts.metadata["title"], String("First"));
+            expectEquals(facts.metadata["artist"], String("Someone"));
+            expect(facts.chips.empty(), "facts only, not chips");
+        }
     }
 
 private:

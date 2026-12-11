@@ -173,6 +173,15 @@ void PlayerController::handleOpenRecent(int fileIndex) {
     }
 }
 
+void PlayerController::openDemo(const DemoTunes::Tune& tune) {
+    const auto folder = DemoTunes::getFolder(engine_.getPropertyStorage());
+    if (const auto file = DemoTunes::writeFile(tune, folder); file.existsAsFile())
+        handleOpenFiles({file});
+    else
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon, "Can't Open Demo",
+            "'" + tune.fileName + "' could not be written to " + folder.getFullPathName() + ".", "OK");
+}
+
 void PlayerController::handleClearRecentFiles() {
     EditFileOps::clearRecentEdits(engine_.getPropertyStorage());
     MoToolApp::getCommandManager().commandStatusChanged();
@@ -183,13 +192,13 @@ std::unique_ptr<te::Edit> PlayerController::createTuneEdit(te::Engine& engine,
                                                           const File& editFile) {
     // A fresh edit has one empty track for the first file
     auto edit = te::createEmptyEdit(engine, editFile);
-    const auto clips = Helpers::importPsgFiles(*edit, files, {}, te::getAudioTracks(*edit).getFirst());
+    const auto clips =
+        Helpers::importPsgFiles(*edit, files, {}, te::getAudioTracks(*edit).getFirst(), RememberedStereo::apply);
     if (clips.isEmpty())
         return nullptr;
 
     for (auto* clip : clips) {
         auto& chip = Helpers::ensureAYPluginOnTrack(*clip->getAudioTrack());
-        RememberedStereo::apply(chip);
         // A fitted tuning names the machine the tune was written for: the clock its file
         // states (a TAYM's), else a guess, as a PSG stores none. The opened tune plays at
         // that clock; a tracker table leaves the clock as it is: the module's own

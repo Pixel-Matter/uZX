@@ -9,9 +9,11 @@ set(SHARED_SOURCES
 
     formats/psg/TurboSound.cpp
 
+    formats/TuneFile.cpp
     formats/tracker/TrackerModule.cpp
     formats/zxart/ZxArtName.cpp
     formats/taym/TaymFile.cpp
+    formats/mtc/MtcFile.cpp
     formats/tuning/TuningCsv.cpp
 
     controllers/ParamEndpoint.cpp
@@ -62,6 +64,7 @@ set(SHARED_SOURCES
 
 # GUI-specific files
 set(GUI_SOURCES
+    util/DemoTunes.cpp
     util/FileOps.cpp
     util/Helpers.cpp
 
@@ -137,6 +140,7 @@ set(TEST_SOURCES
     util/enumchoice.test.cpp
     util/Oklch.test.cpp
     util/Helpers.test.cpp
+    util/DemoTunes.test.cpp
     util/FileOps.test.cpp
     util/PipedProcess.test.cpp
     util/UpdateCheck.test.cpp
@@ -149,6 +153,7 @@ set(TEST_SOURCES
     formats/tracker/TrackerModule.test.cpp
     formats/zxart/ZxArtName.test.cpp
     formats/taym/TaymFile.test.cpp
+    formats/mtc/MtcFile.test.cpp
     formats/tuning/TuningCsv.test.cpp
 
     models/Behavior.test.cpp

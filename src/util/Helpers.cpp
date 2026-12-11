@@ -1,7 +1,7 @@
 #include "Helpers.h"
+#include "../formats/TuneFile.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/psg/TurboSound.h"
-#include "../formats/taym/TaymFile.h"
 #include "../formats/tracker/TrackerModule.h"
 #include "../formats/zxart/ZxArtName.h"
 #include "../models/EditUtilities.h"
@@ -123,64 +123,39 @@ te::AudioTrack* addAndSelectAudioTrack(te::Edit& edit, te::SelectionManager& sel
 
 namespace {
 
-const StringArray psgExtensions {"psg"};  // not .ay: AYEmul files are Z80 code, which needs an emulator to play
-
-/** Reads a PSG file, else a TAYM, else a tracker module; shows an error and returns nothing when the
-    file is none of them or holds no music. A PSG file reads as a module of one chip without a title,
-    table or rows. */
+/** Reads a tune file (see uZX::readTune); shows an error and returns nothing when it is none uZX opens or holds no
+    music, and a warning when a TAYM opens without some of its timers. */
 std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
-    uZX::PsgFile psg(file);
-    if (psg.ensureRead()) {
-        uZX::TrackerModule tune;
-        tune.chips.emplace_back().psg = std::move(psg.getData());
-        return tune;
-    }
-
-    // The largest Vortex Tracker text modules are a few hundred KB. A TAYM has a command for every timer
-    // in every frame: a megabyte or two for a long tune.
-    constexpr int64 maxModuleSize = 4 * 1024 * 1024;
-    constexpr int64 maxTaymSize = 64 * 1024 * 1024;
+    // A TAYM, the largest, has a command for every timer in every frame: a megabyte or two for a long tune
+    constexpr int64 maxTuneFileSize = 64 * 1024 * 1024;
     MemoryBlock bytes;
-    if (file.getSize() <= maxTaymSize && file.loadFileAsData(bytes)) {
-        if (uZX::looksLikeTaym(bytes)) {
-            if (auto tune = uZX::readTaymModule(bytes)) {
-                const bool unplayable = std::any_of(tune->chips.begin(), tune->chips.end(),
-                                                    [](const auto& chip) { return chip.timers.unplayable; });
-                if (unplayable)
-                    AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-                        "Timer Effects Left Out",
-                        "'" + file.getFileName() + "' has more timers on a chip, or more timer lanes or actions, "
-                        "than can be played here. It opens without those timer effects.",
-                        "OK");
-                return tune;
-            }
-        } else if (bytes.getSize() <= static_cast<size_t>(maxModuleSize)) {
-            if (auto module = uZX::readTrackerModule(bytes))
-                return module;
-        }
+    auto tune = file.getSize() <= maxTuneFileSize && file.loadFileAsData(bytes) ? uZX::readTune(bytes) : std::nullopt;
+    if (! tune) {
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+            "Can't Open File",
+            "'" + file.getFileName() + "' is not a PSG file, a TAYM file, a tracker module or an MTC of those, "
+            "or contains no music.",
+            "OK");
+        return {};
     }
 
-    AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-        "Can't Open File",
-        "'" + file.getFileName() + "' is not a PSG file, a TAYM file or a tracker module, or contains no music.",
-        "OK");
-    return {};
+    if (std::ranges::any_of(tune->chips, [](const auto& chip) { return chip.timers.unplayable; }))
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
+            "Timer Effects Left Out",
+            "'" + file.getFileName() + "' has more timers on a chip, or more timer lanes or actions, "
+            "than can be played here. It opens without those timer effects.",
+            "OK");
+    return tune;
 }
 
 }  // namespace
 
 bool isTuneFile(const File& file) {
-    return file.hasFileExtension(psgExtensions.joinIntoString(";") + ";"
-                                 + uZX::getTaymExtensions().joinIntoString(";") + ";"
-                                 + uZX::getTrackerModuleExtensions().joinIntoString(";"));
+    return file.hasFileExtension(uZX::getTuneExtensions().joinIntoString(";"));
 }
 
 String getTuneFileWildcard() {
-    StringArray patterns;
-    for (const auto* extensions : {&psgExtensions, &uZX::getTaymExtensions(), &uZX::getTrackerModuleExtensions()})
-        for (const auto& extension : *extensions)
-            patterns.add("*." + extension);
-    return patterns.joinIntoString(";");
+    return "*." + uZX::getTuneExtensions().joinIntoString(";*.");
 }
 
 uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
@@ -192,11 +167,13 @@ uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
 }
 
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start,
-                               te::AudioTrack* firstTrack) {
+                               te::AudioTrack* firstTrack,
+                               const std::function<void(uZX::AYChipPlugin&)>& prepareChip) {
     Array<PsgClip*> clips;
     const bool emptyProject =
         std::ranges::all_of(te::getAudioTracks(edit), [](const auto* track) { return track->getClips().isEmpty(); });
     std::list<uZX::TrackerModule> tunes;  // their data, for the tempo detection below
+    uZX::TrackerModule facts;  // what the files say of the one tune they are, the first to state it first
     std::vector<const uZX::PsgData*> chips;
     std::vector<uZX::AYChipPlugin*> newChips;  // on tracks that were empty: their settings are the tune's
     std::optional<double> tuneClock;  // the first clip's, when its file states the clock
@@ -209,10 +186,8 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
         const auto name = tune.metadata.getValue("title", f.getFileNameWithoutExtension());
         // What the file's zxart name adds to what the tune says of itself, such as its year and party;
         // after the track's name above, which stays the tune's own title or the file's name
-        const auto named = uZX::readZxArtName(f.getFileNameWithoutExtension());
-        for (const auto& key : named.getAllKeys())
-            if (! tune.metadata.containsKey(key))
-                tune.metadata.set(key, named[key]);
+        ProjectMetadata::fillEmpty(tune.metadata, uZX::readZxArtName(f.getFileNameWithoutExtension()));
+        uZX::addFacts(facts, tune);
         for (size_t i = 0; i < tune.chips.size(); ++i) {
             const auto& tuneChip = tune.chips[i];
             auto& data = tune.chips[i].psg;
@@ -228,13 +203,19 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
                 track->changed();
                 setProjectFps(edit, data.getFrameRate());
                 auto& chip = ensureAYPluginOnTrack(*track);
-                // The clock a module was written for, on a track no other clip plays at its own clock
-                if (emptyTrack && tuneChip.clock)
-                    chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);
-                if (emptyTrack && tuneChip.type)
-                    chip.staticParams.chipType.setStoredValue(*tuneChip.type);
-                if (emptyTrack)
+                // What the tune says of its chip, such as the clock it was written for, on a track no other clip
+                // plays at its own settings
+                if (emptyTrack) {
+                    if (prepareChip)
+                        prepareChip(chip);
+                    if (tuneChip.clock)
+                        chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);
+                    if (tuneChip.type)
+                        chip.staticParams.chipType.setStoredValue(*tuneChip.type);
+                    if (tuneChip.mono)
+                        chip.dynamicParams.stereoWidth.setStoredValue(0.0f);
                     newChips.push_back(&chip);
+                }
                 // Timer effects, part of the same undo step as the clip
                 if (const auto& timers = tuneChip.timers; ! timers.events.empty())
                     clip->getTimers().set(timers.bank, timers.chipIndex, timers.events, &edit.getUndoManager());
@@ -254,34 +235,33 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
             chip->dynamicParams.volume.setStoredValue(uZX::AYChipPlugin::defaultVolumeFor(clips.size()));
     }
 
-    // Files imported together are one tune: the first that states a tuning, and the first that states rows,
-    // stand for it.
-    const auto module = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return ! t.rowStarts.empty(); });
-    const auto tuned = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.table || t.fit; });
-    if (tuned != tunes.end() && tuned->table)
-        clips.getFirst()->chooseTuningTable(*tuned->table);
-    else if (tuned != tunes.end())
-        clips.getFirst()->chooseFit(*tuned->fit);
+    // Files imported together are one tune: the first that states a tuning, rows or a loop states it for the tune
+    if (facts.table)
+        clips.getFirst()->chooseTuningTable(*facts.table);
+    else if (facts.fit)
+        clips.getFirst()->chooseFit(*facts.fit);
     // A fitted tuning only guesses the clock; a tune that states it was written for that one
     else if (const auto& fit = clips.getFirst()->getTuning().fit; fit && tuneClock)
         clips.getFirst()->chooseFit(atClock(*fit, *tuneClock));
-    if (module != tunes.end())
-        PsgTempo::applyToEdit(clips, chips, module->rowStarts, module->patternStarts);
-    else
-        PsgTempo::applyToEdit(clips, chips);
+    PsgTempo::applyToEdit(clips, chips,
+                          {.rows = facts.rowStarts, .patterns = facts.patternStarts, .loopFrame = facts.loopFrame});
 
-    // A tune that loops back past its start loops there; the frames keep their times through the tempo above
-    const auto looped = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.loopFrame > 0; });
-    if (looped != tunes.end()) {
+    // A tune that loops plays looping in a project it is all of, from its loop to its end; the frames keep their times
+    // through the tempo above. Into a project with other clips only a loop back past its start sets the loop range,
+    // and looping stays as it was.
+    if (facts.loopFrame && (emptyProject || *facts.loopFrame > 0)) {
         auto& first = *clips.getFirst();
-        const auto loopStart = PsgList::getEditTime(first, (int) looped->loopFrame);  // wherever the clip put it
-        edit.getTransport().setLoopRange({loopStart, first.getPosition().getEnd()});
+        auto& transport = edit.getTransport();
+        // Wherever the clip put the frame, and not before the clip: a silent lead-in may be trimmed off
+        const auto loopStart = std::max(PsgList::getEditTime(first, (int) *facts.loopFrame), first.getPosition().getStart());
+        transport.setLoopRange({loopStart, first.getPosition().getEnd()});
+        if (emptyProject)
+            transport.looping = true;
     }
 
-    // A project the tune is all of says what the tune says of itself, the first file first
+    // A project the tune is all of says what the tune says of itself
     if (emptyProject)
-        for (const auto& tune : tunes)
-            ProjectMetadata::fillEmpty(edit, tune.metadata);
+        ProjectMetadata::fillEmpty(edit, facts.metadata);
     return clips;
 }
 

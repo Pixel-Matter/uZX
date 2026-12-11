@@ -31,10 +31,13 @@ struct TrackerModule {
         PsgData psg;                    // the AY registers of every frame, at the module's frame rate
         std::optional<double> clock;    // Hz, when the tune stores it (Vortex Tracker's text modules and TAYMs do)
         std::optional<ChipType> type;   // AY or YM, when the tune says which (a TAYM does)
+        bool mono = false;              // the tune says the chip is heard in mono (a TAYM may)
         Timers timers;
     };
 
-    std::vector<Chip> chips;     // one per chip (two or three for Turbo Sound), all the same length
+    /** One per chip, two or three for Turbo Sound: all the same length, but for an MTC's, each as long as its
+        track, as the files of a Turbo Sound set are. */
+    std::vector<Chip> chips;
     /** What the tune says of itself, keyed as a project's metadata (ProjectMetadata); only what it states. */
     juce::StringPairArray metadata;
     /** The tracker's note table, when it is one of uZX's presets; else left to detection. */
@@ -45,8 +48,15 @@ struct TrackerModule {
     /** The frame each position of the order list starts at, in play order: every one is a row start,
         and a bar line as the tracker shows the tune. Empty for a tune that states no patterns (a TAYM). */
     std::vector<size_t> patternStarts;
-    size_t loopFrame = 0;           // the frame the tune loops back to; 0 when it loops to its start
+    /** The frame the tune loops back to, 0 for its start; none when it doesn't loop (a PSG, a TAYM without a loop).
+        A tracker module always loops. */
+    std::optional<size_t> loopFrame;
 };
+
+/** Adds to `tune` what `more` says of it and `tune` leaves out, as the files of one tune do, where the first to
+    state a fact states it for all: its metadata (see ProjectMetadata::fillEmpty), note table or fit, rows with
+    their patterns, and loop. Not its chips. */
+void addFacts(TrackerModule& tune, const TrackerModule& more);
 
 /** Empty when the bytes are not a module of a supported format. */
 std::optional<TrackerModule> readTrackerModule(const juce::MemoryBlock& bytes);

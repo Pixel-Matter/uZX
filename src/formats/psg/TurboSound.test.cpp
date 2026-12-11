@@ -1,5 +1,7 @@
 #include <JuceHeader.h>
 
+#include "../mtc/MtcFile.h"
+#include "../../util/TestHelpers.h"
 #include "TurboSound.h"
 
 namespace MoTool::uZX {
@@ -50,10 +52,17 @@ public:
             expect(findTurboSoundSet(s2) == Array<File>({s1, s2}));
         }
         {
-            const auto dir = File(UZX_FIXTURES_DIR).getChildFile("psg");
-            const auto s1 = dir.getChildFile("200_percent_partyfinal.1.psg");
-            const auto s2 = dir.getChildFile("200_percent_partyfinal.2.psg");
-            expect(findTurboSoundSet(s2) == Array<File>({s1, s2}), "200%: 37,156 and 37,155 frames");
+            // "200%" by Abstract 64 et al., whose PSGs the demo MTC holds, written out as the pair of files it was
+            MemoryBlock mtc;
+            TestHelpers::demoFile("Abstract 64").loadFileAsData(mtc);
+            Dir dir;
+            Array<File> files;
+            readMtcModule(mtc, [&](const MemoryBlock& track) {
+                files.add(dir.root.getChildFile("200." + String(files.size() + 1) + ".psg"));
+                files.getLast().replaceWithData(track.getData(), track.getSize());
+                return std::optional<TrackerModule>(TrackerModule{});
+            });
+            expect(files.size() == 2 && findTurboSoundSet(files[1]) == files, "200%: 37,156 and 37,155 frames");
         }
 
         beginTest("Siblings with another frame count are left out");

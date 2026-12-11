@@ -15,7 +15,8 @@ by UZX_TEMPO_CORPUS) and joins each result:
              when its mean row equals the delay
   --labels   compares with scripts/psg_tempo_labels.csv (tempo within 1%, and meter; an
              unclear meter counts as 4/4, which an imported edit keeps); the folders
-             default to tests/fixtures/psg and .cache/zxart/psg
+             default to .cache/corpus/psg, the local corpus (not in the repository; see
+             UZX_CORPUS_DIR in src/CMakeLists.txt), and .cache/zxart/psg
 
   --rows     scores the row grid detected from the registers alone against the rows the
              tracker modules in MODULE_DIR know (the PsgTempo test's row report, enabled by
@@ -44,7 +45,7 @@ import pt3_to_psg  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TESTS = ROOT / "build/src/uZXTests_artefacts/Debug/uZXTests"
-DEFAULT_LABEL_DIRS = [ROOT / "tests/fixtures/psg", ROOT / ".cache/zxart/psg"]
+DEFAULT_LABEL_DIRS = [ROOT / ".cache/corpus/psg", ROOT / ".cache/zxart/psg"]
 FIELDS = ["rows", "rpb", "fpb", "bpm", "share", "sig", "clear", "first", "silent"]
 ROW_FIELDS = ["frames", "rows", "own", "grid", "fixed", "got", "share", "recall", "precision", "own_rpb", "own_fpb", "rpb", "fpb"]
 SINGLE_GRID = 0.9  # a fixed grid fits a module's rows this well: the tune has one tempo and no slips

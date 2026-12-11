@@ -32,8 +32,9 @@
 ## What it plays
 
 - PSG register dumps (`.psg`), and Turbo Sound sets of two or three files as one tune
-- TAYM files (`.taym`) with their timer effects: pulse-width modulation, sync-buzzer, samples
+- [TAYM](https://github.com/ruguevara/taym) files (`.taym`) with their timer effects: pulse-width modulation, sync-buzzer, samples
 - ZX Spectrum tracker modules, through [zxtune](https://github.com/vitamin-caig/zxtune): Pro Tracker 1, 2 and 3, Vortex Tracker II, Sound Tracker and Sound Tracker Pro, ASC Sound Master, SQ-Tracker, Pro Sound Creator, Pro Sound Maker, Global Tracker and Fast Tracker, Turbo Sound modules included
+- zxtune's Multitrack Containers (`.mtc`), as zxart.ee keeps Turbo Sound tunes: their PSG files and tracker modules as one tune
 - μZX projects (`.uzx`)
 
 Drop a file on the window, open it with **File → Open**, or double-click it in Finder. The chip is emulated with [ayumi](https://github.com/true-grue/ayumi).
@@ -135,3 +136,6 @@ See [AUTHOR.md](AUTHOR.md) for the story behind this project.
 ## License
 
 [GPL-3.0](LICENCE.md)
+
+The demo tunes in `resources/demos/` are not covered by it: they belong to their authors and come with
+uZX by their permission. See [their credits](resources/demos/CREDITS.md).

@@ -1,10 +1,11 @@
 #include <JuceHeader.h>
 #include "formats/psg/PsgData.h"
-#include "formats/psg/PsgFile.h"
+#include "formats/tracker/TrackerModule.h"
 #include "PsgCC.h"
 #include "PsgClip.h"
 #include "PsgList.h"
 #include "PsgParameter.h"
+#include "util/TestHelpers.h"
 
 namespace MoTool::Tests {
 
@@ -73,20 +74,21 @@ public:
             expect(psgList.getFrames()[0]->getData()[PsgParamType::RetriggerEnvelope] == 1);
         }
 
-        beginTest("SkyTrain Funk plays the shape writes of its file, each one and no other");
+        beginTest("Flow my destiny plays the shape writes of its module, each one and no other");
         {
             // The tune leans on the envelope restarting on some notes and running on through others
-            PsgFile file(File(UZX_FIXTURES_DIR).getChildFile("psg").getChildFile("SkyTrain Funk.psg"));
-            if (! file.ensureRead()) {
-                logMessage("fixture missing at " + file.getFile().getFullPathName() + ", skipping");
+            MemoryBlock bytes;
+            TestHelpers::demoFile("fatalsnipe - Flow my destiny").loadFileAsData(bytes);
+            auto module = readTrackerModule(bytes);
+            expect(module.has_value() && module->chips.size() == 1, "the demo tune reads");
+            if (! module || module->chips.size() != 1)
                 return;
-            }
-            auto& data = file.getData();
+            auto& data = module->chips[0].psg;
 
             auto& engine = *Engine::getEngines()[0];
             auto edit = Edit::createSingleTrackEdit(engine);
             const auto length = TimeDuration::fromSeconds(data.getLengthSeconds());
-            auto clip = PsgClip::insertTo(*getAudioTracks(*edit)[0], data, {{TimePosition(), length}, {}}, "SkyTrain Funk");
+            auto clip = PsgClip::insertTo(*getAudioTracks(*edit)[0], data, {{TimePosition(), length}, {}}, "Flow");
             const auto sequence = clip->getPsg().exportToPlaybackMidiSequence(*clip, MidiList::TimeBase::seconds);
 
             // What the chip writes: the controllers of one time make a frame over the values it holds, and a
@@ -119,7 +121,7 @@ public:
             logMessage(String(written.size()) + " shape writes, " + String(restarts) + " of them the shape before again");
             expect(restarts > 100, "the tune restarts the envelope with the same shape");
             expectEquals(static_cast<int>(played.size()), static_cast<int>(written.size()));
-            expect(played == written, "a restart is played in each frame the file writes the shape, and in no other");
+            expect(played == written, "a restart is played in each frame the tune writes the shape, and in no other");
         }
     }
 };

@@ -30,7 +30,7 @@ juce_add_gui_app(${TUNING_TARGET_NAME}
 )
 
 # The Player's file types on macOS. The rank tells Finder how strong its claim is: the default app
-# for .psg, .taym and tracker modules; for .uzx (Studio's), an alternate one, which opens them only when
+# for .psg, .taym, .mtc and tracker modules; for .uzx (Studio's), an alternate one, which opens them only when
 # no app claims them more strongly. Not
 # DOCUMENT_EXTENSIONS: JUCE gives all of those one entry ranked Default.
 # The modules are getTrackerModuleExtensions() (src/formats/tracker/TrackerModule.cpp) without
@@ -45,6 +45,9 @@ set(PLAYER_DOCUMENT_TYPES "<plist><dict><key>CFBundleDocumentTypes</key><array>
     <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
   <dict><key>CFBundleTypeName</key><string>TAYM File</string>
     <key>CFBundleTypeExtensions</key><array><string>taym</string></array>
+    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
+  <dict><key>CFBundleTypeName</key><string>Multitrack Container</string>
+    <key>CFBundleTypeExtensions</key><array><string>mtc</string><string>mct</string></array>
     <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
   <dict><key>CFBundleTypeName</key><string>Tracker Module</string>
     <key>CFBundleTypeExtensions</key><array>${PLAYER_MODULE_EXTENSIONS}</array>
@@ -353,6 +356,13 @@ target_compile_definitions(${TUNING_TARGET_NAME} PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${PLAYER_TARGET_NAME} PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE UZX_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+# Real tunes for the tests: the Player's demo tunes, whose authors allowed them to ship. The corpus is local and never
+# committed (.cache/ is ignored): tunes by others, without that permission, whose tables, keys and tempos were labelled
+# by ear (scripts/psg_tempo_labels.csv). It was tests/fixtures/psg, modules and taym until 2026-12: copy those from the
+# git history into .cache/corpus/ to run the tests that read it, which skip without it, as on CI and in a fresh clone.
+target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE
+    UZX_DEMOS_DIR="${CMAKE_SOURCE_DIR}/resources/demos"
+    UZX_CORPUS_DIR="${CMAKE_SOURCE_DIR}/.cache/corpus")
 
 target_link_libraries(${STUDIO_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
 target_link_libraries(${TUNING_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
@@ -500,6 +510,31 @@ juce_add_binary_data(MoToolBinaryData SOURCES
 )
 
 target_link_libraries(motool_common PUBLIC MoToolBinaryData)
+
+# The demo tunes, in the order File → Open Demo lists them under their formats; a Turbo Sound tune has (TS) in its
+# name, as zxart.ee titles some. The Player's and the tests' alone: their authors allowed the Player to ship them.
+# The other apps get an empty DemoTunes::getAll() from NoDemoTunes.cpp, and no Open Demo menu.
+# A new one goes here and in resources/demos/CREDITS.md
+juce_add_binary_data(uZXDemoTunes HEADER_NAME DemoTunesBinaryData.h NAMESPACE DemoTunesBinaryData SOURCES
+    "${CMAKE_SOURCE_DIR}/resources/demos/Abstract 64, Natt, Pator, wbcbz7 - 200% (TS) (2024) (Xenium 2024, 1).mtc"
+    "${CMAKE_SOURCE_DIR}/resources/demos/Chiyoko - Kenosis (2026).taym"
+    "${CMAKE_SOURCE_DIR}/resources/demos/EA - DTV (2025) (Chaos Constructions 2025, 2).pt3"
+    "${CMAKE_SOURCE_DIR}/resources/demos/fatalsnipe - Flow my destiny (4 InfoGuide #14) (2024).pt3"
+    "${CMAKE_SOURCE_DIR}/resources/demos/fatalsnipe - Maniakania (2019).psg"
+    "${CMAKE_SOURCE_DIR}/resources/demos/Megus - Chocolate Chip (2026) (Multimatograf 2026, 3).psg"
+    "${CMAKE_SOURCE_DIR}/resources/demos/nIkO, Pator - Virtualism (TS) (2026) (Speccy.pl party 2026, 1).mtc"
+    "${CMAKE_SOURCE_DIR}/resources/demos/nq - Bad Apple!! (TS) (2016).pt3"
+    "${CMAKE_SOURCE_DIR}/resources/demos/Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym"
+    "${CMAKE_SOURCE_DIR}/resources/demos/Pator, fatalsnipe - ODULA (2021) (Демодуляция 2021, 3).pt3"
+    "${CMAKE_SOURCE_DIR}/resources/demos/Rei8bit - A bit steps (2026).taym"
+)
+foreach(_target ${PLAYER_TARGET_NAME} ${TEST_TARGET_NAME})
+    target_sources(${_target} PRIVATE controllers/PlayerDemoTunes.cpp)
+    target_link_libraries(${_target} PRIVATE uZXDemoTunes)
+endforeach()
+foreach(_target ${STUDIO_TARGET_NAME} ${TUNING_TARGET_NAME})
+    target_sources(${_target} PRIVATE controllers/NoDemoTunes.cpp)
+endforeach()
 
 # Commented sections moved to bottom for reference
 # # VST2 SDK Configuration

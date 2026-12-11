@@ -94,7 +94,7 @@ CommandsByFrame commandsOnTheWire(PsgClip& clip, int firstFrame, std::vector<int
 }
 
 juce::File exampleTune() {
-    return juce::File(UZX_FIXTURES_DIR).getChildFile("taym/atarized.taym");
+    return TestHelpers::demoFile("Otomata Labs - Atarized");
 }
 
 /** A TAYM of the test bank's chip and a second, a YM at 2 MHz with no timers, on the same frames. */
@@ -154,6 +154,25 @@ juce::MemoryBlock makeAtariStTaym() {
     return bytes;
 }
 
+/** A TAYM file of 40 frames, a note in the first, that loops back to `loopFrame`, or doesn't loop; a temporary file
+    for the caller to delete. */
+juce::File taymFile(std::optional<uint32_t> loopFrame) {
+    std::vector<uint8_t> psg {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 7, 0x3E, 8, 15};
+    psg.insert(psg.end(), 39, 0xFF);
+    psg.push_back(0xFD);
+    auto bytes = makeTestTaym(40, {}, psg);
+    if (loopFrame)
+        setField(bytes, "TRAK", 8, *loopFrame);  // loop_frame
+    auto file = juce::File::createTempFile(".taym");
+    file.replaceWithData(bytes.getData(), bytes.getSize());
+    return file;
+}
+
+/** The AY chip on a clip's track. */
+AYChipPlugin* chipOf(PsgClip* clip) {
+    return clip->getAudioTrack()->pluginList.findFirstPluginOfType<AYChipPlugin>();
+}
+
 /** The TAYM with its INFO made of these key=value pairs. */
 juce::MemoryBlock withInfo(const juce::MemoryBlock& bytes, std::initializer_list<std::string_view> pairs) {
     std::vector<uint8_t> info;
@@ -202,7 +221,7 @@ public:
                 expectEquals(tune->chips.size(), size_t {1});
                 expectEquals(tune->chips[0].psg.frames.size(), size_t {9477});
                 expectEquals(tune->chips[0].psg.getFrameRate(), 50.0);
-                expectEquals(tune->metadata["title"], juce::String("atarized"));
+                expectEquals(tune->metadata["title"], juce::String("Atarized"));
                 expect(tune->chips[0].clock == std::optional<double> {1773400.0});
                 expect(tune->chips[0].type.has_value() && *tune->chips[0].type == ChipType {TypeEnum::AY});
                 // 396 starts, 5401 modulates and 29 stops, 3 of them where the tune loops,
@@ -487,8 +506,8 @@ public:
             if (clips.size() == 1) {
                 expectEquals(clips[0]->getTimers().getEvents().size(), size_t {396 + 5401 + 29});
                 expect(clips[0]->getTimers().getBank() != nullptr);
-                expectEquals(clips[0]->getName(), juce::String("atarized"));
-                auto* chip = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
+                expectEquals(clips[0]->getName(), juce::String("Atarized"));
+                auto* chip = chipOf(clips[0]);
                 expect(chip != nullptr);
                 if (chip != nullptr) {
                     expectWithinAbsoluteError(chip->staticParams.chipClock.getStoredValue(), 1.7734, 1.0e-6);
@@ -506,9 +525,6 @@ public:
             const auto clips = Helpers::importPsgFiles(*edit, {file});
             expectEquals(clips.size(), 2);
             if (clips.size() == 2) {
-                const auto chipOf = [](PsgClip* clip) {
-                    return dynamic_cast<te::AudioTrack*>(clip->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
-                };
                 auto* first = chipOf(clips[0]);
                 auto* second = chipOf(clips[1]);
                 expect(first != nullptr && second != nullptr && first != second);
@@ -520,6 +536,29 @@ public:
                 }
             }
             file.deleteFile();
+        }
+
+        beginTest("A chip a TAYM says is mono, or the Atari ST's mono, opens with Width 0 over the stereo prepared");
+        {
+            for (const auto [config, width] : {std::pair {0u, 0.0f}, {7u, 0.0f}, {1u, 0.8f}}) {  // MONO, ST_MONO, ABC
+                auto bytes = makeAtariStTaym();
+                setField(bytes, "CHIP", 28, config);
+                const auto file = juce::File::createTempFile(".taym");
+                expect(file.replaceWithData(bytes.getData(), bytes.getSize()));
+                auto edit = te::Edit::createSingleTrackEdit(engine);
+                const auto clips = Helpers::importPsgFiles(*edit, {file}, {}, nullptr, [](AYChipPlugin& chip) {
+                    chip.dynamicParams.stereoWidth.setStoredValue(0.8f);  // as the Player's remembered stereo does
+                });
+                expectEquals(clips.size(), 1);
+                if (clips.size() == 1) {
+                    auto* ay = chipOf(clips[0]);
+                    expect(ay != nullptr);
+                    if (ay != nullptr)
+                        expectWithinAbsoluteError(ay->dynamicParams.stereoWidth.getStoredValue(), width, 1.0e-6f,
+                                                  "stereo layout " + juce::String(config));
+                }
+                file.deleteFile();
+            }
         }
 
         beginTest("A fitted tuning is at the clock a TAYM states, not at a guessed one");
@@ -537,7 +576,7 @@ public:
                 if (fit)
                     expectWithinAbsoluteError(fit->chipClock, 2.0e6, 1.0e-3);
                 expectEquals(clips[0]->getTuning().tableLabel, juce::String("12TET 440 Hz Atari ST"));
-                auto* ay = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
+                auto* ay = chipOf(clips[0]);
                 expect(ay != nullptr);
                 if (ay != nullptr)
                     expectWithinAbsoluteError(ay->staticParams.chipClock.getStoredValue(), 2.0, 1.0e-6);
@@ -560,14 +599,7 @@ public:
 
         beginTest("A TAYM that loops back past its start loops there");
         {
-            std::vector<uint8_t> psg {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 7, 0x3E, 8, 15};
-            psg.insert(psg.end(), 39, 0xFF);
-            psg.push_back(0xFD);
-            auto bytes = makeTestTaym(40, {}, psg);
-            setField(bytes, "TRAK", 8, 20);  // loop_frame
-            const auto file = juce::File::createTempFile(".taym");
-            expect(file.replaceWithData(bytes.getData(), bytes.getSize()));
-
+            const auto file = taymFile(20u);
             auto edit = te::Edit::createSingleTrackEdit(engine);
             const auto clips = Helpers::importPsgFiles(*edit, {file});
             expectEquals(clips.size(), 1);
@@ -575,20 +607,56 @@ public:
                 const auto loop = edit->getTransport().getLoopRange();
                 expectWithinAbsoluteError(loop.getStart().inSeconds(), 20.0 / 50.0, 1.0e-9);
                 expectWithinAbsoluteError(loop.getEnd().inSeconds(), clips[0]->getPosition().getEnd().inSeconds(), 1.0e-9);
+                expect(edit->getTransport().looping, "a tune that loops plays looping");
             }
             file.deleteFile();
+        }
+
+        beginTest("A TAYM that loops to its start loops the whole of it; one without a loop doesn't loop; into a "
+                  "project with clips, looping stays as it was");
+        {
+            const auto toStart = taymFile(0u), noLoop = taymFile({});
+
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            const auto clips = Helpers::importPsgFiles(*edit, {toStart});
+            expectEquals(clips.size(), 1);
+            if (clips.size() == 1) {
+                const auto loop = edit->getTransport().getLoopRange();
+                expect(loop == clips[0]->getPosition().time, "the loop range is the clip");
+                expect(edit->getTransport().looping);
+            }
+
+            auto unlooped = te::Edit::createSingleTrackEdit(engine);
+            expectEquals(Helpers::importPsgFiles(*unlooped, {noLoop}).size(), 1);
+            expect(! unlooped->getTransport().looping);
+
+            // A second tune into the first one's project: the loop and looping are the first one's
+            edit->getTransport().looping = false;
+            const auto range = edit->getTransport().getLoopRange();
+            expectEquals(Helpers::importPsgFiles(*edit, {toStart}, {}, te::getAudioTracks(*edit).getFirst()).size(), 1);
+            expect(! edit->getTransport().looping);
+            expect(edit->getTransport().getLoopRange() == range);
+            toStart.deleteFile();
+            noLoop.deleteFile();
         }
 
         beginTest("Bitphase's export opens with its loop, tuning and tempo");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
-            const auto steps = juce::File(UZX_FIXTURES_DIR).getChildFile("taym/a_bit_steps.taym");
+            const auto steps = TestHelpers::demoFile("Rei8bit - A bit steps");
             const auto clips = Helpers::importPsgFiles(*edit, {steps});
             expectEquals(clips.size(), 1);
             if (clips.size() == 1) {
                 expectEquals(clips[0]->getTuning().tableLabel, juce::String("12TET 441 Hz Atari ST"));
                 const auto loop = edit->getTransport().getLoopRange();
-                expectWithinAbsoluteError(loop.getStart().inSeconds(), 212.0 / 60.0, 1.0e-9, "where pattern 05 starts");
+                // Bars of 80 frames: the loop, 2560 frames to the end, is 32 of them, so its start at frame 212 is a
+                // bar line and so is frame 52: 28 frames of rests put that on bar 2
+                expectEquals(clips[0]->getLeadInFrames(), 28);
+                const auto bar = 80.0 / 60.0;
+                expectWithinAbsoluteError(loop.getStart().inSeconds(), (28.0 + 212.0) / 60.0, 1.0e-9,
+                                          "where pattern 05 starts, after the rests");
+                expectWithinAbsoluteError(loop.getStart().inSeconds() / bar, 3.0, 1.0e-9, "the loop starts bar 4");
+                expectWithinAbsoluteError(loop.getEnd().inSeconds() / bar, 35.0, 1.0e-9, "and ends bar 35");
                 expectWithinAbsoluteError(edit->tempoSequence.getTempo(0)->getBpm(), 180.0, 1.0e-9,
                                           "rows of 3 and 2 frames, 8 to a beat");
             }

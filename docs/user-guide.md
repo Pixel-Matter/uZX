@@ -8,7 +8,7 @@ The screenshots show the macOS build using the [Guide demo project](../tests/fix
 
 | App | Description |
 |-----|-------------|
-| **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, `.taym` files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
+| **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, [`.taym`](https://github.com/ruguevara/taym) files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
 | **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player and Studio |
 | **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. An early prototype, not ready for testing yet |
 
@@ -32,9 +32,10 @@ To download and install μZX Player, see [Installation](installation.md): system
 
 Until a tune is open, the window says how to open one and the transport bar shows no tempo, groove or position, and while a file it can open is dragged over the window, an outline shows it will take the drop.
 
-- **Drag and drop** a `.psg` file, a `.taym` file, a tracker module or a `.uzx` file onto the window.
+- **Drag and drop** a `.psg` file, a `.taym` file, a tracker module, an `.mtc` file or a `.uzx` file onto the window.
 - **File menu → Open** (`Cmd+O` / `Ctrl+O`).
-- **Double-click** a file in Finder (macOS). μZX Player is the default app for `.psg` and `.taym` files and tracker modules. `.uzx` files open in it when no other app claims them, such as μZX Studio, which opens them when it is installed. When another app already opens a file type, such as a zxtune player for modules, Finder may keep it; to pick the Player, use **Open With**, or **Get Info → Open with → Change All…** for every file of that type. Early Vortex Tracker's `.txt` modules are not registered.
+- **File menu → Open Demo** opens one of the tunes the Player comes with, listed under their format (**MTC**, **PSG**, **PT3**, **TAYM**), a Turbo Sound tune marked `(TS)`, by permission of their authors, who are credited in [CREDITS.md](../resources/demos/CREDITS.md). The Player writes it to a `Demos` folder next to its settings and opens it from there as any tune file, so opening it again brings back your changes (see [Saving](#saving)).
+- **Double-click** a file in Finder (macOS). μZX Player is the default app for `.psg`, `.taym` and `.mtc` files and tracker modules. `.uzx` files open in it when no other app claims them, such as μZX Studio, which opens them when it is installed. When another app already opens a file type, such as a zxtune player for modules, Finder may keep it; to pick the Player, use **Open With**, or **Get Info → Open with → Change All…** for every file of that type. Early Vortex Tracker's `.txt` modules are not registered.
 - On Windows and Linux the Player registers no file types: choose it in the file manager's **Open with**, which passes the file on the command line. While the Player runs, Windows opens the file in it; Linux opens a new Player window for it.
 - Pass one or more file paths as command-line arguments. A file that isn't there, or isn't one the Player opens, is named in a message; the rest open.
 
@@ -42,7 +43,7 @@ Drop or open several `.psg` files at once, or select them in Finder and open the
 
 A PSG file plays at 50 frames a second, or at the rate its header gives when the file is version 10 or later. The project takes the frame rate of the file opened last. Most files don't say their rate, so a tune written for 100 or 200 Hz opens two or four times too slow: pick its rate under **fps** in the transport bar, or under **Frame Rate** in the clip's right-click menu. The clips play at the new rate. When they are the only clips in the project, the whole timeline scales: the clips start as many frames in, and the tempo scales with the rate, so a beat keeps its frames and the grid its groove, and a module's own row timing is kept: 41 BPM at 50 Hz becomes 164 BPM at 200 Hz. Past 300 BPM, the most the tempo goes to, a beat takes twice the frames. Otherwise the clips keep where they start and the tempo stays.
 
-**Tracker modules and TAYM files** open like PSG files, each chip on its own track; what they bring that a PSG file lacks, such as a note table, the rows' tempo, a loop and, in a TAYM, timer effects, is under [Tracker Modules](#tracker-modules) and [TAYM Files](#taym-files).
+**Tracker modules, TAYM files and MTC files** open like PSG files, each chip on its own track; what they bring that a PSG file lacks, such as a note table, the rows' tempo, a loop and, in a TAYM, timer effects, is under [Tracker Modules](#tracker-modules) and [TAYM Files](#taym-files).
 
 **Turbo Sound sets.** When a single `.psg` file's name ends in a chip number 1 to 3 after `_`, `-`, `.` or a space (`song_1.psg`, or `song.1.psg` as Vortex Tracker exports them), and files with the other numbers lie next to it with as many frames (give or take one, where the recording stopped mid-frame) and the same PSG header, μZX asks whether to open the whole set or only that file. This applies however a single file comes in: opening, dropping, Finder / Explorer, and Studio's **Import PSG**.
 
@@ -474,8 +475,9 @@ Click a cell to preview the note through the AY emulator using the current play 
 | Extension | Description |
 |-----------|-------------|
 | `.psg` | Raw PSG register dump, the standard format for AY chip music |
-| `.taym` | TAYM: an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
+| `.taym` | [TAYM](https://github.com/ruguevara/taym): an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
 | `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.txt`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr`, `.ftc` | ZX Spectrum tracker modules, opened and imported as PSG register dumps with their title, author, note table and rows (see [Tracker Modules](#tracker-modules)) |
+| `.mtc`, `.mct` | zxtune's Multitrack Container: a tune of several chips, each from a PSG file or a tracker module of its own, in one file, as zxart.ee keeps Turbo Sound sets (see [Tracker Modules](#tracker-modules)) |
 | `.uzx` | μZX project: a timeline with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one: it says so and leaves the file untouched |
 
 ### Tracker Modules
@@ -484,7 +486,9 @@ Click a cell to preview the note through the AY emulator using the current play 
 
 μZX plays the module with [zxtune](https://github.com/vitamin-caig/zxtune)'s players up to where the tune loops and opens the result like a PSG file: each AY chip on its own track, two or three for Turbo Sound, named after the module's title, or after the file when the module has none. The title, the author and the tracker the module names become the project's info when it opens into a project with no clips (see [Project Info](#project-info)).
 
-The module also brings what a PSG file lacks: its note table becomes the tune's tuning table when μZX has that table (see **Tuning table and key** under μZX Studio's Timeline), and its rows set the tempo (see the BPM control under [Transport Bar](#transport-bar)). A module that loops back past its start, after an intro, sets the loop range from its loop to its end (see **Loop range** under [Timeline](#timeline)). A Vortex Tracker module also brings the chip clock and the frame rate it was written for, such as a Pentagon's 1.75 MHz and 48.828 Hz; the clock is set on the tracks the module gets to itself, and the frame rate on the project. Other tracker modules store neither, and none stores the chip type or stereo layout, so those stay as they are.
+The module also brings what a PSG file lacks: its note table becomes the tune's tuning table when μZX has that table (see **Tuning table and key** under μZX Studio's Timeline), and its rows set the tempo (see the BPM control under [Transport Bar](#transport-bar)). A module loops, so opened as a project of its own, as the Player opens it or Studio imports it into an empty project, it plays looping: the loop range runs from where it loops, after an intro or at its start, to its end (see **Loop range** under [Timeline](#timeline)). Imported into a project with clips, only a module that loops back past its start sets the loop range, and looping stays as it was. A Vortex Tracker module also brings the chip clock and the frame rate it was written for, such as a Pentagon's 1.75 MHz and 48.828 Hz; the clock is set on the tracks the module gets to itself, and the frame rate on the project. Other tracker modules store neither, and none stores the chip type or stereo layout, so those stay as they are.
+
+**MTC files.** An `.mtc` file, zxtune's Multitrack Container, holds a tune whose chips each come in a file of their own, such as the two PSG files of a Turbo Sound set; zxart.ee keeps such tunes this way, and names a few of them `.mct`. μZX opens it as one tune, each chip on its own track in the file's order. Each PSG file or tracker module in it opens as it would on its own, and each chip keeps its own length, as in a Turbo Sound set. The tune's title, author and description come first, then what each file in it says of itself; the note table, rows and loop are those of the first file that has them. An MTC with a file μZX can't play, such as a TurboFM chip's, doesn't open. An MTC states no frame rate, and the PSG files in it seldom do, so a tune written for 200 Hz usually opens four times too slow (see [Opening Files](#opening-files)).
 
 ### TAYM Files
 
@@ -498,7 +502,7 @@ A timer's note shares its lane with a tone or another timer at the same pitch, e
 
 Resting the pointer on a frame lists the timers running there under the chip's rows (see [Keyboard and Mouse](#keyboard-and-mouse)); what a timer command at that frame set is bright, the rest dimmed.
 
-Each chip's clock and chip type (AY or YM) are set on the track it gets, if the tune has that track to itself, and the frame rate on the project. A TAYM that loops back past its start sets the loop range from its loop to its end, as a tracker module does. A TAYM exported by Bitphase also names its tuning table and the row lengths the tune mostly repeats: the clip takes that table, or that A4 for a custom 12TET table, instead of the detected one, and the tempo and groove follow those rows instead of detected ones.
+Each chip's clock and chip type (AY or YM) are set on the track it gets, if the tune has that track to itself, and the frame rate on the project. A chip the TAYM says is heard in mono, plain or as the Atari ST's single output, gets **Width** 0 in the AY panel; the other layouts leave the width as it was. A TAYM that states a loop plays looping in the same way, from its loop to its end, as a tracker module does; one without a loop, like a PSG file, leaves looping off. A TAYM exported by Bitphase also names its tuning table and the row lengths the tune mostly repeats: the clip takes that table, or that A4 for a custom 12TET table, instead of the detected one, and the tempo and groove follow those rows instead of detected ones. A TAYM has no patterns to say where its bars start: when it loops back past its start and the loop runs a whole number of bars to the end, its loop starts a bar, so the loop's start and end are bar lines, and the frames before the first bar line get rests before them, as an audible lead-in does.
 
 When play starts, lands or resumes inside a timer effect, the effect plays from there, starting its pattern over; so does a clip trimmed at its start inside one. A PSG clip without timer effects stops those of the clip before it. A chip plays up to twelve timers; a file that needs more opens without those effects and μZX says so. Chips other than AY and YM are left out.
 
@@ -506,7 +510,7 @@ When play starts, lands or resumes inside a timer effect, the effect plays from 
 
 - **No sound.** An **Audio Problem** message says what is wrong with the audio device: none is selected, it could not be opened, it isn't running, or it runs at a sample rate under 44.1 kHz. Click **Open Audio Settings**, or open them later with `Cmd+,` (**Settings → Audio Settings...**; on macOS, **Settings...** in the app menu), and pick an output device at 44.1 kHz or more. If the device works and you still hear nothing, look at the level meters: no output there means the master volume knob, a chip's **Volume**, or its A, B and C channels, muted in red, are turned down.
 - **Crackles.** The **DSP** bar of the CPU meter near full means the sound engine can't keep up: pick a larger buffer size in the audio settings.
-- **A file doesn't open.** **Can't Open File** means it isn't a PSG file, a TAYM file or a tracker module μZX reads, or it holds no music; `.ay` files, which hold Z80 code, aren't among them. **Can't Open Project** saying a project "was saved by a newer μZX" means this app needs [updating](installation.md#updating).
+- **A file doesn't open.** **Can't Open File** means it isn't a PSG file, a TAYM file, a tracker module μZX reads or an MTC of those, or it holds no music; `.ay` files, which hold Z80 code, aren't among them, nor is an MTC with an FM chip's track. **Can't Open Project** saying a project "was saved by a newer μZX" means this app needs [updating](installation.md#updating).
 - **A tune plays two or four times too slowly.** It was written for 100 or 200 Hz, which most PSG files don't record: pick its rate under **fps** (see [Opening Files](#opening-files)).
 - **The app doesn't start.** On macOS the first launch needs **Open Anyway** ([Installing on macOS](installation.md#installing-on-macos)); on Windows, **More info → Run anyway** ([Installing on Windows](installation.md#installing-on-windows)). Check the [system requirements](installation.md#system-requirements) too.
 

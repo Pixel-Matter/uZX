@@ -34,7 +34,7 @@ So a timer started in a frame writes first at that frame's sample, and its later
 
 A sample is some forty cycles, so a timer can expire in a frame's sample but before the frame's cycle. That expiry is written first (`AYChipPlugin::writeTimersBefore`), as it comes first in the chip's time: it takes its next interval from the values it had, not from those the frame's command brings. Applied the other way round, a timer drifts a few samples off at every such frame.
 
-To hear a whole tune as the engine plays it, or to compare it with TAYM's Python reference render: `UZX_RENDER_TAYM_TO=<file.wav> uZXTests TaymImport` renders the example tune, `tests/fixtures/taym/atarized.taym`.
+To hear a whole tune as the engine plays it, or to compare it with TAYM's Python reference render: `UZX_RENDER_TAYM_TO=<file.wav> uZXTests TaymImport` renders the example tune, the Player's demo `resources/demos/Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym`.
 
 A timer's rate is in the chip's clock, so the chip's clock setting changes its pitch as it would on hardware; a rate given in Hz stays in Hz. Changing the clock stops the timers, and an empty frame applied at once gives their registers back to the frames' values.
 

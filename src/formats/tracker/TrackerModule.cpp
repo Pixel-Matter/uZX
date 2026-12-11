@@ -1,5 +1,6 @@
 #include "TrackerModule.h"
 
+#include "../../models/ProjectMetadata.h"
 #include "uzx/ay_module.h"
 
 #include <map>
@@ -32,6 +33,20 @@ std::optional<BuiltinTuningType> presetFor(std::string_view zxtuneTable) {
 }
 
 }  // namespace
+
+void addFacts(TrackerModule& tune, const TrackerModule& more) {
+    ProjectMetadata::fillEmpty(tune.metadata, more.metadata);
+    if (! tune.table && ! tune.fit) {
+        tune.table = more.table;
+        tune.fit = more.fit;
+    }
+    if (tune.rowStarts.empty()) {
+        tune.rowStarts = more.rowStarts;
+        tune.patternStarts = more.patternStarts;
+    }
+    if (! tune.loopFrame)
+        tune.loopFrame = more.loopFrame;
+}
 
 std::optional<TrackerModule> readTrackerModule(const juce::MemoryBlock& bytes) {
     const auto tune = UzxAY::Play(bytes.getData(), bytes.getSize());

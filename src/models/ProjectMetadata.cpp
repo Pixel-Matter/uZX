@@ -57,6 +57,15 @@ void fillEmpty(tracktion::Edit& edit, const juce::StringPairArray& pairs) {
     }
 }
 
+void fillEmpty(juce::StringPairArray& into, const juce::StringPairArray& pairs) {
+    for (int i = 0; i < pairs.size(); ++i) {
+        const auto& key = pairs.getAllKeys()[i];
+        const auto& value = pairs.getAllValues()[i];
+        if (value.isNotEmpty() && into[key].isEmpty())
+            into.set(key, value);
+    }
+}
+
 juce::String toKey(const juce::String& text) {
     juce::String key;
     for (auto c : text.toLowerCase()) {

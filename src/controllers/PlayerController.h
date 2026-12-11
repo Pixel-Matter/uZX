@@ -4,6 +4,7 @@
 
 #include "MainController.h"
 #include "RememberedStereo.h"
+#include "../util/DemoTunes.h"
 
 namespace MoTool {
 
@@ -20,6 +21,9 @@ public:
         or else the first .uzx project. */
     void handleOpenFiles(const Array<File>& files);
     void handleOpenRecent(int fileIndex);
+    /** Opens a tune the Player comes with as any tune file is, from its file in the demos folder: opened
+        again, it brings back the changes made to it. */
+    void openDemo(const DemoTunes::Tune& tune);
     void handleClearRecentFiles();
     /** Saves in place; a working copy of a tune goes through Save As. */
     void handleSave();

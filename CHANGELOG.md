@@ -11,6 +11,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
 - **File → Project Info...** holds a project's title, author, year, party, compo, place, album, genre, tracker, platform and description, and any `key=value` pairs of your own. A tracker module or [TAYM](https://github.com/ruguevara/taym) opened into a project with no clips fills in what it states, such as a PT3's author and the tracker it was made in, and a file named as zxart.ee names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out. **Render Video** tags the video with them
 
+### Opening files
+- Player: **File → Open Demo** opens one of three tunes that come with it, listed by format, by Megus, nq and Otomata Labs, so there is something to hear and watch before you find your own. A demo keeps your changes as any tune does
+
 ### Notes view
 - The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning table when they agree, else of the project's tuning
 - Note lanes are shaded rows rather than lines: **View → Note Lanes** chooses **Piano Pattern**, the default, dark rows for the black keys, carrying the keys beside them across the clip; **Scale**, dark rows for the notes out of the clip's key; **Grid Only**, a line between every two rows and no shading; or **Hidden**, in place of the on/off switch; lanes turned off before stay hidden. A line parts two neighbouring rows of the same shade only, as between B and C and between E and F in the piano pattern; the timeline grid shows through the rows

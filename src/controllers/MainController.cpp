@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include <map>
 #include <memory>
 
 #include "MainController.h"
@@ -27,6 +28,7 @@
 #include "../plugins/uZX/scope/ScopePlugin.h"
 
 #include "../util/CommandLine.h"
+#include "../util/DemoTunes.h"
 #include "../util/FileOps.h"
 #include "../util/Helpers.h"
 #include "controllers/App.h"
@@ -351,6 +353,29 @@ StringArray AppController::getMenuBarNames() {
     return names;
 }
 
+/** The Player's demo tunes under a header for each format, as its file extension names it: PSG, PT3, TAYM, …,
+    in alphabetical order. */
+static PopupMenu buildDemoMenu() {
+    std::map<String, std::vector<DemoTunes::Tune>> byFormat;
+    for (const auto& tune : DemoTunes::getAll())
+        byFormat[tune.fileName.fromLastOccurrenceOf(".", false, false).toUpperCase()].push_back(tune);
+
+    PopupMenu menu;
+    int id = 0;
+    for (const auto& [format, tunes] : byFormat) {
+        if (menu.getNumItems() > 0)
+            menu.addSeparator();
+        menu.addSectionHeader(format);
+        for (const auto& tune : tunes) {
+            PopupMenu::Item item(tune.fileName.upToLastOccurrenceOf(".", false, false));
+            item.itemID = ++id;
+            item.action = [tune] { MoToolApp::getPlayerController().openDemo(tune); };
+            menu.addItem(std::move(item));
+        }
+    }
+    return menu;
+}
+
 PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menuName) {
     bool isPlayer = MoToolApp::getTarget() == MoToolApp::Target::uZXPlayer;
 
@@ -374,6 +399,10 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
             recentMenu.addCommandItem(&commandManager_, MainAppCommands::fileClearRecentFiles);
             menu.addSubMenu("Open Recent", recentMenu);
         }
+
+        if (isPlayer)
+            if (const auto demoMenu = buildDemoMenu(); demoMenu.getNumItems() > 0)
+                menu.addSubMenu("Open Demo", demoMenu);
 
         menu.addSeparator();
 

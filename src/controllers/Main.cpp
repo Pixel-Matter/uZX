@@ -17,6 +17,7 @@
     The MoTool uses GPL licence - see LICENCE.md for details.
 */
 #include "App.h"
+#include "../util/DemoTunes.h"
 
 using namespace MoTool;
 
@@ -28,5 +29,11 @@ using namespace MoTool;
 #endif
 MoToolApp::Target MoToolApp::target_ = static_cast<MoToolApp::Target>(MOTOOL_APP_TARGET);
 const char* MoToolApp::targetVersion_ = MOTOOL_TARGET_VERSION;
+
+#if MOTOOL_APP_TARGET != 2  // the Player's are in PlayerDemoTunes.cpp
+Array<MoTool::DemoTunes::Tune> MoTool::DemoTunes::getAll() {
+    return {};
+}
+#endif
 
 START_JUCE_APPLICATION(MoToolApp)

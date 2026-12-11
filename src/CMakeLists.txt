@@ -501,6 +501,19 @@ juce_add_binary_data(MoToolBinaryData SOURCES
 
 target_link_libraries(motool_common PUBLIC MoToolBinaryData)
 
+# The demo tunes, in the order File → Open Demo lists them under their formats; a Turbo Sound tune has (TS) in its
+# name, as zxart.ee titles some. The Player's and the tests' alone: their authors allowed the Player to ship them.
+# A new one goes here and in resources/demos/CREDITS.md
+juce_add_binary_data(uZXDemoTunes HEADER_NAME DemoTunesBinaryData.h NAMESPACE DemoTunesBinaryData SOURCES
+    "${CMAKE_SOURCE_DIR}/resources/demos/Megus - Chocolate Chip (2026) (Multimatograf 2026, 3).psg"
+    "${CMAKE_SOURCE_DIR}/resources/demos/nq - Bad Apple!! (TS) (2016).pt3"
+    "${CMAKE_SOURCE_DIR}/resources/demos/Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym"
+)
+foreach(_target ${PLAYER_TARGET_NAME} ${TEST_TARGET_NAME})
+    target_sources(${_target} PRIVATE controllers/PlayerDemoTunes.cpp)
+    target_link_libraries(${_target} PRIVATE uZXDemoTunes)
+endforeach()
+
 # Commented sections moved to bottom for reference
 # # VST2 SDK Configuration
 # if (DEFINED ENV{VST2_SDK_DIR})

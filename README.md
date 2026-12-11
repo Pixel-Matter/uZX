@@ -135,3 +135,6 @@ See [AUTHOR.md](AUTHOR.md) for the story behind this project.
 ## License
 
 [GPL-3.0](LICENCE.md)
+
+The demo tunes in `resources/demos/` are not covered by it: they belong to their authors and come with
+uZX by their permission. See [their credits](resources/demos/CREDITS.md).

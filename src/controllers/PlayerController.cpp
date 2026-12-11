@@ -173,6 +173,15 @@ void PlayerController::handleOpenRecent(int fileIndex) {
     }
 }
 
+void PlayerController::openDemo(const DemoTunes::Tune& tune) {
+    const auto folder = DemoTunes::getFolder(engine_.getPropertyStorage());
+    if (const auto file = DemoTunes::writeFile(tune, folder); file.existsAsFile())
+        handleOpenFiles({file});
+    else
+        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon, "Can't Open Demo",
+            "'" + tune.fileName + "' could not be written to " + folder.getFullPathName() + ".", "OK");
+}
+
 void PlayerController::handleClearRecentFiles() {
     EditFileOps::clearRecentEdits(engine_.getPropertyStorage());
     MoToolApp::getCommandManager().commandStatusChanged();

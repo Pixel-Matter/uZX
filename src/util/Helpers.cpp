@@ -200,7 +200,8 @@ uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
 }
 
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start,
-                               te::AudioTrack* firstTrack) {
+                               te::AudioTrack* firstTrack,
+                               const std::function<void(uZX::AYChipPlugin&)>& prepareChip) {
     Array<PsgClip*> clips;
     const bool emptyProject =
         std::ranges::all_of(te::getAudioTracks(edit), [](const auto* track) { return track->getClips().isEmpty(); });
@@ -236,6 +237,8 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
                 track->changed();
                 setProjectFps(edit, data.getFrameRate());
                 auto& chip = ensureAYPluginOnTrack(*track);
+                if (emptyTrack && prepareChip)
+                    prepareChip(chip);
                 // The clock a module was written for, on a track no other clip plays at its own clock
                 if (emptyTrack && tuneChip.clock)
                     chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);

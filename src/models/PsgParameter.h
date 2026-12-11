@@ -427,6 +427,10 @@ inline float envelopePeriodToTonePitch(int envPeriod) noexcept {
     return PsgParamType{PsgParamType::TonePeriodA}.getScale().valueToNormalized(envelopePeriodToTonePeriod(envPeriod));
 }
 
+/** The smallest tone period drawn as a note: smaller ones, above about 14 kHz on a 1.77 MHz chip, are unlikely
+    to be intentional notes, such as a carrier under the envelope. */
+inline constexpr int hearableMinTonePeriod = 8;
+
 /** Calls fn(PsgFrameNote) for every audible note in the frame: up to one tone
     note per channel, plus one shared envelope-pitch note for every channel that
     uses envelope volume. Pitches outside the hearable window of the tone scale
@@ -436,11 +440,10 @@ inline float envelopePeriodToTonePitch(int envPeriod) noexcept {
     computed range and the painted notes always agree. */
 template <typename Fn>
 inline void visitFrameNotes(const PsgParamFrameData& data, Fn&& fn) {
-    constexpr int hearableMin = 8;
     const int hearableMax = PsgParamType{PsgParamType::TonePeriodA}.getScale().end;
 
     const int envTonePeriod = envelopePeriodToTonePeriod(data.getRaw(PsgParamType::EnvelopePeriod));
-    const bool envHearable = envTonePeriod >= hearableMin && envTonePeriod <= hearableMax;
+    const bool envHearable = envTonePeriod >= hearableMinTonePeriod && envTonePeriod <= hearableMax;
     const float envPitch = envHearable
         ? PsgParamType{PsgParamType::TonePeriodA}.valueToNormalized(envTonePeriod) : 0.0f;
 
@@ -459,7 +462,7 @@ inline void visitFrameNotes(const PsgParamFrameData& data, Fn&& fn) {
         const PsgParamType periodType(PsgParamType::TonePeriodA + ch);
         const int period = data.getRaw(periodType);
 
-        if (toneIsOn && isAudible && period >= hearableMin) {
+        if (toneIsOn && isAudible && period >= hearableMinTonePeriod) {
             fn(PsgFrameNote {
                 periodType.valueToNormalized(period),
                 rawVolume,

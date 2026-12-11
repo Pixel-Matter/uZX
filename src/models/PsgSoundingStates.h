@@ -47,6 +47,9 @@ struct PsgSoundingState
     int8_t envelopeChannel = -1;
     /** The channels on an envelope too slow to be a pitch, its period past the tone scale's. */
     uint8_t lowEnvelopeChannels = 0;
+    /** The channels sounding a tone too high to be a note, its period under hearableMinTonePeriod. */
+    uint8_t highToneChannels = 0;
+    bool highToneOnEnvelope = false;  // one of them is on the envelope
 
     uint8_t noisePeriod = 0;
     std::array<float, 3> noiseLevels {};  // how loud each channel's noise is; 0 where it has none

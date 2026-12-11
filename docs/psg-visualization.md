@@ -17,6 +17,7 @@ Each image is painted by `PsgClipComponent::paintNotes()`, the same code used in
 | Channel-colored rectangles outside note silhouettes | Noise enabled on those visible pitch sources |
 | Channel-colored rectangles around the noise-band center | Noise ownership when that channel has no visible pitched mark |
 | Downward cross-hatched envelope-colored arrow with channel outline | Envelope is on, but its pitch is below the display window |
+| Upward channel-colored arrow at the top edge, hatched in the envelope's shape when its channel is on the envelope | The channel sounds a tone with a period below 8, too high to draw as a note |
 | Gray square fading upward/downward, labeled N | Noise-band legend sample |
 
 ![The A/B/C/E/N legend](images/psg-visualization/legend.png)
@@ -106,7 +107,7 @@ All 16 shape values are shown with a tone and a different envelope pitch. Values
 
 - Fixed volume zero hides tone and noise when the envelope is off.
 - Envelope-controlled tone remains visible with fixed volume zero. Envelope-controlled noise uses an estimated full level; this view does not follow instantaneous envelope phase.
-- Tone periods below 8 are omitted as tone-pitch marks.
+- Tone periods below 8 are omitted as tone-pitch marks. While such a tone sounds, an upward arrow in its channel's color marks it at the top edge, hatched in the envelope's shape when its channel is on the envelope, as when an ultrasonic tone carries an envelope buzzer.
 - Envelope pitch is mapped to the tone scale using `tone period = 16 × envelope period`. Period 0 produces no pitch mark. Periods 256 or greater are below the display window and show a bottom-edge downward arrow instead of a pitched E note.
 - The below-range arrow has bold envelope-colored cross-hatching and a channel-colored outline. It indicates a clamped, lower pitch; its vertical position is not an exact pitch. At insufficient detail it reduces to a compact envelope-colored marker. It is not a silhouette for noise decoration: noise uses a visible tone, or falls back to stipple around the band center.
 - Noise periods 0 and 1 share the same band position. Larger periods move the band downward. This band is a period indicator, not a measured spectrum.

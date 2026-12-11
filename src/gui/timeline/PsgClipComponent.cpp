@@ -352,14 +352,8 @@ void drawEnvelopeStripes(Graphics& g, float x, float y, float width, float heigh
     g.restoreState();
 }
 
-void drawLowEnvelopeArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, bool drawDetails) {
-    const auto color = Colors::PSG::Env;
-    if (bounds.getHeight() < 4.0f || bounds.getWidth() < 4.0f) {
-        g.setColour(color);
-        g.fillRect(bounds);
-        return;
-    }
-    bounds = bounds.reduced(0.75f);
+/** An arrow across `bounds`, pointing down, or up when `up`. */
+Path makeRangeArrow(Rectangle<float> bounds, bool up) {
     const float middle = bounds.getCentreX();
     const float shoulderY = bounds.getY() + bounds.getHeight() * 0.45f;
     const float stemLeft = middle - bounds.getWidth() * 0.2f;
@@ -373,6 +367,20 @@ void drawLowEnvelopeArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, 
     arrow.lineTo(bounds.getX(), shoulderY);
     arrow.lineTo(stemLeft, shoulderY);
     arrow.closeSubPath();
+    if (up)
+        arrow.applyTransform(AffineTransform::verticalFlip(2.0f * bounds.getY() + bounds.getHeight()));
+    return arrow;
+}
+
+void drawLowEnvelopeArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, bool drawDetails) {
+    const auto color = Colors::PSG::Env;
+    if (bounds.getHeight() < 4.0f || bounds.getWidth() < 4.0f) {
+        g.setColour(color);
+        g.fillRect(bounds);
+        return;
+    }
+    bounds = bounds.reduced(0.75f);
+    const auto arrow = makeRangeArrow(bounds, false);
     g.setColour(color.withAlpha(0.65f));
     g.fillPath(arrow);
     if (drawDetails) {
@@ -385,6 +393,31 @@ void drawLowEnvelopeArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, 
         g.restoreState();
     }
     g.setColour(getChannelMaskColor(owners));
+    g.strokePath(arrow, PathStrokeType(1.5f));
+}
+
+/** An upward arrow in the owners' colour for a tone too high to be a note, with the envelope's stripes when
+    one of them is on the envelope. */
+void drawHighToneArrow(Graphics& g, Rectangle<float> bounds, uint8_t owners, std::optional<uint8_t> envShape,
+                       bool drawDetails) {
+    const auto color = getChannelMaskColor(owners);
+    if (bounds.getHeight() < 4.0f || bounds.getWidth() < 4.0f) {
+        g.setColour(color);
+        g.fillRect(bounds);
+        return;
+    }
+    bounds = bounds.reduced(0.75f);
+    const auto arrow = makeRangeArrow(bounds, true);
+    g.setColour(color.withAlpha(0.65f));
+    g.fillPath(arrow);
+    if (drawDetails && envShape) {
+        g.saveState();
+        g.reduceClipRegion(arrow);
+        drawEnvelopeStripes(g, bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), *envShape,
+                            color.brighter(0.8f).withAlpha(0.85f), bounds.getX());
+        g.restoreState();
+    }
+    g.setColour(color);
     g.strokePath(arrow, PathStrokeType(1.5f));
 }
 
@@ -1431,14 +1464,20 @@ void PsgClipComponent::paintNotes(Graphics& g, const PaintView& view) {
                 }
             }
         }
-        if (const uint8_t owners = state.lowEnvelopeChannels; owners != 0) {
+        // Out of the pitch window: an envelope too low at the bottom, a tone too high at the top
+        if (state.lowEnvelopeChannels != 0 || state.highToneChannels != 0) {
             const auto visible = Range<float>(x, x + width).getIntersectionWith(visibleX);
             const float height = drawMods ? jlimit(8.0f, 12.0f, noteHeight * 1.5f)
                                           : jlimit(1.0f, 3.0f, noteHeight);
             const float arrowWidth = jmin(visible.getLength(), jmin(18.0f, jmax(8.0f, height * 1.6f)));
-            if (arrowWidth > 0.0f)
-                drawLowEnvelopeArrow(g, {visible.getStart() + (visible.getLength() - arrowWidth) * 0.5f,
-                                        float(vis.rect.getHeight()) - height, arrowWidth, height}, owners, drawMods);
+            const float arrowX = visible.getStart() + (visible.getLength() - arrowWidth) * 0.5f;
+            if (arrowWidth > 0.0f && state.lowEnvelopeChannels != 0)
+                drawLowEnvelopeArrow(g, {arrowX, float(vis.rect.getHeight()) - height, arrowWidth, height},
+                                     state.lowEnvelopeChannels, drawMods);
+            if (arrowWidth > 0.0f && state.highToneChannels != 0)
+                drawHighToneArrow(g, {arrowX, 0.0f, arrowWidth, height}, state.highToneChannels,
+                                  state.highToneOnEnvelope ? std::optional<uint8_t>(envShape) : std::nullopt,
+                                  drawMods);
         }
         // A timer whose writes are no pitch is a bar along the clip's bottom instead
         const float barHeight = jlimit(2.0f, 4.0f, noteHeight);

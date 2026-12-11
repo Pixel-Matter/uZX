@@ -20,6 +20,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. Right-click the column for the same choices and the **Note Lanes** ones. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen. Beside **Scale** lanes, Key Blocks follow the track's key when all its PSG clips share one, black for the notes out of it and its tonic named the boldest
 - The keys name the white keys, every C darker, the same in any key; the black keys have no names. In a row too short for keys, each C is named on its octave line
 - The keys and the lanes' rows come in at the same zoom, 3 pixels a semitone. The keys are shown with the lanes hidden. In a row too short for keys, the clips' octave lines go on across the column, unless the lanes are hidden
+- A tone too high to draw as a note, its period under 8, is an upward arrow at the top of the clip in its channel's colour, hatched in the envelope's shape when the channel is on the envelope, as for a buzzer on an ultrasonic tone; it was left out
 
 ### Transport and timeline
 - The playhead snaps to single frames while you hold `Cmd`, as loop edges do, when you click or scrub; with **Snap Playhead to Grid** off it lands on the nearest frame rather than between two

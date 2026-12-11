@@ -5,6 +5,7 @@
 #include "PsgClip.h"
 #include "PsgList.h"
 #include "PsgParameter.h"
+#include "util/TestHelpers.h"
 
 namespace MoTool::Tests {
 
@@ -77,9 +78,7 @@ public:
         {
             // The tune leans on the envelope restarting on some notes and running on through others
             MemoryBlock bytes;
-            File(UZX_DEMOS_DIR)
-                .getChildFile("fatalsnipe - Flow my destiny (4 InfoGuide #14) (2024).pt3")
-                .loadFileAsData(bytes);
+            TestHelpers::demoFile("fatalsnipe - Flow my destiny").loadFileAsData(bytes);
             auto module = readTrackerModule(bytes);
             expect(module.has_value() && module->chips.size() == 1, "the demo tune reads");
             if (! module || module->chips.size() != 1)

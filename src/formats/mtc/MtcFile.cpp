@@ -102,14 +102,14 @@ std::optional<TrackerModule> readMtcModule(const juce::MemoryBlock& bytes, const
     if (!looksLikeMtc(bytes))
         return {};
 
-    // The file is a single MTC1 chunk
+    // The file is a single MTC1 chunk: its header, then its data, padded to an even length
+    if (bytes.getSize() < headerSize)
+        return {};
+    const auto* data = static_cast<const uint8*>(bytes.getData());
+    const size_t length = juce::ByteOrder::bigEndianInt(data + 4);
     Container mtc;
-    const bool wellFormed = forEachChunk(static_cast<const uint8*>(bytes.getData()),
-                                         bytes.getSize(),
-                                         [&mtc](std::string_view, const uint8* data, size_t size) {
-                                             return mtc.tracks.empty() && readTuneChunk(data, size, mtc);
-                                         });
-    if (!wellFormed)
+    if (bytes.getSize() - headerSize != static_cast<uint64>(length) + (length & 1)
+        || !readTuneChunk(data + headerSize, length, mtc))
         return {};
 
     TrackerModule tune;

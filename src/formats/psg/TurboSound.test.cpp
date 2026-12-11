@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "../mtc/MtcFile.h"
+#include "../../util/TestHelpers.h"
 #include "TurboSound.h"
 
 namespace MoTool::uZX {
@@ -53,9 +54,7 @@ public:
         {
             // "200%" by Abstract 64 et al., whose PSGs the demo MTC holds, written out as the pair of files it was
             MemoryBlock mtc;
-            File(UZX_DEMOS_DIR)
-                .getChildFile("Abstract 64, Natt, Pator, wbcbz7 - 200% (TS) (2024) (Xenium 2024, 1).mtc")
-                .loadFileAsData(mtc);
+            TestHelpers::demoFile("Abstract 64").loadFileAsData(mtc);
             Dir dir;
             Array<File> files;
             readMtcModule(mtc, [&](const MemoryBlock& track) {

@@ -5,6 +5,7 @@
 #include "../../models/ProjectMetadata.h"
 #include "../../models/PsgClip.h"
 #include "../../util/Helpers.h"
+#include "../../util/TestHelpers.h"
 
 namespace MoTool::Tests {
 
@@ -18,7 +19,7 @@ public:
         beginTest("A tune renders to a video at the output size, as long as the tune and its tail, with sound");
 
         const auto ffmpeg = Video::findFfmpeg({});
-        const auto psg = juce::File(UZX_DEMOS_DIR).getChildFile("fatalsnipe - Maniakania (2019).psg");
+        const auto psg = TestHelpers::demoFile("fatalsnipe - Maniakania");
         if (!ffmpeg || !ffmpeg->has("libx264")) {
             logMessage("no ffmpeg with libx264: skipping");
             return;

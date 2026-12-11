@@ -201,13 +201,9 @@ public:
         beginTest("An MTC file is a tune file, and opens on a track and an AY chip for each of its chips, as one tune");
         {
             auto& engine = *te::Engine::getEngines()[0];
-            auto root =
-                juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("uzx-mtc", "", false);
-            root.createDirectory();
-
             juce::MemoryBlock module;
             juce::File(UZX_ZXTUNE_REGRESSION_DIR).getChildFile("hypergy.pt3").loadFileAsData(module);
-            const auto file = root.getChildFile("pair.mtc");
+            const auto file = juce::File::createTempFile(".mtc");
             const auto pair = chunk("MTC1",
                                     {chunk("AUTH", {text("Someone")}),
                                      chunk("TRCK", {chunk("DATA", {module})}),
@@ -215,7 +211,7 @@ public:
             file.replaceWithData(pair.getData(), pair.getSize());
 
             expect(Helpers::isTuneFile(file));
-            expect(Helpers::isTuneFile(root.getChildFile("tune.mct")), "as zxart.ee names one");
+            expect(Helpers::isTuneFile(file.withFileExtension("mct")), "as zxart.ee names one");
             expect(Helpers::getTuneFileWildcard().contains("*.mtc;"));
 
             auto edit = te::Edit::createSingleTrackEdit(engine);
@@ -225,9 +221,7 @@ public:
                 expectEquals(clips[0]->getTrack()->getName(), juce::String("hypergy #2 1"), "the module's title");
                 expectEquals(clips[1]->getTrack()->getName(), juce::String("hypergy #2 2"));
                 for (auto* clip : clips)
-                    expect(dynamic_cast<te::AudioTrack*>(clip->getTrack())
-                               ->pluginList.findFirstPluginOfType<AYChipPlugin>()
-                           != nullptr);
+                    expect(clip->getAudioTrack()->pluginList.findFirstPluginOfType<AYChipPlugin>() != nullptr);
                 expectEquals(clips[0]->getTuneClips().size(), 2, "one tune");
                 expect(clips[1]->getTuning().tableChosen, "the module's table applies to both chips");
                 expectEquals(clips[1]->getPsg().getFrames().size(), 2, "the PSG track's frames");
@@ -236,7 +230,7 @@ public:
             expectEquals(metadata["artist"], juce::String("Someone"), "the MTC's author before the module's");
             expectEquals(metadata["title"], juce::String("hypergy #2"), "the module's title, which the MTC leaves out");
 
-            root.deleteRecursively();
+            file.deleteFile();
         }
     }
 };

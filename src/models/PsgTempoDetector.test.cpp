@@ -13,6 +13,7 @@
 #include "formats/mtc/MtcFile.h"
 #include "formats/tracker/TrackerModule.h"
 #include "models/PsgRowEvidence.h"
+#include "util/TestHelpers.h"
 
 namespace MoTool::Tests {
 
@@ -723,9 +724,7 @@ public:
         200 Hz, their headers edited for the Player, so they are read here at 50 Hz, as zxart's files are. */
     void testFrameRateChanges() {
         MemoryBlock mtc;
-        File(UZX_DEMOS_DIR)
-            .getChildFile("Abstract 64, Natt, Pator, wbcbz7 - 200% (TS) (2024) (Xenium 2024, 1).mtc")
-            .loadFileAsData(mtc);
+        TestHelpers::demoFile("Abstract 64").loadFileAsData(mtc);
         std::vector<PsgData> chips;
         if (const auto tune = uZX::readMtcModule(mtc, uZX::readPsgModule))
             for (const auto& chip : tune->chips) {
@@ -774,9 +773,7 @@ public:
             // The slowest demo module: rows of 4 frames (its header's speed), 8 to a beat, so it stays
             // under Tracktion's 300 BPM at twice the rate
             MemoryBlock bytes;
-            File(UZX_DEMOS_DIR)
-                .getChildFile("fatalsnipe - Flow my destiny (4 InfoGuide #14) (2024).pt3")
-                .loadFileAsData(bytes);
+            TestHelpers::demoFile("fatalsnipe - Flow my destiny").loadFileAsData(bytes);
             auto module = uZX::readTrackerModule(bytes);
             expect(module.has_value(), "Flow my destiny reads");
             if (module) {

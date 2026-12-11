@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "TrackerModule.h"
+#include "../../util/TestHelpers.h"
 
 namespace MoTool::uZX {
 
@@ -133,7 +134,7 @@ public:
         {
             // zxart.ee/tune/86846: n1k-o's Bad Apple!!, for a YM at 1.75 MHz and 48.828 Hz interrupts (Pentagon)
             MemoryBlock bytes;
-            const auto file = File(UZX_DEMOS_DIR).getChildFile("nq - Bad Apple!! (TS) (2016).pt3");
+            const auto file = TestHelpers::demoFile("nq - Bad Apple");
             expect(file.loadFileAsData(bytes), "missing demo tune");
             const auto module = readTrackerModule(bytes);
             expect(module.has_value() && module->chips.size() == 2, "two chips");

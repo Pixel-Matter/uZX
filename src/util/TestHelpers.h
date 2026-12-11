@@ -33,4 +33,14 @@ inline void processBlocks(tracktion::Engine& engine, int numBlocks)
     }
 }
 
+/** The Player's demo tune (resources/demos) whose file name starts with `namePrefix`, such as "nq - Bad Apple";
+    an empty File when there is none. */
+inline juce::File demoFile(const juce::String& namePrefix)
+{
+    for (const auto& file : juce::File(UZX_DEMOS_DIR).findChildFiles(juce::File::findFiles, false))
+        if (file.getFileName().startsWith(namePrefix))
+            return file;
+    return {};
+}
+
 }  // namespace MoTool::TestHelpers

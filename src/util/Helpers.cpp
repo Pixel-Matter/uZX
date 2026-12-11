@@ -203,17 +203,19 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
                 track->changed();
                 setProjectFps(edit, data.getFrameRate());
                 auto& chip = ensureAYPluginOnTrack(*track);
-                if (emptyTrack && prepareChip)
-                    prepareChip(chip);
-                // The clock a module was written for, on a track no other clip plays at its own clock
-                if (emptyTrack && tuneChip.clock)
-                    chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);
-                if (emptyTrack && tuneChip.type)
-                    chip.staticParams.chipType.setStoredValue(*tuneChip.type);
-                if (emptyTrack && tuneChip.mono)
-                    chip.dynamicParams.stereoWidth.setStoredValue(0.0f);
-                if (emptyTrack)
+                // What the tune says of its chip, such as the clock it was written for, on a track no other clip
+                // plays at its own settings
+                if (emptyTrack) {
+                    if (prepareChip)
+                        prepareChip(chip);
+                    if (tuneChip.clock)
+                        chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);
+                    if (tuneChip.type)
+                        chip.staticParams.chipType.setStoredValue(*tuneChip.type);
+                    if (tuneChip.mono)
+                        chip.dynamicParams.stereoWidth.setStoredValue(0.0f);
                     newChips.push_back(&chip);
+                }
                 // Timer effects, part of the same undo step as the clip
                 if (const auto& timers = tuneChip.timers; ! timers.events.empty())
                     clip->getTimers().set(timers.bank, timers.chipIndex, timers.events, &edit.getUndoManager());

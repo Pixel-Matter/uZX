@@ -190,7 +190,7 @@ public:
 
         beginTest("A file's zxart name fills in what its tune leaves out");
         {
-            const auto file = File(UZX_DEMOS_DIR).getChildFile("nq - Bad Apple!! (TS) (2016).pt3");
+            const auto file = TestHelpers::demoFile("nq - Bad Apple");
             auto edit = te::Edit::createSingleTrackEdit(engine);
             Helpers::importPsgFiles(*edit, {file});
             const auto metadata = ProjectMetadata::get(*edit);

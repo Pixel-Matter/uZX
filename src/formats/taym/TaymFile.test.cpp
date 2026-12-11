@@ -94,7 +94,7 @@ CommandsByFrame commandsOnTheWire(PsgClip& clip, int firstFrame, std::vector<int
 }
 
 juce::File exampleTune() {
-    return juce::File(UZX_DEMOS_DIR).getChildFile("Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym");
+    return TestHelpers::demoFile("Otomata Labs - Atarized");
 }
 
 /** A TAYM of the test bank's chip and a second, a YM at 2 MHz with no timers, on the same frames. */
@@ -152,6 +152,25 @@ juce::MemoryBlock makeAtariStTaym() {
     auto bytes = makeTestTaym(36 * 4, {}, psg);
     setField(bytes, "CHIP", 0, clock);  // the first chip's clock_hz
     return bytes;
+}
+
+/** A TAYM file of 40 frames, a note in the first, that loops back to `loopFrame`, or doesn't loop; a temporary file
+    for the caller to delete. */
+juce::File taymFile(std::optional<uint32_t> loopFrame) {
+    std::vector<uint8_t> psg {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 7, 0x3E, 8, 15};
+    psg.insert(psg.end(), 39, 0xFF);
+    psg.push_back(0xFD);
+    auto bytes = makeTestTaym(40, {}, psg);
+    if (loopFrame)
+        setField(bytes, "TRAK", 8, *loopFrame);  // loop_frame
+    auto file = juce::File::createTempFile(".taym");
+    file.replaceWithData(bytes.getData(), bytes.getSize());
+    return file;
+}
+
+/** The AY chip on a clip's track. */
+AYChipPlugin* chipOf(PsgClip* clip) {
+    return clip->getAudioTrack()->pluginList.findFirstPluginOfType<AYChipPlugin>();
 }
 
 /** The TAYM with its INFO made of these key=value pairs. */
@@ -488,7 +507,7 @@ public:
                 expectEquals(clips[0]->getTimers().getEvents().size(), size_t {396 + 5401 + 29});
                 expect(clips[0]->getTimers().getBank() != nullptr);
                 expectEquals(clips[0]->getName(), juce::String("Atarized"));
-                auto* chip = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
+                auto* chip = chipOf(clips[0]);
                 expect(chip != nullptr);
                 if (chip != nullptr) {
                     expectWithinAbsoluteError(chip->staticParams.chipClock.getStoredValue(), 1.7734, 1.0e-6);
@@ -506,9 +525,6 @@ public:
             const auto clips = Helpers::importPsgFiles(*edit, {file});
             expectEquals(clips.size(), 2);
             if (clips.size() == 2) {
-                const auto chipOf = [](PsgClip* clip) {
-                    return dynamic_cast<te::AudioTrack*>(clip->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
-                };
                 auto* first = chipOf(clips[0]);
                 auto* second = chipOf(clips[1]);
                 expect(first != nullptr && second != nullptr && first != second);
@@ -535,7 +551,7 @@ public:
                 });
                 expectEquals(clips.size(), 1);
                 if (clips.size() == 1) {
-                    auto* ay = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
+                    auto* ay = chipOf(clips[0]);
                     expect(ay != nullptr);
                     if (ay != nullptr)
                         expectWithinAbsoluteError(ay->dynamicParams.stereoWidth.getStoredValue(), width, 1.0e-6f,
@@ -560,7 +576,7 @@ public:
                 if (fit)
                     expectWithinAbsoluteError(fit->chipClock, 2.0e6, 1.0e-3);
                 expectEquals(clips[0]->getTuning().tableLabel, juce::String("12TET 440 Hz Atari ST"));
-                auto* ay = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
+                auto* ay = chipOf(clips[0]);
                 expect(ay != nullptr);
                 if (ay != nullptr)
                     expectWithinAbsoluteError(ay->staticParams.chipClock.getStoredValue(), 2.0, 1.0e-6);
@@ -583,14 +599,7 @@ public:
 
         beginTest("A TAYM that loops back past its start loops there");
         {
-            std::vector<uint8_t> psg {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 7, 0x3E, 8, 15};
-            psg.insert(psg.end(), 39, 0xFF);
-            psg.push_back(0xFD);
-            auto bytes = makeTestTaym(40, {}, psg);
-            setField(bytes, "TRAK", 8, 20);  // loop_frame
-            const auto file = juce::File::createTempFile(".taym");
-            expect(file.replaceWithData(bytes.getData(), bytes.getSize()));
-
+            const auto file = taymFile(20u);
             auto edit = te::Edit::createSingleTrackEdit(engine);
             const auto clips = Helpers::importPsgFiles(*edit, {file});
             expectEquals(clips.size(), 1);
@@ -606,17 +615,6 @@ public:
         beginTest("A TAYM that loops to its start loops the whole of it; one without a loop doesn't loop; into a "
                   "project with clips, looping stays as it was");
         {
-            std::vector<uint8_t> psg {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 7, 0x3E, 8, 15};
-            psg.insert(psg.end(), 39, 0xFF);
-            psg.push_back(0xFD);
-            const auto taymFile = [&](std::optional<uint32_t> loopFrame) {
-                auto bytes = makeTestTaym(40, {}, psg);
-                if (loopFrame)
-                    setField(bytes, "TRAK", 8, *loopFrame);
-                auto file = juce::File::createTempFile(".taym");
-                expect(file.replaceWithData(bytes.getData(), bytes.getSize()));
-                return file;
-            };
             const auto toStart = taymFile(0u), noLoop = taymFile({});
 
             auto edit = te::Edit::createSingleTrackEdit(engine);
@@ -645,7 +643,7 @@ public:
         beginTest("Bitphase's export opens with its loop, tuning and tempo");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
-            const auto steps = juce::File(UZX_DEMOS_DIR).getChildFile("Rei8bit - A bit steps (2026).taym");
+            const auto steps = TestHelpers::demoFile("Rei8bit - A bit steps");
             const auto clips = Helpers::importPsgFiles(*edit, {steps});
             expectEquals(clips.size(), 1);
             if (clips.size() == 1) {

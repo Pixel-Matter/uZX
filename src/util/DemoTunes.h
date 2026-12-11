@@ -13,8 +13,8 @@ struct Tune
 };
 
 /** The tunes this app comes with, in the order src/CMakeLists.txt lists them: the Player's, as their authors
-    allowed; none in the other apps. Defined per target: in PlayerDemoTunes.cpp for the Player and the
-    tests, as empty in Main.cpp for the others. */
+    allowed; none in the other apps. Defined per target, as src/CMakeLists.txt picks: in PlayerDemoTunes.cpp
+    for the Player and the tests, as empty in NoDemoTunes.cpp for the others. */
 Array<Tune> getAll();
 
 /** The folder next to the app's settings where the tunes are written to be opened. */

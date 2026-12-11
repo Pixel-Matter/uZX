@@ -513,6 +513,7 @@ target_link_libraries(motool_common PUBLIC MoToolBinaryData)
 
 # The demo tunes, in the order File → Open Demo lists them under their formats; a Turbo Sound tune has (TS) in its
 # name, as zxart.ee titles some. The Player's and the tests' alone: their authors allowed the Player to ship them.
+# The other apps get an empty DemoTunes::getAll() from NoDemoTunes.cpp, and no Open Demo menu.
 # A new one goes here and in resources/demos/CREDITS.md
 juce_add_binary_data(uZXDemoTunes HEADER_NAME DemoTunesBinaryData.h NAMESPACE DemoTunesBinaryData SOURCES
     "${CMAKE_SOURCE_DIR}/resources/demos/Abstract 64, Natt, Pator, wbcbz7 - 200% (TS) (2024) (Xenium 2024, 1).mtc"
@@ -530,6 +531,9 @@ juce_add_binary_data(uZXDemoTunes HEADER_NAME DemoTunesBinaryData.h NAMESPACE De
 foreach(_target ${PLAYER_TARGET_NAME} ${TEST_TARGET_NAME})
     target_sources(${_target} PRIVATE controllers/PlayerDemoTunes.cpp)
     target_link_libraries(${_target} PRIVATE uZXDemoTunes)
+endforeach()
+foreach(_target ${STUDIO_TARGET_NAME} ${TUNING_TARGET_NAME})
+    target_sources(${_target} PRIVATE controllers/NoDemoTunes.cpp)
 endforeach()
 
 # Commented sections moved to bottom for reference

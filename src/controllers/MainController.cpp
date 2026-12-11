@@ -400,9 +400,8 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
             menu.addSubMenu("Open Recent", recentMenu);
         }
 
-        if (isPlayer)
-            if (const auto demoMenu = buildDemoMenu(); demoMenu.getNumItems() > 0)
-                menu.addSubMenu("Open Demo", demoMenu);
+        if (const auto demoMenu = buildDemoMenu(); demoMenu.getNumItems() > 0)
+            menu.addSubMenu("Open Demo", demoMenu);
 
         menu.addSeparator();
 

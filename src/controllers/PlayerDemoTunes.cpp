@@ -1,5 +1,5 @@
 // The Player's demo tunes, embedded by uZXDemoTunes in src/CMakeLists.txt. Built into the Player and the
-// tests only: the tunes' authors allowed the Player to ship them. The other apps have none, in Main.cpp.
+// tests only: the tunes' authors allowed the Player to ship them. The other apps have none, in NoDemoTunes.cpp.
 #include "../util/DemoTunes.h"
 
 #include <DemoTunesBinaryData.h>

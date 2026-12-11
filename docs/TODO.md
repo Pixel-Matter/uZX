@@ -70,6 +70,7 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
 ## AY Chip Emulator plugin
 
 - [ ] TAYM export, and timer effects as an instrument voice; what exists is in [timer-fx.md](design/timer-fx.md)
+- [ ] TAYM stereo layouts: a chip's stated ABC, ACB or BAC sets the AY panel's Layout over the remembered one (the mirrored CBA, BCA, CAB map to the layout with the same centre channel); only MONO (0) and the Atari ST's mono (7) set Width 0 today, and 0 is also the TAYM default. Later, the Atari ST's shared non-linear DAC as a mixing mode of the chip
 
 ## Tuning System
 

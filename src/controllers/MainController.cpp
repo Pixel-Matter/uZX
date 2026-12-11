@@ -14,6 +14,7 @@
 #include "../gui/timeline/NoteLanes.h"
 #include "../gui/timeline/PsgClipComponent.h"
 #include "../gui/timeline/TimelineGrid.h"
+#include "../gui/main/ProjectInfoDialog.h"
 #include "../gui/video/RenderVideoDialog.h"
 
 #include "../models/Behavior.h"
@@ -372,6 +373,7 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
         menu.addCommandItem(&commandManager_, MainAppCommands::fileSave);
         menu.addCommandItem(&commandManager_, MainAppCommands::fileSaveAs);
         menu.addCommandItem(&commandManager_, MainAppCommands::fileReveal);
+        menu.addCommandItem(&commandManager_, MainAppCommands::fileProjectInfo);
         menu.addSeparator();
 
         menu.addCommandItem(&commandManager_, MainAppCommands::fileImportPsg);
@@ -481,6 +483,7 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             break;
 
         case MainAppCommands::fileRenderVideo:
+        case MainAppCommands::fileProjectInfo:
             result.setActive(edit != nullptr);
             break;
 
@@ -737,6 +740,11 @@ bool AppController::perform(const InvocationInfo& info) {
         case MainAppCommands::fileRenderVideo:
             if (auto* edit = MoToolApp::getActiveController().getEdit())
                 showRenderVideoDialog(*edit);
+            break;
+
+        case MainAppCommands::fileProjectInfo:
+            if (auto* edit = MoToolApp::getActiveController().getEdit())
+                showProjectInfoDialog(*edit);
             break;
 
         case MainAppCommands::fileQuit:

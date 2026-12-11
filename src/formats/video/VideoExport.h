@@ -97,8 +97,14 @@ juce::String encoderFor(Settings::Audio);
     input, into a video-only file at the output size. */
 juce::StringArray encodeArgs(const Settings&, const juce::File& video);
 
-/** ffmpeg arguments, after the program: the encoded video and the sound in one file. */
-juce::StringArray muxArgs(const Settings&, const juce::File& video, const juce::File& wav, const juce::File& dest);
+/** ffmpeg arguments, after the program: the encoded video and the sound in one file, tagged with the
+    project's metadata (ProjectMetadata). An MP4 has tags of its own for a title, artist, date, comment,
+    album and genre; the rest go in its description, a `Label: value` line each. */
+juce::StringArray muxArgs(const Settings&,
+                          const juce::StringPairArray& metadata,
+                          const juce::File& video,
+                          const juce::File& wav,
+                          const juce::File& dest);
 
 /** The encoder names in what `ffmpeg -encoders` prints. */
 juce::StringArray parseEncoders(const juce::String& output);

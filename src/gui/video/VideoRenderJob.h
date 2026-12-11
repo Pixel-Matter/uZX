@@ -67,6 +67,7 @@ private:
     tracktion::Edit& edit;
     const Video::Settings settings;
     const juce::File ffmpeg;
+    const juce::StringPairArray metadata;  // the project's, read on the message thread
     const juce::Array<juce::Range<double>> sections;
     const int width, height, totalFrames;
 

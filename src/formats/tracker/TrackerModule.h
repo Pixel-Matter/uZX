@@ -35,7 +35,8 @@ struct TrackerModule {
     };
 
     std::vector<Chip> chips;     // one per chip (two or three for Turbo Sound), all the same length
-    juce::String title;          // empty when the module stores none
+    /** What the tune says of itself, keyed as a project's metadata (ProjectMetadata); only what it states. */
+    juce::StringPairArray metadata;
     /** The tracker's note table, when it is one of uZX's presets; else left to detection. */
     std::optional<BuiltinTuningType> table;
     /** The tracker's computed tuning, when it states one instead of a table (Bitphase's custom 12TET). */

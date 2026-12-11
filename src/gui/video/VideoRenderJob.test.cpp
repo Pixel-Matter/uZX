@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include "../../models/ProjectMetadata.h"
 #include "../../models/PsgClip.h"
 #include "../../util/Helpers.h"
 
@@ -30,6 +31,10 @@ public:
         if (clips.isEmpty())
             return;
         clips[0]->setLength(tracktion::TimeDuration::fromSeconds(2.0), true);
+        juce::StringPairArray metadata;
+        metadata.set("title", juce::String::fromUTF8("Тест"));
+        metadata.set("place", "2");
+        ProjectMetadata::set(*edit, metadata);
 
         Video::Settings settings;
         settings.renderHeight = 720;
@@ -53,6 +58,8 @@ public:
         expect(info.contains("2560x1440"), info);
         expect(info.contains("25 fps"), info);
         expect(info.contains("Audio: aac") && info.contains("48000 Hz") && info.contains("stereo"), info);
+        expect(info.contains(juce::String::fromUTF8("title           : Тест")), "tagged with the project's title");
+        expect(info.contains("description     : Place: 2"), "and the rest in its description");
 
         // Normalized: the loudest peak about 1 dB below full scale, give or take what AAC does to it
         juce::ChildProcess loudness;

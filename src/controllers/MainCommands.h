@@ -30,6 +30,7 @@ public:
         fileImportAudio,
         fileQuit,
         fileRenderVideo,
+        fileProjectInfo,
 
         // Edit Menu
         editUndo             = 100,
@@ -100,7 +101,7 @@ public:
             fileOpenRecent1, fileOpenRecent2, fileOpenRecent3, fileOpenRecent4,
             fileOpenRecent5, fileOpenRecent6, fileOpenRecent7, fileOpenRecent8,
             fileClearRecentFiles,
-            fileSave, fileSaveAs, fileReveal, fileImportPsg, fileImportAudio, fileQuit, fileRenderVideo,
+            fileSave, fileSaveAs, fileReveal, fileImportPsg, fileImportAudio, fileQuit, fileRenderVideo, fileProjectInfo,
             editUndo, editRedo, editDelete,
             transportPlay, transportRecord, transportRecordStop, transportToStart, transportToEnd, transportLoop,
             transportPreservePsgTiming, transportFollow, transportFollowByPage, transportFollowByScroll,
@@ -316,6 +317,10 @@ public:
 
             case fileRenderVideo:
                 result.setInfo("Render Video...", "Render the tune as a video of its notes and scopes", "File", 0);
+                break;
+
+            case fileProjectInfo:
+                result.setInfo("Project Info...", "Edit the project's title, author and other metadata", "File", 0);
                 break;
 
             case fileQuit:

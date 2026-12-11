@@ -202,7 +202,7 @@ public:
                 expectEquals(tune->chips.size(), size_t {1});
                 expectEquals(tune->chips[0].psg.frames.size(), size_t {9477});
                 expectEquals(tune->chips[0].psg.getFrameRate(), 50.0);
-                expectEquals(tune->title, juce::String("atarized"));
+                expectEquals(tune->metadata["title"], juce::String("atarized"));
                 expect(tune->chips[0].clock == std::optional<double> {1773400.0});
                 expect(tune->chips[0].type.has_value() && *tune->chips[0].type == ChipType {TypeEnum::AY});
                 // 396 starts, 5401 modulates and 29 stops, 3 of them where the tune loops,
@@ -269,6 +269,17 @@ public:
                 expect(table->table == std::optional<BuiltinTuningType> {BuiltinTuningType::CustomPT_1_ST});
                 expect(! table->fit.has_value());
                 expect(table->rowStarts.empty(), "a cycle with a length that is not one is no hint");
+            }
+        }
+
+        beginTest("INFO's title, author, tracker, system and comment are the tune's metadata, and nothing else");
+        {
+            const auto tune = readTaymModule(withInfo(makeAtariStTaym(), {"title=Tune", "author=Megus", "tracker=Bitphase",
+                                                                          "system=Atari ST", "comment=Hi", "a4=441"}));
+            expect(tune.has_value());
+            if (tune) {
+                expectEquals(tune->metadata.getDescription(),
+                             juce::String("title = Tune, artist = Megus, tracker = Bitphase, platform = Atari ST, comment = Hi, "));
             }
         }
 

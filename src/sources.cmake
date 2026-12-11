@@ -10,6 +10,7 @@ set(SHARED_SOURCES
     formats/psg/TurboSound.cpp
 
     formats/tracker/TrackerModule.cpp
+    formats/zxart/ZxArtName.cpp
     formats/taym/TaymFile.cpp
     formats/tuning/TuningCsv.cpp
 
@@ -29,6 +30,7 @@ set(SHARED_SOURCES
     models/PsgTempoDetector.cpp
     models/Selectable.cpp
     models/EditUtilities.cpp
+    models/ProjectMetadata.cpp
     models/SnapLadder.cpp
 
     models/tuning/Ratios.cpp
@@ -87,6 +89,7 @@ set(GUI_SOURCES
     gui/common/Transport.cpp
     gui/main/AboutDialog.cpp
     gui/main/UpdateDialog.cpp
+    gui/main/ProjectInfoDialog.cpp
     gui/main/MainWindow.cpp
     gui/main/PlayerDocument.cpp
     gui/main/Footer.cpp
@@ -143,6 +146,7 @@ set(TEST_SOURCES
     formats/psg/TurboSound.test.cpp
 
     formats/tracker/TrackerModule.test.cpp
+    formats/zxart/ZxArtName.test.cpp
     formats/taym/TaymFile.test.cpp
     formats/tuning/TuningCsv.test.cpp
 
@@ -158,6 +162,7 @@ set(TEST_SOURCES
     models/PsgRowEvidence.test.cpp
     models/PsgTempoDetector.test.cpp
     models/ProjectFps.test.cpp
+    models/ProjectMetadata.test.cpp
     models/SnapLadder.test.cpp
     models/tuning/Ratios.test.cpp
     models/tuning/TuningTable.test.cpp

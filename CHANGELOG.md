@@ -9,6 +9,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - A key is a tonic and a scale, not only major or minor: the modes, the harmonic and melodic minor and their modes, pentatonic, blues, symmetrical, exotic and bebop scales. The project's key menu has the twelve tonics in one column and the scales in the next, the less common ones in submenus by family; a PSG clip's **Tuning and Key…** has a scale box beside the detected keys, which stay major and minor. **Scale** note lanes and Key Blocks shade the rows of the scale chosen, and clips on a track share a key when tonic and scale are the same
 - Studio: the automation **Read** and **Write** buttons are two square icon buttons, without their caption, so the whole transport bar fits a 1440 px wide window
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
+- **File → Project Info...** holds a project's title, author, year, party, compo, place, album, genre, tracker, platform and description, and any `key=value` pairs of your own. A tracker module or TAYM opened into a project with no clips fills in what it states, such as a PT3's author and the tracker it was made in, and a file named as zxart.ee names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out. **Render Video** tags the video with them
 
 ### Notes view
 - The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning table when they agree, else of the project's tuning
@@ -19,6 +20,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. Right-click the column for the same choices and the **Note Lanes** ones. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen. Beside **Scale** lanes, Key Blocks follow the track's key when all its PSG clips share one, black for the notes out of it and its tonic named the boldest
 - The keys name the white keys, every C darker, the same in any key; the black keys have no names. In a row too short for keys, each C is named on its octave line
 - The keys and the lanes' rows come in at the same zoom, 3 pixels a semitone. The keys are shown with the lanes hidden. In a row too short for keys, the clips' octave lines go on across the column, unless the lanes are hidden
+
+### Tracker modules and TAYM
+- Fixed: a Vortex Tracker Turbo Sound module whose second chip has no title or author no longer adds a `/` to the first chip's
 
 ### MIDI to PSG
 - **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved

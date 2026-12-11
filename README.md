@@ -32,7 +32,7 @@
 ## What it plays
 
 - PSG register dumps (`.psg`), and Turbo Sound sets of two or three files as one tune
-- TAYM files (`.taym`) with their timer effects: pulse-width modulation, sync-buzzer, samples
+- [TAYM](https://github.com/ruguevara/taym) files (`.taym`) with their timer effects: pulse-width modulation, sync-buzzer, samples
 - ZX Spectrum tracker modules, through [zxtune](https://github.com/vitamin-caig/zxtune): Pro Tracker 1, 2 and 3, Vortex Tracker II, Sound Tracker and Sound Tracker Pro, ASC Sound Master, SQ-Tracker, Pro Sound Creator, Pro Sound Maker, Global Tracker and Fast Tracker, Turbo Sound modules included
 - μZX projects (`.uzx`)
 

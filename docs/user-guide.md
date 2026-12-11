@@ -8,7 +8,7 @@ The screenshots show the macOS build using the [Guide demo project](../tests/fix
 
 | App | Description |
 |-----|-------------|
-| **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, `.taym` files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
+| **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, [`.taym`](https://github.com/ruguevara/taym) files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
 | **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player and Studio |
 | **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. An early prototype, not ready for testing yet |
 
@@ -474,7 +474,7 @@ Click a cell to preview the note through the AY emulator using the current play 
 | Extension | Description |
 |-----------|-------------|
 | `.psg` | Raw PSG register dump, the standard format for AY chip music |
-| `.taym` | TAYM: an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
+| `.taym` | [TAYM](https://github.com/ruguevara/taym): an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
 | `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.txt`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr`, `.ftc` | ZX Spectrum tracker modules, opened and imported as PSG register dumps with their title, author, note table and rows (see [Tracker Modules](#tracker-modules)) |
 | `.uzx` | μZX project: a timeline with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one: it says so and leaves the file untouched |
 

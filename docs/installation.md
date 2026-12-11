@@ -44,7 +44,7 @@ The app is ad-hoc signed: the signature shows that the app hasn't changed since 
 
 Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** is in **System Preferences → Security & Privacy → General**.
 
-μZX Player becomes the default app for `.psg` and `.taym` files and tracker modules, so double-clicking one in Finder opens it. When another app already opens a file type, Finder may keep it; see [Opening Files](user-guide.md#opening-files) to pick the Player.
+μZX Player becomes the default app for `.psg` and [`.taym`](https://github.com/ruguevara/taym) files and tracker modules, so double-clicking one in Finder opens it. When another app already opens a file type, Finder may keep it; see [Opening Files](user-guide.md#opening-files) to pick the Player.
 
 ## Installing on Windows
 

@@ -9,7 +9,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - A key is a tonic and a scale, not only major or minor: the modes, the harmonic and melodic minor and their modes, pentatonic, blues, symmetrical, exotic and bebop scales. The project's key menu has the twelve tonics in one column and the scales in the next, the less common ones in submenus by family; a PSG clip's **Tuning and Key…** has a scale box beside the detected keys, which stay major and minor. **Scale** note lanes and Key Blocks shade the rows of the scale chosen, and clips on a track share a key when tonic and scale are the same
 - Studio: the automation **Read** and **Write** buttons are two square icon buttons, without their caption, so the whole transport bar fits a 1440 px wide window
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
-- **File → Project Info...** holds a project's title, author, year, party, compo, place, album, genre, tracker, platform and description, and any `key=value` pairs of your own. A tracker module or TAYM opened into a project with no clips fills in what it states, such as a PT3's author and the tracker it was made in, and a file named as zxart.ee names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out. **Render Video** tags the video with them
+- **File → Project Info...** holds a project's title, author, year, party, compo, place, album, genre, tracker, platform and description, and any `key=value` pairs of your own. A tracker module or [TAYM](https://github.com/ruguevara/taym) opened into a project with no clips fills in what it states, such as a PT3's author and the tracker it was made in, and a file named as zxart.ee names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out. **Render Video** tags the video with them
 
 ### Notes view
 - The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning table when they agree, else of the project's tuning
@@ -106,7 +106,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Fixed: no tempo for a tune whose rows go round in a number of frames no multiple of its pulse reaches, such as rows of 4-4-4-4-4-4-4-3 frames (31 to the beat, where 8 × 4 is 32): the beat now follows where the tune repeats
 
 ### Tracker modules and TAYM
-- A TAYM that loops back past its start sets the loop range from its loop to its end, as a tracker module does
+- A [TAYM](https://github.com/ruguevara/taym) that loops back past its start sets the loop range from its loop to its end, as a tracker module does
 - A TAYM exported by Bitphase opens on its own tuning table (or its A4, for a custom 12TET table) and with the tempo and groove of the rows it mostly repeats, instead of detected ones
 - Fixed: note slides in Pro Tracker 2 and 3, Vortex Tracker, ASC Sound Master and Fast Tracker modules play as in the trackers (zxtune updated)
 - Fixed: a module whose groove starts after an intro, or varies now and then (3-5-3-3 with a 4-4-3-3), opened at the tempo of its commonest row length instead of its groove's
@@ -185,7 +185,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Tracker modules and TAYM
 - Open tracker modules like PSG files: Pro Tracker 1–3, Vortex Tracker II, Sound Tracker and Sound Tracker Pro, ASC Sound Master, SQ-Tracker, Pro Sound Creator, Pro Sound Maker, Global Tracker and Fast Tracker, played by zxtune; Turbo Sound modules open on a track per chip
 - A module brings its title, note table, tempo, chip clock and frame rate; one that loops back after an intro sets the loop range
-- Open `.taym` files, as Bitphase exports them: timer effects (pulse-width, sync-buzzer, samples) play in the AY chip, are drawn in the clip, and hold still on the scope
+- Open [`.taym`](https://github.com/ruguevara/taym) files, as Bitphase exports them: timer effects (pulse-width, sync-buzzer, samples) play in the AY chip, are drawn in the clip, and hold still on the scope
 - Tunes at 100 or 200 Hz play at their rate: **FPS** in the transport bar, or **Frame Rate** in a clip's menu
 - macOS: the Player is the default app for `.psg`, `.taym` and tracker modules; `.uzx` files open in it from Finder when no other app claims them
 - Fixed: undoing an import removes only its tracks; Turbo Sound files that end mid-frame open as a set; a damaged PSG file can't fill the memory

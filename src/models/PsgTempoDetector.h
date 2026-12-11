@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -113,7 +114,8 @@ juce::Optional<double> repeatOverBeats(const std::vector<double>& repeat, int be
 /** detect() with its working shown. */
 Analysis analyse(const std::vector<const uZX::PsgData*>& chips,
                  const std::vector<size_t>& knownRows = {},
-                 const std::vector<size_t>& knownPatterns = {});
+                 const std::vector<size_t>& knownPatterns = {},
+                 std::optional<size_t> loopFrame = {});
 
 /** Returns nothing when the dump has too few note starts, or neither a row grid nor a
     beat it repeats at (speed 1, sample tunes, heavily modulated material). */
@@ -131,10 +133,15 @@ juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips);
     are bar lines: a beat that would leave patterns a part of a beat, counted in rows and in
     frames alike, is not taken, and when bars of only 3 or only 4 beats fill the patterns, that is
     the meter, and clear. The first bar line is where the patterns that hold two thirds of the
-    tune start, so a pickup or an intro of an odd length comes before it (firstRowFrame). */
+    tune start, so a pickup or an intro of an odd length comes before it (firstRowFrame).
+
+    `loopFrame`, the frame the tune loops back to (uZX::TrackerModule::loopFrame), places the bars of a tune
+    with no patterns to place them, such as a TAYM: when the loop runs a whole number of bars to the end, it
+    starts a bar, so the loop's start and end are both bar lines. */
 juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips,
                               const std::vector<size_t>& knownRows,
-                              const std::vector<size_t>& knownPatterns = {});
+                              const std::vector<size_t>& knownPatterns = {},
+                              std::optional<size_t> loopFrame = {});
 
 /** When the clips (the chips of one tune, each loaded from its dump in `chips`) are the
     only clips in their edit, detects the tempo of the dumps together and
@@ -150,11 +157,13 @@ juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips,
     detected: in tracker dumps the first row is the downbeat in about 97% of
     tunes, and no register cue tried could tell the rest apart without moving
     correct ones. With `knownRows`, a module's row grid, the tempo follows its rows instead, and
-    its beat and meter fill its patterns, `knownPatterns` (see detect). */
+    its beat and meter fill its patterns, `knownPatterns`, and a loop with no patterns places its bars,
+    `loopFrame` (see detect). */
 void applyToEdit(const juce::Array<PsgClip*>& clips,
                  const std::vector<const uZX::PsgData*>& chips,
                  const std::vector<size_t>& knownRows = {},
-                 const std::vector<size_t>& knownPatterns = {});
+                 const std::vector<size_t>& knownPatterns = {},
+                 std::optional<size_t> loopFrame = {});
 
 /** Sets the tempo at the clips' start so a beat lasts the detection's framesPerBeat, the grid's
     groove to its rows, and the time signature to its beatsPerBar when the meter is clear. The

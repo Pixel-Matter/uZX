@@ -651,7 +651,14 @@ public:
             if (clips.size() == 1) {
                 expectEquals(clips[0]->getTuning().tableLabel, juce::String("12TET 441 Hz Atari ST"));
                 const auto loop = edit->getTransport().getLoopRange();
-                expectWithinAbsoluteError(loop.getStart().inSeconds(), 212.0 / 60.0, 1.0e-9, "where pattern 05 starts");
+                // Bars of 80 frames: the loop, 2560 frames to the end, is 32 of them, so its start at frame 212 is a
+                // bar line and so is frame 52: 28 frames of rests put that on bar 2
+                expectEquals(clips[0]->getLeadInFrames(), 28);
+                const auto bar = 80.0 / 60.0;
+                expectWithinAbsoluteError(loop.getStart().inSeconds(), (28.0 + 212.0) / 60.0, 1.0e-9,
+                                          "where pattern 05 starts, after the rests");
+                expectWithinAbsoluteError(loop.getStart().inSeconds() / bar, 3.0, 1.0e-9, "the loop starts bar 4");
+                expectWithinAbsoluteError(loop.getEnd().inSeconds() / bar, 35.0, 1.0e-9, "and ends bar 35");
                 expectWithinAbsoluteError(edit->tempoSequence.getTempo(0)->getBpm(), 180.0, 1.0e-9,
                                           "rows of 3 and 2 frames, 8 to a beat");
             }

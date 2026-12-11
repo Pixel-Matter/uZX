@@ -458,6 +458,29 @@ public:
             expect(! either->meterClear, "an unclear meter is not made clear by patterns both fill");
         }
 
+        beginTest("A tune with no patterns that loops whole bars to its end: the loop starts a bar");
+        {
+            // Speed 6, 4 rows to the beat: bars of 96 frames. 2880 frames after frame 120 are 30 bars.
+            auto tune = makeTune(3000, {6}, 4);
+            const auto rows = rowsOf(3000, {6});
+            const auto looped = PsgTempo::detect({&tune}, rows, {}, size_t {120});
+            expect(looped.hasValue());
+            if (looped) {
+                expectEquals(looped->framesPerBeat * looped->beatsPerBar, 96);
+                expectEquals(looped->firstRowFrame, 24, "120 is a bar line, so 24 is the first");
+                expect(! looped->silentLeadIn, "the frames before the first bar line sound");
+            }
+            const auto partBar = PsgTempo::detect({&tune}, rows, {}, size_t {126});
+            expect(partBar.hasValue() && partBar->firstRowFrame == 0, "a loop of part of a bar places nothing");
+            const auto toStart = PsgTempo::detect({&tune}, rows, {}, size_t {0});
+            expect(toStart.hasValue() && toStart->firstRowFrame == 0, "a loop to the start is the first row");
+            std::vector<size_t> patterns;
+            for (size_t row = 0; row < rows.size(); row += 32)
+                patterns.push_back(rows[row]);
+            const auto withPatterns = PsgTempo::detect({&tune}, rows, patterns, size_t {120});
+            expect(withPatterns.hasValue() && withPatterns->firstRowFrame == 0, "patterns place the bars, not the loop");
+        }
+
         beginTest("A module with a pickup: its bars start where most of its patterns do");
         {
             // Speed 6, 4 rows to the beat. The first pattern is one beat long, the rest 8 beats each.

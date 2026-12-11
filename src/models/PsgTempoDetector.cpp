@@ -940,13 +940,15 @@ juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips) {
 
 juce::Optional<Result> detect(const std::vector<const uZX::PsgData*>& chips,
                               const std::vector<size_t>& knownRows,
-                              const std::vector<size_t>& knownPatterns) {
-    return analyse(chips, knownRows, knownPatterns).result;
+                              const std::vector<size_t>& knownPatterns,
+                              std::optional<size_t> loopFrame) {
+    return analyse(chips, knownRows, knownPatterns, loopFrame).result;
 }
 
 Analysis analyse(const std::vector<const uZX::PsgData*>& chips,
                  const std::vector<size_t>& knownRows,
-                 const std::vector<size_t>& knownPatterns) {
+                 const std::vector<size_t>& knownPatterns,
+                 std::optional<size_t> loopFrame) {
     using RowsFrom = Analysis::RowsFrom;
     Analysis analysis;
     if (chips.empty())
@@ -1056,6 +1058,14 @@ Analysis analyse(const std::vector<const uZX::PsgData*>& chips,
         leadIn = *phase;
         result.firstRowFrame = leadIn * playRate;
     }
+    // A tune with no patterns to place its bars: a loop back past its start that runs whole bars to the end
+    // starts a bar, so the loop snaps to bars. A loop of part of a bar says nothing of where they start.
+    if (const auto total = data.frames.size();
+        !patterns.known() && loopFrame && *loopFrame > 0 && *loopFrame < total && barFrames > 0
+        && (total - *loopFrame) % barFrames == 0) {
+        leadIn = (int) (*loopFrame % barFrames);
+        result.firstRowFrame = leadIn * playRate;
+    }
 
     for (const auto* chip : chips) {
         uZX::PsgRegsFrame state;
@@ -1110,10 +1120,11 @@ void applyTempo(const juce::Array<PsgClip*>& clips, const Result& result) {
 void applyToEdit(const juce::Array<PsgClip*>& clips,
                  const std::vector<const uZX::PsgData*>& chips,
                  const std::vector<size_t>& knownRows,
-                 const std::vector<size_t>& knownPatterns) {
+                 const std::vector<size_t>& knownPatterns,
+                 std::optional<size_t> loopFrame) {
     if (clips.isEmpty() || !areOnlyClipsInEdit(clips))
         return;
-    const auto result = detect(chips, knownRows, knownPatterns);
+    const auto result = detect(chips, knownRows, knownPatterns, loopFrame);
     if (!result)
         return;
 

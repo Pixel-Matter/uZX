@@ -35,6 +35,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Tracker modules and TAYM
 - MTC files, zxtune's Multitrack Container, open as one tune, each chip on its own track: zxart.ee keeps Turbo Sound tunes of two or three PSG files or tracker modules this way, as `.mtc` and sometimes `.mct`. The Player is their default app in Finder
 - A TAYM chip heard in mono, plain or as the Atari ST's, opens with **Width** 0
+- A TAYM's bars line up with its loop: when the loop runs a whole number of bars to the end, its start is a bar line, and the frames before the first bar line get rests before them
 - A tune that loops, a tracker module, a TAYM or an MTC that states a loop, opens with looping on, over its loop to its end, its start included; imported into a project with clips, the loop and looping stay as they were unless it loops back past its start
 - Fixed: a Vortex Tracker Turbo Sound module whose second chip has no title or author no longer adds a `/` to the first chip's
 

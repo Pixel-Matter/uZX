@@ -279,7 +279,7 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
     else if (const auto& fit = clips.getFirst()->getTuning().fit; fit && tuneClock)
         clips.getFirst()->chooseFit(atClock(*fit, *tuneClock));
     if (module != tunes.end())
-        PsgTempo::applyToEdit(clips, chips, module->rowStarts, module->patternStarts);
+        PsgTempo::applyToEdit(clips, chips, module->rowStarts, module->patternStarts, module->loopFrame);
     else
         PsgTempo::applyToEdit(clips, chips);
 

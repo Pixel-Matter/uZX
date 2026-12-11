@@ -86,7 +86,7 @@ void ClipComponent::mouseDown(const MouseEvent& e) {
     if (e.mods.isMiddleButtonDown())
         return;  // view navigation, see EditComponent
     // Only seeks: the header selects the clip
-    clip->edit.getTransport().setPosition(grid.playheadTimeAtX(e.x + getX()));
+    clip->edit.getTransport().setPosition(grid.playheadTimeAtX(e.x + getX(), e.mods));
 }
 
 //==============================================================================

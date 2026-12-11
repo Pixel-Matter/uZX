@@ -90,7 +90,7 @@ For keys, see [Keyboard and Mouse](#keyboard-and-mouse).
 
 ### Timeline
 
-The timeline shows the loaded file as a clip on a track. Click anywhere on the ruler or timeline to seek to that position, or drag the playhead line to scrub.
+The timeline shows the loaded file as a clip on a track. Click anywhere on the ruler or timeline to seek to that position, or drag the playhead line to scrub. The playhead lands on the nearest grid line while **View → Snap Playhead to Grid** is on, and on the nearest frame while it is off or while you hold `Cmd`.
 
 **Scrubbing.** Press on the playhead line and playback pauses; while you hold the button, the chips sound the frame under the playhead and hold it, as a chip does when nothing writes to it: tones and noise go on, an envelope or a timer effect that starts in that frame starts once and runs on. Drag, and the sound follows the playhead from frame to frame; let go, and the chips fall silent, with playback still paused. A click on the ruler or the tracks only moves the playhead.
 
@@ -417,9 +417,10 @@ Click a cell to preview the note through the AY emulator using the current play 
 
 | Gesture | Where | Action |
 |---------|-------|--------|
-| Click | Ruler or tracks, outside clip headers and the keys' column | Move the playhead (snaps to the grid when **View → Snap Playhead to Grid** is on) |
+| Click | Ruler or tracks, outside clip headers and the keys' column | Move the playhead, snapped to the grid when **View → Snap Playhead to Grid** is on, else to single frames |
 | Click | Clip header (Studio) | Select the clip, leaving the playhead where it is |
-| Drag the playhead line | Upper half of the ruler, or tracks | Pause and scrub: the frame under the playhead sounds and holds while the button is down; hold past either edge to scroll |
+| Drag the playhead line | Upper half of the ruler, or tracks | Pause and scrub: the frame under the playhead sounds and holds while the button is down; hold past either edge to scroll. Snaps as a click does |
+| `Cmd`+click, `Cmd`+drag the playhead line | Ruler or tracks | Same, snapped to single frames |
 | Wheel or swipe | Ruler or scrollbar | Scroll horizontally |
 | Wheel or swipe | Tracks (Player) | Scroll horizontally; when the tracks don't fit the window, the wheel scrolls them vertically and a sideways swipe scrolls the timeline |
 | Sideways swipe | Tracks | Scroll horizontally |

@@ -143,7 +143,7 @@ public:
                             MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX,
                             MouseInputSource::defaultTiltY, &body, &body, now, pos, now, 1, false});
             expect(! selection.isSelected(clip.get()), "only the header selects the clip");
-            expect(std::abs(transport.getPosition().inSeconds() - grid.playheadTimeAtX(200).inSeconds()) < 1e-9
+            expect(std::abs(transport.getPosition().inSeconds() - grid.playheadTimeAtX(200, {}).inSeconds()) < 1e-9
                        && std::abs(transport.getPosition().inSeconds() - 0.25) > 1e-3,
                    "the playhead moves to the click: " + String(transport.getPosition().inSeconds()));
             transport.setPosition(te::TimePosition::fromSeconds(0.25));

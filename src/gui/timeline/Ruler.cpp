@@ -131,7 +131,7 @@ void RulerComponent::mouseDown(const MouseEvent& e) {
         isDragging = false;
         loopDrag = isInLoopStrip(e) ? loopDragAt(e.x) : LoopDrag::none;
         loopAtDragStart = edit.getTransport().getLoopRange();
-        dragStartTime = snappedTimeAt(e.x, e.mods);
+        dragStartTime = grid.timeAtX(e.x, e.mods.isCommandDown());
     }
 }
 
@@ -153,7 +153,7 @@ void RulerComponent::mouseDrag(const MouseEvent& e) {
         return;
     }
 
-    const auto loop = draggedLoop(loopDrag, loopAtDragStart, dragStartTime, snappedTimeAt(e.x, e.mods));
+    const auto loop = draggedLoop(loopDrag, loopAtDragStart, dragStartTime, grid.timeAtX(e.x, e.mods.isCommandDown()));
     if (loop.isEmpty())
         return;
 
@@ -168,7 +168,7 @@ void RulerComponent::mouseUp(const MouseEvent& e) {
         if (loopDrag == LoopDrag::none)  // whatever modifiers are held now, or following stays off
             editViewState.zoom.endDrag();
     } else if (!e.mods.isPopupMenu()) {
-        edit.getTransport().setPosition(grid.playheadTimeAtX(e.x));
+        edit.getTransport().setPosition(grid.playheadTimeAtX(e.x, e.mods));
     }
 
     isDragging = false;
@@ -226,14 +226,6 @@ te::TimeRange RulerComponent::loopOfView() const {
     // The project's end ends the loop when in view, on the grid or not: zoomed to the project, all of it loops
     const auto end = viewEnd >= projectEnd ? projectEnd : grid.snapDownToVisibleGrid(viewEnd);
     return start < end ? te::TimeRange(start, end) : te::TimeRange();
-}
-
-te::TimePosition RulerComponent::snappedTimeAt(int x, const ModifierKeys& mods) const {
-    const auto time = jmax(te::TimePosition(), editViewState.zoom.xToTime(x));
-    if (!mods.isCommandDown())
-        return grid.snapTimeToVisibleGrid(time);
-    const auto fps = Helpers::getProjectFps(edit);
-    return te::TimePosition::fromSeconds(std::round(time.inSeconds() * fps) / fps);
 }
 
 te::TimeRange RulerComponent::draggedLoop(LoopDrag drag, te::TimeRange original, te::TimePosition from,

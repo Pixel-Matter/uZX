@@ -182,5 +182,7 @@ private:
 };
 
 void registerPlugins(te::Engine& engine);
+/** What an opened edit goes through before use: older formats converted, the format version stamped. */
+void prepareOpenedEdit(te::Edit& edit);
 
 }  // namespace MoTool

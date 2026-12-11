@@ -178,24 +178,14 @@ void PlayerController::handleClearRecentFiles() {
     MoToolApp::getCommandManager().commandStatusChanged();
 }
 
-void PlayerController::importPsgsToNewEdit(const Array<File>& files) {
-    const auto name = uZX::getSetName(files);
-    const auto tuneEdit = EditFileOps::getTuneEditFile(engine_.getPropertyStorage(), files, name);
-
-    // Opened before, and the tune files unchanged since: its copy keeps the stereo, mutes and clock
-    if (EditFileOps::isTuneEditCurrent(tuneEdit, files)) {
-        setEdit(createOrLoadEdit(tuneEdit), true);
-        zoomToFitHorizontally(false);
-        return;
-    }
-
-    // Populate a new edit before setting it on the UI; a fresh edit has one empty track for the first file.
-    // Not loaded from tuneEdit, which may hold an older import of the tune; saving replaces it.
-    tuneEdit.getParentDirectory().createDirectory();
-    auto newEdit = te::createEmptyEdit(engine_, tuneEdit);
-    const auto clips = Helpers::importPsgFiles(*newEdit, files, {}, te::getAudioTracks(*newEdit).getFirst());
+std::unique_ptr<te::Edit> PlayerController::createTuneEdit(te::Engine& engine,
+                                                          const Array<File>& files,
+                                                          const File& editFile) {
+    // A fresh edit has one empty track for the first file
+    auto edit = te::createEmptyEdit(engine, editFile);
+    const auto clips = Helpers::importPsgFiles(*edit, files, {}, te::getAudioTracks(*edit).getFirst());
     if (clips.isEmpty())
-        return;
+        return nullptr;
 
     for (auto* clip : clips) {
         auto& chip = Helpers::ensureAYPluginOnTrack(*clip->getAudioTrack());
@@ -208,7 +198,27 @@ void PlayerController::importPsgsToNewEdit(const Array<File>& files) {
             chip.staticParams.chipClock.setStoredValue(fit->chipClock / uZX::MHz);
     }
 
-    EditFileOps::stampTuneFiles(*newEdit, files);
+    EditFileOps::stampTuneFiles(*edit, files);
+    return edit;
+}
+
+void PlayerController::importPsgsToNewEdit(const Array<File>& files) {
+    const auto name = uZX::getSetName(files);
+    const auto tuneEdit = EditFileOps::getTuneEditFile(engine_.getPropertyStorage(), files, name);
+
+    // Opened before, and the tune files unchanged since: its copy keeps the stereo, mutes and clock
+    if (EditFileOps::isTuneEditCurrent(tuneEdit, files)) {
+        setEdit(createOrLoadEdit(tuneEdit), true);
+        zoomToFitHorizontally(false);
+        return;
+    }
+
+    // Not loaded from tuneEdit, which may hold an older import of the tune; saving replaces it.
+    tuneEdit.getParentDirectory().createDirectory();
+    auto newEdit = createTuneEdit(engine_, files, tuneEdit);
+    if (newEdit == nullptr)
+        return;
+
     edit_->getTransport().stop(false, false);
 
     setEdit(std::move(newEdit), true);

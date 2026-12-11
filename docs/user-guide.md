@@ -134,6 +134,23 @@ For a moment after you enter Viz mode or press either key, the top of the screen
 
 The video is tagged with the project's info (see [Project Info](#project-info)): the title, author, year, album, genre and description go in the MP4's own tags, and the rest, such as the party and place, in its description tag, a `Label: value` line each.
 
+### Rendering from the Command Line
+
+The Player renders files to WAV, video or both without opening a window, to batch-render a folder from a script:
+
+```bash
+"/Applications/μZX Player.app/Contents/MacOS/μZX Player" --render-video --render-wav --loops 1 --turbo-sound --out ~/Renders ~/Tunes/*.pt3 ~/Tunes/Compo
+```
+
+- `--render-wav` writes `<name>.wav`, the sound of the video on its own: 24-bit 48 kHz stereo, from the start of the tune to 3 seconds after its end, normalized as **Normalize audio** in Render Video says.
+- `--render-video` writes `<name>.mp4` with the settings Render Video last used: the size, frame rate, codecs, zoom and **Normalize audio**, and **View → Viz Options**. Set them once in the dialog.
+- `--loops <n>` plays the loop range on the ruler n more times, as **Loops** in Render Video does, in both the WAV and the video, but only for a project or tune with looping on: the rest play once, so a folder of tunes can be rendered in one go. Without it, nothing loops.
+- `--turbo-sound` renders the chip files of a Turbo Sound tune together, as the Player opens them, mixed into one stereo file named for the set: `song_1.psg` and `song_2.psg` make `song.wav`. Without it, each chip file renders on its own.
+- `--out <folder>` puts the files there, making it if needed; without it, each goes beside its source. An existing file of the same name is replaced.
+- Each other argument is a tune, a `.uzx` project, or a folder, whose tunes and projects are rendered, not those in folders inside it. A tune renders as the Player last played it, with its stereo and mutes, if it hasn't changed since.
+
+It prints each file and its progress, and exits with 0 when every render was written, 1 when any failed, and 2 for an unknown option or no files. It runs beside an open Player. On Windows, run it with `start /wait`; it prints nothing there, but the exit code tells.
+
 ### AY Chip and Level Meter
 
 Each track ends on the right in its own AY chip and level meter, so a Turbo Sound tune shows one chip per track. Drag the gap to the left of the chips to make them wider, for wider scopes, or back down to their narrowest. Here you can adjust:

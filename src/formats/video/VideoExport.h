@@ -89,6 +89,13 @@ double timelineTimeAt(const juce::Array<juce::Range<double>>& sections, double s
     Settings::normalizePeakDb; 1 for silence. */
 float normalizeGain(float peak);
 
+/** Writes the sounds one after another into dest, a 24-bit WAV; with normalize, scaled by normalizeGain of
+    their loudest peak. False if one can't be read or dest written. */
+bool joinSounds(juce::AudioFormatManager& readers,
+                const juce::Array<juce::File>& sounds,
+                const juce::File& dest,
+                bool normalize);
+
 /** The ffmpeg encoder each choice needs. */
 juce::String encoderFor(Settings::Codec);
 juce::String encoderFor(Settings::Audio);

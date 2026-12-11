@@ -25,13 +25,10 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
                                const juce::File& dest)
     : ThreadPoolJobWithProgress("Rendering video"), edit(e), settings(s), ffmpeg(program),
       metadata(ProjectMetadata::get(e)),
-      sections(Video::playedSections(e.getLength().inSeconds(),
-                                     {e.getTransport().getLoopRange().getStart().inSeconds(),
-                                      e.getTransport().getLoopRange().getEnd().inSeconds()},
-                                     s.loops)),
+      sections(playedSections(e, s.loops)),
       width(Video::Settings::widthFor(s.renderHeight)), height(s.renderHeight),
       totalFrames(juce::jmax(1, (int) std::ceil(Video::playedLength(sections) * s.fps))),
-      output(dest), selection(e.engine), view(e, selection, true), renderParams(e) {
+      output(dest), selection(e.engine), view(e, selection, true), renderParams(soundParameters(e)) {
     // The Player's Viz mode, on its own copy of the view settings: the view on screen stays where it is
     view.showAsPlayer(true, VizOptions::load(e.engine.getPropertyStorage().getPropertiesFile()));
     document = std::make_unique<PlayerDocumentComponent>(edit, view);
@@ -48,21 +45,32 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
     edit.getTransport().stop(false, false);
     renderStatus = std::make_unique<tracktion::Edit::ScopedRenderStatus>(edit, true);
 
-    auto& r = renderParams;
-    r.tracksToDo = tracktion::toBitSet(tracktion::getAllTracks(edit));
-    r.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
-    r.bitDepth = 32;  // floats, which keep what goes over full scale: joinSections brings it back under
-    r.ditheringEnabled = false;
-    r.blockSizeForAudio = settings.samplesPerFrame();  // a block a frame: each frame's scopes draw its own sound
-    r.sampleRateForAudio = Video::Settings::sampleRate;
-    r.canRenderInMono = false;
-    r.checkNodesForAudio = false;
-    r.useMasterPlugins = false;  // the master volume is the listener's, not part of the tune
+    renderParams.blockSizeForAudio = settings.samplesPerFrame();  // a block a frame: each frame's scopes draw its own sound
 
     if (!startSection())
         error = "There is nothing to render.";
     else if (!encoder.start(ffmpegCommand(Video::encodeArgs(settings, video.getFile())), log.getFile()))
         error = "Could not start ffmpeg at " + ffmpeg.getFullPathName() + ".";
+}
+
+juce::Array<juce::Range<double>> VideoRenderJob::playedSections(tracktion::Edit& e, int loops) {
+    const auto loop = e.getTransport().getLoopRange();
+    return Video::playedSections(e.getLength().inSeconds(),
+                                 {loop.getStart().inSeconds(), loop.getEnd().inSeconds()},
+                                 loops);
+}
+
+tracktion::Renderer::Parameters VideoRenderJob::soundParameters(tracktion::Edit& e) {
+    tracktion::Renderer::Parameters r(e);
+    r.tracksToDo = tracktion::toBitSet(tracktion::getAllTracks(e));
+    r.audioFormat = e.engine.getAudioFileFormatManager().getWavFormat();
+    r.bitDepth = 32;  // floats, which keep what goes over full scale: Video::joinSounds brings it back under
+    r.ditheringEnabled = false;
+    r.sampleRateForAudio = Video::Settings::sampleRate;
+    r.canRenderInMono = false;
+    r.checkNodesForAudio = false;  // it doesn't see the chips' sound
+    r.useMasterPlugins = false;  // the master volume is the listener's, not part of the tune
+    return r;
 }
 
 VideoRenderJob::~VideoRenderJob() {
@@ -110,46 +118,6 @@ bool VideoRenderJob::startSection() {
     return audioRender != nullptr;
 }
 
-bool VideoRenderJob::joinSections() {
-    auto& formats = edit.engine.getAudioFileFormatManager();
-    juce::OwnedArray<juce::AudioFormatReader> readers;
-    float peak = 0.0f;
-    for (auto* part : sectionSounds) {
-        auto* reader = readers.add(formats.readFormatManager.createReaderFor(part->getFile()));
-        if (reader == nullptr)
-            return false;
-        float lowLeft = 0.0f, highLeft = 0.0f, lowRight = 0.0f, highRight = 0.0f;
-        reader->readMaxLevels(0, reader->lengthInSamples, lowLeft, highLeft, lowRight, highRight);
-        peak = juce::jmax(peak, juce::jmax(-lowLeft, highLeft, -lowRight, highRight));
-    }
-    if (readers.isEmpty())
-        return false;
-
-    // 24 bits, where anything still over full scale clips
-    const float gain = settings.normalize ? Video::normalizeGain(peak) : 1.0f;
-    std::unique_ptr<juce::OutputStream> out = sound.getFile().createOutputStream();
-    auto writer = formats.getWavFormat()->createWriterFor(out,
-                                                          juce::AudioFormatWriterOptions()
-                                                              .withSampleRate(readers[0]->sampleRate)
-                                                              .withNumChannels((int) readers[0]->numChannels)
-                                                              .withBitsPerSample(24));
-    if (writer == nullptr)
-        return false;
-
-    juce::AudioBuffer<float> block((int) readers[0]->numChannels, 1 << 15);
-    for (auto* reader : readers) {
-        for (juce::int64 at = 0; at < reader->lengthInSamples; at += block.getNumSamples()) {
-            const int count = (int) juce::jmin((juce::int64) block.getNumSamples(), reader->lengthInSamples - at);
-            if (!reader->read(&block, 0, count, at, true, true))
-                return false;
-            block.applyGain(0, count, gain);
-            if (!writer->writeFromAudioSampleBuffer(block, 0, count))
-                return false;
-        }
-    }
-    return true;
-}
-
 void VideoRenderJob::renderFrames() {
     // A frame of the section's sound, or of the warm-up before it
     const bool sectionDone = audioRender->runJob() == jobHasFinished;
@@ -183,7 +151,13 @@ void VideoRenderJob::renderFrames() {
             error = "There is nothing to render.";
     } else if (soundDone) {
         encoder.closeInput();
-        if (!joinSections())
+        juce::Array<juce::File> parts;
+        for (auto* part : sectionSounds)
+            parts.add(part->getFile());
+        if (!Video::joinSounds(edit.engine.getAudioFileFormatManager().readFormatManager,
+                               parts,
+                               sound.getFile(),
+                               settings.normalize))
             error = "Could not write the sound.";
         else
             setStage(Stage::encoding, "Encoding");

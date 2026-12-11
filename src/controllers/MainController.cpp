@@ -84,6 +84,13 @@ PopupMenu buildVizOptionsMenu(ApplicationCommandManager& commands, PropertiesFil
 }
 }  // namespace
 
+void prepareOpenedEdit(te::Edit& edit) {
+    rescaleAllMidiClipsToFit(edit);
+    migrateTimecodeDisplaySettings(edit);  // a new edit shows bars | beats | frames
+    EditFileOps::convertOlderEditFormat(edit);
+    EditFileOps::stampEditFormatVersion(edit);
+}
+
 void registerPlugins(te::Engine& engine) {
     engine.getPluginManager().createBuiltInType<uZX::AYChipPlugin>();
     engine.getPluginManager().createBuiltInType<uZX::ChipInstrumentPlugin>();
@@ -1126,11 +1133,8 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
 
     edit_ = std::move(edit);
 
-    rescaleAllMidiClipsToFit(*edit_);
+    prepareOpenedEdit(*edit_);
     edit_->playInStopEnabled = true;
-    migrateTimecodeDisplaySettings(*edit_);  // a new edit shows bars | beats | frames
-    EditFileOps::convertOlderEditFormat(*edit_);
-    EditFileOps::stampEditFormatVersion(*edit_);
     useGlobalMasterVolume();
     edit_->getTransport().ensureContextAllocated();
     edit_->ensureNumberOfAudioTracks(1);

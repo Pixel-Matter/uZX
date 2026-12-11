@@ -98,6 +98,51 @@ float normalizeGain(float peak) {
     return peak > 1.0e-6f ? juce::Decibels::decibelsToGain(Settings::normalizePeakDb) / peak : 1.0f;
 }
 
+bool joinSounds(juce::AudioFormatManager& formats,
+                const juce::Array<juce::File>& sounds,
+                const juce::File& dest,
+                bool normalize) {
+    juce::OwnedArray<juce::AudioFormatReader> readers;
+    float peak = 0.0f;
+    for (const auto& file : sounds) {
+        auto* reader = readers.add(formats.createReaderFor(file));
+        if (reader == nullptr)
+            return false;
+        float lowLeft = 0.0f, highLeft = 0.0f, lowRight = 0.0f, highRight = 0.0f;
+        reader->readMaxLevels(0, reader->lengthInSamples, lowLeft, highLeft, lowRight, highRight);
+        peak = juce::jmax(peak, juce::jmax(-lowLeft, highLeft, -lowRight, highRight));
+    }
+    if (readers.isEmpty())
+        return false;
+
+    // 24 bits, where anything still over full scale clips
+    const float gain = normalize ? normalizeGain(peak) : 1.0f;
+    if (!dest.deleteFile())  // a file stream adds to what is there
+        return false;
+    std::unique_ptr<juce::OutputStream> out = dest.createOutputStream();
+    juce::WavAudioFormat wav;
+    auto writer = wav.createWriterFor(out,
+                                      juce::AudioFormatWriterOptions()
+                                          .withSampleRate(readers[0]->sampleRate)
+                                          .withNumChannels((int) readers[0]->numChannels)
+                                          .withBitsPerSample(24));
+    if (writer == nullptr)
+        return false;
+
+    juce::AudioBuffer<float> block((int) readers[0]->numChannels, 1 << 15);
+    for (auto* reader : readers) {
+        for (juce::int64 at = 0; at < reader->lengthInSamples; at += block.getNumSamples()) {
+            const int count = (int) juce::jmin((juce::int64) block.getNumSamples(), reader->lengthInSamples - at);
+            if (!reader->read(&block, 0, count, at, true, true))
+                return false;
+            block.applyGain(0, count, gain);
+            if (!writer->writeFromAudioSampleBuffer(block, 0, count))
+                return false;
+        }
+    }
+    return true;
+}
+
 double playedLength(const juce::Array<juce::Range<double>>& sections) {
     double length = 0.0;
     for (const auto& section : sections)

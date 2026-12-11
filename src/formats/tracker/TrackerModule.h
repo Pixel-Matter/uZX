@@ -53,6 +53,11 @@ struct TrackerModule {
     std::optional<size_t> loopFrame;
 };
 
+/** Adds to `tune` what `more` says of it and `tune` leaves out, as the files of one tune do, where the first to
+    state a fact states it for all: its metadata (see ProjectMetadata::fillEmpty), note table or fit, rows with
+    their patterns, and loop. Not its chips. */
+void addFacts(TrackerModule& tune, const TrackerModule& more);
+
 /** Empty when the bytes are not a module of a supported format. */
 std::optional<TrackerModule> readTrackerModule(const juce::MemoryBlock& bytes);
 

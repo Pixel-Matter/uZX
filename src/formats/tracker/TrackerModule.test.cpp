@@ -148,6 +148,27 @@ public:
         expect(! readTrackerModule(MemoryBlock("not a tracker module at all", 27)).has_value());
         const uint8 psg[] {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0x07, 0x38};
         expect(! readTrackerModule(MemoryBlock(psg, sizeof(psg))).has_value(), "PSG files have their own reader");
+
+        beginTest("Files of one tune: the first to state a fact states it for the tune, whatever the others state");
+        {
+            TrackerModule rows, looped, facts;
+            rows.rowStarts = {0, 6};
+            rows.metadata.set("title", "First");
+            looped.rowStarts = {0, 3};
+            looped.loopFrame = 12;
+            looped.table = BuiltinTuningType(BuiltinTuningEnum::CustomPT_2_ASM);
+            looped.metadata.set("title", "Second");
+            looped.metadata.set("artist", "Someone");
+            looped.chips.emplace_back();
+            addFacts(facts, rows);
+            addFacts(facts, looped);
+            expect(facts.rowStarts == std::vector<size_t> {0, 6}, "the first file's rows");
+            expect(facts.loopFrame == size_t {12}, "the loop of the second, the first to state one");
+            expect(facts.table.has_value(), "the second's table");
+            expectEquals(facts.metadata["title"], String("First"));
+            expectEquals(facts.metadata["artist"], String("Someone"));
+            expect(facts.chips.empty(), "facts only, not chips");
+        }
     }
 
 private:

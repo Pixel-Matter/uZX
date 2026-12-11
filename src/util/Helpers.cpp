@@ -173,6 +173,7 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
     const bool emptyProject =
         std::ranges::all_of(te::getAudioTracks(edit), [](const auto* track) { return track->getClips().isEmpty(); });
     std::list<uZX::TrackerModule> tunes;  // their data, for the tempo detection below
+    uZX::TrackerModule facts;  // what the files say of the one tune they are, the first to state it first
     std::vector<const uZX::PsgData*> chips;
     std::vector<uZX::AYChipPlugin*> newChips;  // on tracks that were empty: their settings are the tune's
     std::optional<double> tuneClock;  // the first clip's, when its file states the clock
@@ -185,10 +186,8 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
         const auto name = tune.metadata.getValue("title", f.getFileNameWithoutExtension());
         // What the file's zxart name adds to what the tune says of itself, such as its year and party;
         // after the track's name above, which stays the tune's own title or the file's name
-        const auto named = uZX::readZxArtName(f.getFileNameWithoutExtension());
-        for (const auto& key : named.getAllKeys())
-            if (! tune.metadata.containsKey(key))
-                tune.metadata.set(key, named[key]);
+        ProjectMetadata::fillEmpty(tune.metadata, uZX::readZxArtName(f.getFileNameWithoutExtension()));
+        uZX::addFacts(facts, tune);
         for (size_t i = 0; i < tune.chips.size(); ++i) {
             const auto& tuneChip = tune.chips[i];
             auto& data = tune.chips[i].psg;
@@ -234,40 +233,32 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
             chip->dynamicParams.volume.setStoredValue(uZX::AYChipPlugin::defaultVolumeFor(clips.size()));
     }
 
-    // Files imported together are one tune: the first that states a tuning, and the first that states rows,
-    // stand for it.
-    const auto module = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return ! t.rowStarts.empty(); });
-    const auto tuned = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.table || t.fit; });
-    if (tuned != tunes.end() && tuned->table)
-        clips.getFirst()->chooseTuningTable(*tuned->table);
-    else if (tuned != tunes.end())
-        clips.getFirst()->chooseFit(*tuned->fit);
+    // Files imported together are one tune: the first that states a tuning, rows or a loop states it for the tune
+    if (facts.table)
+        clips.getFirst()->chooseTuningTable(*facts.table);
+    else if (facts.fit)
+        clips.getFirst()->chooseFit(*facts.fit);
     // A fitted tuning only guesses the clock; a tune that states it was written for that one
     else if (const auto& fit = clips.getFirst()->getTuning().fit; fit && tuneClock)
         clips.getFirst()->chooseFit(atClock(*fit, *tuneClock));
-    if (module != tunes.end())
-        PsgTempo::applyToEdit(clips, chips, module->rowStarts, module->patternStarts, module->loopFrame);
-    else
-        PsgTempo::applyToEdit(clips, chips);
+    PsgTempo::applyToEdit(clips, chips, facts.rowStarts, facts.patternStarts, facts.loopFrame);
 
     // A tune that loops plays looping in a project it is all of, from its loop to its end; the frames keep their times
     // through the tempo above. Into a project with other clips only a loop back past its start sets the loop range,
     // and looping stays as it was.
-    const auto looped = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.loopFrame.has_value(); });
-    if (looped != tunes.end() && (emptyProject || *looped->loopFrame > 0)) {
+    if (facts.loopFrame && (emptyProject || *facts.loopFrame > 0)) {
         auto& first = *clips.getFirst();
         auto& transport = edit.getTransport();
         // Wherever the clip put the frame, and not before the clip: a silent lead-in may be trimmed off
-        const auto loopStart = std::max(PsgList::getEditTime(first, (int) *looped->loopFrame), first.getPosition().getStart());
+        const auto loopStart = std::max(PsgList::getEditTime(first, (int) *facts.loopFrame), first.getPosition().getStart());
         transport.setLoopRange({loopStart, first.getPosition().getEnd()});
         if (emptyProject)
             transport.looping = true;
     }
 
-    // A project the tune is all of says what the tune says of itself, the first file first
+    // A project the tune is all of says what the tune says of itself
     if (emptyProject)
-        for (const auto& tune : tunes)
-            ProjectMetadata::fillEmpty(edit, tune.metadata);
+        ProjectMetadata::fillEmpty(edit, facts.metadata);
     return clips;
 }
 

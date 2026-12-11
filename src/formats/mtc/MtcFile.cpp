@@ -1,5 +1,7 @@
 #include "MtcFile.h"
 
+#include "../../models/ProjectMetadata.h"
+
 #include <cstring>
 #include <string_view>
 #include <vector>
@@ -90,13 +92,6 @@ bool readTuneChunk(const uint8* data, size_t size, Container& mtc) {
     return wellFormed && !mtc.tracks.empty();
 }
 
-/** Puts the values of keys `metadata` doesn't have yet. */
-void fillEmpty(juce::StringPairArray& metadata, const juce::StringPairArray& more) {
-    for (const auto& key : more.getAllKeys())
-        if (!metadata.containsKey(key))
-            metadata.set(key, more[key]);
-}
-
 }  // namespace
 
 bool looksLikeMtc(const juce::MemoryBlock& bytes) {
@@ -124,19 +119,8 @@ std::optional<TrackerModule> readMtcModule(const juce::MemoryBlock& bytes, const
         auto read = looksLikeMtc(track.data) ? std::nullopt : readTrack(track.data);
         if (!read)
             return {};
-        fillEmpty(tune.metadata, track.metadata);
-        fillEmpty(tune.metadata, read->metadata);
-        // The first track that states a table, rows or a loop states it for the tune, as files opened together do
-        if (!tune.table && !tune.fit) {
-            tune.table = read->table;
-            tune.fit = read->fit;
-        }
-        if (tune.rowStarts.empty()) {
-            tune.rowStarts = std::move(read->rowStarts);
-            tune.patternStarts = std::move(read->patternStarts);
-        }
-        if (!tune.loopFrame)
-            tune.loopFrame = read->loopFrame;
+        ProjectMetadata::fillEmpty(tune.metadata, track.metadata);
+        addFacts(tune, *read);  // the first track that states a table, rows or a loop, as files opened together do
         for (auto& chip : read->chips)
             tune.chips.push_back(std::move(chip));
     }

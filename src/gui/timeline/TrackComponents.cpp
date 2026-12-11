@@ -296,7 +296,7 @@ void TrackBodyComponent::mouseDown(const MouseEvent& e) {
     if (e.mods.isMiddleButtonDown())
         return;  // view navigation, see EditComponent
     editViewState.selectionManager.selectOnly(track.get());
-    track->edit.getTransport().setPosition(grid.playheadTimeAtX(e.x));
+    track->edit.getTransport().setPosition(grid.playheadTimeAtX(e.x, e.mods));
 }
 
 void TrackBodyComponent::changeListenerCallback(ChangeBroadcaster* source) {
@@ -719,7 +719,7 @@ void TracksContainerComponent::mouseDown(const MouseEvent& e) {
 
     auto x = e.x - gridRect.getX();
     if (x >= 0 && x < gridRect.getWidth())
-        edit.getTransport().setPosition(grid.playheadTimeAtX(x));
+        edit.getTransport().setPosition(grid.playheadTimeAtX(x, e.mods));
 }
 
 void TracksContainerComponent::setAutoFitTrackHeights(bool enabled) {

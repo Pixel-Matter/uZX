@@ -20,6 +20,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - The keys name the white keys, every C darker, the same in any key; the black keys have no names. In a row too short for keys, each C is named on its octave line
 - The keys and the lanes' rows come in at the same zoom, 3 pixels a semitone. The keys are shown with the lanes hidden. In a row too short for keys, the clips' octave lines go on across the column, unless the lanes are hidden
 
+### Transport and timeline
+- The playhead snaps to single frames while you hold `Cmd`, as loop edges do, when you click or scrub; with **Snap Playhead to Grid** off it lands on the nearest frame rather than between two
+
 ### MIDI to PSG
 - **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved
 

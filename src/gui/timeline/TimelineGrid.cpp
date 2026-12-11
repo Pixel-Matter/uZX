@@ -32,9 +32,16 @@ std::vector<MoLookAndFeel::TimelineGridTick> TimelineGrid::getTicks() {
     return ticksCache;
 }
 
-te::TimePosition TimelineGrid::playheadTimeAtX(int x) const {
+te::TimePosition TimelineGrid::timeAtX(int x, bool onFrames) const {
     const auto time = jmax(te::TimePosition(), editViewState.zoom.xToTime(x));
-    return editViewState.shouldSnapPlayheadToGrid() ? snapTimeToVisibleGrid(time) : time;
+    if (!onFrames)
+        return snapTimeToVisibleGrid(time);
+    const auto fps = Helpers::getProjectFps(editViewState.edit);
+    return te::TimePosition::fromSeconds(std::round(time.inSeconds() * fps) / fps);
+}
+
+te::TimePosition TimelineGrid::playheadTimeAtX(int x, const ModifierKeys& mods) const {
+    return timeAtX(x, mods.isCommandDown() || !editViewState.shouldSnapPlayheadToGrid());
 }
 
 // A playhead this close to a line or frame is on it: past float noise, far short of a frame (5 ms at 200 fps)

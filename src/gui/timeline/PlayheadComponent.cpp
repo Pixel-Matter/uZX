@@ -86,7 +86,7 @@ void PlayheadComponent::mouseDrag(const MouseEvent& e) {
     beginDragAutoRepeat(x != e.x ? 40 : 0);
     if (x != e.x)
         editViewState.zoom.scrollBy(e.x - x);
-    edit.getTransport().setPosition(grid.playheadTimeAtX(x));
+    edit.getTransport().setPosition(grid.playheadTimeAtX(x, e.mods));
     // DBG("PlayheadComponent::mouseDrag, transportPos after setPosition: " << edit.getTransport().getPosition().inSeconds());
     // fix for Playhead painting while dragging
     checkRepaint();

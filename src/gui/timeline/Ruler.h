@@ -61,8 +61,6 @@ private:
     bool isLoopSet() const;
     /** Back to where a project starts: the range over the whole project, following its end, and looping off. */
     void clearLoop();
-    /** On the visible grid; on whole project frames while Cmd is held. */
-    te::TimePosition snappedTimeAt(int x, const ModifierKeys& mods) const;
 
     te::Edit& edit;
     EditViewState& editViewState;

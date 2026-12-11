@@ -46,23 +46,29 @@ public:
             }
         }
 
-        beginTest("A click puts the playhead at its time, never before 0, snapped only when snapping is on");
+        beginTest("A click puts the playhead on the grid while snapping is on, else and with Cmd on the nearest frame");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
+            Helpers::setProjectFps(*edit, 50.0);
             te::SelectionManager selectionManager(engine);
             EditViewState editViewState(*edit, selectionManager);
             editViewState.zoom.setViewWidthPx(1000);
-            editViewState.zoom.setRange({te::TimePosition::fromSeconds(0.0), te::TimeDuration::fromSeconds(1.0)});
+            editViewState.zoom.setRange({te::TimePosition::fromSeconds(0.0), te::TimeDuration::fromSeconds(7.0)});
             TimelineGrid grid(editViewState);
             const auto at123 = editViewState.zoom.xToTime(123);
-
-            editViewState.setSnapPlayheadToGrid(false);
-            expectWithinAbsoluteError(grid.playheadTimeAtX(123).inSeconds(), at123.inSeconds(), 1e-9);
-            expectEquals(grid.playheadTimeAtX(-50).inSeconds(), 0.0);
+            expectWithinAbsoluteError(at123.inSeconds(), 0.861, 1e-6, "precondition: between frames 0.86 and 0.88");
+            const auto onGrid = grid.snapTimeToVisibleGrid(at123).inSeconds();
+            expect(std::abs(onGrid - 0.86) > 1e-3, "precondition: the grid is coarser than a frame");
+            const ModifierKeys none, cmd(ModifierKeys::commandModifier);
 
             editViewState.setSnapPlayheadToGrid(true);
-            expectEquals(grid.playheadTimeAtX(123).inSeconds(), grid.snapTimeToVisibleGrid(at123).inSeconds());
-            expect(grid.playheadTimeAtX(123) != at123, "precondition: 123 px is off the grid");
+            expectEquals(grid.playheadTimeAtX(123, none).inSeconds(), onGrid);
+            expectWithinAbsoluteError(grid.playheadTimeAtX(123, cmd).inSeconds(), 0.86, 1e-9);
+
+            editViewState.setSnapPlayheadToGrid(false);
+            expectWithinAbsoluteError(grid.playheadTimeAtX(123, none).inSeconds(), 0.86, 1e-9);
+            expectWithinAbsoluteError(grid.playheadTimeAtX(123, cmd).inSeconds(), 0.86, 1e-9);
+            expectEquals(grid.playheadTimeAtX(-50, none).inSeconds(), 0.0);
         }
 
         beginTest("Bars beats frames grid uses frame subdivisions when zoomed in below a beat");

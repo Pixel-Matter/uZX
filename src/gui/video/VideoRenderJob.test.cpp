@@ -18,9 +18,9 @@ public:
         beginTest("A tune renders to a video at the output size, as long as the tune and its tail, with sound");
 
         const auto ffmpeg = Video::findFfmpeg({});
-        const auto psg = juce::File(UZX_FIXTURES_DIR).getChildFile("psg/04_Igoval - ZX-SOS (1998).psg");
-        if (!ffmpeg || !ffmpeg->has("libx264") || !psg.existsAsFile()) {
-            logMessage("no ffmpeg with libx264, or no fixture: skipping");
+        const auto psg = juce::File(UZX_DEMOS_DIR).getChildFile("fatalsnipe - Maniakania (2019).psg");
+        if (!ffmpeg || !ffmpeg->has("libx264")) {
+            logMessage("no ffmpeg with libx264: skipping");
             return;
         }
 

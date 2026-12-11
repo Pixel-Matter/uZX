@@ -189,10 +189,11 @@ public:
 
         beginTest("A file's zxart name fills in what its tune leaves out");
         {
-            const auto file = File(UZX_FIXTURES_DIR).getChildFile("modules/nq - Frontiers (2016).pt3");
+            const auto file = File(UZX_DEMOS_DIR).getChildFile("nq - Bad Apple!! (TS) (2016).pt3");
             auto edit = te::Edit::createSingleTrackEdit(engine);
             Helpers::importPsgFiles(*edit, {file});
             const auto metadata = ProjectMetadata::get(*edit);
+            expectEquals(metadata["title"], String("Bad Apple!!"), "the module's title, not the name's with (TS)");
             expectEquals(metadata["date"], String("2016"), "the year from the name");
             expect(metadata["artist"].isNotEmpty() && metadata["artist"] != "nq",
                    "the author the module states, not the name's: " + metadata["artist"]);

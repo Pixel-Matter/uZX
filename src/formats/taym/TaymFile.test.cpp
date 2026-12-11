@@ -94,7 +94,7 @@ CommandsByFrame commandsOnTheWire(PsgClip& clip, int firstFrame, std::vector<int
 }
 
 juce::File exampleTune() {
-    return juce::File(UZX_FIXTURES_DIR).getChildFile("taym/atarized.taym");
+    return juce::File(UZX_DEMOS_DIR).getChildFile("Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym");
 }
 
 /** A TAYM of the test bank's chip and a second, a YM at 2 MHz with no timers, on the same frames. */
@@ -202,7 +202,7 @@ public:
                 expectEquals(tune->chips.size(), size_t {1});
                 expectEquals(tune->chips[0].psg.frames.size(), size_t {9477});
                 expectEquals(tune->chips[0].psg.getFrameRate(), 50.0);
-                expectEquals(tune->metadata["title"], juce::String("atarized"));
+                expectEquals(tune->metadata["title"], juce::String("Atarized"));
                 expect(tune->chips[0].clock == std::optional<double> {1773400.0});
                 expect(tune->chips[0].type.has_value() && *tune->chips[0].type == ChipType {TypeEnum::AY});
                 // 396 starts, 5401 modulates and 29 stops, 3 of them where the tune loops,
@@ -487,7 +487,7 @@ public:
             if (clips.size() == 1) {
                 expectEquals(clips[0]->getTimers().getEvents().size(), size_t {396 + 5401 + 29});
                 expect(clips[0]->getTimers().getBank() != nullptr);
-                expectEquals(clips[0]->getName(), juce::String("atarized"));
+                expectEquals(clips[0]->getName(), juce::String("Atarized"));
                 auto* chip = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
                 expect(chip != nullptr);
                 if (chip != nullptr) {
@@ -605,7 +605,7 @@ public:
         beginTest("Bitphase's export opens with its loop, tuning and tempo");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
-            const auto steps = juce::File(UZX_FIXTURES_DIR).getChildFile("taym/a_bit_steps.taym");
+            const auto steps = juce::File(UZX_DEMOS_DIR).getChildFile("Rei8bit - A bit steps (2026).taym");
             const auto clips = Helpers::importPsgFiles(*edit, {steps});
             expectEquals(clips.size(), 1);
             if (clips.size() == 1) {

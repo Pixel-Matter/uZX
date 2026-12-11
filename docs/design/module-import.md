@@ -27,7 +27,7 @@ About two thirds of the work is prerequisites `midi-editor.md` and `midi-ay-pipe
 | Per-note values in a clip | `tracktion::MidiNote` colour 0 to 127; bend, pressure and timbre curves in an MPE clip (`MidiExpression`) |
 | A note longer than its clip | Not possible: the engine sends note offs at a clip's end (`LoopingMidiNode`) |
 | Repeated patterns | `Clip::setLinkGroupID`: linked clips copy each other's edits |
-| A reference to compare with | `readTrackerModule` frames, zxtune's `regression/*.debugay`, `PsgRecorder`, one PT3 in `tests/fixtures/modules` |
+| A reference to compare with | `readTrackerModule` frames, zxtune's `regression/*.debugay`, `PsgRecorder`, the PT3s among the Player's demo tunes in `resources/demos` |
 
 ## Decisions
 
@@ -151,7 +151,7 @@ One measure runs through the steps: **the share of frames whose registers equal 
 | Step | Test | Passes when |
 | --- | --- | --- |
 | 1 | `TrackRouting`, `NoteClipSequence`, `InstrumentFrameGrid`, `OverlappingClips` | The four assumptions hold |
-| 2 | `TrackerSong` on `nq - Frontiers (2016).pt3` and zxtune's `hypergy.pt3`, `;-).pt3` and the VT2 text | Position and pattern counts, a known cell, a known sample's lines and loop |
+| 2 | `TrackerSong` on the demo `nq - Bad Apple!! (TS) (2016).pt3` and zxtune's `hypergy.pt3`, `;-).pt3` and the VT2 text | Position and pattern counts, a known cell, a known sample's lines and loop |
 | 3 | `PatchPlayer` on patches of steps lines: one channel's notes fed by hand, mixed by `ChipMixer` | That channel's registers equal zxtune's on rows without effect commands |
 | 3 | `TuningTable`, `NoteFrame`, `NotesToPsgMapper` additions | Interpolation between periods; the period offset survives the wire |
 | 4 | `ChipInstrument`: selector, zone controllers | A note plays its slot's patch; channel 1's controllers reach every note |

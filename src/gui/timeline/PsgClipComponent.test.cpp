@@ -1027,12 +1027,14 @@ public:
                                               + " and " + String(timerTop) + "-" + String(timerBottom));
         }
 
-        // To look at the frame hover on a real tune, the fixtures' example:
+        // To look at the frame hover on a real tune, the demo Atarized:
         //     UZX_SNAPSHOT_FRAME_HOVER=<file.png> uZXTests PsgClipPainting
         // UZX_SNAPSHOT_FRAME=<n> picks the frame (3072: a timer on two registers); a second file, -hex, has hex values.
         if (const juce::File out(juce::SystemStats::getEnvironmentVariable("UZX_SNAPSHOT_FRAME_HOVER", {})); out != juce::File()) {
             juce::MemoryBlock bytes;
-            juce::File(UZX_FIXTURES_DIR).getChildFile("taym/atarized.taym").loadFileAsData(bytes);
+            juce::File(UZX_DEMOS_DIR)
+                .getChildFile("Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym")
+                .loadFileAsData(bytes);
             if (const auto tune = uZX::readTaymModule(bytes)) {
                 auto edit = te::Edit::createSingleTrackEdit(engine);
                 auto data = tune->chips[0].psg;

@@ -356,6 +356,13 @@ target_compile_definitions(${TUNING_TARGET_NAME} PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${PLAYER_TARGET_NAME} PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE ${JUCE_DEFINITIONS})
 target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE UZX_FIXTURES_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
+# Real tunes for the tests: the Player's demo tunes, whose authors allowed them to ship. The corpus is local and never
+# committed (.cache/ is ignored): tunes by others, without that permission, whose tables, keys and tempos were labelled
+# by ear (scripts/psg_tempo_labels.csv). It was tests/fixtures/psg, modules and taym until 2026-12: copy those from the
+# git history into .cache/corpus/ to run the tests that read it, which skip without it, as on CI and in a fresh clone.
+target_compile_definitions(${TEST_TARGET_NAME}   PRIVATE
+    UZX_DEMOS_DIR="${CMAKE_SOURCE_DIR}/resources/demos"
+    UZX_CORPUS_DIR="${CMAKE_SOURCE_DIR}/.cache/corpus")
 
 target_link_libraries(${STUDIO_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})
 target_link_libraries(${TUNING_TARGET_NAME} PRIVATE motool_common uzx_version ${COMMON_APP_LINK_LIBS})

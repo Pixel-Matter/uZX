@@ -9,6 +9,7 @@
 #include "formats/psg/PsgFile.h"
 #include "models/EditUtilities.h"
 #include "models/PsgFrameRetimer.h"
+#include "formats/mtc/MtcFile.h"
 #include "formats/tracker/TrackerModule.h"
 #include "models/PsgRowEvidence.h"
 
@@ -687,38 +688,50 @@ public:
             }
         }
 
-        testCorpusFixtures();
+        testCorpusTunes();
         testFrameRateChanges();
         runCorpusReport();
         runModuleRowsReport();
     }
 
     /** "200%" by Abstract 64, Natt, Pator and wbcbz7: a Turbo Sound tune at 200 Hz whose PSG
-        files give no rate, so it opens at 50 Hz and four times too slow. */
+        files give no rate, so it opens at 50 Hz and four times too slow. The demo's PSGs state
+        200 Hz, their headers edited for the Player, so they are read here at 50 Hz, as zxart's files are. */
     void testFrameRateChanges() {
-        const auto dir = File(UZX_FIXTURES_DIR).getChildFile("psg");
-        PsgFile first(dir.getChildFile("200_percent_partyfinal.1.psg"));
-        PsgFile second(dir.getChildFile("200_percent_partyfinal.2.psg"));
-        expect(first.ensureRead() && second.ensureRead(), "fixtures read");
-        if (first.getData().frames.empty() || second.getData().frames.empty())
+        MemoryBlock mtc;
+        File(UZX_DEMOS_DIR)
+            .getChildFile("Abstract 64, Natt, Pator, wbcbz7 - 200% (TS) (2024) (Xenium 2024, 1).mtc")
+            .loadFileAsData(mtc);
+        std::vector<PsgData> chips;
+        uZX::readMtcModule(mtc, [&chips](const MemoryBlock& track) {
+            PsgFile psg{File()};
+            psg.readFrom(track.getData(), track.getSize());
+            chips.push_back(psg.getData());
+            chips.back().options.frameRate = 50.0;
+            return std::optional<uZX::TrackerModule>(uZX::TrackerModule{});
+        });
+        expect(chips.size() == 2 && !chips[0].isEmpty() && !chips[1].isEmpty(), "the demo's two chips read");
+        if (chips.size() != 2 || chips[0].isEmpty() || chips[1].isEmpty())
             return;
+        auto& first = chips[0];
+        auto& second = chips[1];
         auto& engine = *tracktion::Engine::getEngines()[0];
-        const auto length = tracktion::TimeDuration::fromSeconds(first.getData().getLengthSeconds());
+        const auto length = tracktion::TimeDuration::fromSeconds(first.getLengthSeconds());
 
-        /** Imports both chips at 50 Hz, as opening the files does. */
+        /** Imports both chips at 50 Hz, as opening files that give no rate does. */
         const auto open = [&](Edit& edit) {
-            auto a = PsgClip::insertTo(*getAudioTracks(edit)[0], first.getData(), {{0_tp, length}, {}}, "1");
-            auto b = PsgClip::insertTo(*getAudioTracks(edit)[1], second.getData(), {{0_tp, length}, {}}, "2");
+            auto a = PsgClip::insertTo(*getAudioTracks(edit)[0], first, {{0_tp, length}, {}}, "1");
+            auto b = PsgClip::insertTo(*getAudioTracks(edit)[1], second, {{0_tp, length}, {}}, "2");
             PsgClip::linkAsOneTune({a.get(), b.get()});
             Helpers::setProjectFps(edit, 50.0);
-            PsgTempo::applyToEdit({a.get(), b.get()}, {&first.getData(), &second.getData()});
+            PsgTempo::applyToEdit({a.get(), b.get()}, {&first, &second});
             return juce::Array<PsgClip*>{a.get(), b.get()};
         };
 
         beginTest("Detection reads rows per beat at 50 Hz: the same rows at 100 Hz have twice the BPM");
         {
             const auto at = [&](double fps) {
-                auto data = first.getData();
+                auto data = first;
                 data.options.frameRate = fps;
                 return PsgTempo::detect(data);
             };
@@ -734,24 +747,30 @@ public:
             }
         }
 
-        beginTest("A tracker module's rows give the same rows per beat at 200 Hz");
+        beginTest("A tracker module's rows give the same rows per beat at 100 Hz");
         {
+            // The slowest demo module: rows of 4 frames (its header's speed), 8 to a beat, so it stays
+            // under Tracktion's 300 BPM at twice the rate
             MemoryBlock bytes;
-            File(UZX_FIXTURES_DIR).getChildFile("modules/nq - Frontiers (2016).pt3").loadFileAsData(bytes);
+            File(UZX_DEMOS_DIR)
+                .getChildFile("fatalsnipe - Flow my destiny (4 InfoGuide #14) (2024).pt3")
+                .loadFileAsData(bytes);
             auto module = uZX::readTrackerModule(bytes);
-            expect(module.has_value(), "Frontiers reads");
+            expect(module.has_value(), "Flow my destiny reads");
             if (module) {
-                std::vector<const PsgData*> chips;
+                std::vector<const PsgData*> moduleChips;
                 for (const auto& chip : module->chips)
-                    chips.push_back(&chip.psg);
-                const auto at50 = PsgTempo::detect(chips, module->rowStarts);
+                    moduleChips.push_back(&chip.psg);
+                const auto at50 = PsgTempo::detect(moduleChips, module->rowStarts);
                 for (auto& chip : module->chips)
-                    chip.psg.options.frameRate = 200.0;
-                const auto at200 = PsgTempo::detect(chips, module->rowStarts);
-                expect(at50 && at200, "detected at both rates");
-                if (at50 && at200 && at50->bpm * 4.0 <= tracktion::TempoSetting::maxBPM) {
-                    expectEquals(at200->rowsPerBeat, at50->rowsPerBeat);
-                    expectWithinAbsoluteError(at200->bpm, at50->bpm * 4.0, 0.01);
+                    chip.psg.options.frameRate = 100.0;
+                const auto at100 = PsgTempo::detect(moduleChips, module->rowStarts);
+                expect(at50 && at100, "detected at both rates");
+                if (at50 && at100) {
+                    expectEquals(at50->framesPerBeat, 32);
+                    expectWithinAbsoluteError(at50->bpm, 93.75, 0.01);
+                    expectEquals(at100->rowsPerBeat, at50->rowsPerBeat);
+                    expectWithinAbsoluteError(at100->bpm, at50->bpm * 2.0, 0.01);
                 }
             }
         }
@@ -777,9 +796,9 @@ public:
         beginTest("A tune's tempo scales with its rate: a beat keeps its frames, the grid its groove");
         {
             auto edit = Edit::createSingleTrackEdit(engine);
-            auto clip = PsgClip::insertTo(*getAudioTracks(*edit)[0], first.getData(), {{2_tp, length}, {}});
+            auto clip = PsgClip::insertTo(*getAudioTracks(*edit)[0], first, {{2_tp, length}, {}});
             Helpers::setProjectFps(*edit, 50.0);
-            PsgTempo::applyToEdit({clip.get()}, {&first.getData()});
+            PsgTempo::applyToEdit({clip.get()}, {&first});
             expectWithinAbsoluteError(edit->tempoSequence.getTempoAt(0_tp).getBpm(), 100.0, 0.01, "100 BPM at 50 Hz");
             const auto groove = Helpers::getGridSubdivisionPattern(*edit, 30);
 
@@ -803,7 +822,7 @@ public:
             auto edit = Edit::createSingleTrackEdit(engine);
             edit->ensureNumberOfAudioTracks(3);
             const auto clips = open(*edit);
-            auto other = PsgClip::insertTo(*getAudioTracks(*edit)[2], first.getData(), {{0_tp, length}, {}}, "other");
+            auto other = PsgClip::insertTo(*getAudioTracks(*edit)[2], first, {{0_tp, length}, {}}, "other");
             PsgTiming::setClipFrameRate(*other, 60.0);
             const auto bpm = edit->tempoSequence.getTempoAt(0_tp).getBpm();
 
@@ -821,7 +840,7 @@ public:
             auto edit = Edit::createSingleTrackEdit(engine);
             edit->ensureNumberOfAudioTracks(3);
             const auto clips = open(*edit);
-            PsgClip::insertTo(*getAudioTracks(*edit)[2], first.getData(), {{0_tp, length}, {}}, "other");
+            PsgClip::insertTo(*getAudioTracks(*edit)[2], first, {{0_tp, length}, {}}, "other");
 
             PsgTempo::setFrameRate(clips, 200.0);
             expectEquals(Helpers::getProjectFps(*edit), 50.0);
@@ -829,13 +848,14 @@ public:
         }
     }
 
-    /** Tempos set by ear in the uZX Player (scripts/psg_tempo_labels.csv) for tunes of the
-        committed fixture collection, checked on the raw file and through import. */
-    void testCorpusFixtures() {
-        beginTest("Corpus fixtures detect the tempo heard by ear");
-        const auto dir = File(UZX_FIXTURES_DIR).getChildFile("psg");
+    /** Tempos set by ear in the uZX Player (scripts/psg_tempo_labels.csv) for tunes of the local
+        corpus, checked on the raw file and through import. The corpus is not in the repository (see
+        UZX_CORPUS_DIR in src/CMakeLists.txt): without it, as on CI, this is skipped. */
+    void testCorpusTunes() {
+        beginTest("Corpus tunes detect the tempo heard by ear");
+        const auto dir = File(UZX_CORPUS_DIR).getChildFile("psg");
         if (!dir.isDirectory()) {
-            logMessage("fixtures missing at " + dir.getFullPathName() + ", skipping");
+            logMessage("no local corpus at " + dir.getFullPathName() + ", skipping");
             return;
         }
         struct Expected
@@ -856,7 +876,7 @@ public:
         };
         for (const auto& e : expected) {
             const auto files = dir.findChildFiles(File::findFiles, false, String(e.prefix) + "*.psg");
-            expectEquals(files.size(), 1, String("fixture ") + e.prefix);
+            expectEquals(files.size(), 1, String("corpus tune ") + e.prefix);
             if (files.isEmpty())
                 continue;
             PsgFile psg(files.getFirst());

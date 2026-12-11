@@ -135,7 +135,7 @@ std::optional<TrackerModule> readMtcModule(const juce::MemoryBlock& bytes, const
             tune.rowStarts = std::move(read->rowStarts);
             tune.patternStarts = std::move(read->patternStarts);
         }
-        if (tune.loopFrame == 0)
+        if (!tune.loopFrame)
             tune.loopFrame = read->loopFrame;
         for (auto& chip : read->chips)
             tune.chips.push_back(std::move(chip));

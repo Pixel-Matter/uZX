@@ -144,7 +144,7 @@ public:
             if (read) {
                 expect(read->table.has_value() && *read->table == BuiltinTuningEnum::CustomPT_2_ASM);
                 expect(read->rowStarts == std::vector<size_t>{0, 2});
-                expectEquals(read->loopFrame, size_t{1});
+                expect(read->loopFrame == size_t{1});
             }
         }
 

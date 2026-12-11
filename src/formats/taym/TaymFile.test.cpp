@@ -598,8 +598,48 @@ public:
                 const auto loop = edit->getTransport().getLoopRange();
                 expectWithinAbsoluteError(loop.getStart().inSeconds(), 20.0 / 50.0, 1.0e-9);
                 expectWithinAbsoluteError(loop.getEnd().inSeconds(), clips[0]->getPosition().getEnd().inSeconds(), 1.0e-9);
+                expect(edit->getTransport().looping, "a tune that loops plays looping");
             }
             file.deleteFile();
+        }
+
+        beginTest("A TAYM that loops to its start loops the whole of it; one without a loop doesn't loop; into a "
+                  "project with clips, looping stays as it was");
+        {
+            std::vector<uint8_t> psg {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 7, 0x3E, 8, 15};
+            psg.insert(psg.end(), 39, 0xFF);
+            psg.push_back(0xFD);
+            const auto taymFile = [&](std::optional<uint32_t> loopFrame) {
+                auto bytes = makeTestTaym(40, {}, psg);
+                if (loopFrame)
+                    setField(bytes, "TRAK", 8, *loopFrame);
+                auto file = juce::File::createTempFile(".taym");
+                expect(file.replaceWithData(bytes.getData(), bytes.getSize()));
+                return file;
+            };
+            const auto toStart = taymFile(0u), noLoop = taymFile({});
+
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            const auto clips = Helpers::importPsgFiles(*edit, {toStart});
+            expectEquals(clips.size(), 1);
+            if (clips.size() == 1) {
+                const auto loop = edit->getTransport().getLoopRange();
+                expect(loop == clips[0]->getPosition().time, "the loop range is the clip");
+                expect(edit->getTransport().looping);
+            }
+
+            auto unlooped = te::Edit::createSingleTrackEdit(engine);
+            expectEquals(Helpers::importPsgFiles(*unlooped, {noLoop}).size(), 1);
+            expect(! unlooped->getTransport().looping);
+
+            // A second tune into the first one's project: the loop and looping are the first one's
+            edit->getTransport().looping = false;
+            const auto range = edit->getTransport().getLoopRange();
+            expectEquals(Helpers::importPsgFiles(*edit, {toStart}, {}, te::getAudioTracks(*edit).getFirst()).size(), 1);
+            expect(! edit->getTransport().looping);
+            expect(edit->getTransport().getLoopRange() == range);
+            toStart.deleteFile();
+            noLoop.deleteFile();
         }
 
         beginTest("Bitphase's export opens with its loop, tuning and tempo");

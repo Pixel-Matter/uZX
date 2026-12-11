@@ -283,12 +283,18 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
     else
         PsgTempo::applyToEdit(clips, chips);
 
-    // A tune that loops back past its start loops there; the frames keep their times through the tempo above
-    const auto looped = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.loopFrame > 0; });
-    if (looped != tunes.end()) {
+    // A tune that loops plays looping in a project it is all of, from its loop to its end; the frames keep their times
+    // through the tempo above. Into a project with other clips only a loop back past its start sets the loop range,
+    // and looping stays as it was.
+    const auto looped = std::find_if(tunes.begin(), tunes.end(), [](const auto& t) { return t.loopFrame.has_value(); });
+    if (looped != tunes.end() && (emptyProject || *looped->loopFrame > 0)) {
         auto& first = *clips.getFirst();
-        const auto loopStart = PsgList::getEditTime(first, (int) looped->loopFrame);  // wherever the clip put it
-        edit.getTransport().setLoopRange({loopStart, first.getPosition().getEnd()});
+        auto& transport = edit.getTransport();
+        // Wherever the clip put the frame, and not before the clip: a silent lead-in may be trimmed off
+        const auto loopStart = std::max(PsgList::getEditTime(first, (int) *looped->loopFrame), first.getPosition().getStart());
+        transport.setLoopRange({loopStart, first.getPosition().getEnd()});
+        if (emptyProject)
+            transport.looping = true;
     }
 
     // A project the tune is all of says what the tune says of itself, the first file first

@@ -48,7 +48,9 @@ struct TrackerModule {
     /** The frame each position of the order list starts at, in play order: every one is a row start,
         and a bar line as the tracker shows the tune. Empty for a tune that states no patterns (a TAYM). */
     std::vector<size_t> patternStarts;
-    size_t loopFrame = 0;           // the frame the tune loops back to; 0 when it loops to its start
+    /** The frame the tune loops back to, 0 for its start; none when it doesn't loop (a PSG, a TAYM without a loop).
+        A tracker module always loops. */
+    std::optional<size_t> loopFrame;
 };
 
 /** Empty when the bytes are not a module of a supported format. */

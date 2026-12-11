@@ -158,8 +158,9 @@ public:
 
             // It loops back to its fifth position: the loop range runs from there to the end of the tune
             const auto loopFrame = (int) uZX::readTrackerModule(MemoryBlock(vt2.toRawUTF8(), vt2.getNumBytesAsUTF8()))
-                                       ->loopFrame;
+                                       ->loopFrame.value_or(0);
             expect(loopFrame > 0, "the module loops past its start");
+            expect(edit->getTransport().looping, "a module opened into an empty project plays looping");
             const auto loop = edit->getTransport().getLoopRange();
             const auto& frames = clips.isEmpty() ? Array<PsgParamFrame*>() : clips[0]->getPsg().getFrames();
             const auto loopRow = std::find_if(frames.begin(), frames.end(),

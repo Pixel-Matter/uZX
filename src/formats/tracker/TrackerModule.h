@@ -31,6 +31,7 @@ struct TrackerModule {
         PsgData psg;                    // the AY registers of every frame, at the module's frame rate
         std::optional<double> clock;    // Hz, when the tune stores it (Vortex Tracker's text modules and TAYMs do)
         std::optional<ChipType> type;   // AY or YM, when the tune says which (a TAYM does)
+        bool mono = false;              // the tune says the chip is heard in mono (a TAYM may)
         Timers timers;
     };
 

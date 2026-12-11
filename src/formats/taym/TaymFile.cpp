@@ -196,6 +196,10 @@ std::optional<TrackerModule> readTaymModule(const juce::MemoryBlock& bytes) {
         if (chip.clock_hz != 0)
             out.clock = static_cast<double>(chip.clock_hz);
         out.type = chip.variant == TAYM_AY_VARIANT_YM ? ChipType {TypeEnum::YM} : ChipType {TypeEnum::AY};
+        // The stereo layout, the config's low three bits: MONO (0) and the Atari ST's one-DAC mono (7) play in
+        // mono, as the spec lets a player without the ST's DAC do
+        const auto layout = chip.config & 7u;
+        out.mono = layout == 0 || layout == 7;
         out.timers = readTimers(taym, bytes, i, out.psg.frames.size());
     }
     if (module.chips.empty())

@@ -244,6 +244,8 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
                     chip.staticParams.chipClock.setStoredValue(*tuneChip.clock / uZX::MHz);
                 if (emptyTrack && tuneChip.type)
                     chip.staticParams.chipType.setStoredValue(*tuneChip.type);
+                if (emptyTrack && tuneChip.mono)
+                    chip.dynamicParams.stereoWidth.setStoredValue(0.0f);
                 if (emptyTrack)
                     newChips.push_back(&chip);
                 // Timer effects, part of the same undo step as the clip

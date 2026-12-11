@@ -522,6 +522,29 @@ public:
             file.deleteFile();
         }
 
+        beginTest("A chip a TAYM says is mono, or the Atari ST's mono, opens with Width 0 over the stereo prepared");
+        {
+            for (const auto [config, width] : {std::pair {0u, 0.0f}, {7u, 0.0f}, {1u, 0.8f}}) {  // MONO, ST_MONO, ABC
+                auto bytes = makeAtariStTaym();
+                setField(bytes, "CHIP", 28, config);
+                const auto file = juce::File::createTempFile(".taym");
+                expect(file.replaceWithData(bytes.getData(), bytes.getSize()));
+                auto edit = te::Edit::createSingleTrackEdit(engine);
+                const auto clips = Helpers::importPsgFiles(*edit, {file}, {}, nullptr, [](AYChipPlugin& chip) {
+                    chip.dynamicParams.stereoWidth.setStoredValue(0.8f);  // as the Player's remembered stereo does
+                });
+                expectEquals(clips.size(), 1);
+                if (clips.size() == 1) {
+                    auto* ay = dynamic_cast<te::AudioTrack*>(clips[0]->getTrack())->pluginList.findFirstPluginOfType<AYChipPlugin>();
+                    expect(ay != nullptr);
+                    if (ay != nullptr)
+                        expectWithinAbsoluteError(ay->dynamicParams.stereoWidth.getStoredValue(), width, 1.0e-6f,
+                                                  "stereo layout " + juce::String(config));
+                }
+                file.deleteFile();
+            }
+        }
+
         beginTest("A fitted tuning is at the clock a TAYM states, not at a guessed one");
         {
             const auto bytes = makeAtariStTaym();

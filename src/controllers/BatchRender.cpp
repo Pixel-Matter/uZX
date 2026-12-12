@@ -19,11 +19,26 @@ namespace MoTool::BatchRender {
 namespace {
 
 const char* const usage =
-    "Usage: <app> [--render-wav] [--render-video] [--loops <n>] [--turbo-sound] [--out <folder>] <file or folder>...\n"
+    "Usage: <app> [--render-wav] [--render-video] [--loops <n>] [--zoom <level>] [--zoom-out <n>] [--turbo-sound]\n"
+    "             [--out <folder>] <file or folder>...\n"
     "Renders each tune or .uzx project, and those in each folder, beside it or in the --out folder,\n"
     "with the settings Render Video last used.\n"
     "  --loops <n>     plays the loop range n more times where looping is on\n"
+    "  --zoom <level>  zooms the video to frames, rows, beats or bars, as View > Zoom does\n"
+    "  --zoom-out <n>  then zooms out n steps, as View > Zoom Out does\n"
     "  --turbo-sound   renders the chip files of a Turbo Sound tune together, into one file\n";
+
+bool isCount(const juce::String& s) {
+    return s.isNotEmpty() && s.containsOnly("0123456789");
+}
+
+/** The Zoom a --zoom value names, in View > Zoom order; none for anything else. */
+juce::Optional<Video::Settings::Zoom> zoomNamed(const juce::String& name) {
+    const int i = juce::StringArray{"frames", "rows", "beats", "bars"}.indexOf(name);
+    if (i < 0)
+        return juce::nullopt;
+    return (Video::Settings::Zoom) (i + 1);
+}
 
 /** Prints instead of showing: there is no window. Runs a task on a thread of its own while the message
     thread, which draws the video frames, goes on. */
@@ -153,7 +168,8 @@ bool isRequested(const juce::StringArray& args) {
 
 int run(const juce::StringArray& args, const juce::String& appName) {
     bool wav = false, video = false, turboSound = false;
-    int loops = 0;
+    int loops = 0, zoomOut = 0;
+    juce::Optional<Video::Settings::Zoom> zoom;
     juce::File out;
     juce::Array<juce::File> files;
     for (int i = 0; i < args.size(); ++i) {
@@ -164,9 +180,12 @@ int run(const juce::StringArray& args, const juce::String& appName) {
             video = true;
         else if (arg == "--turbo-sound")
             turboSound = true;
-        else if (arg == "--loops" && i + 1 < args.size() && args[i + 1].containsOnly("0123456789")
-                 && args[i + 1].isNotEmpty())
+        else if (arg == "--loops" && i + 1 < args.size() && isCount(args[i + 1]))
             loops = args[++i].getIntValue();
+        else if (arg == "--zoom" && i + 1 < args.size() && zoomNamed(args[i + 1]))
+            zoom = zoomNamed(args[++i]);
+        else if (arg == "--zoom-out" && i + 1 < args.size() && isCount(args[i + 1]))
+            zoomOut = args[++i].getIntValue();
         else if (arg == "--out" && i + 1 < args.size())
             out = argFile(args[++i]);
         else if (arg.startsWith("-psn"))  // what macOS adds to an app opened from the Finder
@@ -199,6 +218,9 @@ int run(const juce::StringArray& args, const juce::String& appName) {
 
     Video::Settings settings;
     settings.load(engine.getPropertyStorage().getPropertiesFile());
+    if (zoom)
+        settings.zoom = *zoom;
+    settings.zoomOut = zoomOut;
     juce::File ffmpeg;
     if (video) {
         const auto found = Video::findFfmpeg(settings.ffmpeg);

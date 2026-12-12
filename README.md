@@ -79,7 +79,7 @@ The Player renders files and folders to WAV or video from the command line, with
 "/Applications/μZX Player.app/Contents/MacOS/μZX Player" --render-wav --render-video --loops 1 --turbo-sound --out ~/Renders ~/Tunes
 ```
 
-`--render-wav` and `--render-video` choose the outputs; `--loops <n>` plays the loop range n more times where looping is on; `--zoom frames|rows|beats|bars` and `--zoom-out <n>` set the video's zoom; `--turbo-sound` mixes a Turbo Sound tune's chip files into one file; `--out <folder>` sets where they go, beside each source otherwise. Video uses the settings Render Video last used. See [Rendering from the Command Line](docs/user-guide.md#rendering-from-the-command-line).
+`--render-wav` and `--render-video` choose the outputs; `--loops <n>` plays the loop range n more times where looping is on; `--zoom frames|rows|beats|bars`, `--zoom-in <n>` and `--zoom-out <n>` set the video's zoom; `--turbo-sound` mixes a Turbo Sound tune's chip files into one file; `--out <folder>` sets where they go, beside each source otherwise. Video uses the settings Render Video last used. See [Rendering from the Command Line](docs/user-guide.md#rendering-from-the-command-line).
 
 ## μZX Studio
 

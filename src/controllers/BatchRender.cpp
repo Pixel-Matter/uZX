@@ -19,12 +19,13 @@ namespace MoTool::BatchRender {
 namespace {
 
 const char* const usage =
-    "Usage: <app> [--render-wav] [--render-video] [--loops <n>] [--zoom <level>] [--zoom-out <n>] [--turbo-sound]\n"
-    "             [--out <folder>] <file or folder>...\n"
+    "Usage: <app> [--render-wav] [--render-video] [--loops <n>] [--zoom <level>] [--zoom-in <n>] [--zoom-out <n>]\n"
+    "             [--turbo-sound] [--out <folder>] <file or folder>...\n"
     "Renders each tune or .uzx project, and those in each folder, beside it or in the --out folder,\n"
     "with the settings Render Video last used.\n"
     "  --loops <n>     plays the loop range n more times where looping is on\n"
     "  --zoom <level>  zooms the video to frames, rows, beats or bars, as View > Zoom does\n"
+    "  --zoom-in <n>   then zooms in n steps, as View > Zoom In does\n"
     "  --zoom-out <n>  then zooms out n steps, as View > Zoom Out does\n"
     "  --turbo-sound   renders the chip files of a Turbo Sound tune together, into one file\n";
 
@@ -184,8 +185,8 @@ int run(const juce::StringArray& args, const juce::String& appName) {
             loops = args[++i].getIntValue();
         else if (arg == "--zoom" && i + 1 < args.size() && zoomNamed(args[i + 1]))
             zoom = zoomNamed(args[++i]);
-        else if (arg == "--zoom-out" && i + 1 < args.size() && isCount(args[i + 1]))
-            zoomOut = args[++i].getIntValue();
+        else if ((arg == "--zoom-in" || arg == "--zoom-out") && i + 1 < args.size() && isCount(args[i + 1]))
+            zoomOut += (arg == "--zoom-in" ? -1 : 1) * args[++i].getIntValue();
         else if (arg == "--out" && i + 1 < args.size())
             out = argFile(args[++i]);
         else if (arg.startsWith("-psn"))  // what macOS adds to an app opened from the Finder

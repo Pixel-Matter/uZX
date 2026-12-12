@@ -23,12 +23,15 @@ public:
         {
             const auto columns = [](int width) {
                 Image image(Image::ARGB, 9, 4, true);
-                Graphics g(image);
-                g.setColour(Colours::white);
-                if (width == 0)
-                    g.drawVerticalLine(4, 0.0f, 4.0f);
-                else
-                    fillVerticalLine(g, 4, 0.0f, 4.0f, width);
+                {
+                    // Direct2D images (Windows) expose painted pixels only after the Graphics is destroyed.
+                    Graphics g(image);
+                    g.setColour(Colours::white);
+                    if (width == 0)
+                        g.drawVerticalLine(4, 0.0f, 4.0f);
+                    else
+                        fillVerticalLine(g, 4, 0.0f, 4.0f, width);
+                }
                 String lit;
                 for (int x = 0; x < image.getWidth(); ++x)
                     lit << (image.getPixelAt(x, 2).getAlpha() == 255 ? "#" : ".");

@@ -39,7 +39,7 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
         view.zoom.showOfflineFrame({});  // the level takes its tempo and meter from the start of the tune
         view.zoom.zoomToLevel((Level) ((int) settings.zoom - 1));
     }
-    if (settings.zoomOut > 0)
+    if (settings.zoomOut != 0)
         view.zoom.zoomHorizontally(-0.2 * settings.zoomOut);  // tracktion::AppFunctions::zoomOut()'s step
     frame = juce::Image(juce::Image::ARGB, width, height, true);
     pixels.resize((size_t) width * (size_t) height * 4);

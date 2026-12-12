@@ -31,7 +31,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Rendering
 - The Player renders from the command line, with no window: `--render-wav`, `--render-video` or both, `--out <folder>`, then tunes, projects or folders, to batch-render a whole folder from a script. Video uses the settings Render Video last used
 - `--loops <n>` plays the loop range n more times in what has looping on, and plays the rest once; `--turbo-sound` mixes the chip files of a Turbo Sound tune into one WAV or video
-- `--zoom frames|rows|beats|bars` zooms the video to a **View → Zoom** level, and `--zoom-out <n>` then zooms out n steps, as `-` does: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`
+- `--zoom frames|rows|beats|bars` zooms the video to a **View → Zoom** level, and `--zoom-in <n>` or `--zoom-out <n>` then zooms in or out n steps, as `=` and `-` do: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`
 
 ### Tracker modules and TAYM
 - MTC files, zxtune's Multitrack Container, open as one tune, each chip on its own track: zxart.ee keeps Turbo Sound tunes of two or three PSG files or tracker modules this way, as `.mtc` and sometimes `.mct`. The Player is their default app in Finder

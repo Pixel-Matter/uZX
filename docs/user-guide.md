@@ -147,7 +147,7 @@ The Player renders files to WAV, video or both without opening a window, to batc
 - `--render-video` writes `<name>.mp4` with the settings Render Video last used: the size, frame rate, codecs, zoom and **Normalize audio**, and **View → Viz Options**, but for those its options give. None of them is saved, and the dialog keeps its own.
 - Render Video's options, each taking one of the dialog's choices:
   - `--show notes-and-scopes`, `notes` or `scopes`; `--scopes stacked` or `side-by-side`; `--colours slate` or `classic`; `--decorations auto` or `always`: **Show**, **Scopes**, **Colours** and **Decorations**.
-  - `--scopes-size <percent>`: the scopes' share of the frame, as dragging the gap before them sets it in Viz mode: stacked, the column's width in percent of the frame's; side by side, the band's height in percent of the row's, from 15 to 70.
+  - `--scopes-size <percent>`, a decimal if need be, `18.75` for 3/16: the scopes' share of the frame, as dragging the gap before them sets it in Viz mode: stacked, the column's width in percent of the frame's; side by side, the band's height in percent of the row's, from 15 to 70.
   - `--render 720`, `1080`, `1440` or `2160`: **Render**, the height the frames are drawn at; `--output <height>`: **Output**, a whole multiple of it up to 4320, so `--render 1440 --output 4320` makes an 8K video. A new render size alone keeps the output's size, or the nearest whole multiple to it, as the dialog does.
   - `--fps 60`, `50`, `48`, `30`, `25` or `24`; `--codec h264`, `hevc` or `av1`; `--quality high`, `very-high` or `near-lossless`; `--audio aac`, `opus` or `alac`; `--normalize on` or `off`.
   - `--ffmpeg <path>`: the ffmpeg to encode with, in place of the one found or chosen in the dialog.

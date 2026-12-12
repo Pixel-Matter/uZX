@@ -33,11 +33,11 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
     // The Player's Viz mode, on its own copy of the view settings: the view on screen stays where it is
     const auto options = viz ? *viz : VizOptions::load(e.engine.getPropertyStorage().getPropertiesFile());
     view.showAsPlayer(true, options);
-    if (settings.scopesSize > 0) {  // as the gap dragged would set it, held to the same limits
+    if (settings.scopesSize > 0.0f) {  // as the gap dragged would set it, held to the same limits
         if (options.areScopesSideBySide())
-            view.vizScopesShare = settings.scopesSize;
+            view.vizScopesShare = juce::roundToInt(settings.scopesSize);
         else
-            view.vizScopesWidth = width * settings.scopesSize / 100;
+            view.vizScopesWidth = juce::roundToInt((float) width * settings.scopesSize / 100.0f);
     }
     // As thick for the frame's height as in a window 960 high: a video is mostly watched scaled down, where a
     // hairline of a tall frame fades away. 720 made 1440's scope traces too bold

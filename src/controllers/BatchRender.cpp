@@ -22,6 +22,17 @@ bool isCount(const juce::String& s) {
     return s.isNotEmpty() && s.containsOnly("0123456789");
 }
 
+/** Digits with at most one decimal point. */
+bool isNumber(const juce::String& s) {
+    return s.containsAnyOf("0123456789") && s.containsOnly("0123456789.")
+           && s.indexOfChar('.') == s.lastIndexOfChar('.');
+}
+
+/** n if it is a whole number, else -1. */
+int whole(double n) {
+    return juce::exactlyEqual(n, std::floor(n)) ? (int) n : -1;
+}
+
 template <typename Values>
 bool isOneOf(const Values& values, int value) {
     return std::find(values.begin(), values.end(), value) != values.end();
@@ -33,7 +44,7 @@ struct VideoOption
     const char* name;
     juce::StringArray values;  // the names it takes, in its enum's order; none: a number
     const char* help;          // what a number means; a named value's help lists its names
-    std::function<bool(Video::Settings&, VizOptions&, int)> set;  // the name's index or the number; false: no fit
+    std::function<bool(Video::Settings&, VizOptions&, double)> set;  // the name's index or the number; false: no fit
 };
 
 /** In the order they are set: --output after --render, which keeps the output's size as the dialog does. */
@@ -41,59 +52,62 @@ const std::vector<VideoOption>& videoOptions() {
     using S = Video::Settings;
     using V = VizOptions;
     static const std::vector<VideoOption> options{
-        {"--show", {"notes-and-scopes", "notes", "scopes"}, "", [](S&, V& v, int i) {
-             v.layout = (V::Layout) i;
+        {"--show", {"notes-and-scopes", "notes", "scopes"}, "", [](S&, V& v, double i) {
+             v.layout = (V::Layout) (int) i;
              return true;
          }},
-        {"--scopes", {"stacked", "side-by-side"}, "", [](S&, V& v, int i) {
-             v.scopes = (V::Scopes) i;
+        {"--scopes", {"stacked", "side-by-side"}, "", [](S&, V& v, double i) {
+             v.scopes = (V::Scopes) (int) i;
              return true;
          }},
-        {"--scopes-size", {}, "percent of the frame's width beside the notes, or of a row's height under them",
-         [](S& s, V&, int percent) {
-             s.scopesSize = percent;
-             return percent >= 1 && percent <= 100;
+        {"--scopes-size", {}, "percent, 18.75 too: of the frame's width beside the notes, or a row's height under",
+         [](S& s, V&, double percent) {
+             s.scopesSize = (float) percent;
+             return percent > 0.0 && percent <= 100.0;
          }},
-        {"--colours", {"slate", "classic"}, "", [](S&, V& v, int i) {
-             v.colours = (V::Colours) i;
+        {"--colours", {"slate", "classic"}, "", [](S&, V& v, double i) {
+             v.colours = (V::Colours) (int) i;
              return true;
          }},
-        {"--decorations", {"auto", "always"}, "", [](S&, V& v, int i) {
-             v.decorations = (V::Decorations) i;
+        {"--decorations", {"auto", "always"}, "", [](S&, V& v, double i) {
+             v.decorations = (V::Decorations) (int) i;
              return true;
          }},
-        {"--zoom", {"screen", "frames", "rows", "beats", "bars"}, "", [](S& s, V&, int i) {
-             s.zoom = (S::Zoom) i;
+        {"--zoom", {"screen", "frames", "rows", "beats", "bars"}, "", [](S& s, V&, double i) {
+             s.zoom = (S::Zoom) (int) i;
              return true;
          }},
-        {"--render", {}, "height the frames are drawn at: 720, 1080, 1440 or 2160", [](S& s, V&, int height) {
+        {"--render", {}, "height the frames are drawn at: 720, 1080, 1440 or 2160", [](S& s, V&, double n) {
+             const int height = whole(n);
              const auto output = s.outputHeight();
              s.renderHeight = height;
              s.scale = S::nearestScale(height, output);
              return isOneOf(S::renderHeights, height);
          }},
-        {"--output", {}, "height: a whole multiple of the render height, up to 4320", [](S& s, V&, int height) {
+        {"--output", {}, "height: a whole multiple of the render height, up to 4320", [](S& s, V&, double n) {
+             const int height = whole(n);
              s.scale = height / s.renderHeight;
-             return height % s.renderHeight == 0 && S::scalesFor(s.renderHeight).contains(s.scale);
+             return height > 0 && height % s.renderHeight == 0 && S::scalesFor(s.renderHeight).contains(s.scale);
          }},
-        {"--fps", {}, "60, 50, 48, 30, 25 or 24", [](S& s, V&, int fps) {
+        {"--fps", {}, "60, 50, 48, 30, 25 or 24", [](S& s, V&, double n) {
+             const int fps = whole(n);
              s.fps = fps;
              return isOneOf(S::frameRates, fps);
          }},
-        {"--codec", {"h264", "hevc", "av1"}, "", [](S& s, V&, int i) {
-             s.codec = (S::Codec) i;
+        {"--codec", {"h264", "hevc", "av1"}, "", [](S& s, V&, double i) {
+             s.codec = (S::Codec) (int) i;
              return true;
          }},
-        {"--quality", {"high", "very-high", "near-lossless"}, "", [](S& s, V&, int i) {
-             s.quality = (S::Quality) i;
+        {"--quality", {"high", "very-high", "near-lossless"}, "", [](S& s, V&, double i) {
+             s.quality = (S::Quality) (int) i;
              return true;
          }},
-        {"--audio", {"aac", "opus", "alac"}, "", [](S& s, V&, int i) {
-             s.audio = (S::Audio) i;
+        {"--audio", {"aac", "opus", "alac"}, "", [](S& s, V&, double i) {
+             s.audio = (S::Audio) (int) i;
              return true;
          }},
-        {"--normalize", {"off", "on"}, "", [](S& s, V&, int i) {
-             s.normalize = i == 1;
+        {"--normalize", {"off", "on"}, "", [](S& s, V&, double i) {
+             s.normalize = (int) i == 1;
              return true;
          }},
     };
@@ -249,9 +263,9 @@ juce::String applyVideoOptions(const juce::StringPairArray& given, Video::Settin
         if (!given.containsKey(option.name))
             continue;
         const auto value = given[option.name];
-        const int index = option.values.isEmpty() ? (isCount(value) ? value.getIntValue() : -1)
-                                                  : option.values.indexOf(value);
-        if (index < 0 || !option.set(settings, viz, index))
+        const double number = option.values.isEmpty() ? (isNumber(value) ? value.getDoubleValue() : -1.0)
+                                                      : (double) option.values.indexOf(value);
+        if (number < 0.0 || !option.set(settings, viz, number))
             return juce::String(option.name) + " " + value + ": "
                    + (option.values.isEmpty() ? juce::String(option.help) : option.values.joinIntoString(" | "));
     }

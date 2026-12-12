@@ -39,11 +39,19 @@ public:
                          juce::String());
             expect(v.layout == VizOptions::Layout::notes && v.scopes == VizOptions::Scopes::sideBySide);
             expect(v.colours == VizOptions::Colours::classic && v.decorations == VizOptions::Decorations::always);
-            expectEquals(s.scopesSize, 40);
+            expectWithinAbsoluteError(s.scopesSize, 40.0f, 1.0e-6f);
             expect(s.zoom == Video::Settings::Zoom::rows);
             expectEquals(s.fps, 50);
             expect(s.codec == Video::Settings::Codec::av1 && s.quality == Video::Settings::Quality::nearLossless);
             expect(s.audio == Video::Settings::Audio::opus && !s.normalize);
+        }
+
+        beginTest("The scopes' size takes a decimal, as 3/16 of the frame");
+        {
+            Video::Settings s;
+            VizOptions v;
+            expectEquals(apply({{"--scopes-size", "18.75"}}, s, v), juce::String());
+            expectWithinAbsoluteError(s.scopesSize, 18.75f, 1.0e-6f);
         }
 
         beginTest("The output size follows the render size whichever comes first, and a new render size keeps it");
@@ -64,7 +72,9 @@ public:
                                                                                          {"--output", "2160"},
                                                                                          {"--fps", "59"},
                                                                                          {"--scopes-size", "0"},
-                                                                                         {"--scopes-size", "half"}}) {
+                                                                                         {"--scopes-size", "half"},
+                                                                                         {"--scopes-size", "1.2.3"},
+                                                                                         {"--render", "1440.5"}}) {
             Video::Settings s;
             s.renderHeight = 1440;
             VizOptions v;

@@ -28,6 +28,7 @@ public:
     {
         bool classic = false;     // white on black with grey rules between, else each in its channel's colour
         bool sideBySide = false;  // A | B | C, else A over B over C
+        float lineScale = 1.0f;   // the traces and rules thicker, as EditViewState::lineScale
     };
 
     AYScopes(AYChipPlugin& plugin, Look look);
@@ -37,6 +38,8 @@ public:
     void resized() override;
 
     static constexpr int spacing = Space::tight;  // between the channels' scopes, as between their toggles
+    /** Bolder than a scope device's 1.5: Viz mode is watched from further away. */
+    static constexpr float traceWidth = 2.0f;
 
     /** Where channel `chan`'s timer sign is drawn, in this component's coordinates. */
     Rectangle<int> getTimerSignBounds(size_t chan) const;
@@ -49,6 +52,7 @@ private:
 
     void timerCallback() override;
     uint8_t findTimerSigns() const;
+    int getRuleWidth() const;  // of the rules between scopes and their zero and trigger lines
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AYScopes)
 };

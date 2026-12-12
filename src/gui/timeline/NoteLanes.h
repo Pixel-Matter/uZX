@@ -49,11 +49,12 @@ struct LaneView
 {
     NotesLayout layout;
     LaneDetail detail;
+    int lineWidth = 1;  // of the lines between lanes and keys, and the grid over them; see EditViewState::lineScale
 };
 
 /** The lanes of a row's axis in a notes view `height` tall, the same for the row's clips and its keys.
     None when the row has none, or they are too short to draw. */
-std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height);
+std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height, int lineWidth = 1);
 
 /** How a lane's row is shaded under a clip's notes: darker, as the clip, or lighter, the key's root. */
 enum class LaneRow

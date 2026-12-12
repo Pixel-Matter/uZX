@@ -563,6 +563,11 @@ NoteLanes getNoteLanes(tracktion::Engine& engine) {
     return index < 0 ? NoteLanes::piano : static_cast<NoteLanes>(index);
 }
 
+NoteLanes getNoteLanes(const EditViewState& view) {
+    const auto lanes = getNoteLanes(view.edit.engine);
+    return view.vizMode && lanes != NoteLanes::hidden ? NoteLanes::grid : lanes;
+}
+
 void setNoteLanes(tracktion::Engine& engine, NoteLanes lanes) {
     engine.getPropertyStorage().getPropertiesFile().setValue("noteLanes", noteLanesNames[static_cast<int>(lanes)]);
 }

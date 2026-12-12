@@ -732,12 +732,13 @@ void MoLookAndFeel::drawTimelineCursor(Graphics& g, float position, int height) 
 }
 
 void MoLookAndFeel::drawTimelineGrid(Graphics& g, const Rectangle<int>& bounds,
-                      const std::vector<TimelineGridTick>& ticks) const {
+                      const std::vector<TimelineGridTick>& ticks, int lineWidth) const {
     for (const auto& tick : ticks) {
         if (tick.x > bounds.getWidth())
             continue;
         g.setColour(Colors::Timeline::trackGridTickColors[tick.level]);
-        g.drawVerticalLine(bounds.getX() + tick.x, (float)bounds.getY(), (float)bounds.getBottom());
+        fillVerticalLine(g, bounds.getX() + tick.x, (float) bounds.getY(), (float) bounds.getBottom(),
+                         lineWidth);
     }
 }
 

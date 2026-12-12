@@ -78,7 +78,7 @@ void ClipComponent::paint(Graphics& g) {
         if (tick.level >= Colors::Timeline::trackGridTickColors.size() || x < 0 || x >= getWidth())
             continue;
         g.setColour(Colors::Timeline::trackGridTickColors[tick.level]);
-        g.drawVerticalLine(x, 0.0f, bounds.getHeight());
+        fillVerticalLine(g, x, 0.0f, bounds.getHeight(), editViewState.getLineWidth());
     }
 }
 

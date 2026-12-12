@@ -156,6 +156,12 @@ void WaveformDisplay::setColours(juce::Colour trace, juce::Colour background) {
     repaint();
 }
 
+void WaveformDisplay::setLineWidths(float trace, int line) {
+    traceWidth_ = trace;
+    lineWidth_ = line;
+    repaint();
+}
+
 void WaveformDisplay::refresh() {
     const bool samplesChanged = updateWaveform();  // always runs: a settings change takes the new window too
     if (! samplesChanged && ! settingsChanged_)
@@ -256,7 +262,7 @@ void WaveformDisplay::paint(juce::Graphics& g) {
     const bool chipLevels = scopeSettings_.signal == ScopeSettings::Signal::ChipLevels;
     if (! chipLevels) {
         g.setColour(Colors::Theme::border);
-        g.drawHorizontalLine(static_cast<int>(axis.zero), 0.0f, bounds.getWidth());
+        fillHorizontalLine(g, static_cast<int>(axis.zero), 0.0f, bounds.getWidth(), lineWidth_);
     }
 
     // Trigger level line for the modes that use it, unless it would lie along the chip's silence
@@ -265,12 +271,12 @@ void WaveformDisplay::paint(juce::Graphics& g) {
     if (usesLevel && (! chipLevels || triggerLevel_ > 0.0f)) {
         g.setColour(Colors::Timeline::trackGridTickColors[1]);  // as faint as the timeline's labeled grid lines
         const float trigY = axis.zero - triggerLevel_ * axis.scale;
-        g.drawHorizontalLine(static_cast<int>(trigY), 0.0f, bounds.getWidth());
+        fillHorizontalLine(g, static_cast<int>(trigY), 0.0f, bounds.getWidth(), lineWidth_);
     }
 
     // Waveform
     g.setColour(colour_);
-    g.strokePath(waveformPath_, juce::PathStrokeType(1.5f));
+    g.strokePath(waveformPath_, juce::PathStrokeType(traceWidth_));
 
     // Channel label
     g.setColour(colour_.withAlpha(0.7f));

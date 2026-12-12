@@ -258,6 +258,16 @@ inline constexpr int actionHeight = 28;   // a dialog's action buttons
 inline constexpr int actionWidth  = 100;
 } // namespace Controls
 
+/** drawVerticalLine() `width` whole pixels wide, centred on column x. */
+inline void fillVerticalLine(Graphics& g, int x, float top, float bottom, int width = 1) {
+    g.fillRect(Rectangle<float>((float) (x - width / 2), top, (float) width, bottom - top));
+}
+
+/** drawHorizontalLine() `width` whole pixels tall, centred on row y. */
+inline void fillHorizontalLine(Graphics& g, int y, float left, float right, int width = 1) {
+    g.fillRect(Rectangle<float>(left, (float) (y - width / 2), right - left, (float) width));
+}
+
 class MoLookAndFeel : public LookAndFeel_V4 {
 public:
 
@@ -371,7 +381,7 @@ public:
     void drawTimelineCursor(Graphics& g, float position, int height);
 
     void drawTimelineGrid(Graphics& g, const Rectangle<int>& bounds,
-                          const std::vector<TimelineGridTick>& ticks) const;
+                          const std::vector<TimelineGridTick>& ticks, int lineWidth = 1) const;
 
 };
 

@@ -134,6 +134,7 @@ AYScopes::AYScopes(AYChipPlugin& plugin, Look look) : plugin_(plugin), look_(loo
             colours[i], labels[i], *plugin.getVizChannelBuffer(static_cast<int>(i)), plugin.scopeSettings);
         if (look_.classic)
             displays_[i]->setColours(Colors::VizClassic::trace, Colors::VizClassic::background);
+        displays_[i]->setLineWidths(traceWidth * look_.lineScale, getRuleWidth());
         displays_[i]->setTitle("Channel " + String(labels[i]) + " scope");
         addAndMakeVisible(*displays_[i]);
     }
@@ -146,10 +147,14 @@ void AYScopes::paint(Graphics& g) {
     g.setColour(Colors::VizClassic::rule);
     for (size_t i = 1; i < displays_.size(); ++i) {
         if (look_.sideBySide)
-            g.fillRect(displays_[i]->getX() - spacing / 2, 0, 1, getHeight());
+            fillVerticalLine(g, displays_[i]->getX() - spacing / 2, 0.0f, (float) getHeight(), getRuleWidth());
         else
-            g.fillRect(0, displays_[i]->getY() - spacing / 2, getWidth(), 1);
+            fillHorizontalLine(g, displays_[i]->getY() - spacing / 2, 0.0f, (float) getWidth(), getRuleWidth());
     }
+}
+
+int AYScopes::getRuleWidth() const {
+    return jmax(1, roundToInt(look_.lineScale));
 }
 
 Rectangle<int> AYScopes::getTimerSignBounds(size_t chan) const {

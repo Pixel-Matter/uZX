@@ -264,7 +264,7 @@ void TrackBodyComponent::paint(Graphics& g) {
     g.fillAll(getLaneColour(editViewState, editViewState.selectionManager.isSelected(track.get())));
 
     auto ticks = grid.getTicks();
-    MoToolApp::getApp().getLookAndFeel().drawTimelineGrid(g, getLocalBounds(), ticks);
+    MoToolApp::getApp().getLookAndFeel().drawTimelineGrid(g, getLocalBounds(), ticks, editViewState.getLineWidth());
 }
 
 void TrackBodyComponent::paintOverChildren(Graphics& g) {
@@ -458,12 +458,12 @@ void TrackKeysComponent::paint(Graphics& g) {
 
     // As tall as the row's clips draw their lanes, and from the same axis
     const auto rows = TrackBodyComponent::getClipBodyRows(editViewState, getHeight());
-    if (const auto view = makeLaneView(pitchAxis, static_cast<float>(rows.getLength()))) {
+    if (const auto view = makeLaneView(pitchAxis, static_cast<float>(rows.getLength()), editViewState.getLineWidth())) {
         g.reduceClipRegion(0, rows.getStart(), getWidth(), rows.getLength());
         g.setOrigin(0, rows.getStart());
         auto& engine = track->edit.engine;
-        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(engine), getNoteLanes(engine), static_cast<float>(getWidth()),
-                      background);
+        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(engine), getNoteLanes(editViewState),
+                      static_cast<float>(getWidth()), background);
     }
 }
 
@@ -475,7 +475,7 @@ VizScopesGap::VizScopesGap(EditViewState& evs) : editViewState(evs) {
 void VizScopesGap::paint(Graphics& g) {
     if (editViewState.isVizClassic()) {
         g.setColour(Colors::VizClassic::rule);
-        g.fillRect(0, getHeight() / 2, getWidth(), 1);
+        fillHorizontalLine(g, getHeight() / 2, 0.0f, (float) getWidth(), editViewState.getLineWidth());
     }
 }
 
@@ -510,7 +510,8 @@ TrackRowComponent::TrackRowComponent(EditViewState& evs, TimelineGrid& g, te::Tr
         if (auto* chip = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>()) {
             footer = std::make_unique<uZX::AYScopes>(
                 *chip, uZX::AYScopes::Look{.classic = editViewState.isVizClassic(),
-                                           .sideBySide = editViewState.vizOptions.areScopesSideBySide()});
+                                           .sideBySide = editViewState.vizOptions.areScopesSideBySide(),
+                                           .lineScale = editViewState.lineScale});
             addAndMakeVisible(*footer);
             addChildComponent(scopesGap);
             scopesGap.setVisible(editViewState.areVizScopesUnderNotes());
@@ -560,7 +561,8 @@ void TrackRowComponent::paint(Graphics& g) {
     // Classic colours draw a rule between rows, as between the scopes
     if (editViewState.isVizClassic() && resizer.isVisible()) {
         g.setColour(Colors::VizClassic::rule);
-        g.fillRect(resizer.getBounds().withTrimmedTop(resizer.getHeight() / 2).withHeight(1));  // mid-gap, as the column's
+        const auto gap = resizer.getBounds();  // mid-gap, as the column's
+        fillHorizontalLine(g, gap.getCentreY(), (float) gap.getX(), (float) gap.getRight(), editViewState.getLineWidth());
     }
 }
 
@@ -663,7 +665,8 @@ void TrackFooterOverlayComponent::paint(Graphics& g) {
     // Classic colours draw the gap before the scopes as a rule, as between the scopes
     if (editViewState.isVizClassic()) {
         g.setColour(Colors::VizClassic::rule);
-        g.fillRect(TrackRowComponent::footerPadding.getLeft() / 2, 0, 1, getHeight());
+        fillVerticalLine(g, TrackRowComponent::footerPadding.getLeft() / 2, 0.0f, (float) getHeight(),
+                         editViewState.getLineWidth());
     }
 }
 

@@ -31,6 +31,9 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
       output(dest), selection(e.engine), view(e, selection, true), renderParams(soundParameters(e)) {
     // The Player's Viz mode, on its own copy of the view settings: the view on screen stays where it is
     view.showAsPlayer(true, VizOptions::load(e.engine.getPropertyStorage().getPropertiesFile()));
+    // As thick for the frame's height as at the smallest render: a video is mostly watched scaled down, where
+    // a hairline of a tall frame fades away
+    view.lineScale = (float) s.renderHeight / (float) Video::Settings::renderHeights.front();
     document = std::make_unique<PlayerDocumentComponent>(edit, view);
     document->setSize(width, height);
     if (settings.zoom != Video::Settings::Zoom::asOnScreen) {

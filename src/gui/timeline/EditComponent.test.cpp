@@ -491,7 +491,11 @@ private:
             expectEquals(row->keys.getBottom(), row->body.getBottom());
             expect(row->keys.getBottom() < row->footer->getY(), "the scopes' band is below the keys");
             expectEquals(row->footer->getX(), 0, "and as wide as the row");
-            expectKeysBesideLanes(viz, "Viz");
+            // The piano pattern chosen draws as Grid Only here: lines between lanes, no dark rows; the keys keep theirs
+            const auto rows = readKeyRows(viz);
+            expect(rows.darkEdges.empty(), "Viz: no dark rows in the clip");
+            expect(! rows.shadedRows.empty(), "Viz: the lines between lanes");
+            expect(rows.blackKeyEdges.size() >= 10, "Viz: the keys' black keys");
         }
 
         beginTest("A row with no PSG clip leaves its part of the column empty");

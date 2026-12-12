@@ -1137,9 +1137,9 @@ void PsgClipComponent::paintRegisters(Graphics& g, const PaintView& view) {
 }
 
 std::optional<LaneView> PsgClipComponent::getLaneView() const {
-    if (getNoteLanes(clip->edit.engine) == NoteLanes::hidden)
+    if (getNoteLanes(editViewState) == NoteLanes::hidden)
         return std::nullopt;
-    return makeLaneView(pitchAxis_, static_cast<float>(getHeight()));
+    return makeLaneView(pitchAxis_, static_cast<float>(getHeight()), editViewState.getLineWidth());
 }
 
 /** Piano-roll lanes for the row's tuning grid, under the notes, which are never snapped
@@ -1147,7 +1147,7 @@ std::optional<LaneView> PsgClipComponent::getLaneView() const {
     the lanes that intersect the repaint area. */
 void PsgClipComponent::paintNoteLanes(Graphics& g) {
     if (const auto view = getLaneView())
-        MoTool::paintNoteLanes(g, *view, pitchAxis_, getNoteLanes(clip->edit.engine), getKey(), getBackground());
+        MoTool::paintNoteLanes(g, *view, pitchAxis_, getNoteLanes(editViewState), getKey(), getBackground());
 }
 
 DetectedKey PsgClipComponent::getKey() {

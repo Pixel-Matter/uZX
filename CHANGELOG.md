@@ -33,6 +33,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - `--loops <n>` plays the loop range n more times in what has looping on, and plays the rest once; `--turbo-sound` mixes the chip files of a Turbo Sound tune into one WAV or video
 - `--zoom frames|rows|beats|bars` zooms the video to a **View → Zoom** level, and `--zoom-in <n>` or `--zoom-out <n>` then zooms in or out n steps, as `=` and `-` do: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`
 - A video's lines, the grid, lanes, keys, playhead, scope traces and the rules between scopes, are as thick for the frame's height as in a window 960 pixels high, where they were 1 pixel at any size and faded away in a 4K or 8K video watched smaller
+- Every Render Video setting has an option for one render, none of them saved: `--show`, `--scopes`, `--colours` and `--decorations` as in **View → Viz Options**; `--scopes-size <percent>` for the scopes' share of the frame's width, or of a row's height side by side; `--render` and `--output` heights; `--fps`, `--codec`, `--quality`, `--audio`, `--normalize on|off`; `--zoom screen`; and `--ffmpeg <path>`
 
 ### Viz mode
 - The scopes' traces are a little bolder

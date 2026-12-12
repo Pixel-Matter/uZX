@@ -26,7 +26,12 @@ class VideoRenderJob : public tracktion::ThreadPoolJobWithProgress,
                        private juce::AudioFormatWriter::ThreadedWriter::IncomingDataReceiver
 {
 public:
-    VideoRenderJob(tracktion::Edit&, const Video::Settings&, const juce::File& ffmpeg, const juce::File& dest);
+    /** Draws Viz mode with `viz`, or without it with the options View > Viz Options last set. */
+    VideoRenderJob(tracktion::Edit&,
+                   const Video::Settings&,
+                   const juce::File& ffmpeg,
+                   const juce::File& dest,
+                   juce::Optional<VizOptions> viz = juce::nullopt);
     ~VideoRenderJob() override;
 
     JobStatus runJob() override;

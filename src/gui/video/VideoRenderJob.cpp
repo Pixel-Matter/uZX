@@ -22,7 +22,8 @@ void refreshScopes(juce::Component& component) {
 VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
                                const Video::Settings& s,
                                const juce::File& program,
-                               const juce::File& dest)
+                               const juce::File& dest,
+                               juce::Optional<VizOptions> viz)
     : ThreadPoolJobWithProgress("Rendering video"), edit(e), settings(s), ffmpeg(program),
       metadata(ProjectMetadata::get(e)),
       sections(playedSections(e, s.loops)),
@@ -30,7 +31,14 @@ VideoRenderJob::VideoRenderJob(tracktion::Edit& e,
       totalFrames(juce::jmax(1, (int) std::ceil(Video::playedLength(sections) * s.fps))),
       output(dest), selection(e.engine), view(e, selection, true), renderParams(soundParameters(e)) {
     // The Player's Viz mode, on its own copy of the view settings: the view on screen stays where it is
-    view.showAsPlayer(true, VizOptions::load(e.engine.getPropertyStorage().getPropertiesFile()));
+    const auto options = viz ? *viz : VizOptions::load(e.engine.getPropertyStorage().getPropertiesFile());
+    view.showAsPlayer(true, options);
+    if (settings.scopesSize > 0) {  // as the gap dragged would set it, held to the same limits
+        if (options.areScopesSideBySide())
+            view.vizScopesShare = settings.scopesSize;
+        else
+            view.vizScopesWidth = width * settings.scopesSize / 100;
+    }
     // As thick for the frame's height as in a window 960 high: a video is mostly watched scaled down, where a
     // hairline of a tall frame fades away. 720 made 1440's scope traces too bold
     view.lineScale = (float) s.renderHeight / 960.0f;

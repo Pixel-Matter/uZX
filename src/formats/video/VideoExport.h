@@ -52,6 +52,9 @@ struct Settings
     bool normalize = true;  // the sound scaled so its loudest peak is normalizePeakDb
     int loops = 0;      // how many more times the loop range plays; chosen per render, not saved
     int zoomOut = 0;    // Zoom Out steps after the zoom, each doubling the time per pixel; Zoom In if < 0; not saved
+    /** The scopes' share in percent: of the frame's width for stacked scopes beside the notes, of a row's height
+        for scopes side by side under them. 0 keeps the view's. Chosen per render, not saved. */
+    int scopesSize = 0;
     juce::File ffmpeg;  // as chosen by the user; empty: looked up
     juce::File folder;  // where the last video went
 

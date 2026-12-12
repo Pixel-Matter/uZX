@@ -144,14 +144,20 @@ The Player renders files to WAV, video or both without opening a window, to batc
 ```
 
 - `--render-wav` writes `<name>.wav`, the sound of the video on its own: 24-bit 48 kHz stereo, from the start of the tune to 3 seconds after its end, normalized as **Normalize audio** in Render Video says.
-- `--render-video` writes `<name>.mp4` with the settings Render Video last used: the size, frame rate, codecs, zoom and **Normalize audio**, and **View → Viz Options**. Set them once in the dialog.
-- `--zoom frames`, `rows`, `beats` or `bars` renders the video at that **View → Zoom** level, in place of **Zoom** in Render Video; a tune never opened in the Player, at **As on screen**, would fit whole in one frame. `--zoom-in <n>` or `--zoom-out <n>` then zooms in or out n steps, as `=` and `-` do, each halving or doubling the time a pixel shows: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`, a row 16 pixels wide.
+- `--render-video` writes `<name>.mp4` with the settings Render Video last used: the size, frame rate, codecs, zoom and **Normalize audio**, and **View → Viz Options**, but for those its options give. None of them is saved, and the dialog keeps its own.
+- Render Video's options, each taking one of the dialog's choices:
+  - `--show notes-and-scopes`, `notes` or `scopes`; `--scopes stacked` or `side-by-side`; `--colours slate` or `classic`; `--decorations auto` or `always`: **Show**, **Scopes**, **Colours** and **Decorations**.
+  - `--scopes-size <percent>`: the scopes' share of the frame, as dragging the gap before them sets it in Viz mode: stacked, the column's width in percent of the frame's; side by side, the band's height in percent of the row's, from 15 to 70.
+  - `--render 720`, `1080`, `1440` or `2160`: **Render**, the height the frames are drawn at; `--output <height>`: **Output**, a whole multiple of it up to 4320, so `--render 1440 --output 4320` makes an 8K video. A new render size alone keeps the output's size, or the nearest whole multiple to it, as the dialog does.
+  - `--fps 60`, `50`, `48`, `30`, `25` or `24`; `--codec h264`, `hevc` or `av1`; `--quality high`, `very-high` or `near-lossless`; `--audio aac`, `opus` or `alac`; `--normalize on` or `off`.
+  - `--ffmpeg <path>`: the ffmpeg to encode with, in place of the one found or chosen in the dialog.
+- `--zoom frames`, `rows`, `beats` or `bars` renders the video at that **View → Zoom** level, and `--zoom screen` as on screen, in place of **Zoom** in Render Video; a tune never opened in the Player, at **As on screen**, would fit whole in one frame. `--zoom-in <n>` or `--zoom-out <n>` then zooms in or out n steps, as `=` and `-` do, each halving or doubling the time a pixel shows: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`, a row 16 pixels wide.
 - `--loops <n>` plays the loop range on the ruler n more times, as **Loops** in Render Video does, in both the WAV and the video, but only for a project or tune with looping on: the rest play once, so a folder of tunes can be rendered in one go. Without it, nothing loops.
 - `--turbo-sound` renders the chip files of a Turbo Sound tune together, as the Player opens them, mixed into one stereo file named for the set: `song_1.psg` and `song_2.psg` make `song.wav`. Without it, each chip file renders on its own.
 - `--out <folder>` puts the files there, making it if needed; without it, each goes beside its source. An existing file of the same name is replaced.
 - Each other argument is a tune, a `.uzx` project, or a folder, whose tunes and projects are rendered, not those in folders inside it. A tune renders as the Player last played it, with its stereo and mutes, if it hasn't changed since.
 
-It prints each file and its progress, and exits with 0 when every render was written, 1 when any failed, and 2 for an unknown option or no files. It runs beside an open Player. On Windows, run it with `start /wait`; it prints nothing there, but the exit code tells.
+It prints each file and its progress, and exits with 0 when every render was written, 1 when any failed, and 2 for an unknown option, a value an option doesn't take, or no files. It runs beside an open Player. On Windows, run it with `start /wait`; it prints nothing there, but the exit code tells.
 
 ### AY Chip and Level Meter
 

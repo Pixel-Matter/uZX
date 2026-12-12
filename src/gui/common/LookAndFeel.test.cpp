@@ -19,6 +19,27 @@ public:
                        "button " + String(height) + " high");
         }
 
+        beginTest("A thick hairline is centred on its pixel, and 1 wide is drawVerticalLine's");
+        {
+            const auto columns = [](int width) {
+                Image image(Image::ARGB, 9, 4, true);
+                Graphics g(image);
+                g.setColour(Colours::white);
+                if (width == 0)
+                    g.drawVerticalLine(4, 0.0f, 4.0f);
+                else
+                    fillVerticalLine(g, 4, 0.0f, 4.0f, width);
+                String lit;
+                for (int x = 0; x < image.getWidth(); ++x)
+                    lit << (image.getPixelAt(x, 2).getAlpha() == 255 ? "#" : ".");
+                return lit;
+            };
+            expectEquals(columns(1), columns(0));
+            expectEquals(columns(1), String("....#...."));
+            expectEquals(columns(2), String("...##...."));
+            expectEquals(columns(3), String("...###..."));
+        }
+
         beginTest("A knob squeezed below its body draws nothing");
         {
             Slider knob(Slider::RotaryVerticalDrag, Slider::NoTextBox);

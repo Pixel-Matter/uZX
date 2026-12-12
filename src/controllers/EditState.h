@@ -313,6 +313,11 @@ public:
     bool showClipHeaders = true;  // per app, not saved: the Player draws warnings and the legend over the notes
     bool vizMode = false;  // the Player's Viz mode, not saved: notes and each chip's scopes, no ruler or controls
     VizOptions vizOptions;  // what Viz mode shows
+    /** How many times thicker than on screen the lines are: the grid, lanes, keys, playhead, scope traces and
+        rules. 1, or more in a video's frames, which are mostly watched scaled down (see VideoRenderJob). */
+    float lineScale = 1.0f;
+    /** A hairline's width in whole pixels, so it stays sharp: lineScale rounded, at least 1. */
+    int getLineWidth() const { return jmax(1, roundToInt(lineScale)); }
     bool transparentClips = false;
     bool disableClipSelection = false;
 
@@ -401,6 +406,9 @@ enum class NoteLanes
 
 NoteLanes getNoteLanes(tracktion::Engine&);
 void setNoteLanes(tracktion::Engine&, NoteLanes);
+/** The note lanes `view` draws: as chosen, but in Viz mode Grid Only for Piano Pattern and Scale, whose
+    dark rows barely show on Viz's lanes while the root's row stands out. */
+NoteLanes getNoteLanes(const EditViewState& view);
 
 /** What the column beside the track rows shows of a row's notes (View > Keys): a piano keyboard, a block
     for each lane as at the edge of a piano roll, or nothing. An app setting, like getNoteLanes(), and

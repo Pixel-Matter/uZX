@@ -43,6 +43,8 @@ public:
 
     /** The trace, and its label, in one colour on another: Viz mode's Classic colours. */
     void setColours(juce::Colour trace, juce::Colour background);
+    /** The trace's width, and the zero and trigger lines' in whole pixels: 1.5 and 1 unless set. */
+    void setLineWidths(float trace, int line);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -77,6 +79,8 @@ private:
     juce::Path waveformPath_;
 
     juce::Colour colour_, background_;
+    float traceWidth_ = 1.5f;
+    int lineWidth_ = 1;
     juce::String label_;
 
     int windowSize_{0};

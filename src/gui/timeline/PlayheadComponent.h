@@ -36,6 +36,7 @@ private:
     void playheadMoved() override;
 
     void checkRepaint();
+    int getLineWidth() const;  // 2 pixels on screen
     Component* getSiblingUnder(const MouseEvent&) const;
 
     te::Edit& edit;

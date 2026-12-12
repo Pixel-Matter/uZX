@@ -203,6 +203,16 @@ public:
         expect(getNoteLanes(engine) == NoteLanes::scale, "the mode chosen since wins");
         settings.removeValue(oldLanesSwitch);
 
+        beginTest("Viz mode draws shaded lanes as Grid Only, and hidden lanes hidden");
+        for (const auto lanes : {NoteLanes::piano, NoteLanes::scale, NoteLanes::grid, NoteLanes::hidden}) {
+            setNoteLanes(engine, lanes);
+            expect(getNoteLanes(view) == lanes, "off Viz mode: as chosen");
+            view.vizMode = true;
+            expect(getNoteLanes(view) == (lanes == NoteLanes::hidden ? NoteLanes::hidden : NoteLanes::grid));
+            expect(getNoteLanes(engine) == lanes, "the choice itself stays");
+            view.vizMode = false;
+        }
+
         setNoteLanes(engine, NoteLanes::piano);
         setNoteKeys(engine, NoteKeys::piano);
         const auto insertPsg = [](te::AudioTrack& track) {

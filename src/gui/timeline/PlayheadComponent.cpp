@@ -28,7 +28,12 @@ void PlayheadComponent::paint(Graphics& g) {
         for (auto area : getCoveredAreas())
             g.excludeClipRegion(area);
     g.setColour(Colors::Theme::success);
-    g.drawRect(xPosition, 0, 2, getHeight());
+    const int width = getLineWidth();
+    g.fillRect(xPosition - (width - 2) / 2, 0, width, getHeight());
+}
+
+int PlayheadComponent::getLineWidth() const {
+    return 2 * editViewState.getLineWidth();
 }
 
 bool PlayheadComponent::hitTest(int x, int y) {
@@ -112,7 +117,7 @@ void PlayheadComponent::checkRepaint() {
     // flush and paint() moves xPosition past the dirty region, so pad the rect by twice
     // the current step to keep the line inside the next frame's clip.
     const int step = std::abs(newX - xPosition);
-    const int pad = 2 * step + 8;
+    const int pad = 2 * step + 8 + getLineWidth();
     const int left = jmin(newX, xPosition) - pad;
     const int right = jmax(newX, xPosition) + 2 + pad;
     repaint(left, 0, right - left, getHeight());

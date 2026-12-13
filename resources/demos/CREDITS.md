@@ -16,7 +16,7 @@ Each author gave permission on these terms:
 - **Year:** 2024
 - **Format:** MTC, zxtune's Multitrack Container: two PSG files at 200 Hz, one for each of two chips (TurboSound).
   zxart's copy states no rate; here the PSGs' headers are version 10 and say 200 Hz, so it opens at its rate
-- **Release:** Xenium 2024, 1st place, Chip music
+- **Release:** Xenium 2024, 1st place, Chip MSX
 - **Links:** [zxart](https://zxart.ee/tune/538079), [Demozoo](https://demozoo.org/music/356270/),
   [μZX visualization](https://www.youtube.com/watch?v=uernPLMlHSU)
 
@@ -37,7 +37,8 @@ Each author gave permission on these terms:
 - **Format:** PT3; its title line reads "Dedicated to Voxon R.I.P."
 - **Tracker:** ProTracker 3.7, as the module says
 - **Release:** Chaos Constructions 2025, 2nd place, Chiptune music
-- **Links:** [zxart](https://zxart.ee/tune/574071), [Demozoo party results](https://demozoo.org/parties/5214/)
+- **Links:** [zxart](https://zxart.ee/tune/574071), [Demozoo party results](https://demozoo.org/parties/5214/),
+  [μZX visualization](https://www.youtube.com/watch?v=b_fzhPcdeJ4)
 
 ## fatalsnipe - Flow my destiny
 
@@ -47,7 +48,7 @@ Each author gave permission on these terms:
 - **Format:** PT3
 - **Tracker:** ProTracker 3.5, as the module says
 - **Release:** music for the diskmag Info Guide #14
-- **Links:** [zxart](https://zxart.ee/tune/539383)
+- **Links:** [zxart](https://zxart.ee/tune/539383), [μZX visualization](https://www.youtube.com/watch?v=rcaAFg9x6BQ)
 
 ## fatalsnipe - Maniakania
 
@@ -55,6 +56,7 @@ Each author gave permission on these terms:
 - **Author:** fatalsnipe
 - **Year:** 2019
 - **Format:** PSG
+- **Links:** [μZX visualization](https://www.youtube.com/watch?v=He8FdO29GZ4)
 
 ## Megus - Chocolate Chip
 
@@ -74,7 +76,8 @@ Each author gave permission on these terms:
 - **Year:** 2026
 - **Format:** MTC, zxtune's Multitrack Container: two PSG files, one for each of two chips (TurboSound)
 - **Release:** Speccy.pl party 2026, 1st place, ZX Spectrum TurboSound music
-- **Links:** [zxart](https://zxart.ee/tune/599076), [Demozoo party results](https://demozoo.org/parties/5444/)
+- **Links:** [zxart](https://zxart.ee/tune/599076), [Demozoo party results](https://demozoo.org/parties/5444/),
+  [μZX visualization](https://www.youtube.com/watch?v=jtFy82Uoz4U)
 
 ## nq - Bad Apple!!
 
@@ -89,6 +92,13 @@ Each author gave permission on these terms:
 - **Original music:** "Bad Apple!!" by ZUN, from Touhou Gensōkyō ~ Lotus Land Story (1998). This is a fan
   arrangement.
 
+## oisee - glmlt-05-ambi
+
+- **File:** `oisee - glmlt-05-ambi (3xAY) (2026).taym`
+- **Author:** oisee
+- **Year:** 2026
+- **Format:** [TAYM](https://github.com/ruguevara/taym): three AY chips at 1.75 MHz with ABC stereo, at 50 Hz.
+
 ## Otomata Labs - Atarized
 
 - **File:** `Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym`
@@ -96,7 +106,7 @@ Each author gave permission on these terms:
 - **Year:** 2026
 - **Format:** [TAYM](https://github.com/ruguevara/taym)
 - **Tracker:** Bitphase
-- **Release:** Xenium 2026, 2nd place, Chip music
+- **Release:** Xenium 2026, 2nd place, Chip MSX
 - **Links:** [zxart](https://zxart.ee/tune/601700), [Demozoo](https://demozoo.org/music/396811/),
   [μZX visualization](https://www.youtube.com/watch?v=kh8EpThv7UY)
 
@@ -108,7 +118,8 @@ Each author gave permission on these terms:
 - **Format:** PT3, for a YM chip with ABC stereo, as its title line says
 - **Tracker:** ProTracker 3.7, as the module says
 - **Release:** Демодуляция (Demodulation) 2021, 3rd place, Oldschool chiptune music
-- **Links:** [zxart](https://zxart.ee/tune/366007), [Demozoo](https://demozoo.org/music/302604/)
+- **Links:** [zxart](https://zxart.ee/tune/366007), [Demozoo](https://demozoo.org/music/302604/),
+  [μZX visualization](https://www.youtube.com/watch?v=Qb5LKQRE2AM)
 
 ## Rei8bit - A bit steps
 

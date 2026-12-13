@@ -130,7 +130,7 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for build setu
 - [zxtune](https://github.com/vitamin-caig/zxtune) by Vitamin/CAIG: tracker module players (LGPL-3.0), built from the [uzx branch](https://github.com/Pixel-Matter/zxtune/tree/uzx) of our fork
 
 Greets to diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar, fatalsnipe, EA, Chiyoko, Abstract 64, Natt,
-Alex Winston, Rei8bit, Otomata Labs and all ZX Spectrum musicians and demosceners!
+Alex Winston, Rei8bit, oisee, Otomata Labs and all ZX Spectrum musicians and demosceners!
 
 See [AUTHOR.md](AUTHOR.md) for the story behind this project.
 

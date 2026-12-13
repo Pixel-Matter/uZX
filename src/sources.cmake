@@ -179,6 +179,7 @@ set(TEST_SOURCES
     models/tuning/Scales.test.cpp
     models/tuning/RationalTuning.test.cpp
 
+    controllers/BatchRender.test.cpp
     controllers/EditState.test.cpp
     controllers/MainCommands.test.cpp
     controllers/PlayheadClock.test.cpp

@@ -18,27 +18,121 @@ namespace MoTool::BatchRender {
 
 namespace {
 
-const char* const usage =
-    "Usage: <app> [--render-wav] [--render-video] [--loops <n>] [--zoom <level>] [--zoom-in <n>] [--zoom-out <n>]\n"
-    "             [--turbo-sound] [--out <folder>] <file or folder>...\n"
-    "Renders each tune or .uzx project, and those in each folder, beside it or in the --out folder,\n"
-    "with the settings Render Video last used.\n"
-    "  --loops <n>     plays the loop range n more times where looping is on\n"
-    "  --zoom <level>  zooms the video to frames, rows, beats or bars, as View > Zoom does\n"
-    "  --zoom-in <n>   then zooms in n steps, as View > Zoom In does\n"
-    "  --zoom-out <n>  then zooms out n steps, as View > Zoom Out does\n"
-    "  --turbo-sound   renders the chip files of a Turbo Sound tune together, into one file\n";
-
 bool isCount(const juce::String& s) {
     return s.isNotEmpty() && s.containsOnly("0123456789");
 }
 
-/** The Zoom a --zoom value names, in View > Zoom order; none for anything else. */
-juce::Optional<Video::Settings::Zoom> zoomNamed(const juce::String& name) {
-    const int i = juce::StringArray{"frames", "rows", "beats", "bars"}.indexOf(name);
-    if (i < 0)
-        return juce::nullopt;
-    return (Video::Settings::Zoom) (i + 1);
+/** Digits with at most one decimal point. */
+bool isNumber(const juce::String& s) {
+    return s.containsAnyOf("0123456789") && s.containsOnly("0123456789.")
+           && s.indexOfChar('.') == s.lastIndexOfChar('.');
+}
+
+/** n if it is a whole number, else -1. */
+int whole(double n) {
+    return juce::exactlyEqual(n, std::floor(n)) ? (int) n : -1;
+}
+
+template <typename Values>
+bool isOneOf(const Values& values, int value) {
+    return std::find(values.begin(), values.end(), value) != values.end();
+}
+
+/** An option for one of Render Video's settings or Viz options. */
+struct VideoOption
+{
+    const char* name;
+    juce::StringArray values;  // the names it takes, in its enum's order; none: a number
+    const char* help;          // what a number means; a named value's help lists its names
+    std::function<bool(Video::Settings&, VizOptions&, double)> set;  // the name's index or the number; false: no fit
+};
+
+/** In the order they are set: --output after --render, which keeps the output's size as the dialog does. */
+const std::vector<VideoOption>& videoOptions() {
+    using S = Video::Settings;
+    using V = VizOptions;
+    static const std::vector<VideoOption> options{
+        {"--show", {"notes-and-scopes", "notes", "scopes"}, "", [](S&, V& v, double i) {
+             v.layout = (V::Layout) (int) i;
+             return true;
+         }},
+        {"--scopes", {"stacked", "side-by-side"}, "", [](S&, V& v, double i) {
+             v.scopes = (V::Scopes) (int) i;
+             return true;
+         }},
+        {"--scopes-size", {}, "percent, 18.75 too: of the frame's width beside the notes, or a row's height under",
+         [](S& s, V&, double percent) {
+             s.scopesSize = (float) percent;
+             return percent > 0.0 && percent <= 100.0;
+         }},
+        {"--colours", {"slate", "classic"}, "", [](S&, V& v, double i) {
+             v.colours = (V::Colours) (int) i;
+             return true;
+         }},
+        {"--decorations", {"auto", "always"}, "", [](S&, V& v, double i) {
+             v.decorations = (V::Decorations) (int) i;
+             return true;
+         }},
+        {"--zoom", {"screen", "frames", "rows", "beats", "bars"}, "", [](S& s, V&, double i) {
+             s.zoom = (S::Zoom) (int) i;
+             return true;
+         }},
+        {"--render", {}, "height the frames are drawn at: 720, 1080, 1440 or 2160", [](S& s, V&, double n) {
+             const int height = whole(n);
+             const auto output = s.outputHeight();
+             s.renderHeight = height;
+             s.scale = S::nearestScale(height, output);
+             return isOneOf(S::renderHeights, height);
+         }},
+        {"--output", {}, "height: a whole multiple of the render height, up to 4320", [](S& s, V&, double n) {
+             const int height = whole(n);
+             s.scale = height / s.renderHeight;
+             return height > 0 && height % s.renderHeight == 0 && S::scalesFor(s.renderHeight).contains(s.scale);
+         }},
+        {"--fps", {}, "60, 50, 48, 30, 25 or 24", [](S& s, V&, double n) {
+             const int fps = whole(n);
+             s.fps = fps;
+             return isOneOf(S::frameRates, fps);
+         }},
+        {"--codec", {"h264", "hevc", "av1"}, "", [](S& s, V&, double i) {
+             s.codec = (S::Codec) (int) i;
+             return true;
+         }},
+        {"--quality", {"high", "very-high", "near-lossless"}, "", [](S& s, V&, double i) {
+             s.quality = (S::Quality) (int) i;
+             return true;
+         }},
+        {"--audio", {"aac", "opus", "alac"}, "", [](S& s, V&, double i) {
+             s.audio = (S::Audio) (int) i;
+             return true;
+         }},
+        {"--normalize", {"off", "on"}, "", [](S& s, V&, double i) {
+             s.normalize = (int) i == 1;
+             return true;
+         }},
+    };
+    return options;
+}
+
+bool isVideoOption(const juce::String& arg) {
+    const auto& options = videoOptions();
+    return std::any_of(options.begin(), options.end(), [&](const auto& o) { return arg == o.name; });
+}
+
+juce::String usage() {
+    juce::String text =
+        "Usage: <app> [--render-wav] [--render-video] [options] [--out <folder>] <file or folder>...\n"
+        "Renders each tune or .uzx project, and those in each folder, beside it or in the --out folder,\n"
+        "with the settings Render Video last used, but for the options given.\n"
+        "  --loops <n>        plays the loop range n more times where looping is on\n"
+        "  --turbo-sound      renders the chip files of a Turbo Sound tune together, into one file\n"
+        "  --zoom-in <n>      after --zoom, zooms in n steps, as View > Zoom In does\n"
+        "  --zoom-out <n>     after --zoom, zooms out n steps, as View > Zoom Out does\n"
+        "  --ffmpeg <path>    the ffmpeg to encode with\n";
+    for (const auto& option : videoOptions())
+        text << "  " << juce::String(option.name).paddedRight(' ', 19)
+             << (option.values.isEmpty() ? juce::String(option.help) : option.values.joinIntoString(" | ")) << "\n";
+    return text;
 }
 
 /** Prints instead of showing: there is no window. Runs a task on a thread of its own while the message
@@ -151,9 +245,10 @@ bool renderWav(tracktion::Edit& edit, const Video::Settings& settings, const juc
 
 bool renderVideo(tracktion::Edit& edit,
                  const Video::Settings& settings,
+                 const VizOptions& viz,
                  const juce::File& ffmpeg,
                  const juce::File& dest) {
-    VideoRenderJob job(edit, settings, ffmpeg, dest);
+    VideoRenderJob job(edit, settings, ffmpeg, dest, viz);
     if (job.getError().isEmpty())
         edit.engine.getUIBehaviour().runTaskWithProgressBar(job);
     if (job.getError().isNotEmpty())
@@ -163,6 +258,20 @@ bool renderVideo(tracktion::Edit& edit,
 
 }  // namespace
 
+juce::String applyVideoOptions(const juce::StringPairArray& given, Video::Settings& settings, VizOptions& viz) {
+    for (const auto& option : videoOptions()) {
+        if (!given.containsKey(option.name))
+            continue;
+        const auto value = given[option.name];
+        const double number = option.values.isEmpty() ? (isNumber(value) ? value.getDoubleValue() : -1.0)
+                                                      : (double) option.values.indexOf(value);
+        if (number < 0.0 || !option.set(settings, viz, number))
+            return juce::String(option.name) + " " + value + ": "
+                   + (option.values.isEmpty() ? juce::String(option.help) : option.values.joinIntoString(" | "));
+    }
+    return {};
+}
+
 bool isRequested(const juce::StringArray& args) {
     return args.contains("--render-wav") || args.contains("--render-video");
 }
@@ -170,8 +279,8 @@ bool isRequested(const juce::StringArray& args) {
 int run(const juce::StringArray& args, const juce::String& appName) {
     bool wav = false, video = false, turboSound = false;
     int loops = 0, zoomOut = 0;
-    juce::Optional<Video::Settings::Zoom> zoom;
-    juce::File out;
+    juce::StringPairArray given;  // the Render Video options, by name
+    juce::File out, ffmpegPath;
     juce::Array<juce::File> files;
     for (int i = 0; i < args.size(); ++i) {
         const auto& arg = args[i];
@@ -183,16 +292,18 @@ int run(const juce::StringArray& args, const juce::String& appName) {
             turboSound = true;
         else if (arg == "--loops" && i + 1 < args.size() && isCount(args[i + 1]))
             loops = args[++i].getIntValue();
-        else if (arg == "--zoom" && i + 1 < args.size() && zoomNamed(args[i + 1]))
-            zoom = zoomNamed(args[++i]);
+        else if (isVideoOption(arg) && i + 1 < args.size())
+            given.set(arg, args[++i]);
         else if ((arg == "--zoom-in" || arg == "--zoom-out") && i + 1 < args.size() && isCount(args[i + 1]))
             zoomOut += (arg == "--zoom-in" ? -1 : 1) * args[++i].getIntValue();
         else if (arg == "--out" && i + 1 < args.size())
             out = argFile(args[++i]);
+        else if (arg == "--ffmpeg" && i + 1 < args.size())
+            ffmpegPath = argFile(args[++i]);
         else if (arg.startsWith("-psn"))  // what macOS adds to an app opened from the Finder
             continue;
         else if (arg.startsWithChar('-')) {
-            std::cerr << "Unknown option, or one without its value: " << arg << "\n" << usage;
+            std::cerr << "Unknown option, or one without its value: " << arg << "\n" << usage();
             return 2;
         } else if (const auto file = argFile(arg); file.isDirectory()) {
             auto inFolder = file.findChildFiles(juce::File::findFiles, false);
@@ -204,7 +315,7 @@ int run(const juce::StringArray& args, const juce::String& appName) {
             files.add(file);
     }
     if (files.isEmpty()) {
-        std::cerr << usage;
+        std::cerr << usage();
         return 2;
     }
     if (out != juce::File() && !out.createDirectory()) {
@@ -217,19 +328,26 @@ int run(const juce::StringArray& args, const juce::String& appName) {
                              std::make_unique<ExtEngineBehaviour>()};
     registerPlugins(engine);
 
+    // Render Video's settings and Viz options as last used, but for those given; none of them saved
+    auto& appSettings = engine.getPropertyStorage().getPropertiesFile();
     Video::Settings settings;
-    settings.load(engine.getPropertyStorage().getPropertiesFile());
-    if (zoom)
-        settings.zoom = *zoom;
+    settings.load(appSettings);
+    auto viz = VizOptions::load(appSettings);
+    if (const auto error = applyVideoOptions(given, settings, viz); error.isNotEmpty()) {
+        std::cerr << "Not a value it takes: " << error << "\n";
+        return 2;
+    }
     settings.zoomOut = zoomOut;
+    if (ffmpegPath != juce::File())
+        settings.ffmpeg = ffmpegPath;
     juce::File ffmpeg;
     if (video) {
         const auto found = Video::findFfmpeg(settings.ffmpeg);
         if (!found || !found->has(Video::encoderFor(settings.codec))
             || !found->has(Video::encoderFor(settings.audio))) {
             std::cerr << (found ? "ffmpeg at " + found->program.getFullPathName()
-                                      + " can't encode the codecs Render Video last used"
-                                : juce::String("ffmpeg not found: install it, or choose it in Render Video"))
+                                      + " can't encode the video or audio codec"
+                                : juce::String("ffmpeg not found: install it, or give it with --ffmpeg"))
                       << "\n";
             return 1;
         }
@@ -280,7 +398,7 @@ int run(const juce::StringArray& args, const juce::String& appName) {
         }
         if (video) {
             const auto dest = folder.getChildFile(name + ".mp4");
-            report(renderVideo(*edit, played, ffmpeg, dest), dest);
+            report(renderVideo(*edit, played, viz, ffmpeg, dest), dest);
         }
     }
     return failed == 0 ? 0 : 1;

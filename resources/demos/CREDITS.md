@@ -89,6 +89,13 @@ Each author gave permission on these terms:
 - **Original music:** "Bad Apple!!" by ZUN, from Touhou Gensōkyō ~ Lotus Land Story (1998). This is a fan
   arrangement.
 
+## oisee - glmlt-05-ambi
+
+- **File:** `oisee - glmlt-05-ambi (3xAY) (2026).taym`
+- **Author:** oisee
+- **Year:** 2026
+- **Format:** [TAYM](https://github.com/ruguevara/taym): three AY chips at 1.75 MHz with ABC stereo, at 50 Hz.
+
 ## Otomata Labs - Atarized
 
 - **File:** `Otomata Labs - Atarized (2026) (Xenium 2026, 2).taym`

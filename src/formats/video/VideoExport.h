@@ -43,6 +43,7 @@ struct Settings
     };
 
     int renderHeight = 720;
+    int renderWidth = 0;  // the frames' width; 0: 16:9 of renderHeight. Chosen per render, not saved
     int scale = 3;
     int fps = 60;
     Codec codec = Codec::h264;
@@ -71,6 +72,7 @@ struct Settings
     static int nearestScale(int renderHeight, int outputHeight);
 
     int samplesPerFrame() const { return sampleRate / fps; }
+    int frameWidth() const { return renderWidth > 0 ? renderWidth : widthFor(renderHeight); }
     int outputHeight() const { return renderHeight * scale; }
 
     /** Anything missing or no longer offered keeps its default. */

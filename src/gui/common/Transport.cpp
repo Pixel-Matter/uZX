@@ -434,13 +434,18 @@ PlayButton::~PlayButton() {
 }
 
 void PlayButton::changeListenerCallback(ChangeBroadcaster*) {
-    if (auto* edit = edit_.get(); edit != nullptr && edit->getTransport().isPlaying() != playing_)
+    if (auto* edit = edit_.get(); edit != nullptr && (playingOffline_ || edit->getTransport().isPlaying()) != playing_)
         showState();
+}
+
+void PlayButton::showPlayingOffline() {
+    playingOffline_ = true;
+    showState();
 }
 
 void PlayButton::showState() {
     auto* edit = edit_.get();
-    playing_ = edit != nullptr && edit->getTransport().isPlaying();
+    playing_ = playingOffline_ || (edit != nullptr && edit->getTransport().isPlaying());
     setIcon(playing_ ? Icons::pause() : Icons::play());
     // Lit while playing, in the on colours of a toggle such as Loop. Colours, not the toggle state: the button
     // triggers a command, and JUCE resets a command button's toggle state to the command's tick.

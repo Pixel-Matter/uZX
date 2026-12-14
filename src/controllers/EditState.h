@@ -72,6 +72,11 @@ public:
     /** Fits one musical interval at the playhead into 16 pixels, a row into 32, in every timecode format.
         Rows use the average groove row, or a quarter beat when there is no subdivision. */
     void zoomToLevel(ZoomLevel level);
+    /** The time per pixel zoomToLevel() zooms to, at the playhead. */
+    te::TimeDuration getTimePerPixelForLevel(ZoomLevel level) const;
+    /** Zooms to `timePerPixel`, keeping the playhead where it is in the view, or the view's start with the playhead
+        out of it; not a step in the zoom history. For a zoom animated frame by frame in a video. */
+    void setTimePerPixelAroundPlayhead(te::TimeDuration timePerPixel);
     /** Fits a user-selected range and remembers the previous view. */
     void zoomToRange(te::TimeRange range);
     bool canZoomBack() const noexcept { return !zoomHistory_.empty(); }
@@ -121,8 +126,9 @@ public:
     static constexpr double frameLead = 1.0;
 
     /** For a video rendered offline: from now on the playhead is `pos`, whatever the transport does,
-        and the view follows it as it does in playback. Tells the listeners at once. */
-    void showOfflineFrame(te::TimePosition pos);
+        and the view follows it as it does in playback, or with `follow` false stays where it is. Tells the
+        listeners at once. */
+    void showOfflineFrame(te::TimePosition pos, bool follow = true);
 
     /** While playing with Follow on and not suspended, or forced, unless the user holds the view, and in
         offline frames: the view keeps the playhead in its left third, scrolling by whole pixels. */
@@ -196,6 +202,7 @@ private:
     te::TimePosition framePlayhead;
     bool framePlayheadValid = false;
     bool offlineFrames = false;  // showOfflineFrame() drives the playhead
+    bool offlineFollow = true;   // and the view follows it
     double lastFrameMs = -1.0e9;
     DisplayFrames displayFrames;
     static constexpr double framesStopAfterMs = 100.0;

@@ -27,6 +27,11 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
+    /** For a video drawn offline: stops reading the levels on the wall clock; readLevels() reads them instead. */
+    void stopReading() { stopTimer(); }
+    /** Reads the levels once and shows them, as the timer does LedMeter::levelRefreshHz times a second. */
+    void readLevels() { timerCallback(); }
+
 private:
     // Timer override for level updates
     void timerCallback() override;

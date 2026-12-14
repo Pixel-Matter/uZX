@@ -181,10 +181,12 @@ void ZoomViewState::advanceFrame(double timestampSec) {
     handleUpdateNowIfNeeded();
 }
 
-void ZoomViewState::showOfflineFrame(te::TimePosition pos) {
+void ZoomViewState::showOfflineFrame(te::TimePosition pos, bool follow) {
     offlineFrames = true;
+    offlineFollow = follow;
     framePlayhead = pos;
-    followPlayhead(pos);
+    if (follow)
+        followPlayhead(pos);
     markAndUpdate(updatePlayhead);
     handleUpdateNowIfNeeded();
 }
@@ -207,6 +209,19 @@ void ZoomViewState::zoomToTimePerPixel(te::TimeDuration timePerPixel, bool conti
 }
 
 void ZoomViewState::zoomToLevel(ZoomLevel level) {
+    zoomToTimePerPixel(getTimePerPixelForLevel(level));
+}
+
+void ZoomViewState::setTimePerPixelAroundPlayhead(te::TimeDuration timePerPixel) {
+    timePerPixel = clampTimePerPixel(timePerPixel);
+    const auto playheadX = timeToX(getPlayheadPosition());
+    const double anchorX = playheadX >= 0.0f && playheadX <= (float) getViewWidthPx() ? playheadX : 0.0;
+    const auto anchorTime = getStart() + getTimePerPixel() * anchorX;
+    applyView(jmax(te::TimePosition(), anchorTime - timePerPixel * anchorX), timePerPixel);
+    handleUpdateNowIfNeeded();
+}
+
+te::TimeDuration ZoomViewState::getTimePerPixelForLevel(ZoomLevel level) const {
     const auto pos = getPlayheadPosition();
     const auto& tempo = edit.tempoSequence.getTempoAt(pos);
     const auto ladder = Helpers::makeSnapLadder(edit, pos, TimecodeDisplayMode::barsBeatsFrames);
@@ -228,7 +243,7 @@ void ZoomViewState::zoomToLevel(ZoomLevel level) {
             break;
     }
     // A row is a step closer than the others, so its frames are wide enough for the note decorations
-    zoomToTimePerPixel(interval / (level == ZoomLevel::rows ? 32.0 : 16.0));
+    return interval / (level == ZoomLevel::rows ? 32.0 : 16.0);
 }
 
 void ZoomViewState::rememberZoom(ZoomSnapshot snapshot) {
@@ -367,7 +382,7 @@ void ZoomViewState::valueTreePropertyChanged(ValueTree& tree, const Identifier& 
 
 bool ZoomViewState::isFollowingPlayhead() const {
     if (offlineFrames)
-        return true;  // as in playback, which lets clips scroll their cached content
+        return offlineFollow;  // as in playback, which lets clips scroll their cached content
     auto& transport = edit.getTransport();
     return (transport.isPlaying() || transport.isRecording()) && !userDraggingView
         && (followForced || (followPlayback.get() && !followSuspended));
@@ -411,7 +426,8 @@ void ZoomViewState::handlePlaybackScrolling() {
     if (transport.isPlaying() || transport.isRecording()) {
         if (isFollowingPlayhead())  // else the user holds or has just scrolled the view
             followPlayhead(getPlayheadPosition());
-    } else if (!transport.isUserDragging() && !userDraggingView) {
+    } else if (!transport.isUserDragging() && !userDraggingView && !offlineFrames) {
+        // (offline frames follow the playhead by themselves)
         // assuming autojump to current position when stopped
         // DBG("ZoomViewState::handlePlaybackScrolling, jumping to pos (not dragging, not playing)");
         jumpToCurrentPosition();

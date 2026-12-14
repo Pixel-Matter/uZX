@@ -6,6 +6,7 @@ set(SHARED_SOURCES
     util/UpdateCheck.cpp
 
     formats/video/VideoExport.cpp
+    formats/video/Scenario.cpp
 
     formats/psg/TurboSound.cpp
 
@@ -98,6 +99,7 @@ set(GUI_SOURCES
     gui/main/PlayerDocument.cpp
     gui/main/Footer.cpp
     gui/video/VideoRenderJob.cpp
+    gui/video/ScenarioScene.cpp
     gui/video/RenderVideoDialog.cpp
     gui/tuning/TuningPreviewGrid.cpp
     gui/tuning/TuningPreview.cpp
@@ -146,6 +148,7 @@ set(TEST_SOURCES
     util/UpdateCheck.test.cpp
 
     formats/video/VideoExport.test.cpp
+    formats/video/Scenario.test.cpp
 
     formats/psg/PsgFile.test.cpp
     formats/psg/TurboSound.test.cpp

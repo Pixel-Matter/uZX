@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -12,15 +13,33 @@
 
 namespace MoTool {
 
-class PlayerDocumentComponent;
+//==============================================================================
+/** What the frames of a VideoRenderJob show. Called on the message thread, frame by frame in order. */
+class VideoScene
+{
+public:
+    virtual ~VideoScene() = default;
+
+    /** Before the sound of video frame `frame` renders: what changes from its moment on, heard and seen. */
+    virtual void startFrame(int /*frame*/) {}
+
+    /** Draws video frame `frame` into `image`, of the frames' size, once its sound has rendered: the playhead
+        at `playhead`, the frame's start, `peak` the loudest sample of its sound on the left and right. */
+    virtual void
+    drawFrame(juce::Image& image, int frame, tracktion::TimePosition playhead, std::array<float, 2> peak) = 0;
+};
+
+/** Off screen there is no display frame to pull the scopes' sound: each video frame does, for the scopes in
+    `component` and its children. */
+void refreshScopes(juce::Component& component);
 
 //==============================================================================
 /**
     Renders an edit to a video file. Plays the edit offline one video frame of sound at a time and draws
-    each frame as the Player's Viz mode shows it, at the zoom on screen; ffmpeg encodes the frames as they
-    come, then adds the sound. With loops, the sound of each played section (see Video::playedSections)
-    renders on its own, and Video::joinSounds joins them before ffmpeg adds them. Create and delete on the
-    message thread; run with UIBehaviour::runTaskWithProgressBar.
+    each frame, by default as the Player's Viz mode shows it at the zoom on screen; ffmpeg encodes the frames
+    as they come, then adds the sound. The sound of each played section (see Video::playedSections) renders
+    on its own, and Video::joinSounds joins them before ffmpeg adds them. Create and delete on the message
+    thread; run with UIBehaviour::runTaskWithProgressBar.
 */
 class VideoRenderJob : public tracktion::ThreadPoolJobWithProgress,
                        private juce::AudioFormatWriter::ThreadedWriter::IncomingDataReceiver
@@ -32,6 +51,14 @@ public:
                    const juce::File& ffmpeg,
                    const juce::File& dest,
                    juce::Optional<VizOptions> viz = juce::nullopt);
+    /** Plays the stretches of the timeline `sections`, one after another, and draws them as `scene` does, at
+        the size Video::Settings::frameWidth() by renderHeight. */
+    VideoRenderJob(tracktion::Edit&,
+                   const Video::Settings&,
+                   const juce::File& ffmpeg,
+                   const juce::File& dest,
+                   const juce::Array<juce::Range<double>>& sections,
+                   std::unique_ptr<VideoScene> scene);
     ~VideoRenderJob() override;
 
     JobStatus runJob() override;
@@ -65,7 +92,7 @@ private:
     void renderFrames();
     void finishEncoding();
     void finishMuxing();
-    bool drawFrame(tracktion::TimePosition playhead);
+    bool drawFrame(tracktion::TimePosition playhead, std::array<float, 2> peak);
     juce::StringArray ffmpegCommand(const juce::StringArray& args) const;
     juce::String ffmpegErrors() const;
 
@@ -84,9 +111,7 @@ private:
     juce::OwnedArray<juce::TemporaryFile> sectionSounds;
     juce::TemporaryFile output;  // beside the destination, which it replaces only once the video is complete
 
-    tracktion::SelectionManager selection;
-    EditViewState view;
-    std::unique_ptr<PlayerDocumentComponent> document;
+    std::unique_ptr<VideoScene> scene;
     juce::Image frame;
     std::vector<juce::uint8> pixels;
 
@@ -99,6 +124,8 @@ private:
 
     Stage stage = Stage::frames;
     std::atomic<int> framesDone{0};
+    int framesStarted = 0;
+    std::vector<std::array<float, 2>> framePeaks;  // each frame's loudest samples, left and right, as they render
     std::atomic<bool> finished{false};
     juce::int64 samplesRendered = 0;
     juce::String error;

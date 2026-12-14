@@ -59,6 +59,8 @@ public:
     /** Shows a reading of each channel, in dB, as the timer does 30 times a second. */
     void showLevels(float leftDb, float rightDb);
     bool hasClipped() const { return clipped_[0] || clipped_[1]; }
+    /** For a video drawn offline, with no playback to read: from now on only showLevels() moves it. */
+    void stopReading() { stopTimer(); }
 
 private:
     void timerCallback() override;
@@ -83,6 +85,11 @@ public:
     explicit CpuLoadMeter(tracktion::Engine& engine);
 
     void paint(Graphics& g) override;
+    /** For a video drawn offline, whose frames aren't drawn in real time: shows no load from now on. */
+    void stopReading() {
+        stopTimer();
+        audio_ = message_ = 0.0f;
+    }
 
 private:
     void timerCallback() override;

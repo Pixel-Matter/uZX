@@ -204,7 +204,7 @@ juce::StringArray encodeArgs(const Settings& s, const juce::File& video) {
                            "-pix_fmt",
                            "bgra",
                            "-s",
-                           juce::String(Settings::widthFor(s.renderHeight)) + "x" + juce::String(s.renderHeight),
+                           juce::String(s.frameWidth()) + "x" + juce::String(s.renderHeight),
                            "-framerate",
                            juce::String(s.fps),
                            "-i",

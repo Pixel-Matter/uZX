@@ -5,7 +5,7 @@ as a JSON scenario plays it, offline and frame by frame, so nothing drops a fram
 or the usage, and users don't need it.
 
 ```sh
-"μZX Player" --render-scenario docs/scenarios/player-promo.json --out promo.mp4 [--ffmpeg <path>] [<tune file>...]
+"μZX Player" --render-scenario promo.json --out promo.mp4 [--ffmpeg <path>] [<tune file>...]
 ```
 
 Without `--out`, the video goes beside the scenario, named after it. Tune files given on the command line
@@ -91,10 +91,7 @@ doesn't know, a misspelt key or a value out of range, fails the render before it
 `ease` is `linear`, `in`, `out` or `in-out`, the default, a cubic curve. The Player has no vertical zoom: its
 tracks share the window's height.
 
-[`scenarios/player-promo.json`](scenarios/player-promo.json) sketches the Player v1.0 promo on the Turbo Sound
-demo *Virtualism*: Viz mode, channel solos, both chips, then Viz mode's layouts and colours. Which channel plays
-the melody, the bass or the drums is the tune's, so listen and adjust the solos. Render Video's dialog is not
-drawn, so the export part shows what a rendered video looks like; record the dialog itself on screen.
+Render Video's dialog is not drawn; record it on screen.
 
 The code: `Scenario::Scenario` and `Scenario::parse` in `src/formats/video/Scenario.h` read the JSON;
 `ScenarioScene` in `src/gui/video/ScenarioScene.h` plays it on the document; `BatchRender::runScenario` is the

@@ -9,6 +9,14 @@
 
 namespace MoTool::Scenario {
 
+/** The names a scenario's JSON gives choices, in the order of their enums. */
+inline const juce::StringArray layoutNames{"notes-and-scopes", "notes", "scopes"};
+inline const juce::StringArray scopesNames{"stacked", "side-by-side"};
+inline const juce::StringArray colourNames{"slate", "classic"};
+inline const juce::StringArray decorationsNames{"auto", "always"};
+inline const juce::StringArray channelNames{"A", "B", "C"};
+inline const juce::StringArray partNames{"channel", "tone", "noise", "envelope"};
+
 //==============================================================================
 /** How an animated change moves from its start to its end: evenly, or easing in, out or both (cubic). */
 enum class Ease

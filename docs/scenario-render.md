@@ -13,6 +13,30 @@ replace the scenario's `tune`. It needs no sound device and shows no window or d
 app doesn't quit by itself once it is done, as with `--render-wav` and `--render-video`: stop it once it prints
 `-> <file>`.
 
+## Recording a scenario by hand
+
+A rough cut can be played in the Player and recorded as a scenario, then edited and rendered. Quit the Player,
+then start it with `UZX_RECORD_SCENARIO` set to the scenario's file:
+
+```sh
+UZX_RECORD_SCENARIO=~/rough.json "/Applications/μZX Player.app/Contents/MacOS/μZX Player"
+```
+
+Open the tune, set it up, and press Play: the recording starts there, at the playhead and the window's size.
+While the tune plays, zoom, switch Viz mode and its layout, scopes and colours, turn channels and their T, N
+and E switches on and off, solo them, turn Follow on and off, loop, and click or drag the playhead. The file is
+written each second and on quitting, with an event a line, and keeps one tune: opening another ends it.
+
+- **Time.** The video's clock runs only while the tune plays: a pause is cut out, and where the playhead was
+  moved during it is a `seek` on playing again.
+- **Jumps.** Clicking the playhead, a loop going round and dragging the playhead while it plays are `seek`s,
+  a dragged one many of them. A render plays each stretch on, so the sound of a drag is not a scrub's.
+- **Zoom.** A zoom gesture is one `zoom` over the time it took, in `seconds` of the timeline across the view,
+  around the playhead. In Viz mode the window is full screen, so a render in the recorded window size shows
+  a little less of the timeline there.
+- **Start.** The render opens the tune as the Player left it, so the recording sets at `0` Viz mode, Follow,
+  the zoom, and each switch it changes later, as it was at the start.
+
 ## How it renders
 
 The window's content, the `PlayerDocumentComponent` the Player shows, is built off screen at the scenario's
@@ -95,4 +119,5 @@ Render Video's dialog is not drawn; record it on screen.
 
 The code: `Scenario::Scenario` and `Scenario::parse` in `src/formats/video/Scenario.h` read the JSON;
 `ScenarioScene` in `src/gui/video/ScenarioScene.h` plays it on the document; `BatchRender::runScenario` is the
-command line.
+command line; `Scenario::Recording` in `src/formats/video/ScenarioRecording.h` turns what the Player does into
+a scenario, and `ScenarioRecorder` feeds it.

@@ -72,17 +72,11 @@ Video::Settings Scenario::videoSettings() const {
 //==============================================================================
 namespace {
 
-const juce::StringArray layoutNames{"notes-and-scopes", "notes", "scopes"};
-const juce::StringArray scopesNames{"stacked", "side-by-side"};
-const juce::StringArray colourNames{"slate", "classic"};
-const juce::StringArray decorationsNames{"auto", "always"};
 const juce::StringArray codecNames{"h264", "hevc", "av1"};
 const juce::StringArray qualityNames{"high", "very-high", "near-lossless"};
 const juce::StringArray audioNames{"aac", "opus", "alac"};
 const juce::StringArray zoomLevelNames{"frames", "rows", "beats", "bars"};
 const juce::StringArray easeNames{"linear", "in", "out", "in-out"};
-const juce::StringArray channelNames{"A", "B", "C"};
-const juce::StringArray partNames{"channel", "tone", "noise", "envelope"};
 
 const juce::StringArray
     actionNames{"viz", "layout", "scopes", "colours", "zoom", "scroll", "seek", "follow", "solo", "mute", "command"};

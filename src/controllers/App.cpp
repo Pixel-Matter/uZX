@@ -80,8 +80,10 @@ void MoToolApp::initialise(const String& commandLineParameters) {
 
     appController_->initialize();
 
-    if (playerController_)
+    if (playerController_) {
         playerController_->initialize();
+        scenarioRecorder_ = ScenarioRecorder::fromEnvironment();
+    }
     else
         arrangerController_->initialize();
 
@@ -99,6 +101,7 @@ void MoToolApp::anotherInstanceStarted(const String& commandLine) {
 }
 
 void MoToolApp::shutdown() {
+    scenarioRecorder_.reset();  // writes the scenario, reading nothing
     playerController_.reset();
     arrangerController_.reset();
     appController_.reset();

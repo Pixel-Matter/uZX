@@ -11,6 +11,7 @@
 | Planning | [ux-review.md](ux-review.md) | Open findings of the Player v1.0 UX review |
 | Planning | [ux.md](ux.md) | Shared interaction decisions and the Player's main user tasks |
 | Contributors | [ux-testing.md](ux-testing.md) | Driving the apps on macOS for UX checks and guide screenshots |
+| Contributors | [scenario-render.md](scenario-render.md) | `--render-scenario`: rendering the Player's window offline from a JSON script, for its promo videos |
 | Design | [design/tuning.md](design/tuning.md) | Tuning background, the tuning model, detection on PSG clips |
 | Design | [design/just-intonation-on-ay.md](design/just-intonation-on-ay.md) | Essay: why just intonation suits the AY chip |
 | Design | [design/psg-timing.md](design/psg-timing.md) | Frame indexes, `framesPerBeat`, and what tempo changes do |

@@ -85,7 +85,7 @@ playhead at its start. ffmpeg encodes the frames, then adds the sound.
 | Key | Default | What it is |
 | --- | --- | --- |
 | `tune` | required | A tune's file, a list of its chip files (a Turbo Sound pair), or a `.uzx` project; relative to the scenario's folder |
-| `window` | `1280 x 720`, scale 1 | `width` and `height` of the window in its own pixels, and `scale`, 0.25 to 4: the frames' pixels to one of the window's. The frames must come out an even number of pixels each way |
+| `window` | `1280 x 720`, scale 1 | `width` and `height` of the window in its own pixels, and `scale`, 0.25 to 4: the frames' pixels to one of the window's. The frames must come out an even number of pixels each way. `scopesWidth`, 1 to 90: the percent of its width the track devices and Viz mode's stacked scopes take, the devices no narrower than 264; without it, as the tune was left |
 | `fps` | 60 | 60, 50, 48, 30, 25 or 24 |
 | `start` | 0 | Where on the timeline the video starts, in seconds |
 | `duration` | required | How long the video is, in seconds |

@@ -29,6 +29,11 @@ double ScenarioScene::Animation::progress(int frame) const {
 ScenarioScene::ScenarioScene(tracktion::Edit& e, const Scenario::Scenario& s)
     : edit(e), scenario(s), sections(s.playedSections()), selection(e.engine), view(e, selection, true),
       follow(view.zoom.followsPlayback()), options(s.viz) {
+    if (s.scopesWidth > 0.0) {  // not below the track devices' narrowest
+        const int width = juce::roundToInt(s.width * s.scopesWidth / 100.0);
+        view.footersWidth = width;
+        view.vizScopesWidth = width;
+    }
     view.zoom.showOfflineFrame(playheadAt(0), follow);
     showView();
 }

@@ -32,18 +32,21 @@ public:
             expect(s.tune == juce::StringArray{"a.psg"});
             expectEquals(s.width, 1280);
             expectEquals(s.height, 720);
+            expectEquals(s.scopesWidth, 0.0, "as the tune was left");
             expectEquals(s.fps, 60);
             expectEquals(s.totalFrames(), 600);
             expect(s.events.empty());
 
             const auto t = read(R"({"tune": ["a.psg", "b.psg"], "duration": 2.5, "start": 30,
-                                    "window": {"width": 1280, "height": 800, "scale": 1.5}, "fps": 50,
+                                    "window": {"width": 1280, "height": 800, "scale": 1.5, "scopesWidth": 18.75},
+                                    "fps": 50,
                                     "codec": "hevc", "quality": "near-lossless", "audio": "opus", "normalize": false,
                                     "viz": {"layout": "scopes", "scopes": "side-by-side", "colours": "classic",
                                             "decorations": "always"}})");
             expect(t.tune == juce::StringArray{"a.psg", "b.psg"});
             expectEquals(t.frameWidth(), 1920);
             expectEquals(t.frameHeight(), 1200);
+            expectEquals(t.scopesWidth, 18.75);
             expectEquals(t.totalFrames(), 125);
             expect(t.viz.layout == VizOptions::Layout::scopes && t.viz.areScopesSideBySide());
             expect(t.viz.colours == VizOptions::Colours::classic);
@@ -117,6 +120,7 @@ public:
             expect(error(R"({"tune": "a.psg", "duration": 5, "colour": 1})").contains("\"colour\""), "a typo");
             expect(error(R"({"tune": "a.psg", "duration": 5, "fps": 29})").contains("\"fps\""));
             expect(error(R"({"tune": "a.psg", "duration": 5, "window": {"width": 1281}})").contains("even"));
+            expect(error(R"({"tune": "a.psg", "duration": 5, "window": {"scopesWidth": 0}})").contains("scopesWidth"));
             expect(error(R"({"tune": "a.psg", "duration": 5, "codec": "vp9"})").contains("h264, hevc, av1"));
             const auto event = [](const juce::String& e) {
                 return R"({"tune": "a.psg", "duration": 5, "events": [{"time": 1, "action": "seek", "to": 0}, )" + e

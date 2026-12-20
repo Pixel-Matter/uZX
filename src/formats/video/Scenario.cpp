@@ -384,10 +384,11 @@ void read(const juce::var& root, Scenario& s) {
 
     if (r.has("window")) {
         const Reader w(r.get("window"), "Its \"window\"");
-        w.allowOnly({"width", "height", "scale"});
+        w.allowOnly({"width", "height", "scale", "scopesWidth"});
         s.width = w.whole("width", s.width, 160, 7680);
         s.height = w.whole("height", s.height, 90, 4320);
         s.scale = w.number("scale", s.scale, 0.25, 4.0);
+        s.scopesWidth = w.number("scopesWidth", s.scopesWidth, 1.0, 90.0);
         if (s.frameWidth() % 2 != 0 || s.frameHeight() % 2 != 0)
             w.fail("is " + juce::String(s.frameWidth()) + " x " + juce::String(s.frameHeight())
                    + " pixels at its scale: a video's frames need an even width and height");

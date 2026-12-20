@@ -95,6 +95,7 @@ struct Scenario
     juce::StringArray tune;          // a tune's files, or a .uzx project; relative to the scenario's folder
     int width = 1280, height = 720;  // the window, in its own pixels
     double scale = 1.0;              // the frames' pixels to a window pixel
+    double scopesWidth = 0.0;  // % of the window's width for the track devices and Viz mode's scopes; 0: as saved
     int fps = 60;
     double start = 0.0;     // where on the timeline the video starts, in seconds
     double duration = 0.0;  // how long the video is, in seconds

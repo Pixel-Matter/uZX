@@ -52,6 +52,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### About
 - The greets name the authors of the demo tunes too
 
+### Installing
+- macOS: the `.dmg` window shows an arrow from the app to **Applications** and, below it, the **Open Anyway** steps for the first launch. [Installation](docs/installation.md) shows those steps in two screenshots
+
 ## [player-v0.8.1-alpha] - 2026-12-10
 
 ### Audio devices

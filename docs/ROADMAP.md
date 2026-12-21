@@ -32,7 +32,7 @@ Current release: `player-v0.8.0-alpha`, the alpha for testers (ad-hoc signed bui
 
 #### P2: nice to have
 
-- [ ] **DMG background image**, note in background how to pass the gatekeeper with "Open anyway"
+- [x] **DMG background image**, note in background how to pass the gatekeeper with "Open anyway"
 - [ ] **PDF user guide**
 
 ### After 1.0

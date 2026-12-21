@@ -257,13 +257,18 @@ jobs:
           STAGE="${RUNNER_TEMP}/dmg"
           mkdir "$STAGE"
           cp -R "build/src/${APP_TARGET}_artefacts/Release/"*.app "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
           APP=$(basename "$STAGE"/*.app)
           codesign --verify --deep --strict "$STAGE/$APP"
 
-          # hdiutil create sometimes fails with "Resource busy" on hosted runners
+          # dmgbuild writes the window layout and background itself, without scripting Finder
+          python3 -m venv "${RUNNER_TEMP}/dmgbuild"
+          "${RUNNER_TEMP}/dmgbuild/bin/pip" install --quiet dmgbuild==2.0.0
+
+          # Making the image sometimes fails with "Resource busy" on hosted runners
           for i in 1 2 3; do
-            hdiutil create -volname "${APP%.app}" -srcfolder "$STAGE" -format UDZO -ov "$DMG" && break
+            "${RUNNER_TEMP}/dmgbuild/bin/dmgbuild" -s resources/dmg/settings.py \
+              -D app="$STAGE/$APP" -D background=resources/dmg/background.png \
+              "${APP%.app}" "$DMG" && break
             [ "$i" = 3 ] && exit 1
             sleep 5
           done

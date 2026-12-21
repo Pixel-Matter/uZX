@@ -4,7 +4,7 @@
 #
 #   chocolate-chip-captions.sh <render.mp4> <out.mp4> [preview]
 #
-# preview: 1280 x 720 at 30 fps in H.264, in about four minutes; without it, the render's size in AV1, in longer.
+# preview: 1280 x 720 at 30 fps in H.264; without it, the render's size in AV1. Either takes about four minutes.
 # CARDS=<folder> also shows its card_tuning.png and card_tempo.png, pictures of the Tuning and Key window
 # and the Tempo Inspector, under the two detection captions.
 # FFMPEG=<path>: an ffmpeg with libass; Homebrew's ffmpeg@6 by default.

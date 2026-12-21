@@ -128,8 +128,8 @@ app icon into its two titles, and gives the letters a lip like the one under the
 docs/scenarios/chocolate-chip-captions.sh chocolate-chip.mp4 chocolate-chip-captions.mp4 [preview]
 ```
 
-`preview` makes a 1280 x 720 H.264 file in about four minutes, to check wording and timing; without it the video
-keeps the render's size, in AV1. The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's
+`preview` makes a 1280 x 720 H.264 file, to check wording and timing; without it the video keeps the render's
+size, in AV1. Either takes about four minutes. The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's
 `ffmpeg` 9 does not, `ffmpeg@6` does, and the script uses it unless `FFMPEG` names another. It also needs `python3`.
 
 The file's `PlayResX` and `PlayResY` are the scenario's window size, so sizes and margins are in the window's

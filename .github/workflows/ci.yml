@@ -16,6 +16,12 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      dmg:
+        description: Also build a macOS DMG of this branch, kept as a run artifact
+        type: choice
+        options: ['', uZXPlayer, uZX]
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -188,14 +194,18 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') }}
 
   # Each app ships from its own tags: v* releases Studio, player-v* releases Player.
+  # A manual run with the dmg input builds the same DMG as a run artifact, without a release.
   release-macos:
     runs-on: macos-15
     needs: create-release
+    if: >-
+      always() && (needs.create-release.result == 'success'
+      || (github.event_name == 'workflow_dispatch' && inputs.dmg != ''))
     timeout-minutes: 90
     permissions:
       contents: write
     env:
-      APP_TARGET: ${{ startsWith(github.ref_name, 'player-') && 'uZXPlayer' || 'uZX' }}
+      APP_TARGET: ${{ inputs.dmg || (startsWith(github.ref_name, 'player-') && 'uZXPlayer' || 'uZX') }}
       # Ad-hoc signs the whole bundle after the build (src/CMakeLists.txt), so a downloaded
       # app gets Open Anyway in Privacy & Security instead of "is damaged"
       CODESIGN_IDENTITY: "-"
@@ -224,13 +234,19 @@ jobs:
             build-cache-macos-15-
 
       # player-v1.0.1-alpha -> VERSION=1.0.1-alpha, RELEASE_CHANNEL=alpha; v0.7.0 -> stable, empty channel.
+      # A manual branch build is dev-<commit>, on the dev channel.
       - name: Version from tag
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#player-}"
-          VERSION="${VERSION#v}"
-          CHANNEL=""
-          if [[ "$VERSION" == *-* ]]; then CHANNEL="${VERSION#*-}"; fi
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            VERSION="dev-${GITHUB_SHA::7}"
+            CHANNEL=dev
+          else
+            VERSION="${GITHUB_REF_NAME#player-}"
+            VERSION="${VERSION#v}"
+            CHANNEL=""
+            if [[ "$VERSION" == *-* ]]; then CHANNEL="${VERSION#*-}"; fi
+          fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "RELEASE_CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
 
@@ -254,23 +270,37 @@ jobs:
       - name: Package and Upload to GitHub Release
         run: |
           DMG="${APP_TARGET}-${VERSION}-macOS.dmg"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
           STAGE="${RUNNER_TEMP}/dmg"
           mkdir "$STAGE"
           cp -R "build/src/${APP_TARGET}_artefacts/Release/"*.app "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
           APP=$(basename "$STAGE"/*.app)
           codesign --verify --deep --strict "$STAGE/$APP"
 
-          # hdiutil create sometimes fails with "Resource busy" on hosted runners
+          # dmgbuild writes the window layout and background itself, without scripting Finder
+          python3 -m venv "${RUNNER_TEMP}/dmgbuild"
+          "${RUNNER_TEMP}/dmgbuild/bin/pip" install --quiet dmgbuild==2.0.0
+
+          # Making the image sometimes fails with "Resource busy" on hosted runners
           for i in 1 2 3; do
-            hdiutil create -volname "${APP%.app}" -srcfolder "$STAGE" -format UDZO -ov "$DMG" && break
+            "${RUNNER_TEMP}/dmgbuild/bin/dmgbuild" -s resources/dmg/settings.py \
+              -D app="$STAGE/$APP" -D background=resources/dmg/background.png \
+              "${APP%.app}" "$DMG" && break
             [ "$i" = 3 ] && exit 1
             sleep 5
           done
-          gh release upload "${TAG_NAME}" "${DMG}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then gh release upload "${TAG_NAME}" "${DMG}"; fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}
+
+      - name: Keep the DMG as a run artifact
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.DMG }}
+          path: ${{ env.DMG }}
+          retention-days: 14
 
   release-linux:
     runs-on: ubuntu-24.04

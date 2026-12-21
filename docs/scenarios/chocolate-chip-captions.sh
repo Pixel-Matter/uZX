@@ -4,7 +4,7 @@
 #
 #   chocolate-chip-captions.sh <render.mp4> <out.mp4> [preview]
 #
-# preview: 1280 x 720 at 30 fps in H.264, in under a minute; without it, the render's size in AV1, in about two.
+# preview: 1280 x 720 at 30 fps in H.264, in about three minutes; without it, the render's size in AV1, in longer.
 # CARDS=<folder> also shows its card_tuning.png and card_tempo.png, pictures of the Tuning and Key window
 # and the Tempo Inspector, under the two detection captions.
 # FFMPEG=<path>: an ffmpeg with libass; Homebrew's ffmpeg@6 by default.
@@ -16,18 +16,20 @@ cd "$(dirname "$0")/../.."
 ffmpeg=${FFMPEG:-/opt/homebrew/opt/ffmpeg@6/bin/ffmpeg}
 
 # Positions are for the 3840 x 2160 render: the window's 1280 x 720 at scale 3.
+# The pictures laid over the render take its BT.709 matrix; left to ffmpeg they get BT.601, and duller greens.
+yuv="scale=out_color_matrix=bt709:out_range=tv,format=yuva444p"
 # The icon, trimmed to its shape, 354 x 288 with a dark halo, in the room the titles leave it.
 graph="[1:v]crop=975:794:15:115,scale=354:288:flags=lanczos,format=rgba,pad=474:408:60:60:color=black@0,split[i1][i2];
-[i2]colorchannelmixer=rr=0:gg=0:bb=0,gblur=sigma=10,lut=a='min(255,val*2.2)'[halo];
-[halo][i1]overlay=format=rgb,split[l1][l2];
+[i2]colorchannelmixer=rr=0:gg=0:bb=0,gblur=sigma=10,lut=a='min(255,val*8)',gblur=sigma=12[halo];
+[halo][i1]overlay=format=rgb,$yuv,split[l1][l2];
 [l1]fade=in:st=0.36:d=0.2:alpha=1,fade=out:st=5.2:d=0.2:alpha=1[intro];
 [l2]fade=in:st=64.8:d=0.2:alpha=1,fade=out:st=68.4:d=0.4:alpha=1[outro]"
 set -- -i "$in" -loop 1 -framerate 60 -i resources/icon_player.iconset/icon_512x512@2x.png
 if [ -n "${CARDS:-}" ]; then
     set -- "$@" -loop 1 -framerate 60 -i "$CARDS/card_tuning.png" -loop 1 -framerate 60 -i "$CARDS/card_tempo.png"
     graph="$graph;
-[2:v]format=rgba,fade=in:st=34.56:d=0.2:alpha=1,fade=out:st=37.6:d=0.2:alpha=1[tuning];
-[3:v]format=rgba,fade=in:st=38.16:d=0.2:alpha=1,fade=out:st=41.2:d=0.2:alpha=1[tempo];
+[2:v]$yuv,fade=in:st=34.56:d=0.2:alpha=1,fade=out:st=37.6:d=0.2:alpha=1[tuning];
+[3:v]$yuv,fade=in:st=38.16:d=0.2:alpha=1,fade=out:st=41.2:d=0.2:alpha=1[tempo];
 [0:v][tuning]overlay=900:575:shortest=1:enable='between(t,34.56,37.8)'[c1];
 [c1][tempo]overlay=1036:440:shortest=1:enable='between(t,38.16,41.4)'[cards]"
     last=cards
@@ -35,8 +37,10 @@ else
     last=0:v
 fi
 # The captions go over the cards, and the icon over the captions, so that no caption's halo dims it.
+# The captions are drawn on a clear layer, not on the render: ffmpeg 6 draws them with the BT.601 matrix too.
 graph="$graph;
-[$last]ass=docs/scenarios/chocolate-chip.ass[t];
+color=black@0:s=3840x2160:r=60,format=gbrap,ass=docs/scenarios/chocolate-chip.ass:alpha=1,unpremultiply=inplace=1,$yuv[captions];
+[$last][captions]overlay=shortest=1[t];
 [t][intro]overlay=1434:157:shortest=1:enable='between(t,0.36,5.4)'[t1];
 [t1][outro]overlay=1434:157:shortest=1:enable='between(t,64.8,68.8)'[titled]"
 if [ "$mode" = preview ]; then

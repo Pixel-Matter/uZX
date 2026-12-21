@@ -128,7 +128,7 @@ app icon into its two titles:
 docs/scenarios/chocolate-chip-captions.sh chocolate-chip.mp4 chocolate-chip-captions.mp4 [preview]
 ```
 
-`preview` makes a 1280 x 720 H.264 file in under a minute, to check wording and timing; without it the video
+`preview` makes a 1280 x 720 H.264 file in about three minutes, to check wording and timing; without it the video
 keeps the render's size, in AV1. The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's
 `ffmpeg` 9 does not, `ffmpeg@6` does, and the script uses it unless `FFMPEG` names another.
 

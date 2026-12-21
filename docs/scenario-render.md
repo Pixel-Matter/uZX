@@ -121,16 +121,16 @@ Render Video's dialog is not drawn; record it on screen.
 
 The renderer draws no text over the window. A scenario's captions are an ASS subtitle file beside it, such as
 `docs/scenarios/chocolate-chip.ass`, with times on the scenario's own clock, and ffmpeg burns them into the
-rendered video. `docs/scenarios/chocolate-chip-captions.sh` does that for the Chocolate Chip promo, and puts the
-app icon into its two titles:
+rendered video. `docs/scenarios/chocolate-chip-captions.sh` does that for the Chocolate Chip promo, puts the
+app icon into its two titles, and gives the letters a lip like the one under the icon's arrow:
 
 ```sh
 docs/scenarios/chocolate-chip-captions.sh chocolate-chip.mp4 chocolate-chip-captions.mp4 [preview]
 ```
 
-`preview` makes a 1280 x 720 H.264 file in about three minutes, to check wording and timing; without it the video
+`preview` makes a 1280 x 720 H.264 file in about four minutes, to check wording and timing; without it the video
 keeps the render's size, in AV1. The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's
-`ffmpeg` 9 does not, `ffmpeg@6` does, and the script uses it unless `FFMPEG` names another.
+`ffmpeg` 9 does not, `ffmpeg@6` does, and the script uses it unless `FFMPEG` names another. It also needs `python3`.
 
 The file's `PlayResX` and `PlayResY` are the scenario's window size, so sizes and margins are in the window's
 pixels at any `scale`. The captions are set in Avenir Next Condensed, a macOS font, so burn them in on a Mac;

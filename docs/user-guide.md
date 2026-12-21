@@ -1,6 +1,6 @@
 # μZX User Guide
 
-μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. This guide covers it in full, and μZX Studio and μZX Tuning too.
+μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. This guide covers it in full, and the μZX Tuning window it opens.
 
 The screenshots show the macOS build using the [Guide demo project](../tests/fixtures/Guide%20demo.uzx).
 
@@ -9,8 +9,8 @@ The screenshots show the macOS build using the [Guide demo project](../tests/fix
 | App | Description |
 |-----|-------------|
 | **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, [`.taym`](https://github.com/ruguevara/taym) files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
-| **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player and Studio |
-| **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. An early prototype, not ready for testing yet |
+| **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player |
+| **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. In development and not part of the Player 1.0 release: see the [Studio Guide](studio-guide.md) |
 
 To download and install μZX Player, see [Installation](installation.md): system requirements, the first launch past Gatekeeper or SmartScreen, FFmpeg for video export, and updating.
 
@@ -45,7 +45,7 @@ A PSG file plays at 50 frames a second, or at the rate its header gives when the
 
 **Tracker modules, TAYM files and MTC files** open like PSG files, each chip on its own track; what they bring that a PSG file lacks, such as a note table, the rows' tempo, a loop and, in a TAYM, timer effects, is under [Tracker Modules](#tracker-modules) and [TAYM Files](#taym-files).
 
-**Turbo Sound sets.** When a single `.psg` file's name ends in a chip number 1 to 3 after `_`, `-`, `.` or a space (`song_1.psg`, or `song.1.psg` as Vortex Tracker exports them), and files with the other numbers lie next to it with as many frames (give or take one, where the recording stopped mid-frame) and the same PSG header, μZX asks whether to open the whole set or only that file. This applies however a single file comes in: opening, dropping, Finder / Explorer, and Studio's **Import PSG**.
+**Turbo Sound sets.** When a single `.psg` file's name ends in a chip number 1 to 3 after `_`, `-`, `.` or a space (`song_1.psg`, or `song.1.psg` as Vortex Tracker exports them), and files with the other numbers lie next to it with as many frames (give or take one, where the recording stopped mid-frame) and the same PSG header, μZX asks whether to open the whole set or only that file. This applies however a single file comes in: opening, dropping, and Finder / Explorer.
 
 ### Saving
 
@@ -106,6 +106,25 @@ Scroll with the scrollbar under the tracks, the wheel, or by dragging the upper 
 **View → Zoom**, or **Zoom** in the ruler or PSG clip context menu, offers **Frames**, **Groove Rows**, **Beats** and **Bars**, plus fit, previous zoom and zoom in/out. The four levels give one frame, a beat or a bar 16 pixels, and an average groove row 32, so its frames are wide enough for the note decorations, using the tempo and meter at the playhead. Without a subdivision pattern, Groove Rows uses a quarter beat. A level the view is already at changes nothing while the playhead is in view; with the playhead out of view, it brings the playhead back to the middle. The scale is the same in musical, seconds and frames timecode formats; the visible grid and snap spacing can differ.
 
 **Previous Zoom** restores the previous horizontal position and scale without moving playback or undoing edits. Each zoom command or drag is one step; a continuous wheel or pinch gesture, or a held `=` or `-`, is one step. Scrolling and automatic playback following do not add steps. During playback, returning to a previous zoom suspends following, as scrolling does. History holds the last 64 views for the session and is not saved with the project.
+
+### PSG Clips
+
+A PSG clip shows what the chip plays as notes or as its registers. See [Reading PSG clips](psg-visualization.md) for an illustrated reference to tone, envelope, noise, channel ownership, and matching pitches.
+
+**Tuning table and key.** When a PSG file is imported, μZX detects which tuning table the tracker used (ProTracker and Vortex Tracker tables, including the earlier versions of ProTracker tables #0 and #2 that PT 3.3 and older play; when none fits, a tuning fitted to the tune: equal temperament, or a just intonation on a tonic when that fits clearly better) and the key of the tune. A tracker module names its table, so nothing is detected: when μZX has that table, it is set on the clip as if picked in **Tuning and key…**, and only the key is detected on it. μZX has the tables of Pro Tracker 2 and 3 (#0 to #3, with the PT 3.3 versions of #0 and #2), Vortex Tracker's #4 and Sound Tracker's own (`ST`, used by `.stc` and `.stp`, which Pro Tracker's #1 copies with two notes changed); for other trackers' tables, such as ASC Sound Master's, the table is detected as for a PSG file. Detection never picks `ST`: from the notes alone it can rarely be told from PT #1, so it names PT #1. A table is named like `PT #1` and a key like `E minor`. Register values only fix the ratio of chip clock to pitch, so a fitted tuning names the clock too when the ZX Spectrum 128 or Pentagon clock brings A4 within a few cents of 440 Hz, for example `12TET 440 Hz Pentagon` or `5LJI E 440 Hz Pentagon`; the clock also decides the note names. The Atari ST and Amstrad clocks are never guessed, since a ZX table two semitones low looks like 440 Hz on the Atari ST; choose them in **Tuning and key…**. Otherwise A4 is given at the ZX Spectrum clock, for example `12TET 436 Hz`. When the Player opens a PSG file, from **Open** or from Finder or Explorer, its AY chip plays at that clock, so a tune detected as `12TET 440 Hz Pentagon` plays at 1.75 MHz; a tune on a tracker table keeps the default clock. A TAYM file states its chip's clock, so its fitted tuning is named at that clock instead of a guessed one, for example `12TET 440 Hz Atari ST`, and the Player plays it there. If the track's AY chip then runs at another clock than the fitted tuning's, the clip shows a warning such as `⚠ Pentagon @ ZX Spectrum +23¢`: the tune was written for a Pentagon, the chip plays it at the ZX Spectrum clock, and every note sounds 23 cents higher than its name. Set the chip's clock in the AY panel, or the tuning's in **Tuning and key…**, to make them agree. A track shows its PSG clips as notes or as the chip's registers: right-click a clip and choose **Notes** or **Registers**, and every PSG clip on the track follows. In the Notes view, the PSG clips of a track share one pitch axis: the row spans the pitches of all of them, so a note is at the same height in every clip. The lanes are those of the clips' tuning table when the clips have the same one, as clips imported together do, whatever their keys; when the tables differ, the lanes are the project's tuning at the clock of the track's AY chip. Each clip's frame hover and **Tuning and Key…** still show its own. The table's notes become piano-roll lanes, a row for each note, so each note sits inside its row. **View → Note Lanes**, or **Note Lanes** in the right-click menu of the clip or of the keys' column, chooses how the rows are shaded. **Piano Pattern**, the default, carries the keys across the clip: the rows of the black keys are dark, the others light. **Scale** shades them by the clip's key instead: the rows of the notes in the key are light, the others dark, a minor key's notes being those of its natural minor and any other scale's its own, five rows an octave for a pentatonic. Either way the row of the key's tonic is lighter than the rest, a line parts two neighbouring rows of the same shade, as between B and C and between E and F in the piano pattern, and a brighter line below each C marks the octaves, whatever the key. Each clip shades the rows for its own key, or the project key's when it has none, so clips in different keys on one track each show their own, and where the key changes along a track, the next clip shows it. **Grid Only** shades no row: a line parts every two neighbouring rows, and the octave lines stay. **Hidden** draws no lanes. The lanes run across the whole clip. The timeline grid runs under the notes and shows through the rows, and where its beat and bar lines cross a lane line the brighter line shows. In a row too short to shade every note, less than 3 pixels a semitone, only the octave lines are drawn; in a very short row, nothing. Notes are drawn where the chip plays them and never snapped to a lane, so drift, bends and portamento stay visible. Beside the row stand its keys, in a column at the start of the row, left of the timeline, a key beside each lane: the column takes none of the timeline, so it never covers a note, and it stays in place while the timeline scrolls. **View → Keys**, or a right-click on the column, chooses how they look. **Key Blocks**, the default, draws them as the edge of a piano roll: a block for each lane, white or black as the note's key on a piano, as wide as the column and as tall as its lane, with a line where two white blocks meet, between B and C and between E and F. When **Note Lanes** is **Scale** and every PSG clip on the track is in the same key, tonic and scale, its own or the project's for a clip without one, the blocks follow that key as the lanes do, as Ableton Live's piano ruler follows a clip's scale: the notes in the key are white blocks, the others black, and the key's tonic is named the boldest instead of C. When the clips' keys differ, the blocks stay a piano's. **Piano Keys** draws a piano keyboard: the black keys are shorter, and the white keys meet halfway along the black key between them. Either way the groups of two and three black keys show where C is, and the white keys are named, each at its right end, right of where a piano's black keys end, every C darker than the rest; the black keys have no names. The names say which note a key is, the same whatever key the clips beside them are in; a row too short to name every lane leaves the keys unnamed. Below 3 pixels a semitone, where the clips stop shading their rows, the keys are too short to tell apart: the column shows a line under each C instead, level with the clips' octave lines, with the C's name on it, and the names alone when the lanes are hidden; in a very short row it is empty. **Hidden** removes the column, and the timeline starts where the column did; **View → Keys** brings it back. The keys don't need the lanes: they stay when **Note Lanes** is **Hidden**. The column is as wide in every row and is there only while some track shows a PSG clip as notes; a row with no PSG clip, or one showing registers, leaves its part empty. **Note Lanes** and **Keys** apply to every track and are remembered across files.
+
+Right-click the clip and choose **Tuning and Key…** to see the ranked tracker tables, then the fitted tunings (12TET, 5-limit and Pythagorean just intonations, each with its tonic and A4), and the keys, all with their scores, and the clip's pitch classes at sub-semitone resolution on the selected grid: a wrong grid shows as peaks between the lines, and the key's own pitch classes have brighter lines and labels than the others. For a fitted tuning, **Chip clock** chooses the machine the tune was written for and shows the A4 that gives: the score stays the same, but the notes are named for that clock. It is unavailable for tracker tables, which play the same register values on any clock. Detection tells the major keys from the minor ones only. The box right of the keys sets the key's scale to any other, a mode or one of the scales in its submenus, keeping the tonic: pick `D minor`, then **Dorian**, for D Dorian. A key in such a scale is none of the detected ones, so the key box shows its name instead of a score. Picking a tuning, clock, key or scale stores the choice with the clip; **Use detected** removes it. **Tuning Tables…**, under the histogram, closes this window and opens the Tuning Tables window, as **Settings → Tuning Tables…** does. Files imported together, such as the chips of a Turbo Sound tune, are one tune: their tuning and key are detected from all of them, and a choice on one clip applies to all. Unless you picked a key yourself, the key is worked out again on the table you pick, since another table can name every note differently. The window follows the clip as you edit it and closes when the clip is deleted or another file is opened. ProTracker tables #0 and #3 differ only by a semitone, so a tune written for #0 is shown on #3 with every note named a semitone higher; pick the table to correct it.
+
+**Tempo inspector.** Right-click a PSG clip and choose **Tempo Inspector…** to see what the tempo detection reads in the clip's tune and why it answers as it does, or gives no tempo. It reads the registers alone, as for a PSG file: a tracker module's own rows are not kept with the clip. Facts at the top state the answer: **Tempo**, with what a beat is made of; **Rows**, whether they were detected, with the share of the row evidence the best row grid has against the 80% a grid must have; and **Meter**. **Project** is what the project has now: its tempo, and how many frames its beat lines are before or after the detected beats. They differ when the tune does not start on the detected grid, so that the import left the clip where it was. Row evidence is what the registers say, frame by frame, for a tracker row starting there. Below the facts:
+
+- **The grid map** has a column for every few seconds of the tune and a row for every grid from 2 to 40 frames; a cell is brighter the more of that stretch's row evidence is on one such grid. A tune at one speed is a bright line across, with its multiples under it. A line that stops, or moves to another row, is a part at another speed; a line that fades and returns is a row that slips a frame. The colours run up to the map's own brightest cell, whose share is named under the map (**Brightest**), so a tune no grid holds still shows its faint lines: a groove of many rows is one, at the frames its round lasts.
+- **The phase map** takes the grid map's place while **Phase map** is on, as it is when no row grid was found. It is the tune folded at the beat cursor: a column for every four beats, a row for every frame of the beat, brighter the more of that stretch's row evidence starts on that frame. The rows of the beat are bright lines across, and the gaps between them are the groove: lines at frames 0, 7, 15 and 23 of 31 are 7-8-8-8. A line that steps down is a row a frame longer than the beat allows; lines that slope all through the tune are a beat that is not a whole number of frames. Ticks at its left edge mark the rows detected.
+- **The evidence strip** shows a few seconds around the playhead frame by frame: what channels A, B and C say for a row starting on each frame (warm) or against (cool), what the chip's envelope and noise say (**E+N**: an envelope restart, a change of the envelope's period or of the noise period, which belong to no one channel), and in the **Sum** row their sum where it makes a row start probable. Marks above it are the detected rows, longer where a detected beat starts; marks below are the beats of the cursor. Lines through it are the project's beat lines, a bar line brighter: the metronome clicks on these, so a click that comes before a long mark is a project grid that is ahead of the detected beats.
+- **The repeat plot** shows a repeat score for every lag in frames, up to four beats: a high score means the row evidence repeats after that many frames. The band is the beat lengths the 80 to 170 BPM range permits; the dashed line is the minimum score for a beat when no row grid holds. A triangle marks the beat detected.
+- **The bars** right of the repeat plot show the share of the whole tune's row evidence on each uniform row grid, of 2 to 16 frames a row, against the 80% a grid must have; the detected grid's bar is lit.
+- **The beats table** lists the beats that were weighed, with how well drums and bass, the rows' accents and the row evidence (**Repeat**) repeat at each.
+
+The **beat cursor** is a beat in frames you choose: click or drag in the repeat plot, where it goes to the nearest peak, or click a bar or a line of the table. The top bar shows its tempo; its doublings are marked in the plot, its row in the grid map, and its beats under the strip. **Set as project tempo** makes it the project's tempo without moving any frame. On the detected beat it puts the whole detection on the project, as opening the file would: the groove of the detected rows, and the time signature when the meter is clear, which repairs a project saved with a tempo that an earlier version got wrong. On another beat it sets the tempo alone, with the grid's usual groups. **Metronome** turns on a click on every beat, louder on the first beat of each bar, while the inspector is open, so the tempo and the bar lines can be judged by ear; the Play button, the transport bar's own, or `Space` starts and stops playback, and a click in the grid map or the strip moves the playhead there. Each panel has a title that says what it shows, and the line under the table explains what is under the pointer. The inspector closes when the clip is deleted or another file is opened.
 
 ### Viz Mode
 
@@ -178,7 +197,7 @@ While a timer effect drives a channel, a small stopwatch shows in the top right 
 
 When a tune's timer effects reach a chip that cannot play them, an orange `⚠` appears at the right of the chip's top row; hover it for the reason. It means the lanes and actions the timers read were not found, or a command names a timer, lane or action that is not there; those timer effects are left out and the rest plays. The sign stays until play starts again or the chip finds what was missing.
 
-Right-click a scope for its settings: window size, gain and trigger. The Player's chips have no title bar; in Studio it turns the chip on or off (`⏻`) and has a menu (`☰`) with the scope settings and the chip's MIDI channels. Chips can't be removed or added in the Player, and its controls take no MIDI mapping.
+Right-click a scope for its settings: window size, gain and trigger. The Player's chips have no title bar. Chips can't be removed or added, and their controls take no MIDI mapping.
 
 A track is never shorter than its AY chip needs to show every control. When the tracks need more height than the window has, they scroll up and down.
 
@@ -188,151 +207,13 @@ A track is never shorter than its AY chip needs to show every control. When the 
 Chip type and clock, stereo controls, the three channel strips, and the track's level meter.
 <!-- /guide-figure:player-ay-panel -->
 
-## μZX Studio
-
-A DAW-style editor for composing PSG chip music.
-
-### Layout
-
-<!-- guide-figure:studio-layout -->
-![Studio layout with a selected PSG clip](images/user-guide/studio-layout.png)
-
-Track headers are on the left, clips above, and the selected clip's parameter editor below.
-<!-- /guide-figure:studio-layout -->
-
-### Transport Bar
-
-Same controls as μZX Player, plus the ones below. In a window too narrow for all of them, the ones at the left end of the bar go out of view first: widen the window to reach them.
-
-| Control | Description |
-|---------|-------------|
-| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see **Tuning table and key** under Timeline below). The change can be undone |
-| Project key | The project's key, the box right of the tuning: `C major` in a new project. Click it to pick the key's tonic, one of the twelve notes in the menu's first column, or its scale, in the second: **Major**, **Minor**, the other five modes, and under them the other scales in submenus by family (minor variations, modes of the harmonic and melodic minor, pentatonic, blues, symmetrical, exotic and bebop). A click changes one of the two and keeps the other, so `D minor` becomes `D Dorian` with one click on **Dorian**. A just intonation or the Pythagorean tuning is built on the key's tonic, so the tonic changes how they sound; equal temperament and the tracker tables sound the same in every key. The scale changes no sound: it says which rows **Scale** note lanes shade. The change can be undone |
-| Record | Arm recording |
-| Automation Read | The first of the two square buttons right of the position, a line: lit while on, when parameters follow their automation curves during playback |
-| Automation Write | The second of the two, a line through its points: red while on, when the controls you move are recorded as automation |
-
-### Importing PSG Files
-
-**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [Opening Files](#opening-files)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Project Info](#project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Opening Files](#opening-files)).
-
-### Rendering a Video
-
-**File → Render Video...** works as in the Player: see [Rendering a Video](#rendering-a-video). Every track with clips is drawn as Viz mode shows it, a chip's scopes at the right of its row; tracks without clips are left out.
-
-### Timeline
-
-The timeline contains **tracks** stacked vertically. Each track has a **header** on the left and a **body** on the right. Between them, while a track shows a PSG clip as notes, every track has a narrow column for its keys (see **Tuning table and key** under [Clips](#clips)), unless **View → Keys** hides it; the timeline starts after it.
-
-#### Track Header
-
-| Control | Description |
-|---------|-------------|
-| Track name | Displays the track name; double-click to rename |
-| R (Arm) | Arm track for recording |
-| M (Mute) | Mute track output |
-| S (Solo) | Solo this track (mutes all others) |
-| I (Input) | Show/configure MIDI input |
-
-#### Clips
-
-Clips appear in the track body as coloured blocks. PSG clips visualize chip register activity as miniature graphics inside each block.
-
-Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers (see [Timeline](#timeline)). When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
-
-See [Reading PSG clips](psg-visualization.md) for an illustrated reference to tone, envelope, noise, channel ownership, and matching pitches.
-
-**Tuning table and key.** When a PSG file is imported, μZX detects which tuning table the tracker used (ProTracker and Vortex Tracker tables, including the earlier versions of ProTracker tables #0 and #2 that PT 3.3 and older play; when none fits, a tuning fitted to the tune: equal temperament, or a just intonation on a tonic when that fits clearly better) and the key of the tune. A tracker module names its table, so nothing is detected: when μZX has that table, it is set on the clip as if picked in **Tuning and key…**, and only the key is detected on it. μZX has the tables of Pro Tracker 2 and 3 (#0 to #3, with the PT 3.3 versions of #0 and #2), Vortex Tracker's #4 and Sound Tracker's own (`ST`, used by `.stc` and `.stp`, which Pro Tracker's #1 copies with two notes changed); for other trackers' tables, such as ASC Sound Master's, the table is detected as for a PSG file. Detection never picks `ST`: from the notes alone it can rarely be told from PT #1, so it names PT #1. The clip header shows both, for example `PT #1  E minor`; a clip with no audible notes shows neither. Register values only fix the ratio of chip clock to pitch, so a fitted tuning names the clock too when the ZX Spectrum 128 or Pentagon clock brings A4 within a few cents of 440 Hz, for example `12TET 440 Hz Pentagon` or `5LJI E 440 Hz Pentagon`; the clock also decides the note names. The Atari ST and Amstrad clocks are never guessed, since a ZX table two semitones low looks like 440 Hz on the Atari ST; choose them in **Tuning and key…**. Otherwise A4 is given at the ZX Spectrum clock, for example `12TET 436 Hz`. When the Player opens a PSG file, from **Open** or from Finder or Explorer, its AY chip plays at that clock, so a tune detected as `12TET 440 Hz Pentagon` plays at 1.75 MHz; a tune on a tracker table keeps the default clock. A TAYM file states its chip's clock, so its fitted tuning is named at that clock instead of a guessed one, for example `12TET 440 Hz Atari ST`, and the Player plays it there. If the track's AY chip then runs at another clock than the fitted tuning's, the header shows a warning such as `⚠ Pentagon @ ZX Spectrum +23¢`: the tune was written for a Pentagon, the chip plays it at the ZX Spectrum clock, and every note sounds 23 cents higher than its name. Set the chip's clock in the AY panel, or the tuning's in **Tuning and key…**, to make them agree. A track shows its PSG clips as notes or as the chip's registers: right-click a clip and choose **Notes** or **Registers**, and every PSG clip on the track follows. In the Notes view, the PSG clips of a track share one pitch axis: the row spans the pitches of all of them, so a note is at the same height in every clip. The lanes are those of the clips' tuning table when the clips have the same one, as clips imported together do, whatever their keys; when the tables differ, the lanes are the project's tuning at the clock of the track's AY chip. Each clip's header, frame hover and **Tuning and Key…** still show its own. The table's notes become piano-roll lanes, a row for each note, so each note sits inside its row. **View → Note Lanes**, or **Note Lanes** in the right-click menu of the clip or of the keys' column, chooses how the rows are shaded. **Piano Pattern**, the default, carries the keys across the clip: the rows of the black keys are dark, the others light. **Scale** shades them by the clip's key instead: the rows of the notes in the key are light, the others dark, a minor key's notes being those of its natural minor and any other scale's its own, five rows an octave for a pentatonic. Either way the row of the key's tonic is lighter than the rest, a line parts two neighbouring rows of the same shade, as between B and C and between E and F in the piano pattern, and a brighter line below each C marks the octaves, whatever the key. Each clip shades the rows for its own key, or the project key's when it has none, so clips in different keys on one track each show their own, and where the key changes along a track, the next clip shows it. **Grid Only** shades no row: a line parts every two neighbouring rows, and the octave lines stay. **Hidden** draws no lanes. The lanes run across the whole clip. The timeline grid runs under the notes and shows through the rows, and where its beat and bar lines cross a lane line the brighter line shows. In a row too short to shade every note, less than 3 pixels a semitone, only the octave lines are drawn; in a very short row, nothing. Notes are drawn where the chip plays them and never snapped to a lane, so drift, bends and portamento stay visible. Beside the row stand its keys, in a column between the track header and the timeline (the first thing in the row in the Player, which has no track headers), a key beside each lane: the column takes none of the timeline, so it never covers a note, and it stays in place while the timeline scrolls. **View → Keys**, or a right-click on the column, chooses how they look. **Key Blocks**, the default, draws them as the edge of a piano roll: a block for each lane, white or black as the note's key on a piano, as wide as the column and as tall as its lane, with a line where two white blocks meet, between B and C and between E and F. When **Note Lanes** is **Scale** and every PSG clip on the track is in the same key, tonic and scale, its own or the project's for a clip without one, the blocks follow that key as the lanes do, as Ableton Live's piano ruler follows a clip's scale: the notes in the key are white blocks, the others black, and the key's tonic is named the boldest instead of C. When the clips' keys differ, the blocks stay a piano's. **Piano Keys** draws a piano keyboard: the black keys are shorter, and the white keys meet halfway along the black key between them. Either way the groups of two and three black keys show where C is, and the white keys are named, each at its right end, right of where a piano's black keys end, every C darker than the rest; the black keys have no names. The names say which note a key is, the same whatever key the clips beside them are in; a row too short to name every lane leaves the keys unnamed. Below 3 pixels a semitone, where the clips stop shading their rows, the keys are too short to tell apart: the column shows a line under each C instead, level with the clips' octave lines, with the C's name on it, and the names alone when the lanes are hidden; in a very short row it is empty. **Hidden** removes the column, and the timeline starts where the column did; **View → Keys** brings it back. The keys don't need the lanes: they stay when **Note Lanes** is **Hidden**. The column is as wide in every row and is there only while some track shows a PSG clip as notes; a row with no PSG clip, or one showing registers, leaves its part empty. **Note Lanes** and **Keys** apply to every track and are remembered across files.
-
-A `?` after the label means the detection was a close call. Right-click the clip and choose **Tuning and Key…** to see the ranked tracker tables, then the fitted tunings (12TET, 5-limit and Pythagorean just intonations, each with its tonic and A4), and the keys, all with their scores, and the clip's pitch classes at sub-semitone resolution on the selected grid: a wrong grid shows as peaks between the lines, and the key's own pitch classes have brighter lines and labels than the others. For a fitted tuning, **Chip clock** chooses the machine the tune was written for and shows the A4 that gives: the score stays the same, but the notes are named for that clock. It is unavailable for tracker tables, which play the same register values on any clock. Detection tells the major keys from the minor ones only. The box right of the keys sets the key's scale to any other, a mode or one of the scales in its submenus, keeping the tonic: pick `D minor`, then **Dorian**, for D Dorian. A key in such a scale is none of the detected ones, so the key box shows its name instead of a score. Picking a tuning, clock, key or scale stores the choice with the clip; **Use detected** removes it. **Tuning Tables…**, under the histogram, closes this window and opens the Tuning Tables window, as **Settings → Tuning Tables…** does. Files imported together, such as the chips of a Turbo Sound tune, are one tune: their tuning and key are detected from all of them, and a choice on one clip applies to all. Unless you picked a key yourself, the key is worked out again on the table you pick, since another table can name every note differently. The window follows the clip as you edit it and closes when the clip is deleted or another file is opened. ProTracker tables #0 and #3 differ only by a semitone, so a tune written for #0 is shown on #3 with every note named a semitone higher; pick the table to correct it.
-
-**Tempo inspector.** Right-click a PSG clip and choose **Tempo Inspector…** to see what the tempo detection reads in the clip's tune and why it answers as it does, or gives no tempo. It reads the registers alone, as for a PSG file: a tracker module's own rows are not kept with the clip. Facts at the top state the answer: **Tempo**, with what a beat is made of; **Rows**, whether they were detected, with the share of the row evidence the best row grid has against the 80% a grid must have; and **Meter**. **Project** is what the project has now: its tempo, and how many frames its beat lines are before or after the detected beats. They differ when the tune does not start on the detected grid, so that the import left the clip where it was. Row evidence is what the registers say, frame by frame, for a tracker row starting there. Below the facts:
-
-- **The grid map** has a column for every few seconds of the tune and a row for every grid from 2 to 40 frames; a cell is brighter the more of that stretch's row evidence is on one such grid. A tune at one speed is a bright line across, with its multiples under it. A line that stops, or moves to another row, is a part at another speed; a line that fades and returns is a row that slips a frame. The colours run up to the map's own brightest cell, whose share is named under the map (**Brightest**), so a tune no grid holds still shows its faint lines: a groove of many rows is one, at the frames its round lasts.
-- **The phase map** takes the grid map's place while **Phase map** is on, as it is when no row grid was found. It is the tune folded at the beat cursor: a column for every four beats, a row for every frame of the beat, brighter the more of that stretch's row evidence starts on that frame. The rows of the beat are bright lines across, and the gaps between them are the groove: lines at frames 0, 7, 15 and 23 of 31 are 7-8-8-8. A line that steps down is a row a frame longer than the beat allows; lines that slope all through the tune are a beat that is not a whole number of frames. Ticks at its left edge mark the rows detected.
-- **The evidence strip** shows a few seconds around the playhead frame by frame: what channels A, B and C say for a row starting on each frame (warm) or against (cool), what the chip's envelope and noise say (**E+N**: an envelope restart, a change of the envelope's period or of the noise period, which belong to no one channel), and in the **Sum** row their sum where it makes a row start probable. Marks above it are the detected rows, longer where a detected beat starts; marks below are the beats of the cursor. Lines through it are the project's beat lines, a bar line brighter: the metronome clicks on these, so a click that comes before a long mark is a project grid that is ahead of the detected beats.
-- **The repeat plot** shows a repeat score for every lag in frames, up to four beats: a high score means the row evidence repeats after that many frames. The band is the beat lengths the 80 to 170 BPM range permits; the dashed line is the minimum score for a beat when no row grid holds. A triangle marks the beat detected.
-- **The bars** right of the repeat plot show the share of the whole tune's row evidence on each uniform row grid, of 2 to 16 frames a row, against the 80% a grid must have; the detected grid's bar is lit.
-- **The beats table** lists the beats that were weighed, with how well drums and bass, the rows' accents and the row evidence (**Repeat**) repeat at each.
-
-The **beat cursor** is a beat in frames you choose: click or drag in the repeat plot, where it goes to the nearest peak, or click a bar or a line of the table. The top bar shows its tempo; its doublings are marked in the plot, its row in the grid map, and its beats under the strip. **Set as project tempo** makes it the project's tempo without moving any frame. On the detected beat it puts the whole detection on the project, as opening the file would: the groove of the detected rows, and the time signature when the meter is clear, which repairs a project saved with a tempo that an earlier version got wrong. On another beat it sets the tempo alone, with the grid's usual groups. **Metronome** turns on a click on every beat, louder on the first beat of each bar, while the inspector is open, so the tempo and the bar lines can be judged by ear; the Play button, the transport bar's own, or `Space` starts and stops playback, and a click in the grid map or the strip moves the playhead there. Each panel has a title that says what it shows, and the line under the table explains what is under the pointer. The inspector closes when the clip is deleted or another file is opened.
-
-Click a clip's header to select it; a click in its body only moves the playhead. The Details Panel updates to show clip-specific editors.
-
-#### Ruler
-
-A time ruler runs along the top of the timeline. The display format switches between bars/beats/frames and mm:ss depending on settings. Its lower half is the loop strip, as in the Player: see **Loop range** under [Timeline](#timeline).
-
-#### Zoom and Scroll
-
-- **Wheel** over the tracks: scroll tracks vertically when they don't fit
-- Horizontal scroll and zoom work as in the Player; see [Keyboard and Mouse](#keyboard-and-mouse).
-- Drag the resizable edge on the track header area to resize the header column.
-- Drag the bottom edge of a track row to resize track height.
-
-### Details Panel
-
-The panel below the timeline is tabbed. Available tabs depend on what is selected.
-
-#### PSG Parameter Editor
-
-When a PSG clip is selected, the parameter editor appears. It shows an automation curve for a chosen PSG parameter over time.
-
-- **Parameter list**: left sidebar lists available parameters (Tone Period A/B/C, Noise Period, Envelope Period, Volume, etc.). Click to switch.
-- **Curve area**: shows the value of the parameter across the clip duration. Click to add points; drag points to edit.
-- The curve aligns with the timeline grid.
-- On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
-
-<!-- guide-figure:studio-psg-editor -->
-![PSG parameter editor](images/user-guide/studio-psg-editor.png)
-
-Choose a register parameter in the list to inspect its values against the timeline grid.
-<!-- /guide-figure:studio-psg-editor -->
-
-#### Track Devices / Plugins
-
-When a track is selected, the Devices panel shows the plugin chain on that track (e.g., the AY chip instrument plugin). Click **+** between device slots to insert a new plugin.
-
-**MIDI to PSG** turns MIDI notes into notes for the first AY chip after it on the track, at that chip's clock: set the clock in the AY chip, never in MIDI to PSG. With **Project tuning** on, as in a new MIDI to PSG, it plays in the project's tuning and key, set by the two boxes at the left end of Studio's transport bar, and follows them when they change. Turn it off to play the plugin's own **Tuning preset** instead; the preset can't be picked while Project tuning is on. In a project saved by an earlier version, Project tuning is off, so the project sounds as it was saved. Equal temperament and the just intonations are computed for the chip's clock, so they stay in tune on any clock. A tracker table plays its own periods, made for one clock; when the chip runs at another, the panel shows how far every note sounds off, such as `⚠ Pentagon @ ZX Spectrum +23¢`. Set the chip's clock to the table's to play the table as written.
-
-MIDI to PSG plays the notes of every MIDI channel on the chip's three channels, several notes of one MIDI channel too. Velocity sets a note's volume, then polyphonic aftertouch, or channel pressure on channels 2 to 16. The pitch wheel bends the notes of its channel: up to two semitones on channel 1, where a keyboard plays, and up to 48 on channels 2 to 16. Both are as MPE has them, so a clip in MPE mode plays each note with its own bend and pressure. When more than three notes sound, the ones with the highest priority play: a note's priority is its MIDI channel's number, or the value of controller 86 on that channel, and among equals the newest note plays. A note that lost its place comes back when a chip channel frees. A note stays on its chip channel while it plays. Controller 10 (pan) on its MIDI channel puts its notes on the chip channel nearest to that place in the AY chip's **Layout**, and nowhere else: of the notes that ask for one chip channel, the one with the highest priority plays and the others are silent, and notes without a pan play on the chip channels left.
-
-Controllers on a MIDI channel set how its notes sound. A switch is on from 64 and off below, so a button or the upper half of a knob turns it on. Controllers 80, 81 and 82 switch the tone, noise and envelope, and controller 2 sweeps the noise period from the highest noise at 0 to the lowest at 127. Controller 85 is a switch that makes the channel's notes drive the chip's envelope: their pitch is the envelope's pitch, whatever its shape. A triangle takes two of the envelope's periods to repeat, so it gets half the period a sawtooth has at the same note. With the tone off as well, such a note takes no chip channel and only moves the envelope under the other notes; with its envelope on, it is a buzzer by itself. A note that drives the envelope lets it run on; controller 83 on its channel, from 64, restarts the envelope, with a note or inside one.
-
-Controller 70 picks the envelope shape, restarting the envelope when the shape is another. The eight shapes share the controller's range:
-
-| Controller 70 | Shape | |
-| --- | --- | --- |
-| 0–15 | Triangle | `/\/\` |
-| 16–31 | Triangle, falling first | `\/\/` |
-| 32–47 | Sawtooth | `////` |
-| 48–63 | Sawtooth, falling | `\\\\` |
-| 64–79 | Attack | `/‾‾‾` |
-| 80–95 | Decay | `\___` |
-| 96–111 | Attack, then silent | `/___` |
-| 112–127 | Decay, then full | `\‾‾‾` |
-
-**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo, and sends it on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch. **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. The controllers above still go to the instrument on the channel the notes are played on: they apply to those notes, and a note's priority is that channel's number.
-
-**PSG output channels** in the device's menu are the four MIDI channels MIDI to PSG sends the chip's controllers on; set them to the AY chip's **MIDI channel range**. No MIDI on any channel passes through MIDI to PSG.
-
-**Track → Render to Audio** renders the selected track to a WAV. When the render succeeds, Studio adds and selects a new audio track and mutes the source. **Undo** removes the new track and restores the source's previous mute state. Choose **Cancel** in the progress window to discard the render and keep the source as it was.
-
-**Track → Render to PSG** renders what the selected track's MIDI to PSG tells the chip, as register writes at 50 frames a second. It is available when the selected track has MIDI to PSG. When the render succeeds, Studio writes a `.psg` file named after the track into the project's Renders folder (a folder named after the project with `.Renders` at its end, beside the `.uzx` file), adds and selects a new track with the rendered PSG clip and an AY chip at the clock the notes were tuned for, and mutes the source. **Undo** removes the new track and restores the source's previous mute state; the file stays. **Cancel** in the progress window discards the render.
-
-<!-- guide-figure:studio-devices -->
-![Studio track device chain](images/user-guide/studio-devices.png)
-
-Selecting the track reveals its devices, including the AY chip emulator.
-<!-- /guide-figure:studio-devices -->
-
 ## μZX Tuning
 
 An editor for generating and previewing AY chip tuning tables, in a window of its own.
 
 ### Layout
 
-The Player and Studio open the Tuning window from **Settings → Tuning Tables** (`Cmd+Shift+T`).
+The Player opens the Tuning window from **Settings → Tuning Tables** (`Cmd+Shift+T`).
 
 <!-- guide-figure:tuning-layout -->
 ![Tuning tables, controls, and note grid](images/user-guide/tuning-layout.png)
@@ -404,50 +285,44 @@ Click a cell to preview the note through the AY emulator using the current play 
 
 ### Keyboard
 
-| Key | Action | Apps |
-|-----|--------|------|
-| `Space` | Play / Pause | Player, Studio |
-| `Home` or `Cmd+Left` | Rewind to start | Player, Studio |
-| `End` or `Cmd+Right` | Jump to end | Player, Studio |
-| `Left` / `Right` | Step the playhead to the previous / next grid line; stopped, the frame it lands on sounds while the key is down; **Transport → Step Back / Step Forward** in the menu | Player |
-| `Option+Left` / `Option+Right` | Step the playhead one frame back / on, sounding it the same way; **Transport → Frame Back / Frame Forward** in the menu | Player |
-| `Cmd+L` | Loop on / off: playback repeats the loop range on the ruler | Player, Studio |
-| `Cmd+Shift+F` | Follow on / off: playback scrolls the view to the playhead; while suspended, follows again | Player, Studio |
-| `=` or `+` | Zoom in around the playhead | Player, Studio |
-| `-` | Zoom out around the playhead | Player, Studio |
-| `Cmd+1` | Zoom to Frames (16 px per frame) | Player, Studio |
-| `Cmd+2` | Zoom to Groove Rows (16 px per average row; a quarter beat without subdivisions) | Player, Studio |
-| `Cmd+3` | Zoom to Beats (16 px per beat) | Player, Studio |
-| `Cmd+4` | Zoom to Bars (16 px per bar) | Player, Studio |
-| `X` | Previous zoom: restore horizontal position and scale | Player, Studio |
-| `Shift+Z` | Zoom to Project: fit the whole project | Player, Studio |
-| `Z` | Zoom to Selection | Studio |
-| `Cmd+O` | Open file | Player, Studio |
-| `Cmd+I` | Import PSG files, TAYM files or tracker modules: one goes on the selected track, several on new tracks | Studio |
-| `Cmd+N` | New project | Studio |
-| `Cmd+S` | Save | Player, Studio |
-| `Cmd+Shift+S` | Save As | Player, Studio |
-| `Cmd+Z` / `Cmd+Shift+Z` | Undo / Redo, such as AY chip settings or a clip's tuning; `Ctrl+Y` also redoes on Windows and Linux | Player, Studio |
-| `Delete` or `Backspace` | Delete the selected clip, track, or device | Studio |
-| `Cmd+T` | Add track | Studio |
-| `Cmd+Shift+T` | Open Tuning Tables | Player, Studio |
-| `Cmd+,` | **Audio Settings...**, and in Studio the MIDI ports too; on macOS, **Settings...** in the app menu, next to **About** | Player, Studio |
-| `F` | Viz mode on / off: full screen, only the notes and each chip's scopes | Player |
-| `V` | In Viz mode, show notes and scopes, then notes, then scopes | Player |
-| `S` | In Viz mode, stack each chip's scopes or set them side by side | Player |
-| `Esc` | Close the Settings, Plugins, About, or Check for Updates window; in the Player, leave Viz mode | Player, Studio |
-| `Cmd+Q` | Quit | Player, Studio |
+| Key | Action |
+|-----|--------|
+| `Space` | Play / Pause |
+| `Home` or `Cmd+Left` | Rewind to start |
+| `End` or `Cmd+Right` | Jump to end |
+| `Left` / `Right` | Step the playhead to the previous / next grid line; stopped, the frame it lands on sounds while the key is down; **Transport → Step Back / Step Forward** in the menu |
+| `Option+Left` / `Option+Right` | Step the playhead one frame back / on, sounding it the same way; **Transport → Frame Back / Frame Forward** in the menu |
+| `Cmd+L` | Loop on / off: playback repeats the loop range on the ruler |
+| `Cmd+Shift+F` | Follow on / off: playback scrolls the view to the playhead; while suspended, follows again |
+| `=` or `+` | Zoom in around the playhead |
+| `-` | Zoom out around the playhead |
+| `Cmd+1` | Zoom to Frames (16 px per frame) |
+| `Cmd+2` | Zoom to Groove Rows (16 px per average row; a quarter beat without subdivisions) |
+| `Cmd+3` | Zoom to Beats (16 px per beat) |
+| `Cmd+4` | Zoom to Bars (16 px per bar) |
+| `X` | Previous zoom: restore horizontal position and scale |
+| `Shift+Z` | Zoom to Project: fit the whole project |
+| `Cmd+O` | Open file |
+| `Cmd+S` | Save |
+| `Cmd+Shift+S` | Save As |
+| `Cmd+Z` / `Cmd+Shift+Z` | Undo / Redo, such as AY chip settings or a clip's tuning; `Ctrl+Y` also redoes on Windows and Linux |
+| `Cmd+Shift+T` | Open Tuning Tables |
+| `Cmd+,` | **Audio Settings...**; on macOS, **Settings...** in the app menu, next to **About** |
+| `F` | Viz mode on / off: full screen, only the notes and each chip's scopes |
+| `V` | In Viz mode, show notes and scopes, then notes, then scopes |
+| `S` | In Viz mode, stack each chip's scopes or set them side by side |
+| `Esc` | Close the Settings, About, or Check for Updates window; leave Viz mode |
+| `Cmd+Q` | Quit |
 
 ### Mouse and trackpad (timeline)
 
 | Gesture | Where | Action |
 |---------|-------|--------|
-| Click | Ruler or tracks, outside clip headers and the keys' column | Move the playhead, snapped to the grid when **View → Snap Playhead to Grid** is on, else to single frames |
-| Click | Clip header (Studio) | Select the clip, leaving the playhead where it is |
+| Click | Ruler or tracks, outside the keys' column | Move the playhead, snapped to the grid when **View → Snap Playhead to Grid** is on, else to single frames |
 | Drag the playhead line | Upper half of the ruler, or tracks | Pause and scrub: the frame under the playhead sounds and holds while the button is down; hold past either edge to scroll. Snaps as a click does |
 | `Cmd`+click, `Cmd`+drag the playhead line | Ruler or tracks | Same, snapped to single frames |
 | Wheel or swipe | Ruler or scrollbar | Scroll horizontally |
-| Wheel or swipe | Tracks (Player) | Scroll horizontally; when the tracks don't fit the window, the wheel scrolls them vertically and a sideways swipe scrolls the timeline |
+| Wheel or swipe | Tracks | Scroll horizontally; when the tracks don't fit the window, the wheel scrolls them vertically and a sideways swipe scrolls the timeline |
 | Sideways swipe | Tracks | Scroll horizontally |
 | Drag | Upper half of the ruler | Sideways scrolls, up/down zooms (down zooms out), diagonally both; a drag keeps to the direction it starts in |
 | Drag | Loop strip (lower half of the ruler): outside the loop range, or on it while one of its ends is out of view or it is the whole project | Set a new loop range, snapped to the grid, and turn looping on |
@@ -457,25 +332,20 @@ Click a cell to preview the note through the AY emulator using the current play 
 | Middle-drag | Tracks | Same as dragging the upper half of the ruler |
 | `Shift+Wheel` | Ruler or tracks | Scroll horizontally |
 | Drag | Scrollbar under the tracks | Scroll horizontally |
-| Drag | Gap left of the AY chips, or of the stacked scopes in Viz mode (Player) | Make them wider or narrower |
-| Drag | Gap above the side-by-side scopes in Viz mode (Player) | Make them taller or shorter |
+| Drag | Gap left of the AY chips, or of the stacked scopes in Viz mode | Make them wider or narrower |
+| Drag | Gap above the side-by-side scopes in Viz mode | Make them taller or shorter |
 | `Cmd+Wheel` | Ruler, tracks or scrollbar | Zoom around the mouse pointer, or around the playhead while it is followed |
 | Pinch | Ruler, tracks or scrollbar | Same as `Cmd+Wheel` |
-| Wheel | Tracks (Studio) | Scroll tracks vertically |
 | Right-click | Ruler | Zoom, timecode format, **Clear Loop**, Follow, and snap options |
 | `Option`+click | A, B or C button of an AY chip | Solo the channel, a muted one too, or unsolo it (emerald when soloed); while any channel is soloed, on any chip, only soloed ones play. A plain click turns a soloed or muted channel back on |
 | Right-click | Scope of an AY chip | Scope settings: window size, gain, trigger mode and level |
-| Right-click | Knob, slider, or switch (Studio) | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Right-click | Keys' column, left of the timeline | **Keys**: **Piano Keys**, **Key Blocks** or **Hidden**; **Note Lanes**: **Piano Pattern**, **Scale**, **Grid Only** or **Hidden** |
 | Right-click | PSG clip | Notes / Registers view of the clip's track, **Note Lanes** (in the Notes view), **Show Hex Values on Hover**, the tune's frame rate, tuning table and key picker, tempo inspector |
 | Rest the pointer for 2 s | PSG clip | The frame under it as a table: where it is (`Time` in minutes, seconds and frames, `Frame`, `Bar` in bars, beats and frames); each channel's period, Hz, nearest note of the clip's tuning with the cents off it, volume and tone, noise and envelope switches; the envelope's and the noise's; then each timer running there with what began it, its pitch, note and duty, and a column for each of its steps: the interval, and the value each register it holds gets. What the frame changed is bright, the rest dimmed. Moving the pointer closes it; Shift, Ctrl, Option and Cmd don't, so a screenshot shortcut can capture it |
 | Click | fps in the transport bar | Pick the project's frame rate; the PSG clips at the old one follow |
-| Click | The tuning or the key, the two boxes at the left end of the transport bar (Studio) | Pick the project's tuning or key |
-| Click | Automation Read or Write, the two buttons right of the position in the transport bar (Studio) | Turn reading or writing automation on or off |
-| Double-click | Track name (Studio) | Rename |
 | Double-click | Knob or slider | Return it to its default: 0 dB for the master volume and a chip's Volume |
 | Click | Level meter in the transport bar | Clear the red LED that a clipped output leaves lit |
-| Drop `.psg` files | Anywhere in the window | Player: open them together, each on its own track (or drop a `.uzx` project to open it); Studio: add each on a new track |
+| Drop `.psg` files | Anywhere in the window | Open them together, each on its own track, or drop a `.uzx` project to open it |
 
 ## File Formats
 
@@ -493,7 +363,7 @@ Click a cell to preview the note through the AY emulator using the current play 
 
 μZX plays the module with [zxtune](https://github.com/vitamin-caig/zxtune)'s players up to where the tune loops and opens the result like a PSG file: each AY chip on its own track, two or three for Turbo Sound, named after the module's title, or after the file when the module has none. The title, the author and the tracker the module names become the project's info when it opens into a project with no clips (see [Project Info](#project-info)).
 
-The module also brings what a PSG file lacks: its note table becomes the tune's tuning table when μZX has that table (see **Tuning table and key** under μZX Studio's Timeline), and its rows set the tempo (see the BPM control under [Transport Bar](#transport-bar)). A module loops, so opened as a project of its own, as the Player opens it or Studio imports it into an empty project, it plays looping: the loop range runs from where it loops, after an intro or at its start, to its end (see **Loop range** under [Timeline](#timeline)). Imported into a project with clips, only a module that loops back past its start sets the loop range, and looping stays as it was. A Vortex Tracker module also brings the chip clock and the frame rate it was written for, such as a Pentagon's 1.75 MHz and 48.828 Hz; the clock is set on the tracks the module gets to itself, and the frame rate on the project. Other tracker modules store neither, and none stores the chip type or stereo layout, so those stay as they are.
+The module also brings what a PSG file lacks: its note table becomes the tune's tuning table when μZX has that table (see **Tuning table and key** under [PSG Clips](#psg-clips)), and its rows set the tempo (see the BPM control under [Transport Bar](#transport-bar)). A module loops, so opened as a project of its own, as the Player opens it, it plays looping: the loop range runs from where it loops, after an intro or at its start, to its end (see **Loop range** under [Timeline](#timeline)). Imported into a project with clips, only a module that loops back past its start sets the loop range, and looping stays as it was. A Vortex Tracker module also brings the chip clock and the frame rate it was written for, such as a Pentagon's 1.75 MHz and 48.828 Hz; the clock is set on the tracks the module gets to itself, and the frame rate on the project. Other tracker modules store neither, and none stores the chip type or stereo layout, so those stay as they are.
 
 **MTC files.** An `.mtc` file, zxtune's Multitrack Container, holds a tune whose chips each come in a file of their own, such as the two PSG files of a Turbo Sound set; zxart.ee keeps such tunes this way, and names a few of them `.mct`. μZX opens it as one tune, each chip on its own track in the file's order. Each PSG file or tracker module in it opens as it would on its own, and each chip keeps its own length, as in a Turbo Sound set. The tune's title, author and description come first, then what each file in it says of itself; the note table, rows and loop are those of the first file that has them. An MTC with a file μZX can't play, such as a TurboFM chip's, doesn't open. An MTC states no frame rate, and the PSG files in it seldom do, so a tune written for 200 Hz usually opens four times too slow (see [Opening Files](#opening-files)).
 
@@ -524,6 +394,7 @@ When play starts, lands or resumes inside a timer effect, the effect plays from 
 ## See Also
 
 - [Installation](installation.md): system requirements, installing, FFmpeg and updating
+- [Studio Guide](studio-guide.md): μZX Studio, in development
 - [ROADMAP.md](ROADMAP.md): planned features and release milestones
 - [Tuning systems](design/tuning.md): background on tuning theory used in μZX Tuning
 - [Vision](motool/vision.md): long-term project vision

@@ -53,7 +53,7 @@ Add JUCE `UnitTest` classes in adjacent `*.test.cpp` files and register them wit
 
 ## User Documentation
 
-A change to anything a user can see or do updates `docs/user-guide.md` in the same commit. That covers key bindings (`addDefaultKeypress` in `src/controllers/MainCommands.h`), mouse and wheel handlers, menus, and controls. **Keyboard and Mouse** in the guide is the single list of shortcuts and gestures; it must match what the code actually does in each app. Don't document a binding that does nothing.
+A change to anything a user can see or do updates the user docs in the same commit: `docs/user-guide.md` for the Player and the Tuning window, `docs/studio-guide.md` for Studio, which is in development and not part of the Player 1.0 release. A Studio-only feature goes in the Studio guide alone; one the Player shares goes in the user guide, and the Studio guide links to it rather than repeating it. That covers key bindings (`addDefaultKeypress` in `src/controllers/MainCommands.h`), mouse and wheel handlers, menus, and controls. **Keyboard and Mouse** in the user guide is the list of the Player's shortcuts and gestures, and the Studio guide's lists only what Studio adds or lacks; both must match what the code actually does in each app. Don't document a binding that does nothing.
 
 ## Commit & Pull Request Guidelines
 
@@ -69,5 +69,5 @@ For native macOS UX testing, screenshots, and keyboard/mouse control, use
 `./scripts/peekaboo.sh`; read `docs/ux-testing.md` first. Run desktop operations
 outside the sandbox, target the exact uZX PID/window, and observe after each
 action. Save screenshots and JSON under `.cache/ux/`.
-Regenerate the user-guide figures with `python3 -B scripts/illustrate_user_guide.py`;
+Regenerate the user-guide and Studio-guide figures with `python3 -B scripts/illustrate_user_guide.py`;
 the generator owns and closes its test app sessions, and refuses existing ones.

@@ -19,20 +19,27 @@ SPEC.loader.exec_module(guide)
 
 class GuideIllustrationsTest(unittest.TestCase):
     def test_insertion_is_idempotent_and_preserves_surrounding_prose(self):
-        original = guide.GUIDE.read_text()
-        first = guide.update_guide(original)
-        self.assertEqual(first, guide.update_guide(first))
-        self.assertIn("![μZX Player](uzx-player.gif)", first)
-        self.assertIn("## File Formats", first)
-        for name in guide.FIGURES:
-            self.assertEqual(first.count(f"](images/user-guide/{name}.png)"), 1)
+        for path, names in guide.GUIDES.items():
+            with self.subTest(guide=path.name):
+                first = guide.update_guide(path.read_text(), names)
+                self.assertEqual(first, guide.update_guide(first, names))
+                for name in names:
+                    self.assertEqual(first.count(f"](images/user-guide/{name}.png)"), 1)
+        player = guide.update_guide((guide.ROOT / "docs/user-guide.md").read_text(), guide.GUIDES[guide.ROOT / "docs/user-guide.md"])
+        self.assertIn("![μZX Player](uzx-player.gif)", player)
+        self.assertIn("## File Formats", player)
+
+    def test_every_figure_belongs_to_one_guide(self):
+        names = [name for names in guide.GUIDES.values() for name in names]
+        self.assertCountEqual(names, guide.FIGURES)
 
     def test_missing_or_duplicate_anchor_fails_before_rewriting(self):
-        original = guide.GUIDE.read_text()
+        path = guide.ROOT / "docs/user-guide.md"
+        original = path.read_text()
         marker = "<!-- guide-figure:player-overview -->"
         for invalid in (original.replace(marker, ""), original + "\n" + original):
             with self.subTest(invalid=invalid[:30]), self.assertRaises(ValueError):
-                guide.update_guide(invalid)
+                guide.update_guide(invalid, guide.GUIDES[path])
 
     def test_png_validation_rejects_error_text_and_tiny_captures(self):
         with tempfile.TemporaryDirectory() as temporary:

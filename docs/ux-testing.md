@@ -111,7 +111,7 @@ existing app session. It loads scratch copies of `tests/fixtures/Guide demo.uzx`
 Studio and `tests/fixtures/Turbo Sound demo.uzx` in the Player (both written by
 `scripts/make_guide_fixture.py`),
 captures the six figures, closes each test app in a `finally` block, and then
-updates the marked sections of `docs/user-guide.md`. During each session it
+updates the marked sections of `docs/user-guide.md` and `docs/studio-guide.md`. During each session it
 temporarily sets that app's `recentEdits` to the scratch project so
 startup loads the demo directly. After the process closes, it restores the
 original settings file byte for byte, including recent files and window bounds.

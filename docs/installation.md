@@ -36,14 +36,18 @@ Plan on 500 MB of free memory. The Player holds the whole tune in memory, so it 
 
 ## Installing on macOS
 
-1. Open the `.dmg` and drag **μZX Player** to **Applications**. The `.dmg` window repeats the next two steps.
-2. Open the app from Applications. macOS says it can't verify that the app is free of malware, because Apple hasn't notarized it. Close the message.
+1. Open the `.dmg` and drag **μZX Player** to **Applications**. The `.dmg` window repeats the next three steps.
+2. Open the app from Applications. macOS says it can't verify that the app is free of malware, because Apple hasn't notarized it. Click **Done**.
 
-   ![macOS can't verify μZX Player](images/installation/gatekeeper-warning.png)
+   ![μZX Player Not Opened, with Done marked](images/installation/gatekeeper-not-opened.png)
 
-3. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** beside μZX Player. Click **Open Anyway** again in the dialog and enter your password.
+3. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** beside μZX Player.
 
    ![Open Anyway in Privacy & Security](images/installation/gatekeeper-open-anyway.png)
+
+4. Click **Open Anyway** again in the dialog and enter your password.
+
+   ![Open μZX Player, with Open Anyway marked](images/installation/gatekeeper-confirm.png)
 
 The app is ad-hoc signed: the signature shows that the app hasn't changed since it was built, but it doesn't say who built it, and Apple hasn't checked it. That is why macOS asks before the first launch of each new version.
 

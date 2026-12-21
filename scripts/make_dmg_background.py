@@ -30,7 +30,7 @@ BUTTON_EDGE = (148, 163, 184)  # slate-400
 
 STEPS = [
     "Open the app from Applications. macOS can't check it, because Apple",
-    "hasn't notarized it: close the message.",
+    "hasn't notarized it: click Done.",
     None,
     "Open System Settings → Privacy & Security, scroll down to Security",
     "and click",

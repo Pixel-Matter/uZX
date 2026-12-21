@@ -121,18 +121,21 @@ Render Video's dialog is not drawn; record it on screen.
 
 The renderer draws no text over the window. A scenario's captions are an ASS subtitle file beside it, such as
 `docs/scenarios/chocolate-chip.ass`, with times on the scenario's own clock, and ffmpeg burns them into the
-rendered video:
+rendered video. `docs/scenarios/chocolate-chip-captions.sh` does that for the Chocolate Chip promo, and puts the
+app icon into its two titles:
 
 ```sh
-ffmpeg -i chocolate-chip.mp4 -vf "ass=docs/scenarios/chocolate-chip.ass" \
-    -c:v libsvtav1 -crf 18 -c:a copy chocolate-chip-captions.mp4
+docs/scenarios/chocolate-chip-captions.sh chocolate-chip.mp4 chocolate-chip-captions.mp4 [preview]
 ```
 
-The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's `ffmpeg` 9 does not, `ffmpeg@6` does.
+`preview` makes a 1280 x 720 H.264 file in under a minute, to check wording and timing; without it the video
+keeps the render's size, in AV1. The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's
+`ffmpeg` 9 does not, `ffmpeg@6` does, and the script uses it unless `FFMPEG` names another.
+
 The file's `PlayResX` and `PlayResY` are the scenario's window size, so sizes and margins are in the window's
 pixels at any `scale`. The captions are set in Avenir Next Condensed, a macOS font, so burn them in on a Mac;
-for one of the app's fonts, add `:fontsdir=resources/fonts` to the filter. In Viz mode a caption's `MarginV`
-puts its text between two octave lines of the notes, not over one.
+for one of the app's fonts, add `:fontsdir=resources/fonts` to the `ass` filter. In Viz mode a caption's
+`MarginV` puts its text between two octave lines of the notes, not over one.
 
 The code: `Scenario::Scenario` and `Scenario::parse` in `src/formats/video/Scenario.h` read the JSON;
 `ScenarioScene` in `src/gui/video/ScenarioScene.h` plays it on the document; `BatchRender::runScenario` is the

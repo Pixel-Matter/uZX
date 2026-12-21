@@ -23,7 +23,7 @@ graph="[1:v]crop=975:794:15:115,scale=354:288:flags=lanczos,format=rgba,pad=474:
 [i2]colorchannelmixer=rr=0:gg=0:bb=0,gblur=sigma=10,lut=a='min(255,val*8)',gblur=sigma=12[halo];
 [halo][i1]overlay=format=rgb,$yuv,split[l1][l2];
 [l1]fade=in:st=0.36:d=0.2:alpha=1,fade=out:st=5.2:d=0.2:alpha=1[intro];
-[l2]fade=in:st=64.8:d=0.2:alpha=1,fade=out:st=68.4:d=0.4:alpha=1[outro]"
+[l2]fade=in:st=64.8:d=0.2:alpha=1[outro]"
 set -- -i "$in" -loop 1 -framerate 60 -i resources/icon_player.iconset/icon_512x512@2x.png
 if [ -n "${CARDS:-}" ]; then
     set -- "$@" -loop 1 -framerate 60 -i "$CARDS/card_tuning.png" -loop 1 -framerate 60 -i "$CARDS/card_tempo.png"
@@ -73,7 +73,7 @@ graph="$graph;
 color=black@0:s=3840x2160:r=60,format=gbrap,ass=$ass:alpha=1,unpremultiply=inplace=1,$yuv[captions];
 [$last][captions]overlay=shortest=1[t];
 [t][intro]overlay=1413:157:shortest=1:enable='between(t,0.36,5.4)'[t1];
-[t1][outro]overlay=1413:157:shortest=1:enable='between(t,64.8,68.8)'[titled]"
+[t1][outro]overlay=1413:157:shortest=1:enable='gte(t,64.8)'[titled]"
 if [ "$mode" = preview ]; then
     graph="$graph;[titled]scale=1280:720,fps=30[v]"
     set -- "$@" -filter_complex "$graph" -map "[v]" -map 0:a -c:v h264_videotoolbox -b:v 6M

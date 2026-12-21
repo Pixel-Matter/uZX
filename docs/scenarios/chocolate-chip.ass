@@ -41,6 +41,6 @@ Dialogue: 0,0:00:47.52,0:00:54.36,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94
 Dialogue: 0,0:00:54.72,0:00:57.96,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}…and out to the {\c&H0489FF&}whole tune
 Dialogue: 0,0:00:58.32,0:01:01.56,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\fs50}Plays {\c&H0489FF&}PSG, TAYM, PT3, Vortex Tracker{\c&HFFFFFF&} and more\N{\c&HFF8EA5&}Turbo Sound{\c&HFFFFFF&}: two or three chips as one tune
 Dialogue: 0,0:01:01.92,0:01:04.44,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H7DBC00&}Free{\c&HFFFFFF&} and open source\N{\fs44}macOS, with Windows and Linux previews
-Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,0,,{\blur4\fad(200,400)}{\an7\pos(617,77)\fs92\fsp0}Player
-Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,186,,{\blur4\fad(200,400)}{\fs52}{\c&HF4A600&}pixelmatter.org/uZX
-Dialogue: 0,0:01:04.80,0:01:08.80,Credit,,0,0,0,,{\blur4\fad(200,400)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Music: Megus — Chocolate Chip (2026)
+Dialogue: 0,0:01:04.80,0:01:10.00,Cap,,0,0,0,,{\blur4\fad(200,0)}{\an7\pos(617,77)\fs92\fsp0}Player
+Dialogue: 0,0:01:04.80,0:01:10.00,Cap,,0,0,186,,{\blur4\fad(200,0)}{\fs52}{\c&HF4A600&}pixelmatter.org/uZX
+Dialogue: 0,0:01:04.80,0:01:10.00,Credit,,0,0,0,,{\blur4\fad(200,0)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Music: Megus — Chocolate Chip (2026)

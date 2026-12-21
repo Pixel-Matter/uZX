@@ -3,8 +3,9 @@
 ; Times follow chocolate-chip.json, on its 0.72 s grid (two beats).
 ; Key words take the app's colours (BGR here): orange 0489FF, emerald 7DBC00 and violet FF8EA5 as channels
 ; A, B and C; red 6764FF as a muted channel; sky F4A600 as the accent. \blur softens the dark outline to a halo.
-; In the two titles a transparent, widened "μZX " keeps room left of "Player" for the app icon, which ffmpeg
-; overlays there: 118 x 96 at 493, 72.
+; The two titles are the app icon, which chocolate-chip-captions.sh overlays 118 x 96 at 447, 72, and "Player"
+; right of it in Optima ExtraBlack (\b900), sheared (\fax) to the 21 degrees of the icon's "ZX". The line under
+; them has its own MarginV, to stay clear of the icon.
 ScriptType: v4.00+
 PlayResX: 1280
 PlayResY: 720
@@ -19,7 +20,8 @@ Style: Credit,Avenir Next Condensed,36,&H00FFFFFF,&H00FFFFFF,&H00170602,&H600000
 ; Viz mode captions (5.76-23.04) carry their own MarginV, so the text sits between the octave lines at y 83.3
 ; and 166.7, or, with the scopes side by side, between those at 108.7 and 165.3.
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.36,0:00:05.40,Cap,,0,0,0,,{\blur5\fad(200,200)}{\fs84}{\alpha&HFF&\fscx120}μZX {\fscx100\alpha&H00&}Player\N{\fs44}Listen to {\c&H0489FF&}AY / YM{\c&HFFFFFF&} chip music. {\c&H7DBC00&}See{\c&HFFFFFF&} what the chip plays.
+Dialogue: 0,0:00:00.36,0:00:05.40,Cap,,0,0,0,,{\blur5\fad(200,200)}{\an7\pos(607,75)\fnOptima\b900\fs92\fax-0.38}Player
+Dialogue: 0,0:00:00.36,0:00:05.40,Cap,,0,0,187,,{\blur5\fad(200,200)}{\fs44}Listen to {\c&H0489FF&}AY / YM{\c&HFFFFFF&} chip music. {\c&H7DBC00&}See{\c&HFFFFFF&} what the chip plays.
 Dialogue: 0,0:00:00.36,0:00:05.40,Credit,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Music: Megus — Chocolate Chip (2026)
 Dialogue: 0,0:00:05.76,0:00:08.28,Cap,,0,0,95,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&HFF8EA5&}Viz mode{\c&HFFFFFF&}: the tune alone on the whole screen
 Dialogue: 0,0:00:08.64,0:00:11.16,Cap,,0,0,95,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Renders this view to {\c&H0489FF&}video{\c&HFFFFFF&} for YouTube
@@ -28,8 +30,8 @@ Dialogue: 0,0:00:14.40,0:00:16.92,Cap,,0,0,95,,{\blur5\fad(200,200)\fscx94\fscy9
 Dialogue: 0,0:00:17.28,0:00:19.80,Cap,,0,0,95,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H7DBC00&}Scopes{\c&HFFFFFF&} alone
 Dialogue: 0,0:00:20.16,0:00:22.32,Cap,,0,0,95,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Or {\c&HFF8EA5&}both
 Dialogue: 0,0:00:23.04,0:00:27.00,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H0489FF&}Zoom{\c&HFFFFFF&} up to individual frames
-Dialogue: 0,0:00:27.36,0:00:31.32,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H6764FF&}Mute{\c&HFFFFFF&} a channel
-Dialogue: 0,0:00:31.68,0:00:34.20,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H7DBC00&}Solo{\c&HFFFFFF&} a channel
+Dialogue: 0,0:00:27.36,0:00:31.32,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H6764FF&}Mute{\c&HFFFFFF&} channels
+Dialogue: 0,0:00:31.68,0:00:34.20,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H7DBC00&}Solo{\c&HFFFFFF&} channels
 Dialogue: 0,0:00:34.56,0:00:37.80,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Finds each tune's {\c&H0489FF&}tuning table{\c&HFFFFFF&} and {\c&H0489FF&}key
 Dialogue: 0,0:00:38.16,0:00:41.40,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}…and its {\c&H7DBC00&}tempo{\c&HFFFFFF&} and {\c&H7DBC00&}groove
 Dialogue: 0,0:00:41.76,0:00:46.08,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Switch off its {\c&H0489FF&}tone{\c&HFFFFFF&}, {\c&H7DBC00&}noise{\c&HFFFFFF&} or {\c&HFF8EA5&}envelope
@@ -37,5 +39,6 @@ Dialogue: 0,0:00:47.52,0:00:54.36,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94
 Dialogue: 0,0:00:54.72,0:00:57.96,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}…and out to the {\c&H0489FF&}whole tune
 Dialogue: 0,0:00:58.32,0:01:01.56,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\fs50}Plays {\c&H0489FF&}PSG, TAYM, PT3, Vortex Tracker{\c&HFFFFFF&} and more\N{\c&HFF8EA5&}Turbo Sound{\c&HFFFFFF&}: two or three chips as one tune
 Dialogue: 0,0:01:01.92,0:01:04.44,Cap,,0,0,0,,{\blur5\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H7DBC00&}Free{\c&HFFFFFF&} and open source\N{\fs44}macOS, with Windows and Linux previews
-Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,0,,{\blur5\fad(200,400)}{\fs84}{\alpha&HFF&\fscx120}μZX {\fscx100\alpha&H00&}Player\N{\fs52}{\c&HF4A600&}pixelmatter.org/uZX
+Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,0,,{\blur5\fad(200,400)}{\an7\pos(607,75)\fnOptima\b900\fs92\fax-0.38}Player
+Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,186,,{\blur5\fad(200,400)}{\fs52}{\c&HF4A600&}pixelmatter.org/uZX
 Dialogue: 0,0:01:04.80,0:01:08.80,Credit,,0,0,0,,{\blur5\fad(200,400)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Music: Megus — Chocolate Chip (2026)

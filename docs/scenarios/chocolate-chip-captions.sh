@@ -21,26 +21,28 @@ graph="[1:v]crop=975:794:15:115,scale=354:288:flags=lanczos,format=rgba,pad=474:
 [i2]colorchannelmixer=rr=0:gg=0:bb=0,gblur=sigma=10,lut=a='min(255,val*2.2)'[halo];
 [halo][i1]overlay=format=rgb,split[l1][l2];
 [l1]fade=in:st=0.36:d=0.2:alpha=1,fade=out:st=5.2:d=0.2:alpha=1[intro];
-[l2]fade=in:st=64.8:d=0.2:alpha=1,fade=out:st=68.4:d=0.4:alpha=1[outro];
-[0:v][intro]overlay=1419:157:shortest=1:enable='between(t,0.36,5.4)'[v1];
-[v1][outro]overlay=1419:157:shortest=1:enable='between(t,64.8,68.8)'[v2]"
+[l2]fade=in:st=64.8:d=0.2:alpha=1,fade=out:st=68.4:d=0.4:alpha=1[outro]"
 set -- -i "$in" -loop 1 -framerate 60 -i resources/icon_player.iconset/icon_512x512@2x.png
 if [ -n "${CARDS:-}" ]; then
     set -- "$@" -loop 1 -framerate 60 -i "$CARDS/card_tuning.png" -loop 1 -framerate 60 -i "$CARDS/card_tempo.png"
     graph="$graph;
 [2:v]format=rgba,fade=in:st=34.56:d=0.2:alpha=1,fade=out:st=37.6:d=0.2:alpha=1[tuning];
 [3:v]format=rgba,fade=in:st=38.16:d=0.2:alpha=1,fade=out:st=41.2:d=0.2:alpha=1[tempo];
-[v2][tuning]overlay=900:575:shortest=1:enable='between(t,34.56,37.8)'[v3];
-[v3][tempo]overlay=1036:440:shortest=1:enable='between(t,38.16,41.4)'[v4]"
-    last=v4
+[0:v][tuning]overlay=900:575:shortest=1:enable='between(t,34.56,37.8)'[c1];
+[c1][tempo]overlay=1036:440:shortest=1:enable='between(t,38.16,41.4)'[cards]"
+    last=cards
 else
-    last=v2
+    last=0:v
 fi
+# The captions go over the cards, and the icon over the captions, so that no caption's halo dims it.
+graph="$graph;
+[$last]ass=docs/scenarios/chocolate-chip.ass[t];
+[t][intro]overlay=1281:157:shortest=1:enable='between(t,0.36,5.4)'[t1];
+[t1][outro]overlay=1281:157:shortest=1:enable='between(t,64.8,68.8)'[titled]"
 if [ "$mode" = preview ]; then
-    graph="$graph;[$last]scale=1280:720,fps=30,ass=docs/scenarios/chocolate-chip.ass[v]"
+    graph="$graph;[titled]scale=1280:720,fps=30[v]"
     set -- "$@" -filter_complex "$graph" -map "[v]" -map 0:a -c:v h264_videotoolbox -b:v 6M
 else
-    graph="$graph;[$last]ass=docs/scenarios/chocolate-chip.ass[v]"
-    set -- "$@" -filter_complex "$graph" -map "[v]" -map 0:a -c:v libsvtav1 -crf 18
+    set -- "$@" -filter_complex "$graph" -map "[titled]" -map 0:a -c:v libsvtav1 -crf 18
 fi
 exec "$ffmpeg" -v error -y "$@" -c:a copy "$out"

@@ -5,10 +5,9 @@
 ; A, B and C; red 6764FF as a muted channel; sky F4A600 as the accent.
 ; The style's dark outline, softened by \blur, is the halo. The lip under the letters is not in this file:
 ; chocolate-chip-captions.sh adds it to every line.
-; The two titles are the app icon, which chocolate-chip-captions.sh overlays 118 x 96 at 498, 72, and "Player"
-; right of it in Avenir Next Condensed Demi Bold, its capitals 1.3 times as tall as the icon's "ZX" and centred
-; on it; the two together are centred in the frame. The line under them has its own MarginV, to stay clear of
-; the icon.
+; The two titles are the app icon, which chocolate-chip-captions.sh overlays 118 x 96 at 491, 72, and "Player"
+; right of it in the captions' own face, its capitals 1.3 times as tall as the icon's "ZX" and centred on it;
+; the two together are centred in the frame. The line under them has its own MarginV, to stay clear of the icon.
 ScriptType: v4.00+
 PlayResX: 1280
 PlayResY: 720
@@ -23,7 +22,7 @@ Style: Credit,Avenir Next Condensed,36,&H00FFFFFF,&H00FFFFFF,&H00170602,&H600000
 ; Viz mode captions (5.76-23.04) carry their own MarginV, so the text sits between the octave lines at y 83.3
 ; and 166.7, or, with the scopes side by side, between those at 108.7 and 165.3.
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.36,0:00:05.40,Cap,,0,0,0,,{\blur4\fad(200,200)}{\an7\pos(623,77)\fnAvenir Next Condensed Demi Bold\b0\fs92\fsp0}Player
+Dialogue: 0,0:00:00.36,0:00:05.40,Cap,,0,0,0,,{\blur4\fad(200,200)}{\an7\pos(617,77)\fs92\fsp0}Player
 Dialogue: 0,0:00:00.36,0:00:05.40,Cap,,0,0,187,,{\blur4\fad(200,200)}{\fs44}Listen to {\c&H0489FF&}AY / YM{\c&HFFFFFF&} chip music. {\c&H7DBC00&}See{\c&HFFFFFF&} what the chip plays.
 Dialogue: 0,0:00:00.36,0:00:05.40,Credit,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Music: Megus — Chocolate Chip (2026)
 Dialogue: 0,0:00:05.76,0:00:08.28,Cap,,0,0,95,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&HFF8EA5&}Viz mode{\c&HFFFFFF&}: the tune alone on the whole screen
@@ -42,6 +41,6 @@ Dialogue: 0,0:00:47.52,0:00:54.36,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94
 Dialogue: 0,0:00:54.72,0:00:57.96,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}…and out to the {\c&H0489FF&}whole tune
 Dialogue: 0,0:00:58.32,0:01:01.56,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\fs50}Plays {\c&H0489FF&}PSG, TAYM, PT3, Vortex Tracker{\c&HFFFFFF&} and more\N{\c&HFF8EA5&}Turbo Sound{\c&HFFFFFF&}: two or three chips as one tune
 Dialogue: 0,0:01:01.92,0:01:04.44,Cap,,0,0,0,,{\blur4\fad(200,200)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}{\c&H7DBC00&}Free{\c&HFFFFFF&} and open source\N{\fs44}macOS, with Windows and Linux previews
-Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,0,,{\blur4\fad(200,400)}{\an7\pos(623,77)\fnAvenir Next Condensed Demi Bold\b0\fs92\fsp0}Player
+Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,0,,{\blur4\fad(200,400)}{\an7\pos(617,77)\fs92\fsp0}Player
 Dialogue: 0,0:01:04.80,0:01:08.80,Cap,,0,0,186,,{\blur4\fad(200,400)}{\fs52}{\c&HF4A600&}pixelmatter.org/uZX
 Dialogue: 0,0:01:04.80,0:01:08.80,Credit,,0,0,0,,{\blur4\fad(200,400)\fscx94\fscy94\t(0,200,\fscx100\fscy100)}Music: Megus — Chocolate Chip (2026)

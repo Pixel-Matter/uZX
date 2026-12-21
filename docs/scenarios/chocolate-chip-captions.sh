@@ -72,8 +72,8 @@ EOF
 graph="$graph;
 color=black@0:s=3840x2160:r=60,format=gbrap,ass=$ass:alpha=1,unpremultiply=inplace=1,$yuv[captions];
 [$last][captions]overlay=shortest=1[t];
-[t][intro]overlay=1434:157:shortest=1:enable='between(t,0.36,5.4)'[t1];
-[t1][outro]overlay=1434:157:shortest=1:enable='between(t,64.8,68.8)'[titled]"
+[t][intro]overlay=1413:157:shortest=1:enable='between(t,0.36,5.4)'[t1];
+[t1][outro]overlay=1413:157:shortest=1:enable='between(t,64.8,68.8)'[titled]"
 if [ "$mode" = preview ]; then
     graph="$graph;[titled]scale=1280:720,fps=30[v]"
     set -- "$@" -filter_complex "$graph" -map "[v]" -map 0:a -c:v h264_videotoolbox -b:v 6M

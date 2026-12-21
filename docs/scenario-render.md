@@ -124,14 +124,15 @@ The renderer draws no text over the window. A scenario's captions are an ASS sub
 rendered video:
 
 ```sh
-ffmpeg -i chocolate-chip.mp4 -vf "ass=docs/scenarios/chocolate-chip.ass:fontsdir=resources/fonts" \
+ffmpeg -i chocolate-chip.mp4 -vf "ass=docs/scenarios/chocolate-chip.ass" \
     -c:v libsvtav1 -crf 18 -c:a copy chocolate-chip-captions.mp4
 ```
 
 The ffmpeg must have libass: `ffmpeg -filters` lists `ass`. Homebrew's `ffmpeg` 9 does not, `ffmpeg@6` does.
 The file's `PlayResX` and `PlayResY` are the scenario's window size, so sizes and margins are in the window's
-pixels at any `scale`, and `fontsdir` gives it the app's fonts. In Viz mode a caption's `MarginV` puts its box
-between two octave lines of the notes, not over one.
+pixels at any `scale`. The captions are set in Avenir Next Condensed, a macOS font, so burn them in on a Mac;
+for one of the app's fonts, add `:fontsdir=resources/fonts` to the filter. In Viz mode a caption's `MarginV`
+puts its text between two octave lines of the notes, not over one.
 
 The code: `Scenario::Scenario` and `Scenario::parse` in `src/formats/video/Scenario.h` read the JSON;
 `ScenarioScene` in `src/gui/video/ScenarioScene.h` plays it on the document; `BatchRender::runScenario` is the

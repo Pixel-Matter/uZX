@@ -33,7 +33,8 @@ jobs:
           path: build/site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    # A fork builds the site and checks it, but doesn't publish a copy of pixelmatter.org
+    if: github.event_name != 'pull_request' && github.repository == 'Pixel-Matter/uZX'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -105,15 +105,76 @@ All 16 shape values are shown with a tone and a different envelope pitch. Values
 
 ## Timer effects
 
-The clip draws each timer effect as a note at the pitch of what the timer writes, in the colour of what it drives: a channel's colour for its volume or pitch, the envelope's for its shape, or the channel's when one channel plays the envelope alone, and grey for the mixer and the noise period, which no channel owns. A timer that writes a channel's volume is as opaque as a tone at the loudest volume it writes, so a quiet effect is faint. A timer's note is a dim bar between two bright edges, where a tone's is solid; the denser the bar, the longer the pulse stays on in each cycle, and a tall note fills from its bottom as high as that share of the cycle, so a sweeping pulse width rises and falls like a meter. A short tick marks where a timer starts.
+A [TAYM file](user-guide.md#taym-files) can hold timer effects, which write chip registers many times within a frame. Each effect is drawn as a note at the pitch of what the timer writes.
 
-What else the timer writes is drawn on its note as on a frame's notes: the envelope's stripes, in the direction of its shape, where it restarts the envelope or puts a channel on it, and thin vertical lines where it changes a period: in the note's colour for a tone period, light grey for the noise period, the envelope's colour for the envelope's period. These are note decorations: zoomed out, as the envelope's stripes are, a timer's note is filled like a tone's (see **Note Decorations** under Viz mode).
+The color shows what the timer drives:
 
-A timer's note shares its lane with a tone or another timer at the same pitch, each taking part of its height. A timer whose writes do not repeat, such as a sample, or that writes one value over and over, is a thin bar along the bottom of the clip. A tone the tune's frames leave at volume 0 is drawn where a timer effect gives its channel a volume, and counts for the clip's tuning there.
+| Color | The timer drives |
+| --- | --- |
+| A channel's color | That channel's volume or pitch, or an envelope that only this channel plays |
+| The envelope's color | The envelope's shape |
+| Gray | The mixer or the noise period, which belong to no channel |
+
+A timer's note is a dim bar between two bright edges, where a tone's is solid. The denser the bar, the longer the pulse stays on in each cycle. A tall note is filled from the bottom to the height of that share, so a sweeping pulse width rises and falls like a meter. A short tick marks where a timer starts.
+
+A timer that writes a channel's volume is as opaque as a tone at the loudest volume it writes, so a quiet effect is faint.
+
+What else the timer writes is drawn on its note:
+
+- The envelope's stripes, in the direction of its shape, where the timer restarts the envelope or puts a channel on it.
+- Thin vertical lines where the timer changes a period: in the note's color for a tone period, light gray for the noise period, and the envelope's color for the envelope's period.
+
+These are note decorations. Zoomed out, they disappear as the envelope's stripes do, and the note is filled like a tone's.
+
+Some timers look different:
+
+- A timer's note shares its lane with a tone or another timer at the same pitch, and each takes part of its height.
+- A timer whose writes don't repeat, such as a sample, is a thin bar along the bottom of the clip. So is one that writes the same value over and over.
+- A tone that the tune's frames leave at volume 0 is drawn where a timer gives its channel a volume. It counts for the clip's tuning there.
 
 ## Note lanes and keys
 
-A track shows its PSG clips as notes or as the chip's registers: right-click a clip and choose **Notes** or **Registers**, and every PSG clip on the track follows. In the Notes view, the PSG clips of a track share one pitch axis: the row spans the pitches of all of them, so a note is at the same height in every clip. The lanes are those of the clips' tuning table when the clips have the same one, as clips imported together do, whatever their keys; when the tables differ, the lanes are the project's tuning at the clock of the track's AY chip. Each clip's frame hover and **Tuning and Key…** still show its own. The table's notes become piano-roll lanes, a row for each note, so each note sits inside its row. **View → Note Lanes**, or **Note Lanes** in the right-click menu of the clip or of the keys' column, chooses how the rows are shaded. **Piano Pattern**, the default, carries the keys across the clip: the rows of the black keys are dark, the others light. **Scale** shades them by the clip's key instead: the rows of the notes in the key are light, the others dark, a minor key's notes being those of its natural minor and any other scale's its own, five rows an octave for a pentatonic. Either way the row of the key's tonic is lighter than the rest, a line parts two neighbouring rows of the same shade, as between B and C and between E and F in the piano pattern, and a brighter line below each C marks the octaves, whatever the key. Each clip shades the rows for its own key, or the project key's when it has none, so clips in different keys on one track each show their own, and where the key changes along a track, the next clip shows it. **Grid Only** shades no row: a line parts every two neighbouring rows, and the octave lines stay. **Hidden** draws no lanes. The lanes run across the whole clip. The timeline grid runs under the notes and shows through the rows, and where its beat and bar lines cross a lane line the brighter line shows. In a row too short to shade every note, less than 3 pixels a semitone, only the octave lines are drawn; in a very short row, nothing. Notes are drawn where the chip plays them and never snapped to a lane, so drift, bends and portamento stay visible. Beside the row stand its keys, in a column at the start of the row, left of the timeline, a key beside each lane: the column takes none of the timeline, so it never covers a note, and it stays in place while the timeline scrolls. **View → Keys**, or a right-click on the column, chooses how they look. **Key Blocks**, the default, draws them as the edge of a piano roll: a block for each lane, white or black as the note's key on a piano, as wide as the column and as tall as its lane, with a line where two white blocks meet, between B and C and between E and F. When **Note Lanes** is **Scale** and every PSG clip on the track is in the same key, tonic and scale, its own or the project's for a clip without one, the blocks follow that key as the lanes do, as Ableton Live's piano ruler follows a clip's scale: the notes in the key are white blocks, the others black, and the key's tonic is named the boldest instead of C. When the clips' keys differ, the blocks stay a piano's. **Piano Keys** draws a piano keyboard: the black keys are shorter, and the white keys meet halfway along the black key between them. Either way the groups of two and three black keys show where C is, and the white keys are named, each at its right end, right of where a piano's black keys end, every C darker than the rest; the black keys have no names. The names say which note a key is, the same whatever key the clips beside them are in; a row too short to name every lane leaves the keys unnamed. Below 3 pixels a semitone, where the clips stop shading their rows, the keys are too short to tell apart: the column shows a line under each C instead, level with the clips' octave lines, with the C's name on it, and the names alone when the lanes are hidden; in a very short row it is empty. **Hidden** removes the column, and the timeline starts where the column did; **View → Keys** brings it back. The keys don't need the lanes: they stay when **Note Lanes** is **Hidden**. The column is as wide in every row and is there only while some track shows a PSG clip as notes; a row with no PSG clip, or one showing registers, leaves its part empty. **Note Lanes** and **Keys** apply to every track and are remembered across files.
+In the **Notes** view, the rows behind the notes are the notes of the tuning table, as in a piano roll. The keys at the left of the timeline name them. Notes are drawn where the chip plays them and never snapped to a row, so drift, bends and portamento stay visible.
+
+All the PSG clips of a track share one pitch axis, so a note is at the same height in every clip.
+
+### Note lanes
+
+**View → Note Lanes**, or a right-click on a clip or the keys, chooses the shading:
+
+| Choice | How it looks |
+| --- | --- |
+| **Piano Pattern**, the default | The rows of the black keys are dark, the others light |
+| **Scale** | The rows of the notes in the clip's key are light, the others dark |
+| **Grid Only** | No shading, with a line between every two rows |
+| **Hidden** | No rows and no lines |
+
+- With **Piano Pattern** and **Scale**, the row of the key's tonic is lighter than the rest, and a line parts two neighboring rows of the same shade.
+- A brighter line below each C marks the octaves, in every choice but **Hidden**.
+- With **Scale**, a minor key uses its natural minor. Any other scale uses its own notes: a pentatonic has five light rows an octave.
+- Each clip is shaded for its own key, or for the project's if it has none. Where the key changes along a track, the next clip shows it.
+- The timeline grid shows through the rows. Where its beat and bar lines cross a row's line, the brighter one shows.
+- In a track lower than 3 pixels a semitone, only the octave lines are drawn. In a very low one, nothing is.
+
+The rows follow the tuning table the clips have in common, whatever their keys. If the tables differ, the rows follow the project's tuning at the clock of the track's AY chip. The frame hover and **Tuning and Key…** still show each clip's own.
+
+### Keys
+
+**View → Keys**, or a right-click on the keys, chooses how they look:
+
+| Choice | How it looks |
+| --- | --- |
+| **Key Blocks**, the default | A block for each row, white or black, as wide as the column |
+| **Piano Keys** | A piano keyboard, with shorter black keys |
+| **Hidden** | No keys. The timeline starts where they were |
+
+- The white keys are named, and every C is darker than the rest. A track too low to name every row leaves the keys unnamed.
+- With **Scale** note lanes, **Key Blocks** follow the key: its notes are white and the others black, and the tonic's name is the boldest. This needs every PSG clip on the track to be in the same key and scale; otherwise the blocks stay a piano's.
+- Below 3 pixels a semitone, the column shows a line under each C, with its name, in place of the keys. If the note lanes are hidden, it shows only the names. In a very low track it is empty.
+- The keys stay when the note lanes are **Hidden**.
+- The column is there while any track shows a PSG clip as notes, and is as wide on every track. A track with no PSG clip, or one showing registers, leaves its part empty.
+
+**Note Lanes** and **Keys** apply to every track and are remembered for every file.
 
 ## Volume and display limits
 

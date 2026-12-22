@@ -1,6 +1,6 @@
 # Tuning systems
 
-Background on tuning for the AY chip, then how μZX models, detects and applies tunings. For the user-facing side see **μZX Tuning** in the [user guide](../user-guide.md) and [How μZX detects tempo, tuning and key](../detection.md#tuning-table-and-key); for the just-intonation argument in full, [Playing music on AY chip like on a digital flute](just-intonation-on-ay.md).
+Background on tuning for the AY chip, then how μZX models, detects and applies tunings. For the user-facing side see [Explore Tuning Tables](../user-guide.md#explore-tuning-tables) in the user guide and [How μZX detects tempo, tuning and key](../detection.md#tuning-table-and-key); for the just-intonation argument in full, [Playing music on AY chip like on a digital flute](just-intonation-on-ay.md).
 
 ## Background
 

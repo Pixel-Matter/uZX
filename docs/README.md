@@ -6,7 +6,7 @@
 | Users | [user-guide.md](user-guide.md) | Everything a user can see or do in the Player and its Tuning window, with all its shortcuts |
 | Users | [studio-guide.md](studio-guide.md) | μZX Studio, in development and not part of the Player 1.0 release: what it adds to the Player |
 | Users | [detection.md](detection.md) | How the tempo, tuning table and key of a tune are detected, the Tuning and Key window and the Tempo Inspector |
-| Users | [psg-visualization.md](psg-visualization.md) | How to read the notes view of a PSG clip, with generated reference sheets |
+| Users | [psg-visualization.md](psg-visualization.md) | How to read the notes view of a PSG clip, its note lanes, keys and timer effects, with generated reference sheets |
 | Planning | [ROADMAP.md](ROADMAP.md) | Open work by milestone, highest priority first |
 | Planning | [TODO.md](TODO.md) | Granular open tasks for Studio and the shared engine |
 | Planning | [refactoring.md](refactoring.md) | Code-review findings behind the TODO's refactoring list, and notes not promoted to findings |

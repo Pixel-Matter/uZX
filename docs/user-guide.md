@@ -2,74 +2,467 @@
 
 ![μZX Player: see what the chip plays](images/screenshots/cover.png)
 
-μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. This guide covers it in full, and the μZX Tuning window it opens.
+μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. This guide covers the Player and the Tuning Tables window it opens. To download and install the Player, see [Installation](installation.md).
 
-The screenshots show the macOS build using the [Guide demo project](../tests/fixtures/Guide%20demo.uzx), and two of the Player's demo tunes: Chocolate Chip by Megus, and Virtualism by nIkO and Pator.
+**μZX Studio**, an editor for writing AY music, is in development and not part of the Player 1.0 release. It has a [guide of its own](studio-guide.md).
 
-## Applications
+- [Quick Start](#quick-start)
+- [Concepts](#concepts)
+- [Play a Tune](#play-a-tune)
+- [See What the Chip Plays](#see-what-the-chip-plays)
+- [Change the Sound and Keep It](#change-the-sound-and-keep-it)
+- [Render a Video](#render-a-video)
+- [Explore Tuning Tables](#explore-tuning-tables)
+- [Window Reference](#window-reference)
+- [Keyboard and Mouse](#keyboard-and-mouse)
+- [File Formats](#file-formats)
+- [If Something Goes Wrong](#if-something-goes-wrong)
 
-| App | Description |
-|-----|-------------|
-| **μZX Player** | AY / YM chiptune player and visualizer for `.psg` files, [`.taym`](https://github.com/ruguevara/taym) files, tracker modules (`.pt3`, `.stc`, …) and `.uzx` files |
-| **μZX Tuning** | Tuning table (note table) viewer in equal temperament and just intonation; a window in the Player |
-| **μZX Studio** | Editor for writing AY music, with a timeline, instruments and automation. In development and not part of the Player 1.0 release: see the [Studio Guide](studio-guide.md) |
+## Conventions
 
-To download and install μZX Player, see [Installation](installation.md): system requirements, the first launch past Gatekeeper or SmartScreen, FFmpeg for video export, and updating.
+- Keys are named as on a Mac. On Windows and Linux, `Cmd` is `Ctrl` and `Option` is `Alt`.
+- **File → Open...** means the **Open...** item of the **File** menu.
+- On a Mac, `Ctrl`+click works as a right-click.
+- The screenshots show the macOS app with the [Guide demo project](../tests/fixtures/Guide%20demo.uzx) and two of the Player's demo tunes: Chocolate Chip by Megus, and Virtualism by nIkO and Pator.
 
-### Updating
-
-**Help → Check for Updates...** (on macOS, in the app menu under **About**) looks for a newer release of the app you are in and links to it; see [Updating](installation.md#updating).
-
-## μZX Player
+## Quick Start
 
 ![μZX Player](uzx-player.gif)
 
-### Quick Start
-
-1. Drop a `.psg` file, a `.taym` file or a tracker module onto the window, or open one with **File → Open** (`Cmd+O`).
-2. Press `Space` to play and pause.
-3. Press `F` for Viz mode, the tune alone on the whole screen; `Esc` leaves it.
+1. Drop a `.psg` file, a `.taym` file or a tracker module onto the window. The tune's notes appear on the timeline. If you have no file at hand, pick a tune under **File → Open Demo**.
+2. Press `Space`. The tune plays, and the view follows the playhead. Press `Space` again to pause.
+3. Press `F` for [Viz mode](#fill-the-screen-with-viz-mode), which shows the tune alone on the whole screen. Press `Esc` to leave it.
 
 ![Chocolate Chip playing in μZX Player](images/screenshots/player-window.png)
 
-Chocolate Chip playing: the notes on the timeline, coloured by channel, and at the right the chip with a scope for each channel.
+Chocolate Chip playing: the notes on the timeline are coloured by channel, and the chip at the end of the track has a scope for each channel.
 
-### Opening Files
+## Concepts
 
-Until a tune is open, the window says how to open one and the transport bar shows no tempo, groove or position, and while a file it can open is dragged over the window, an outline shows it will take the drop.
+The rest of this guide uses these terms.
 
-- **Drag and drop** a `.psg` file, a `.taym` file, a tracker module, an `.mtc` file or a `.uzx` file onto the window.
-- **File menu → Open** (`Cmd+O` / `Ctrl+O`).
-- **File menu → Open Demo** opens one of the tunes the Player comes with, listed under their format (**MTC**, **PSG**, **PT3**, **TAYM**), a Turbo Sound tune marked `(TS)` and one for three AY chips `(3xAY)`, by permission of their authors, who are credited in [CREDITS.md](../resources/demos/CREDITS.md). The Player writes it to a `Demos` folder next to its settings and opens it from there as any tune file, so opening it again brings back your changes (see [Saving](#saving)).
-- **Double-click** a file in Finder (macOS). μZX Player is the default app for `.psg`, `.taym` and `.mtc` files and tracker modules. `.uzx` files open in it when no other app claims them, such as μZX Studio, which opens them when it is installed. When another app already opens a file type, such as a zxtune player for modules, Finder may keep it; to pick the Player, use **Open With**, or **Get Info → Open with → Change All…** for every file of that type. Early Vortex Tracker's `.txt` modules are not registered.
-- On Windows and Linux the Player registers no file types: choose it in the file manager's **Open with**, which passes the file on the command line. While the Player runs, Windows opens the file in it; Linux opens a new Player window for it.
-- Pass one or more file paths as command-line arguments. A file that isn't there, or isn't one the Player opens, is named in a message; the rest open.
+**Chip.** The AY-3-8910 and the nearly identical YM2149 are the sound chips of the ZX Spectrum 128, Amstrad CPC, MSX and Atari ST. A program plays music by writing numbers into the chip's registers.
 
-Drop or open several `.psg` files at once, or select them in Finder and open them, to play them together, each on its own track with its own AY chip, as a Turbo Sound tune has one file per chip. The chips' sound adds up, so each starts lower, at **Volume** −6 dB for two chips and −9.5 dB for three, and together they are no louder than one chip alone (a tracker module of several chips does the same). They replace the open project, which is named after the start their names share: `song_1.psg` and `song_2.psg` open as `song`.
+**Channels A, B and C.** The chip has three channels, each with a square-wave **tone** and a volume. All three share one **noise** generator and one **envelope**, which moves the volume up and down by itself. An envelope that repeats fast enough is heard as a buzzing note of its own.
+
+**Clock.** The chip divides its clock to make each pitch, so the same register values sound higher on a faster clock. The ZX Spectrum 128 runs the chip at 1.7734 MHz, its clone the Pentagon at 1.75 MHz, the Atari ST at 2 MHz and the Amstrad CPC at 1 MHz.
+
+**Frame.** Most players update the registers at a steady rate, usually 50 times a second. Each update is a frame, and the rate is written in **fps**, frames per second.
+
+**PSG file.** A recording of the registers, frame by frame. It holds no notes, tempo or key. μZX works those out: see [How μZX detects tempo, tuning and key](detection.md).
+
+**Tracker module.** The tune as its author wrote it in a tracker, with patterns, rows and usually a title. μZX plays the module and keeps the result as frames, like a PSG file's.
+
+**Timer effect.** Register writes made many times within a frame, for sounds such as pulse-width modulation, sync-buzzer and samples. PSG files can't hold them; [TAYM files](#taym-files) can.
+
+**Turbo Sound.** Two AY chips playing one tune together. Some tunes use three chips.
+
+**Track and clip.** Each chip of a tune gets a track. The track holds a **clip** with the chip's frames, and ends in the emulated AY chip that plays them.
+
+**Project.** The tracks, clips and settings together. The Player keeps one for each tune you open, and you can save it as a `.uzx` file.
+
+**Tuning table.** The list of register values a tracker uses for its notes, also called a note table. Trackers have different tables, so the same note can differ slightly in pitch between them.
+
+**Tempo, frames per beat and groove.** A tracker row lasts a whole number of frames, so a beat does too. At 50 fps, a beat of 24 frames is 125 BPM. The **groove** says how the beat's frames are shared out: `6 6 6 6` is even, `7 5 7 5` swings.
+
+## Play a Tune
+
+### Open a Tune
+
+1. Choose **File → Open...** (`Cmd+O`) and pick a file. Its notes appear on the timeline, a track for each chip.
+2. Press `Space` to play.
+
+You can also open a tune in these ways:
+
+- Drop it onto the window. An outline shows that the window will take the file.
+- Pick it under **File → Open Recent**.
+- Double-click it in Finder.
+- Pick one of the tunes that come with the Player under **File → Open Demo**.
+- Give the Player one or more file paths on the command line. If a file is missing or can't be opened, a message names it, and the rest open.
+
+The Player opens `.psg` and `.taym` files, tracker modules, `.mtc` files and `.uzx` projects. [File Formats](#file-formats) lists them all.
+
+**Demo tunes.** The menu groups them by format: **MTC**, **PSG**, **PT3** and **TAYM**. `(TS)` marks a Turbo Sound tune and `(3xAY)` a tune for three chips. They are included by permission of their authors, credited in [CREDITS.md](../resources/demos/CREDITS.md). The Player copies a demo to a `Demos` folder next to its settings, so opening it again brings back your changes, as for any tune.
+
+**Opening from Finder.** The Player is the default app for `.psg`, `.taym` and `.mtc` files and tracker modules, except the `.txt` modules of early Vortex Tracker.
+
+- If another app already opens a file type, such as a zxtune player for modules, Finder may keep it. Use **Open With** to pick the Player once, or **Get Info → Open with → Change All…** to pick it for every file of that type.
+- `.uzx` files open in the Player when no other app claims them. If μZX Studio is installed, they open there.
+
+**Opening from the file manager on Windows and Linux.** The Player registers no file types there. Choose it in the file manager's **Open with**. If the Player is already running, Windows opens the file in it, and Linux opens a new Player window.
+
+### Play the Chips of a Turbo Sound Tune Together
+
+A Turbo Sound tune is often kept as one PSG file per chip, such as `song_1.psg` and `song_2.psg`. To play them together, open them all at once: select them in **File → Open...** or Finder, or drop them together.
+
+Each file gets its own track and AY chip. They replace the open project, and the new one takes the start their names share, here `song`.
+
+If you open only one file of a set, μZX asks whether to open the whole set or that file alone. It recognises a set when:
+
+- the names end in a chip number from 1 to 3, after `_`, `-`, `.` or a space (Vortex Tracker writes `song.1.psg`)
+- the files are in the same folder and have the same PSG header
+- they have the same number of frames, give or take one
+
+The sound of the chips adds up, so each starts quieter: at −6 dB for two chips and −9.5 dB for three. Together they are no louder than one chip alone. Tracker modules for several chips start the same way.
 
 ![A Turbo Sound tune with a track for each chip](images/screenshots/turbo-sound.png)
 
-Virtualism, a Turbo Sound tune: each of its two chips has its own track, with its notes, controls and scopes.
+Virtualism, a Turbo Sound tune. Each of its two chips has its own track, with its notes, controls and scopes.
 
-A PSG file plays at 50 frames a second, or at the rate its header gives when the file is version 10 or later. The project takes the frame rate of the file opened last. Most files don't say their rate, so a tune written for 100 or 200 Hz opens two or four times too slow: pick its rate under **fps** in the transport bar, or under **Frame Rate** in the clip's right-click menu. The clips play at the new rate. When they are the only clips in the project, the whole timeline scales: the clips start as many frames in, and the tempo scales with the rate, so a beat keeps its frames and the grid its groove, and a module's own row timing is kept: 41 BPM at 50 Hz becomes 164 BPM at 200 Hz. Past 300 BPM, the most the tempo goes to, a beat takes twice the frames. Otherwise the clips keep where they start and the tempo stays.
+### Fix a Tune That Plays Too Slowly
 
-**Tracker modules, TAYM files and MTC files** open like PSG files, each chip on its own track; what they bring that a PSG file lacks, such as a note table, the rows' tempo, a loop and, in a TAYM, timer effects, is under [Tracker Modules](#tracker-modules) and [TAYM Files](#taym-files).
+Most PSG files don't say what frame rate they were written for, so μZX plays them at 50 fps. A tune written for 100 or 200 Hz then plays two or four times too slowly. To set its rate:
 
-**Turbo Sound sets.** When a single `.psg` file's name ends in a chip number 1 to 3 after `_`, `-`, `.` or a space (`song_1.psg`, or `song.1.psg` as Vortex Tracker exports them), and files with the other numbers lie next to it with as many frames (give or take one, where the recording stopped mid-frame) and the same PSG header, μZX asks whether to open the whole set or only that file. This applies however a single file comes in: opening, dropping, and Finder / Explorer.
+1. In the transport bar, click the number beside **fps**.
+2. Pick the rate, such as **200 fps**. The tune plays at the new speed.
 
-### Saving
+The tune keeps its rate the next time you open it. To change one tune in a project that has several, right-click its clip and choose **Frame Rate**. The other chips of that tune follow.
 
-Changes save on their own: there is nothing to press before you open another file or quit, and the Player opens the last project again on the next launch. Each tune keeps its own changes, such as tempo, AY chip settings, stereo and mutes: opening a PSG file, TAYM file or tracker module again brings them back, and **File → Open Recent** lists the tunes. If the tune file has changed since, it is opened afresh. The Player keeps the changes of the last 100 tunes, in an `Edits` folder next to its settings.
+More about frame rates:
 
-A `.uzx` project you open takes your changes in the same way, written to the file when you open another one or quit. A project you only listen to stays as it is on disk, so a file someone shared with you is not rewritten by playing it.
+- A PSG file of version 10 or later can state its rate, and μZX uses it. The project takes the rate of the file opened last.
+- If the project holds only the clips whose rate you change, the tempo scales with the rate, and the grid still fits the rows. 41 BPM at 50 fps becomes 164 BPM at 200 fps.
+- The highest tempo is 300 BPM. Where scaling would pass it, a beat takes twice the frames instead.
+- If the project holds other clips too, the clips stay where they start, and the tempo doesn't change.
+- A clip whose rate differs from the project's shows a warning, such as `⚠ 50 @ 200 fps`.
 
-**File → Save** (`Cmd+S`) writes the changes at once. A tune you opened has no `.uzx` file yet, so Save asks where to put one, as **File → Save As** (`Cmd+Shift+S`) always does. **File → Reveal in Finder** (**Show in Explorer** on Windows, **Show in Folder** on Linux) shows the saved file; it stays off until the project has one.
+### Move Through a Tune
 
-### Project Info
+**Jump.** Click the ruler or the tracks to move the playhead there. It lands on the nearest grid line. Hold `Cmd` to land on the nearest frame, or turn off **View → Snap Playhead to Grid** to do so always. `Home` goes to the start of the tune and `End` to its end.
 
-**File → Project Info...** holds what the project says of itself: a field each for its title, author and year, the party, compo and place of its release, as on [zxart.ee](https://zxart.ee), its album, genre, tracker, platform and description, and under **Other** any pairs of your own, a `key=value` line each, such as `group=Skrju`. A key is lowercase letters, digits and `_`; μZX makes anything else you type into one, so `Ripped by` becomes `ripped_by`. **OK** saves them with the project, as one step you can undo.
+**Scrub.** Drag the playhead line to hear the tune frame by frame. Playback pauses, and the chips hold the frame under the playhead while you keep the button down: tones and noise go on sounding. An envelope or timer effect that starts in that frame starts once and runs on. When you let go, the chips fall silent and playback stays paused.
 
-A tune opened into a project with no clips, as every tune the Player opens is, fills in what it states and the project leaves empty: a tracker module's title, author and tracker, such as `ProTracker 3.5`, and its platform; a TAYM's title, author, tracker, system and comment. A file named as [zxart.ee](https://zxart.ee) names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out, such as the year, party and place of `nq - Frontiers (2016) (ZX Enhanced compo 2016, 2).pt3`. Underscores in the name count as spaces, a track number in front such as `04_` is skipped, a year before 1978 or after this one is taken as part of the title, and other bracketed words stay in the title, as in `Jam (main theme)`. **File → Render Video...** tags the video with them.
+**Step.** Press `Left` or `Right` to move to the previous or next grid line, or `Option+Left` or `Option+Right` to move by one frame. Hold the key to keep stepping.
+
+- While the tune is stopped, you hear the frame you land on for as long as you hold the key.
+- While it plays, a step only moves the playhead.
+- A step past the edge of the view turns the view by a page.
+
+**Type a position.** Click the position readout (**pos**) in the transport bar and type where to go: see [Position Formats](#position-formats).
+
+### Loop a Section
+
+The lower half of the ruler is the loop strip.
+
+1. Drag along the loop strip over the bars you want. A band shows the range, and looping turns on.
+2. Press `Space`. Each time playback reaches the end of the range, it goes back to the start of it.
+3. To stop looping, press `Cmd+L` or click the **Loop** button in the transport bar. The band dims, and the range stays for the next time.
+
+To change the range:
+
+- Drag one of its edges to move that edge.
+- Drag the band itself to move the whole range. Both of its ends must be in view.
+- Drag outside the band to set a new range.
+- Double-click the strip outside the band to loop what is in view.
+- Right-click the ruler and choose **Clear Loop** to put the range back over the whole tune and turn looping off.
+
+Edges snap to the grid, or to single frames while you hold `Cmd`.
+
+More about looping:
+
+- Playback starts from the playhead, wherever it is. From before the range it plays into the loop; from after the range it plays on to the end of the tune.
+- If the range covers the whole tune, or one of its ends is out of view, dragging or double-clicking on the band sets a new range too.
+- When you double-click, the new range runs between the grid lines in view, or up to the end of the project if that is in view. After `Shift+Z`, which fits the whole tune in the window, a double-click loops all of it.
+- A click on the strip moves the playhead, as elsewhere on the ruler. The playhead line can't be dragged from the strip, so you can still grab a loop edge under it.
+- Until you set a range, it covers the whole project and grows or shrinks with it. A [tracker module](#tracker-modules) or TAYM file can bring a loop of its own.
+- The range, and whether looping is on, are saved with the project.
+
+### Follow the Playhead
+
+During playback the view follows the playhead. To turn this off or on, click the **Follow** button in the transport bar or press `Cmd+Shift+F`. With it off, the view stays where you put it.
+
+Right-click the button to choose how the view follows:
+
+- **Follow by Scroll**, the default, keeps the playhead in the left third of the view and moves the tune under it.
+- **Follow by Page** keeps the view still until the playhead reaches its edge, then turns to the next page.
+
+If you scroll during playback, following is suspended and the button dims, so you can look elsewhere in the tune. The view follows again when you click the button, and also when playback starts, stops, loops back or jumps to where you click.
+
+Follow is saved with the project. The choice between scroll and page is remembered for every tune. [Viz mode](#fill-the-screen-with-viz-mode) and videos always scroll.
+
+## See What the Chip Plays
+
+### Read the Notes
+
+Each track shows its chip's notes on a timeline, coloured by channel. The legend at the top right of the tracks names the colours: channels **A**, **B** and **C**, the envelope **E** and noise **N**.
+
+[Reading PSG clips](psg-visualization.md) explains every mark, with pictures: hatching for the envelope, noise, shared pitches, and [timer effects](psg-visualization.md#timer-effects).
+
+To change what a track shows:
+
+- Right-click a clip and choose **Registers** to see the chip's registers, or **Notes** to go back. All the clips on that track change.
+- Choose a shading for the rows behind the notes under **View → Note Lanes**, or a look for the keys left of the timeline under **View → Keys**. See [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
+
+Notes are drawn at the pitch the chip plays, and are never moved to fit a lane. Bends and drift stay visible.
+
+A `⚠` in the top-left corner of a clip warns that its frame rate or chip clock differs from the one it plays at.
+
+### Inspect One Frame
+
+Rest the pointer on a clip for 2 seconds to see the frame under it as a table:
+
+- where it is: its `Time`, `Frame` and `Bar`
+- for each channel, the period, the frequency in Hz, the nearest note and how many cents off it is, the volume, and the tone, noise and envelope switches
+- the envelope and the noise
+- each timer running there: what started it, its pitch, note and duty, and a column for each of its steps, with the interval and the value written to each register
+
+What changed in this frame is bright, and the rest is dimmed. The table closes when you move the pointer. `Shift`, `Ctrl`, `Option` and `Cmd` don't close it, so you can take a screenshot of it.
+
+To see the values in hexadecimal, right-click the clip and turn on **Show Hex Values on Hover**.
+
+### Zoom In and Out
+
+Press `=` to zoom in around the playhead and `-` to zoom out. To zoom around the pointer, pinch, or turn the wheel with `Cmd` held. You can also drag the upper half of the ruler: up and down zooms, sideways scrolls.
+
+**View → Zoom** has set levels, also in the right-click menus of the ruler and clips:
+
+| Level | Key | What it shows |
+|-------|-----|---------------|
+| **Frames** | `Cmd+1` | Each frame 16 pixels wide |
+| **Groove Rows** | `Cmd+2` | An average row 32 pixels wide, so a frame has room for the envelope's hatching. Without a groove, a quarter beat |
+| **Beats** | `Cmd+3` | Each beat 16 pixels wide |
+| **Bars** | `Cmd+4` | Each bar 16 pixels wide |
+| **Zoom to Project** | `Shift+Z` | The whole tune |
+| **Previous Zoom** | `X` | The part of the tune, and the scale, you saw before |
+
+![A whole tune zoomed to fit the window](images/screenshots/whole-tune.png)
+
+The whole tune in view, zoomed to fit.
+
+- The levels use the tempo and meter at the playhead. If the playhead is out of view, choosing the level you are already at brings it back to the middle.
+- **Previous Zoom** doesn't move playback or undo edits. It goes back through the last 64 views of this session.
+- Each command or drag is one step back; so is one continuous wheel or pinch gesture, or a held key. Scrolling adds no steps.
+- Going back to a previous zoom during playback suspends **Follow**, as scrolling does.
+
+### Fill the Screen with Viz Mode
+
+Press `F`, or choose **View → Viz Mode**, to fill the screen with the tune alone. Each chip has a row with its notes and its A, B and C scopes. Press `F` or `Esc` to leave.
+
+![Viz mode with stacked scopes](images/screenshots/viz-mode.png)
+
+Viz mode, with the scopes stacked.
+
+Two keys arrange the rows:
+
+- `V` switches between **Notes and Scopes**, **Notes** alone and **Scopes** alone.
+- `S` switches the scopes between **Stacked**, in a column beside the notes, and **Side by Side**, in a band under them. It does nothing while the notes are shown alone.
+
+Drag the gap between the notes and the scopes to resize the scopes. For a moment after you enter Viz mode or press either key, the top of the screen shows the choices, with the current ones lit.
+
+**View → Viz Options** has the same choices and two more:
+
+- The colours: **Slate**, as in the picture, or **Classic Black and White**, with white scopes on black. The notes keep their channel colours.
+- **Note Decorations**: the noise band, envelope hatching, arrows, and marks for envelope restarts and timer effects. **Auto** draws them once a frame is 3 pixels wide, as the timeline does. **Always** draws them at any zoom.
+
+More about Viz mode:
+
+- `Space` still plays and pauses. The view follows the playhead even if **Follow** is off.
+- The transport, ruler, scrollbar and chip controls are hidden, and so are tracks without clips.
+- With the scopes alone, **Stacked** lists every channel down the screen, and **Side by Side** makes a grid with a row for each chip.
+- The rows behind the notes are never shaded. A line parts every two lanes, unless **View → Note Lanes** is **Hidden**.
+- Viz mode stays on when you open another file, until you leave it or quit. The options are remembered, and [videos](#render-a-video) use them too.
+
+### Find the Tuning and Key
+
+μZX works out which tuning table the tracker used and which key the tune is in. If no table fits, it fits a tuning to the notes. The result decides how the notes are named.
+
+To see it, right-click a clip and choose **Tuning and Key…**. The window ranks the tables, tunings and keys, and you can pick another of each. Your choice is kept with the clip, and **Use detected** removes it.
+
+![The Tuning and Key window](images/screenshots/tuning-and-key.png)
+
+**Tuning and Key** for Chocolate Chip: ProTracker's table #2, in F major. The tall peaks stand on the grid's lines, so the table fits.
+
+A warning such as `⚠ Pentagon @ ZX Spectrum +23¢` on a clip means the tune was written for one clock and plays at another. Here every note sounds 23 cents higher than its name. To make them agree, set the clock in the [AY chip](#ay-chip-and-level-meter), or change **Chip clock** in **Tuning and Key…**.
+
+See [How μZX detects tempo, tuning and key](detection.md#tuning-table-and-key) for how it decides and what the names mean.
+
+### Check the Tempo and Grid
+
+When you open a tune, μZX sets the tempo, groove and time signature so that the grid lines up with the tracker's rows. If the result looks wrong:
+
+1. Right-click a clip and choose **Tempo Inspector…**. It shows what was detected and the evidence for it.
+2. Turn on **Metronome** and press `Space`. If the clicks don't fall on the beat, pick another beat: click a bar, a line of the table or a peak in the repeat plot.
+3. Click **Set as project tempo**. The grid moves, and the tune plays as before.
+
+![The Tempo Inspector](images/screenshots/tempo-inspector.png)
+
+The Tempo Inspector on Chocolate Chip: a beat of 18 frames, in rows of 5 and 4 frames by turns.
+
+If you already know the tempo, type it in the [transport bar](#transport-bar) instead. [The Tempo Inspector](detection.md#the-tempo-inspector) explains each of its panels.
+
+## Change the Sound and Keep It
+
+Each track ends in its own AY chip. What you change there is kept for that tune.
+
+1. On the chip, click the stereo button, such as **ACB**, until it shows the layout you want: **ABC**, **ACB** or **BAC**. The middle letter is the channel in the centre.
+2. Turn **Width** to spread the channels, or down to 0 for mono.
+3. Click **A**, **B** or **C** to mute a channel. It turns red.
+4. Open another tune, then this one again. Your changes are back.
+
+`Cmd+Z` undoes a change, except soloing a channel.
+
+### Mute and Solo Channels
+
+Each of **A**, **B** and **C** is on, muted (red) or soloed (green).
+
+- Click a channel to mute it. Click a muted or soloed channel to turn it back on.
+- `Option`+click a channel to solo it, even a muted one. `Option`+click it again to end the solo.
+
+You can solo several channels, on any chips. While any channel is soloed, only soloed ones play.
+
+The small **T**, **N** and **E** buttons turn a channel's tone, noise and envelope on or off. Soloing doesn't change them.
+
+### Save Your Changes
+
+You don't have to save. The Player keeps your changes to each tune, such as its tempo, chip settings, stereo and mutes, and brings them back when you open the tune again. On the next launch it opens the last project.
+
+To put the project in a file of its own, for example to share it:
+
+1. Choose **File → Save As...** (`Cmd+Shift+S`), pick a place and save. The Player writes a `.uzx` project.
+2. Optional: choose **File → Reveal in Finder** to see the file. The item is **Show in Explorer** on Windows and **Show in Folder** on Linux.
+
+**File → Save** (`Cmd+S`) writes changes at once. For a tune with no `.uzx` file yet, it asks where to put one.
+
+More about saving:
+
+- The Player keeps the changes of the last 100 tunes, in an `Edits` folder next to its settings.
+- If the tune's own file has changed since, it opens afresh.
+- Changes to a `.uzx` project are written to it when you open another file or quit. A project you only listen to isn't rewritten.
+
+### Edit the Project Info
+
+**File → Project Info...** has the tune's title, author, year, album, genre, tracker, platform and description, and the party, compo and place of its release, as on [zxart.ee](https://zxart.ee). Click **OK** to keep your changes, which are one step to undo.
+
+**Other** takes pairs of your own, one `key=value` to a line, such as `group=Skrju`. Keys use lowercase letters, digits and `_`, and μZX changes anything else to fit: `Ripped by` becomes `ripped_by`.
+
+When you open a tune, μZX fills in what it can:
+
+- A tracker module gives its title, author, tracker (such as `ProTracker 3.5`) and platform.
+- A TAYM file gives its title, author, tracker, system and comment.
+- The file name fills what is still empty, if it follows zxart.ee's pattern, `Author - Title (Year) (Party, Place)`. An example is `nq - Frontiers (2016) (ZX Enhanced compo 2016, 2).pt3`.
+
+In file names, underscores count as spaces, and a track number in front, such as `04_`, is skipped. Other words in brackets stay in the title, as in `Jam (main theme)`. So does a year before 1978 or after the current one.
+
+[Videos](#render-a-video) are tagged with this information.
+
+## Render a Video
+
+μZX can save a tune as an MP4 video for YouTube and other sites. The video shows what [Viz mode](#fill-the-screen-with-viz-mode) shows. You need FFmpeg: see [Installing FFmpeg](installation.md#installing-ffmpeg-for-video-export).
+
+1. Choose **File → Render Video...**. The view behind the dialog shows your choices of what to draw.
+2. Choose a size, a zoom and what to show. The settings from last time are kept.
+3. Click **Render...**, then choose a name and place for the `.mp4` file. A progress bar shows how far it is; **Cancel** stops it.
+4. When it is done, μZX offers to show the file.
+
+The video runs from the start of the tune to 3 seconds after its end, and renders faster than real time. The master volume doesn't change its sound.
+
+| Setting | What it does |
+|---------|--------------|
+| **Show**, **Scopes**, **Colours**, **Decorations** | Viz mode's options, as in **View → Viz Options**. Changing them here changes Viz mode too |
+| **Zoom** | **As on screen**, or a level of **View → Zoom**, at the tempo and meter of the start of the tune |
+| **Loops** | How many more times the [loop range](#loop-a-section) plays before the tune goes on to its end. It is 0 each time the dialog opens |
+| **ffmpeg** | The FFmpeg to encode with. If μZX doesn't find it, click **Choose...** to point to it |
+| **Render** | The size the frames are drawn at, from 1280 × 720 to 3840 × 2160. Notes, scopes and labels are laid out as in a window that size |
+| **Output** | The size of the video: the drawn size times a whole number, up to 8K |
+| **Frame rate** | 60, 50, 48, 30, 25 or 24 fps. Notes scroll most smoothly at 60 on most screens |
+| **Video** | **H.264** plays everywhere. **HEVC (H.265)** and **AV1** make smaller files, for 4K and 8K. A codec your FFmpeg can't encode is greyed out |
+| **Quality** | **High**, **Very high** or **Near lossless** |
+| **Audio** | AAC 384 kbps, Opus 256 kbps or lossless ALAC, in 48 kHz stereo |
+| **Normalize audio** | Scales the whole sound so that its loudest peak is 1 dB below full scale. On by default |
+
+- **Large, sharp pixels.** With a smaller **Render** size and a larger **Output**, each drawn pixel becomes a square block. 1280 × 720 at ×3 makes a 4K video of a 720p view.
+- **Line widths.** Lines and scope traces are as thick for the height of the frame as in a window 960 pixels high, so they still show when the video is watched small. At 2560 × 1440, lines are 2 pixels wide and scope traces 3.
+- **Levels.** With **Normalize audio** on, a quiet tune comes up and a loud one comes down. The chips' **Volume** knobs then set only their balance. With it off, the sound is as the chips play it, and anything over full scale clips.
+- **Tags.** The title, author, year, album, genre and description from [Project Info](#edit-the-project-info) go into the MP4's own tags. The rest, such as the party, goes into its description, one `Label: value` to a line.
+
+### Rendering from the Command Line
+
+The Player can render files to WAV, video or both without opening a window, for example to render a whole folder from a script:
+
+```bash
+"/Applications/μZX Player.app/Contents/MacOS/μZX Player" --render-video --render-wav --loops 1 --turbo-sound --out ~/Renders ~/Tunes/*.pt3 ~/Tunes/Compo
+```
+
+Each argument that isn't an option is a tune, a `.uzx` project or a folder. From a folder, the tunes and projects directly in it are rendered. A tune renders as the Player last played it, with its stereo and mutes, unless its file has changed since.
+
+What to write, and where:
+
+| Option | What it does |
+|--------|--------------|
+| `--render-wav` | Writes `<name>.wav`: 24-bit, 48 kHz stereo, with the length and loudness the video would have |
+| `--render-video` | Writes `<name>.mp4` with the settings **Render Video** last used, apart from those you give as options |
+| `--out <folder>` | Puts the files in this folder, and makes it if needed. Without it, each goes beside its source. Files of the same name are replaced |
+| `--loops <n>` | Plays the loop range `n` more times, but only in tunes with looping on. The rest play once |
+| `--turbo-sound` | Mixes the chip files of a Turbo Sound tune into one file: `song_1.psg` and `song_2.psg` make `song.wav`. Without it, each renders on its own |
+
+How the video looks and sounds. These options stand in for the dialog's settings, and don't change what it remembers:
+
+| Option | Values |
+|--------|--------|
+| `--show` | `notes-and-scopes`, `notes`, `scopes` |
+| `--scopes` | `stacked`, `side-by-side` |
+| `--scopes-size <percent>` | The scopes' share of the frame, from 15 to 70: of its width when stacked, of the row's height when side by side. Decimals work, such as `18.75` |
+| `--colours` | `slate`, `classic` |
+| `--decorations` | `auto`, `always` |
+| `--zoom` | `screen`, `frames`, `rows`, `beats`, `bars` |
+| `--zoom-in <n>`, `--zoom-out <n>` | Zooms `n` steps further from there, as `=` and `-` do. Each step halves or doubles the time a pixel shows |
+| `--render` | `720`, `1080`, `1440`, `2160` |
+| `--output <height>` | A whole multiple of the render height, up to `4320` |
+| `--fps` | `60`, `50`, `48`, `30`, `25`, `24` |
+| `--codec` | `h264`, `hevc`, `av1` |
+| `--quality` | `high`, `very-high`, `near-lossless` |
+| `--audio` | `aac`, `opus`, `alac` |
+| `--normalize` | `on`, `off`, for the WAV as well |
+| `--ffmpeg <path>` | The FFmpeg to encode with |
+
+- For tunes you have never opened in the Player, give a `--zoom`. At **As on screen**, such a tune fits whole in one frame.
+- `--zoom rows --zoom-out 1` is `Cmd+2` and then `-`: a row is 16 pixels wide.
+- `--render 1440 --output 4320` makes an 8K video. A new `--render` alone keeps the output size, or the nearest whole multiple to it.
+
+The Player prints each file and its progress. It can run beside an open Player. The exit code is 0 when every render was written, 1 when any failed, and 2 for an unknown option, a wrong value or no files.
+
+On Windows, run it with `start /wait`. It prints nothing there, so check the exit code.
+
+## Explore Tuning Tables
+
+**Settings → Tuning Tables...** (`Cmd+Shift+T`) opens a window that shows AY note tables, plays their notes and exports them. It doesn't change the tune you have open.
+
+<!-- guide-figure:tuning-layout -->
+![Tuning tables, controls, and note grid](images/user-guide/tuning-layout.png)
+
+Choose a table on the left; pitch and preview controls sit above the note grid, with CSV export below.
+<!-- /guide-figure:tuning-layout -->
+
+### Hear and Export a Table
+
+1. Under **Tuning Tables**, click a table. The grid shows its period for each note, with notes across and octaves down.
+2. Click a cell to hear the note, or an octave's number to hear the scale in that octave.
+3. Click **Export to CSV** to save the table for a spreadsheet or your own code.
+
+Playing another note replaces the one that sounds. Changing the tuning stops it.
+
+### Read the Grid
+
+- The rows at the top name each note three ways: in cents, as a degree of the scale, and by name. Notes outside the chosen scale are dimmed, and a line marks the root.
+- A number left of the cell's centre is flat, and one to the right is sharp. Over 5 cents off, a flat note's number turns red and a sharp one's turns blue.
+- While **Envelope** is off, a green square marks a tone period that keeps in step with the envelope. For a triangle these are the multiples of 32, and for a sawtooth the multiples of 16.
+- Rest the pointer on a cell for its MIDI number, tracker note, period, frequency and error in cents.
+
+### Tuning Controls
+
+| Control | What it sets |
+|---------|--------------|
+| **Reference tuning system** | The ideal pitches the table is compared with: equal temperament, or a just or Pythagorean tuning |
+| **Scale** | The root note, and the scale whose notes are lit |
+| **Chip clock** | The AY clock, from a list of machines. Choose **Custom** to type your own |
+| **Concert A frequency** | The pitch of A4, 440 Hz by default. Drag the slider or type a number; double-click the slider to go back to 440 Hz |
+| **Tone** | Plays the note's tone |
+| **Chords** | Plays a chord of the scale on the note you click |
+| **Envelope** | Plays the envelope at the note's pitch, as a **Triangle** or **Sawtooth**. The grid then shows envelope periods |
+
+With **Tone** and **Envelope** both on, the last box sets the interval between them, from **0 Unison** to an octave up or down. A triangle's period at a note is half a sawtooth's.
+
+## Window Reference
 
 ### Transport Bar
 
@@ -79,138 +472,40 @@ A tune opened into a project with no clips, as every tune the Player opens is, f
 The transport sits above the timeline; each track ends in its AY chip and level meter.
 <!-- /guide-figure:player-overview -->
 
-Rest the pointer on a readout or its unit to see what it is and how to change it.
+Rest the pointer on a readout or its unit to see what it is and how to change it. Until a tune is open, the bar shows no tempo, groove or position.
 
-| Control | Description |
-|---------|-------------|
-| Rewind | Jump to the beginning |
-| Play/Pause | Start or pause playback; lit while playing |
-| Loop | Loop playback on or off, lit while on: playback repeats the loop range on the ruler (see **Loop range** under [Timeline](#timeline)) |
-| Follow | The view follows the playhead during playback while lit, by scroll (an arrow) or by page (an arrow to a bar); dim while scrolling by hand has suspended it, and a click follows again. Right-click to choose by page or by scroll (see [Timeline](#timeline)) |
-| Position readout (pos) | Current time in the ruler's timecode format: Bars.Beats.Frames (`1.2.05`), Minutes:Seconds:Frames (`01:05:12`; frames take three digits at 200 fps, `01:05:024`), or Frames (`3262`). Click and type a position to seek there. You can leave parts off: in Bars.Beats.Frames `5` is bar 5; in Minutes:Seconds:Frames `5:20` is 5 seconds 20 frames and `1.5` is 1.5 seconds |
-| Tempo (bpm) | Tempo in BPM. Click and type another; it snaps to the nearest tempo at which a beat lasts a whole number of frames. Importing a PSG into an empty project sets it, together with the frames-per-beat grid: see [Tempo, groove and meter](detection.md#tempo-groove-and-meter) |
-| Frames per beat (fpb) | How many frames a beat lasts at the project's frame rate. Click and type a number from 4 to 150: the tempo becomes the one at which a beat lasts that many frames, and the groove the default for them (see Groove). The PSG clips keep playing at the same times; only the grid moves |
-| Groove | Frame counts of the grid groups within one beat, such as 6 6 6 6, or 7 6 7 6 for a swing; a single number, the frames per beat, when the beat has no groups. Without a groove of its own, the beat is split into 4, 2, 3, 5 or 7 equal groups of at least 2 frames, the first that fits, such as 5 5 5 5 5 at 25 fpb; a prime, such as 23, stays whole. Click and type your own. Importing a PSG into an empty project sets it from the detected rows, grouped four to a beat (three or five where the beat divides that way) |
-| Time signature (sig) | Click and type a new one, such as 3/4 or 6/8; a bare number keeps the denominator. PSG clips keep playing at the same times. Importing a PSG into an empty project sets 3/4 when its drum and bass patterns clearly repeat every three beats, 4/4 when they clearly repeat every four, and otherwise leaves it as is |
-| Frame rate (fps) | Frames a second of the project's timecode and grid. Click it to pick another rate: the PSG clips that played at the old one play at the new one (see [Opening Files](#opening-files)), and clips at their own rate keep it. A clip's own rate is under **Frame Rate** in its right-click menu, which changes all the clips of its tune; a clip at another rate than the project's shows a warning such as `⚠ 50 @ 200 fps` |
-| Master volume knob | Output volume in dB, from silence to +6 dB; rest the pointer on it or drag it to see the value. 0 dB, the tune as it is, sits about three quarters of the way round: double-click the knob to return to it. Each app remembers the volume across files and launches |
-| Level meter | Stereo output level in dBFS, after the master volume, from −54 to +6 dB, 3 dB an LED. Green up to −6 dB, yellow for the last 6 dB below 0, and red only above 0 dB, where the output clips and the sound distorts. A peak shows at once and falls back at 48 dB a second. Once a channel has clipped, its last LED stays red: turn the master volume or the chips down, and click the meter to clear it |
-| CPU meter | Left of the master volume knob. DSP: how much of each audio buffer's time the sound engine needs; near full, the sound can crackle. GUI: how busy the app's main thread is, which draws the window; near full, the timeline and scopes can stutter |
+| Control | What it does |
+|---------|--------------|
+| **bpm** | The tempo. Click and type another; it snaps to the nearest one where a beat lasts a whole number of frames |
+| **fps** | Frames per second: 24, 25, 30, 48, 50, 60, 100 or 200. Click to pick; see [Fix a Tune That Plays Too Slowly](#fix-a-tune-that-plays-too-slowly) |
+| **fpb** | Frames per beat, from 4 to 150. Click and type another; the tempo follows, and the groove goes back to its default |
+| **groove** | The frames in each group of a beat, such as `6 6 6 6`. Click and type your own |
+| **sig** | The time signature. Click and type another, such as `3/4`; a number alone keeps the denominator |
+| Rewind | Goes to the start of the tune |
+| Play/Pause | Starts and pauses playback. Lit while playing |
+| Loop | Turns looping on and off. Lit while on; see [Loop a Section](#loop-a-section) |
+| Follow | Makes the view follow the playhead. Lit while on, dim while suspended; see [Follow the Playhead](#follow-the-playhead) |
+| **pos** | The position of the playhead. Click and type another; see [Position Formats](#position-formats) |
+| **DSP** | How much of its time the sound engine is using. Near full, the sound can crackle |
+| **GUI** | How busy the app is drawing the window. Near full, the timeline and scopes can stutter |
+| Master volume | The output volume, up to +6 dB. Double-click it for 0 dB, the tune as it is. The Player remembers it for every tune |
+| Level meter | The level of the output; see [Read the Level Meters](#read-the-level-meters) |
 
-For keys, see [Keyboard and Mouse](#keyboard-and-mouse).
+Changing the tempo, frames per beat, groove or time signature moves only the grid. The tune plays as before.
 
-### Timeline
+**Default groove.** Unless you type a groove, a beat is split into 4, 2, 3, 5 or 7 equal groups: the first that fits, with at least 2 frames in a group. A beat of 25 frames becomes `5 5 5 5 5`. A prime number of frames, such as 23, stays whole.
 
-The timeline shows the loaded file as a clip on a track. Click anywhere on the ruler or timeline to seek to that position, or drag the playhead line to scrub. The playhead lands on the nearest grid line while **View → Snap Playhead to Grid** is on, and on the nearest frame while it is off or while you hold `Cmd`.
+### Position Formats
 
-**Scrubbing.** Press on the playhead line and playback pauses; while you hold the button, the chips sound the frame under the playhead and hold it, as a chip does when nothing writes to it: tones and noise go on, an envelope or a timer effect that starts in that frame starts once and runs on. Drag, and the sound follows the playhead from frame to frame; let go, and the chips fall silent, with playback still paused. A click on the ruler or the tracks only moves the playhead.
+Choose what the ruler and the position show under **View → Timecode Format**. When you type a position, you can leave parts of it out.
 
-**Stepping.** `Left` and `Right` move the playhead to the previous or next grid line, `Option+Left` and `Option+Right` by one frame. Stopped, a step sounds the frame it lands on, as scrubbing does, while you hold the key; holding it steps on and on, and a step past the edge of the view turns it a whole page, as **Follow by Page** does. During playback a step only moves the playhead, and the view follows it as Follow says.
-
-Clips in the Player have no header: the notes take the whole track. A clip's warnings, such as an fps or chip clock that differs from the project's, sit over the top-left corner of its notes. The legend of the colours (channels A, B and C, the envelope E and noise N) appears once, at the top right of the tracks. For a Turbo Sound tune the tuning table and key, which name the notes, are detected from all its chips together, since each chip plays only part of the music, so the tune gets one key.
-
-**Loop range.** The lower half of the ruler is the loop strip. It shows the loop range as a band with a triangle at each end, lit while looping is on (the Loop button in the transport bar, `Cmd+L`, or **Loop** in the Transport menu) and dim while it is off; with looping on, playback goes back to the start of the range each time it reaches its end. A line runs down the tracks from each end of the range, in the loop's colour while looping is on and grey while it is off. It starts where the playhead is: from before the range it plays into it, and from after the range it plays on to the end of the tune, as it does from a click there during playback. Drag on the strip to set a new range, which also turns looping on: outside the range, or anywhere on it while one of its ends is out of view or while it is the whole project. Drag an edge to move it, or, with both ends in view, drag the range to move it whole; edges snap to the grid, or to single frames while you hold `Cmd`. Double-click the strip, anywhere a drag would set a new range, to loop what is in view: the range runs between the grid lines in view, or up to the project's end when that is in view, and looping turns on. Zoomed to fit the project (`Shift+Z`), that loops all of it again. **Clear Loop** in the ruler's right-click menu puts the range back over the whole project and turns looping off. A click on the strip moves the playhead, as anywhere on the ruler; the playhead line itself can't be grabbed on the strip, so a loop edge under it can. The range covers the whole project, and follows its end as clips change, until you set another one; a tracker module that loops back past its start sets it from its loop to its end. The range and whether looping is on are saved with the project.
-
-Scroll with the scrollbar under the tracks, the wheel, or by dragging the upper half of the ruler; zoom with the wheel, the ruler, or `=` and `-` (see [Keyboard and Mouse](#keyboard-and-mouse)). During playback the view follows the playhead, while **Follow** is on: the Follow button in the transport bar, lit while on, **Follow** in the Transport menu or the ruler's right-click menu, or `Cmd+Shift+F`. It is on by default and saved with the project; off, the view stays where you put it while the tune plays. **Follow by Scroll**, the default, keeps the playhead in the left third of the view and moves the tune under it; **Follow by Page** leaves the view still until the playhead reaches its edge, then turns to the next screen. Pick one in the Transport menu, the ruler's right-click menu, or with a right-click on the button, whose arrow runs into a bar by page. Each app remembers the choice; Viz mode and Render Video always scroll. Scrolling the view yourself during playback, with the wheel or the scrollbar, or by dragging the ruler or the tracks with the middle button, suspends following and dims the button: the view stays where you scrolled it until playback starts, stops, jumps to where you click or loops back, or you click the button. While you drag the playhead the view stays still.
-
-**View → Zoom**, or **Zoom** in the ruler or PSG clip context menu, offers **Frames**, **Groove Rows**, **Beats** and **Bars**, plus fit, previous zoom and zoom in/out. The four levels give one frame, a beat or a bar 16 pixels, and an average groove row 32, so its frames are wide enough for the note decorations, using the tempo and meter at the playhead. Without a subdivision pattern, Groove Rows uses a quarter beat. A level the view is already at changes nothing while the playhead is in view; with the playhead out of view, it brings the playhead back to the middle. The scale is the same in musical, seconds and frames timecode formats; the visible grid and snap spacing can differ.
-
-![A whole tune zoomed to fit the window](images/screenshots/whole-tune.png)
-
-The whole tune in view, zoomed to fit.
-
-**Previous Zoom** restores the previous horizontal position and scale without moving playback or undoing edits. Each zoom command or drag is one step; a continuous wheel or pinch gesture, or a held `=` or `-`, is one step. Scrolling and automatic playback following do not add steps. During playback, returning to a previous zoom suspends following, as scrolling does. History holds the last 64 views for the session and is not saved with the project.
-
-### PSG Clips
-
-A PSG clip shows what the chip plays as notes or as its registers. See [Reading PSG clips](psg-visualization.md) for an illustrated reference to tone, envelope, noise, channel ownership, and matching pitches.
-
-**Tuning table and key.** μZX detects which tuning table the tracker used, or fits a tuning to the tune, and the key the tune is in; a `⚠` on the clip means its chip runs at another clock than the tuning's. See [Tuning table and key](detection.md#tuning-table-and-key).
-
-**Notes and registers.** Right-click a clip and choose **Notes** or **Registers**; every PSG clip on the track follows. **View → Note Lanes** and **View → Keys** choose how the rows and the keys beside them look: see [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
-
-Right-click a clip and choose **Tuning and Key…** to see what was detected and to pick another tuning, clock, key or scale: see [The Tuning and Key window](detection.md#the-tuning-and-key-window).
-
-Right-click a clip and choose **Tempo Inspector…** to see why the tempo came out as it did, and to set another: see [The Tempo Inspector](detection.md#the-tempo-inspector).
-
-### Viz Mode
-
-**View → Viz Mode** (`F`), available once a tune is open, fills the screen with the tune alone: each track's notes, and at the right of each row its chip's A, B and C scopes. The notes sit on the scopes' dark background, so each row reads as one screen; drag the gap between the notes and the scopes to make the scopes wider or narrower. The transport, ruler, scrollbar and chip controls are hidden, and so are tracks without clips. `Space` still plays and pauses, and the view follows the playhead, even with **Follow** off. `F` again or `Esc` leaves Viz mode. It stays on for the next file you open, until you leave it or quit.
-
-![Viz mode with stacked scopes](images/screenshots/viz-mode.png)
-
-Viz mode, with the scopes stacked.
-
-Each chip has a row of its own, in track order, and two keys arrange the rows:
-
-- `V` switches what each row shows: **Notes and Scopes**, then **Notes** alone across the whole row, then **Scopes** alone across the whole row.
-- `S` switches how a chip's A, B and C scopes are tiled: **Stacked**, A over B over C, in a column at the right of the notes; or **Side by Side**, A | B | C, in a band under the notes, whose gap above you drag to make the band taller or shorter. With the scopes alone, Stacked lists every channel down the screen and Side by Side makes a grid, a chip per row. `S` does nothing while the notes are shown alone.
-
-For a moment after you enter Viz mode or press either key, the top of the screen shows both choices, each with the current one lit, and the key to leave. **View → Viz Options** picks a layout and a tiling directly, and a colour scheme: **Slate**, as above, or **Classic Black and White**, black throughout with white scopes and thin grey lines between them; the notes keep their A, B and C colours. **Note Decorations**, the noise band, the envelope's stripes on its notes and a tick where a frame restarts it, by writing its shape, the same one too, the markers of an envelope too low or a tone too high to show as a note, and a timer effect's edges, pulse fill and start tick, are drawn **Auto**, as on the timeline, once a frame is 3 pixels wide, or **Always**, at any zoom. μZX remembers these options, and **File → Render Video...** draws them too. In Viz mode the note lanes are a line between every two lanes, as **Grid Only** draws them, whether **View → Note Lanes** is **Piano Pattern**, **Scale** or **Grid Only**; **Hidden** hides them. The scopes' traces are a little bolder than in the chip's device.
-
-### Rendering a Video
-
-**File → Render Video...** renders the tune as a video, for YouTube and the like. Each frame shows what Viz mode shows, each track's notes and its chip's A, B and C scopes or what **View → Viz Options** chooses, and the view follows the playhead from the start of the tune to 3 seconds after its end. **Loops** in the dialog plays the loop range on the ruler that many more times: up to the end of the loop, the loop again, then on to the end of the tune and the 3 seconds; it is 0, no repeats, each time the dialog opens. The render runs faster than real time, with a progress bar and **Cancel**; when it is done, μZX offers to show the file. The sound is the tune without the master volume: that knob doesn't change it.
-
-- **Show**, **Scopes**, **Colours** and **Decorations** are Viz mode's options, as in **View → Viz Options**: notes and scopes, notes or scopes; the scopes stacked or side by side; Slate or Classic Black and White; the notes' decorations Auto, once a frame is 3 pixels wide, or Always, which keeps them in a video zoomed out to beats or bars. Changing them here changes Viz mode too; in the Player, the view behind the dialog shows each choice.
-- **Zoom** is the timeline zoom of the video: **As on screen**, the zoom of the view you see, or **Frames**, **Groove Rows**, **Beats** or **Bars**, the **View → Zoom** levels, which give one frame, beat or bar 16 pixels of the **Render** size, and a row 32, using the tempo and meter at the start of the tune.
-- **ffmpeg** encodes the video. μZX finds it on the `PATH` and in the usual install folders; if it isn't found, install it as in [Installing FFmpeg](installation.md#installing-ffmpeg-for-video-export), or click **Choose...** to point to it.
-- **Render** is the size the frames are drawn at, from 1280 × 720 to 3840 × 2160: the notes, scopes and labels are laid out as in a window that size. The lines, the grid, the lines between lanes and keys, the playhead, the scopes' traces and the rules between them, are as thick for the frame's height as in a window 960 pixels high, so they still show when the video is watched smaller: at 2560 × 1440 the lines are 2 pixels and the scope traces 3. **Output** scales the frames up by a whole number, up to 8K, each drawn pixel becoming a sharp square block: 1280 × 720 at ×3 makes a 4K video of a 720p view.
-- **Frame rate**: 60, 50, 48, 30, 25 or 24 fps. At 60 the notes scroll most smoothly on most screens.
-- **Video**: H.264 plays everywhere; HEVC (H.265) and AV1 make smaller files, for 4K and 8K. **Quality** is High, Very high or Near lossless. A codec your ffmpeg can't encode is greyed out.
-- **Audio**: AAC 384 kbps, Opus 256 kbps or ALAC (lossless), 48 kHz stereo. **Normalize audio**, on unless you turn it off, scales the whole sound so its loudest peak is 1 dB below full scale: a tune that would clip comes down, a quiet one comes up, and the chips' **Volume** knobs then set only their balance. Off, the sound is as the chips play it, and anything over full scale clips.
-- **Render...** asks where to save the `.mp4` file.
-
-μZX remembers these settings, and the folder, for the next render.
-
-The video is tagged with the project's info (see [Project Info](#project-info)): the title, author, year, album, genre and description go in the MP4's own tags, and the rest, such as the party and place, in its description tag, a `Label: value` line each.
-
-### Rendering from the Command Line
-
-The Player renders files to WAV, video or both without opening a window, to batch-render a folder from a script:
-
-```bash
-"/Applications/μZX Player.app/Contents/MacOS/μZX Player" --render-video --render-wav --loops 1 --turbo-sound --out ~/Renders ~/Tunes/*.pt3 ~/Tunes/Compo
-```
-
-- `--render-wav` writes `<name>.wav`, the sound of the video on its own: 24-bit 48 kHz stereo, from the start of the tune to 3 seconds after its end, normalized as **Normalize audio** in Render Video says.
-- `--render-video` writes `<name>.mp4` with the settings Render Video last used: the size, frame rate, codecs, zoom and **Normalize audio**, and **View → Viz Options**, but for those its options give. None of them is saved, and the dialog keeps its own.
-- Render Video's options, each taking one of the dialog's choices:
-  - `--show notes-and-scopes`, `notes` or `scopes`; `--scopes stacked` or `side-by-side`; `--colours slate` or `classic`; `--decorations auto` or `always`: **Show**, **Scopes**, **Colours** and **Decorations**.
-  - `--scopes-size <percent>`, a decimal if need be, `18.75` for 3/16: the scopes' share of the frame, as dragging the gap before them sets it in Viz mode: stacked, the column's width in percent of the frame's; side by side, the band's height in percent of the row's, from 15 to 70.
-  - `--render 720`, `1080`, `1440` or `2160`: **Render**, the height the frames are drawn at; `--output <height>`: **Output**, a whole multiple of it up to 4320, so `--render 1440 --output 4320` makes an 8K video. A new render size alone keeps the output's size, or the nearest whole multiple to it, as the dialog does.
-  - `--fps 60`, `50`, `48`, `30`, `25` or `24`; `--codec h264`, `hevc` or `av1`; `--quality high`, `very-high` or `near-lossless`; `--audio aac`, `opus` or `alac`; `--normalize on` or `off`.
-  - `--ffmpeg <path>`: the ffmpeg to encode with, in place of the one found or chosen in the dialog.
-- `--zoom frames`, `rows`, `beats` or `bars` renders the video at that **View → Zoom** level, and `--zoom screen` as on screen, in place of **Zoom** in Render Video; a tune never opened in the Player, at **As on screen**, would fit whole in one frame. `--zoom-in <n>` or `--zoom-out <n>` then zooms in or out n steps, as `=` and `-` do, each halving or doubling the time a pixel shows: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`, a row 16 pixels wide.
-- `--loops <n>` plays the loop range on the ruler n more times, as **Loops** in Render Video does, in both the WAV and the video, but only for a project or tune with looping on: the rest play once, so a folder of tunes can be rendered in one go. Without it, nothing loops.
-- `--turbo-sound` renders the chip files of a Turbo Sound tune together, as the Player opens them, mixed into one stereo file named for the set: `song_1.psg` and `song_2.psg` make `song.wav`. Without it, each chip file renders on its own.
-- `--out <folder>` puts the files there, making it if needed; without it, each goes beside its source. An existing file of the same name is replaced.
-- Each other argument is a tune, a `.uzx` project, or a folder, whose tunes and projects are rendered, not those in folders inside it. A tune renders as the Player last played it, with its stereo and mutes, if it hasn't changed since.
-
-It prints each file and its progress, and exits with 0 when every render was written, 1 when any failed, and 2 for an unknown option, a value an option doesn't take, or no files. It runs beside an open Player. On Windows, run it with `start /wait`; it prints nothing there, but the exit code tells.
+| Format | Example | Shorter forms |
+|--------|---------|---------------|
+| **Bars.Beats.Frames** | `1.2.05` | `5` is bar 5 |
+| **Minutes:Seconds:Frames** | `01:05:12`, or `01:05:024` at 200 fps | `5:20` is 5 seconds and 20 frames; `1.5` is 1.5 seconds |
+| **Frames** | `3262` | |
 
 ### AY Chip and Level Meter
-
-Each track ends on the right in its own AY chip and level meter, so a Turbo Sound tune shows one chip per track. Drag the gap to the left of the chips to make them wider, for wider scopes, or back down to their narrowest. Here you can adjust:
-
-- **Chip clock frequency**: affects pitch of the whole output
-- **Volume**: the chip's output volume in dB. At 0 dB, where a chip starts, its loudest peaks stay just under full scale; the knob goes from silence to +6 dB, which clips unless the tune is quiet. Double-click it, or any knob, to return to the default
-- **Stereo mode**: mono, ABC, ACB, or custom channel panning. The Player remembers the layout and width last chosen and gives them to every PSG file it opens next; a saved `.uzx` file keeps its own
-- Channel-level output settings: T, N and E turn a channel's tone, noise and envelope on or off. Each of A, B and C is on, muted (red) or soloed (emerald): a click mutes a channel that is on and turns a muted or soloed one back on; `Option`+click (`Alt`+click on Windows and Linux) solos it, a muted one too, or unsolos it. Several channels can be soloed, on any chips: while any is, only the soloed channels play. Soloing doesn't change the other buttons, and it isn't a step in Undo
-
-The level meter to the right of the chip shows the track's level on the same scale and in the same colours as the transport's (see [Transport Bar](#transport-bar)): red is a level over 0 dB. A track over 0 dB does no harm by itself: the output clips only when the transport's meter, the sum of all tracks after the master volume, goes over 0 dB.
-
-The A, B and C scopes show each channel as the chip outputs it, before the stereo mix and the volume. Each scope centres its channel on half the level the channel's volume reaches, or half the full scale while the envelope drives it, so the waveform holds still as it plays; at Gain 1 a channel at volume 15 fills the scope's height, and a silent one is a line across the middle. When playback stops, the scopes keep the last frame that played; while you hold a frame under the playhead (see [Timeline](#timeline)), they show it. If a refresh overlaps a sample update, the scopes hold the previous frame until the next successful refresh. Their trigger is Chip Sync unless you pick another in a scope's right-click menu: each picture is centred on a rise of its channel's tone, or of its envelope when the tone is off, so noise and the envelope don't shake it; a channel with only noise runs free. A channel a timer effect drives is centred where the timer's pattern starts over instead, so a pulse-width or sync-buzzer wave holds still; a timer slower than 20 repeats a second, and one playing a sample, leave the trigger to the tone and the envelope.
-
-AY and standalone Scope displays start at 0.5× gain when the project has no saved gain.
-
-While a timer effect drives a channel, a small stopwatch shows in the top right corner of that channel's scope, in the channel's colour (in Viz mode and rendered video too, where it is white under Classic Black and White): a timer has its volume or pitch, or the envelope or noise it is using. Each channel also has a **Timers on A/B/C enable** parameter, which has no switch on the panel for now; automate it to turn a channel's timers off: timers then no longer write that channel's volume and pitch, which play as the tune's frames have them, and the scope's stopwatch dims. Timers on what the channels share stay under the T, N and E switches: a timer that restarts the envelope under E, one on the noise under N.
-
-When a tune's timer effects reach a chip that cannot play them, an orange `⚠` appears at the right of the chip's top row; hover it for the reason. It means the lanes and actions the timers read were not found, or a command names a timer, lane or action that is not there; those timer effects are left out and the rest plays. The sign stays until play starts again or the chip finds what was missing.
-
-Right-click a scope for its settings: window size, gain and trigger. The Player's chips have no title bar. Chips can't be removed or added, and their controls take no MIDI mapping.
-
-A track is never shorter than its AY chip needs to show every control. When the tracks need more height than the window has, they scroll up and down.
 
 <!-- guide-figure:player-ay-panel -->
 ![Player track devices](images/user-guide/player-ay-panel.png)
@@ -218,190 +513,221 @@ A track is never shorter than its AY chip needs to show every control. When the 
 Chip type and clock, stereo controls, the three channel strips, and the track's level meter.
 <!-- /guide-figure:player-ay-panel -->
 
-## μZX Tuning
+| Control | What it does |
+|---------|--------------|
+| Chip type | **AY** or **YM** |
+| Clock | The chip's clock, from a list of machines or typed. It changes the pitch of everything the chip plays |
+| Stereo layout | Which channels are left, centre and right: **ABC**, **ACB** or **BAC** |
+| **Width** | How far apart the channels are. 0 is mono |
+| **Volume** | The chip's level, from silence to +6 dB. At 0 dB its loudest peaks stay just under full scale; above that, only quiet tunes don't clip |
+| **A**, **B**, **C** and **T**, **N**, **E** | See [Mute and Solo Channels](#mute-and-solo-channels) |
+| Scopes | The wave of each channel. Right-click for window size, gain and trigger |
 
-An editor for generating and previewing AY chip tuning tables, in a window of its own.
+- Double-click a knob to return it to its default.
+- The Player remembers the layout and width you chose last, and gives them to every PSG file it opens next. A `.uzx` project keeps its own.
+- Drag the gap left of the chips to make the scopes wider or narrower.
+- A track is always tall enough for all of its chip's controls. If the tracks don't fit the window, they scroll up and down.
+- Chips can't be added or removed in the Player.
 
-### Layout
+**What the scopes show.** Each scope shows its channel as the chip outputs it, before the stereo mix and the volume.
 
-The Player opens the Tuning window from **Settings → Tuning Tables** (`Cmd+Shift+T`).
+- At a gain of 1, a channel at volume 15 fills the height of the scope, and a silent one is a line across the middle. The gain starts at 0.5.
+- When playback stops, the last frame stays. While you scrub, the scopes show the frame you hear.
+- The default trigger, **Chip Sync**, centres the picture on a rise of the channel's tone, or of its envelope if the tone is off. Noise doesn't shake it. A channel that plays only noise runs free.
+- For a channel played by a timer effect, the picture is centred where the timer's pattern starts over, so pulse-width and sync-buzzer waves hold still. Samples, and timers slower than 20 repeats a second, use the tone and envelope instead.
 
-<!-- guide-figure:tuning-layout -->
-![Tuning tables, controls, and note grid](images/user-guide/tuning-layout.png)
+**Timer effects.** A small stopwatch in a scope's corner shows that a timer drives the channel's volume or pitch, or the envelope or noise it uses. The channel's **N** and **E** buttons also turn off timers on the noise and the envelope. An orange `⚠` at the top of the chip means it can't play some of the tune's timer effects. They are left out, and the rest of the tune plays. Rest the pointer on the sign for the reason.
 
-Choose a table on the left; pitch and preview controls sit above the note grid, with CSV export below.
-<!-- /guide-figure:tuning-layout -->
+### Read the Level Meters
 
-### Controls
+The meter in the transport bar shows the whole output, after the master volume. The meter beside each chip shows that track. Both run from −54 to +6 dB, 3 dB to an LED:
 
-#### Tuning Table List
+- green up to −6 dB
+- yellow from −6 to 0 dB
+- red above 0 dB
 
-Lists all available built-in tuning tables (equal temperament, just intonation, historical scales, etc.). Click a row to load and preview that tuning.
+Red in the transport bar means the output clips and the sound distorts. The last LED then stays red: turn down the master volume or the chips, and click the meter to clear it. Red on a track alone does no harm, as long as the output stays under 0 dB.
 
-#### Chip Clock
-
-Sets the AY chip clock frequency in Hz. This affects how register period values map to musical pitches. Common values:
-
-| Platform | Clock |
-|----------|-------|
-| ZX Spectrum (PAL) | 1,773,400 Hz |
-| ZX Spectrum (NTSC) | 1,789,773 Hz |
-| Amstrad CPC | 1,000,000 Hz |
-
-Select a preset from the dropdown or type a custom value.
-
-#### A4 Frequency
-
-Sets the concert pitch reference for A4 in Hz (default 440 Hz). Drag the slider or click the number to type a value; double-click the slider to return to 440 Hz.
-
-#### Reference Tuning
-
-Selects the base tuning system (e.g., equal temperament, Pythagorean, various just intonation variants). This determines the interval ratios used when computing the tuning grid.
-
-#### Key / Scale
-
-- **Key**: root note (C, C#, D … B)
-- **Scale**: scale type (chromatic, major, minor, pentatonic, various microtonal scales)
-
-The tuning grid updates to show only the notes in the selected scale.
-
-#### Play Controls
-
-Audition notes through the AY chip emulator.
-
-| Control | Description |
-|---------|-------------|
-| Play Chords | Play selected note as a chord |
-| Play Tone | Enable tone generator for preview |
-| Retrigger Tone | Retrigger note on each click |
-| Play Envelope | Enable AY envelope generator |
-| Envelope Shape | Triangle or sawtooth |
-| Modulation Mode | Choose modulation behavior |
-
-Click a cell in the tuning grid to hear the corresponding note. Starting another preview replaces the current one. Changing the tuning stops the preview and clears its note highlights.
-
-#### Export Button
-
-Click **Export to CSV** to save the current tuning table as a `.csv` file for use in a spreadsheet or further conversion.
-
-### Tuning Grid
-
-The main grid displays the computed AY period register values for each note across multiple octaves. Columns are notes, rows are octaves. The cell colour shows the tuning error relative to the ideal frequency (cents deviation). Envelope periods are those of the chosen **Envelope Shape**, as the preview plays them: a triangle's period at a note is half a sawtooth's, and a tone keeps in step with it when its period is a multiple of 32, where a sawtooth needs 16.
-
-Click a cell to preview the note through the AY emulator using the current play control settings.
+A peak shows at once and falls back at 48 dB a second.
 
 ## Keyboard and Mouse
 
-`Cmd` is `Ctrl` and `Option` is `Alt` on Windows and Linux; on a Mac, `Ctrl`+click works as a right-click. Keys are ignored while a text field is being edited. Buttons, knobs and menus never take the keys, and `Tab` moves nothing: after a click on one, the keys still play and step.
+Keys work whichever control you clicked last, except while you type in a text field. `Tab` does nothing.
 
 ### Keyboard
 
 | Key | Action |
 |-----|--------|
 | `Space` | Play / Pause |
-| `Home` or `Cmd+Left` | Rewind to start |
-| `End` or `Cmd+Right` | Jump to end |
-| `Left` / `Right` | Step the playhead to the previous / next grid line; stopped, the frame it lands on sounds while the key is down; **Transport → Step Back / Step Forward** in the menu |
-| `Option+Left` / `Option+Right` | Step the playhead one frame back / on, sounding it the same way; **Transport → Frame Back / Frame Forward** in the menu |
-| `Cmd+L` | Loop on / off: playback repeats the loop range on the ruler |
-| `Cmd+Shift+F` | Follow on / off: playback scrolls the view to the playhead; while suspended, follows again |
+| `Home` or `Cmd+Left` | Go to the start |
+| `End` or `Cmd+Right` | Go to the end |
+| `Left` / `Right` | Step to the previous / next grid line |
+| `Option+Left` / `Option+Right` | Step one frame back / forward |
+| `Cmd+L` | Loop on / off |
+| `Cmd+Shift+F` | Follow on / off; if suspended, follow again |
 | `=` or `+` | Zoom in around the playhead |
 | `-` | Zoom out around the playhead |
 | `Cmd+1` | Zoom to Frames (16 px per frame) |
-| `Cmd+2` | Zoom to Groove Rows (16 px per average row; a quarter beat without subdivisions) |
+| `Cmd+2` | Zoom to Groove Rows (32 px per average row) |
 | `Cmd+3` | Zoom to Beats (16 px per beat) |
 | `Cmd+4` | Zoom to Bars (16 px per bar) |
-| `X` | Previous zoom: restore horizontal position and scale |
-| `Shift+Z` | Zoom to Project: fit the whole project |
-| `Cmd+O` | Open file |
+| `X` | Previous zoom |
+| `Shift+Z` | Zoom to Project: fit the whole tune |
+| `F` | Viz mode on / off |
+| `V` | In Viz mode, show notes and scopes, then notes, then scopes |
+| `S` | In Viz mode, stack the scopes or set them side by side |
+| `Esc` | Leave Viz mode; close the Settings, About or Check for Updates window |
+| `Cmd+O` | Open |
 | `Cmd+S` | Save |
 | `Cmd+Shift+S` | Save As |
-| `Cmd+Z` / `Cmd+Shift+Z` | Undo / Redo, such as AY chip settings or a clip's tuning; `Ctrl+Y` also redoes on Windows and Linux |
-| `Cmd+Shift+T` | Open Tuning Tables |
-| `Cmd+,` | **Audio Settings...**; on macOS, **Settings...** in the app menu, next to **About** |
-| `F` | Viz mode on / off: full screen, only the notes and each chip's scopes |
-| `V` | In Viz mode, show notes and scopes, then notes, then scopes |
-| `S` | In Viz mode, stack each chip's scopes or set them side by side |
-| `Esc` | Close the Settings, About, or Check for Updates window; leave Viz mode |
+| `Cmd+Z` / `Cmd+Shift+Z` | Undo / Redo. `Ctrl+Y` also redoes on Windows and Linux |
+| `Cmd+Shift+T` | Tuning Tables |
+| `Cmd+,` | Audio settings |
 | `Cmd+Q` | Quit |
 
-### Mouse and trackpad (timeline)
+### Mouse and Trackpad
+
+**Ruler and tracks**
 
 | Gesture | Where | Action |
 |---------|-------|--------|
-| Click | Ruler or tracks, outside the keys' column | Move the playhead, snapped to the grid when **View → Snap Playhead to Grid** is on, else to single frames |
-| Drag the playhead line | Upper half of the ruler, or tracks | Pause and scrub: the frame under the playhead sounds and holds while the button is down; hold past either edge to scroll. Snaps as a click does |
-| `Cmd`+click, `Cmd`+drag the playhead line | Ruler or tracks | Same, snapped to single frames |
-| Wheel or swipe | Ruler or scrollbar | Scroll horizontally |
-| Wheel or swipe | Tracks | Scroll horizontally; when the tracks don't fit the window, the wheel scrolls them vertically and a sideways swipe scrolls the timeline |
-| Sideways swipe | Tracks | Scroll horizontally |
-| Drag | Upper half of the ruler | Sideways scrolls, up/down zooms (down zooms out), diagonally both; a drag keeps to the direction it starts in |
-| Drag | Loop strip (lower half of the ruler): outside the loop range, or on it while one of its ends is out of view or it is the whole project | Set a new loop range, snapped to the grid, and turn looping on |
-| Drag a loop edge, or the loop range with both ends in view | Loop strip | Move that edge, or the whole range, snapped to the grid |
-| `Cmd`+drag | Loop strip | Same, snapped to single frames |
-| Double-click | Loop strip, where a drag would set a new range | Loop what is in view, between grid lines, or up to the project's end when that is in view; looping turns on |
-| Middle-drag | Tracks | Same as dragging the upper half of the ruler |
-| `Shift+Wheel` | Ruler or tracks | Scroll horizontally |
-| Drag | Scrollbar under the tracks | Scroll horizontally |
-| Drag | Gap left of the AY chips, or of the stacked scopes in Viz mode | Make them wider or narrower |
-| Drag | Gap above the side-by-side scopes in Viz mode | Make them taller or shorter |
-| `Cmd+Wheel` | Ruler, tracks or scrollbar | Zoom around the mouse pointer, or around the playhead while it is followed |
-| Pinch | Ruler, tracks or scrollbar | Same as `Cmd+Wheel` |
-| Right-click | Ruler | Zoom, timecode format, **Clear Loop**, Follow, and snap options |
-| `Option`+click | A, B or C button of an AY chip | Solo the channel, a muted one too, or unsolo it (emerald when soloed); while any channel is soloed, on any chip, only soloed ones play. A plain click turns a soloed or muted channel back on |
-| Right-click | Scope of an AY chip | Scope settings: window size, gain, trigger mode and level |
-| Right-click | Keys' column, left of the timeline | **Keys**: **Piano Keys**, **Key Blocks** or **Hidden**; **Note Lanes**: **Piano Pattern**, **Scale**, **Grid Only** or **Hidden** |
-| Right-click | PSG clip | Notes / Registers view of the clip's track, **Note Lanes** (in the Notes view), **Show Hex Values on Hover**, the tune's frame rate, tuning table and key picker, tempo inspector |
-| Rest the pointer for 2 s | PSG clip | The frame under it as a table: where it is (`Time` in minutes, seconds and frames, `Frame`, `Bar` in bars, beats and frames); each channel's period, Hz, nearest note of the clip's tuning with the cents off it, volume and tone, noise and envelope switches; the envelope's and the noise's; then each timer running there with what began it, its pitch, note and duty, and a column for each of its steps: the interval, and the value each register it holds gets. What the frame changed is bright, the rest dimmed. Moving the pointer closes it; Shift, Ctrl, Option and Cmd don't, so a screenshot shortcut can capture it |
-| Click | fps in the transport bar | Pick the project's frame rate; the PSG clips at the old one follow |
-| Double-click | Knob or slider | Return it to its default: 0 dB for the master volume and a chip's Volume |
-| Click | Level meter in the transport bar | Clear the red LED that a clipped output leaves lit |
-| Drop `.psg` files | Anywhere in the window | Open them together, each on its own track, or drop a `.uzx` project to open it |
+| Click | Ruler or tracks | Move the playhead, snapped to the grid if **View → Snap Playhead to Grid** is on |
+| Drag the playhead line | Upper half of the ruler, or tracks | Pause and scrub. Hold past either edge to scroll |
+| `Cmd`+click or `Cmd`+drag | Ruler or tracks | The same, snapped to single frames |
+| Drag | Upper half of the ruler | Sideways scrolls; up zooms in and down zooms out. A drag keeps to the direction it starts in, or does both if it starts diagonally |
+| Middle-drag | Tracks | The same as dragging the upper half of the ruler |
+| Wheel or swipe | Ruler or scrollbar | Scroll sideways |
+| Wheel | Tracks | Scroll sideways, or up and down when the tracks don't fit the window |
+| Sideways swipe, or `Shift`+wheel | Ruler or tracks | Scroll sideways |
+| `Cmd`+wheel, or pinch | Ruler, tracks or scrollbar | Zoom around the pointer, or around the playhead while the view follows it |
+| Drag | Scrollbar under the tracks | Scroll sideways |
+| Right-click | Ruler | Zoom, timecode format, **Clear Loop**, Follow and snap |
+
+**Loop strip**, the lower half of the ruler
+
+| Gesture | Where | Action |
+|---------|-------|--------|
+| Drag | Outside the loop range | Set a new range and turn looping on |
+| Drag | An edge of the range | Move that edge |
+| Drag | Inside the range | Move the whole range |
+| `Cmd`+drag | Any of these | The same, snapped to single frames |
+| Double-click | Outside the loop range | Loop what is in view |
+
+Where the range covers the whole project or has an end out of view, a drag or double-click inside it sets a new range.
+
+**Clips, chips and the rest of the window**
+
+| Gesture | Where | Action |
+|---------|-------|--------|
+| Rest the pointer for 2 s | Clip | Show the frame under it; see [Inspect One Frame](#inspect-one-frame) |
+| Right-click | Clip | Notes or registers, zoom, note lanes, hex values, frame rate, **Tuning and Key…**, **Tempo Inspector…** |
+| Right-click | Keys left of the timeline | How the keys and note lanes look |
+| Click | **A**, **B** or **C** on a chip | Mute the channel, or turn a muted or soloed one back on |
+| `Option`+click | **A**, **B** or **C** on a chip | Solo the channel, or end its solo |
+| Right-click | Scope | Window size, gain and trigger |
+| Double-click | Knob or slider | Return it to its default |
+| Drag | Gap left of the chips, or beside or above the scopes in Viz mode | Resize the scopes |
+| Click | A number in the transport bar | Change it |
+| Right-click | Follow button | Follow by scroll or by page |
+| Click | Level meter in the transport bar | Clear the red clipping LED |
+| Drop files | Anywhere in the window | Open them |
 
 ## File Formats
 
 | Extension | Description |
 |-----------|-------------|
-| `.psg` | Raw PSG register dump, the standard format for AY chip music |
-| `.taym` | [TAYM](https://github.com/ruguevara/taym): an AY tune's frames with timer effects (PWM, sync-buzzer, samples), opened as a PSG clip that plays them (see [TAYM Files](#taym-files)) |
-| `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.txt`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr`, `.ftc` | ZX Spectrum tracker modules, opened and imported as PSG register dumps with their title, author, note table and rows (see [Tracker Modules](#tracker-modules)) |
-| `.mtc`, `.mct` | zxtune's Multitrack Container: a tune of several chips, each from a PSG file or a tracker module of its own, in one file, as zxart.ee keeps Turbo Sound sets (see [Tracker Modules](#tracker-modules)) |
-| `.uzx` | μZX project: a timeline with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one: it says so and leaves the file untouched |
+| `.psg` | A recording of the chip's registers, the common format for AY music |
+| `.taym` | [TAYM](https://github.com/ruguevara/taym): frames with timer effects. See [TAYM Files](#taym-files) |
+| `.mtc`, `.mct` | zxtune's Multitrack Container: a tune of several chips in one file. See [MTC Files](#mtc-files) |
+| `.pt3`, `.stc` and others | ZX Spectrum tracker modules. See [Tracker Modules](#tracker-modules) |
+| `.uzx` | A μZX project, with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one, which says so and leaves the file as it is |
 
 ### Tracker Modules
 
-μZX opens ZX Spectrum tracker modules as well: Pro Tracker 1, 2 and 3 (`.pt1`, `.pt2`, `.pt3`, Turbo Sound PT3 files included), Vortex Tracker II text modules (`.vt2`, or `.txt` from its early versions; Turbo Sound files included), Sound Tracker (`.stc`, `.st1`, `.st3`), Sound Tracker Pro (`.stp`), ASC Sound Master (`.asc`, `.as0`), SQ-Tracker (`.sqt`), Pro Sound Creator (`.psc`), Pro Sound Maker (`.psm`), Global Tracker (`.gtr`) and Fast Tracker (`.ftc`). The format is recognised from the file's content.
+μZX plays these with [zxtune](https://github.com/vitamin-caig/zxtune)'s players. It recognises the format from what is in the file.
 
-μZX plays the module with [zxtune](https://github.com/vitamin-caig/zxtune)'s players up to where the tune loops and opens the result like a PSG file: each AY chip on its own track, two or three for Turbo Sound, named after the module's title, or after the file when the module has none. The title, the author and the tracker the module names become the project's info when it opens into a project with no clips (see [Project Info](#project-info)).
+| Tracker | Extensions |
+|---------|------------|
+| Pro Tracker 1, 2 and 3 | `.pt1`, `.pt2`, `.pt3` |
+| Vortex Tracker II, text modules | `.vt2`, or `.txt` from its early versions |
+| Sound Tracker | `.stc`, `.st1`, `.st3` |
+| Sound Tracker Pro | `.stp` |
+| ASC Sound Master | `.asc`, `.as0` |
+| SQ-Tracker | `.sqt` |
+| Pro Sound Creator | `.psc` |
+| Pro Sound Maker | `.psm` |
+| Global Tracker | `.gtr` |
+| Fast Tracker | `.ftc` |
 
-The module also brings what a PSG file lacks: its note table becomes the tune's tuning table when μZX has that table (see **Tuning table and key** under [PSG Clips](#psg-clips)), and its rows set the tempo (see the BPM control under [Transport Bar](#transport-bar)). A module loops, so opened as a project of its own, as the Player opens it, it plays looping: the loop range runs from where it loops, after an intro or at its start, to its end (see **Loop range** under [Timeline](#timeline)). Imported into a project with clips, only a module that loops back past its start sets the loop range, and looping stays as it was. A Vortex Tracker module also brings the chip clock and the frame rate it was written for, such as a Pentagon's 1.75 MHz and 48.828 Hz; the clock is set on the tracks the module gets to itself, and the frame rate on the project. Other tracker modules store neither, and none stores the chip type or stereo layout, so those stay as they are.
+Turbo Sound modules of Pro Tracker 3 and Vortex Tracker open too, with a track for each chip. Tracks are named after the module's title, or after the file if it has none.
 
-**MTC files.** An `.mtc` file, zxtune's Multitrack Container, holds a tune whose chips each come in a file of their own, such as the two PSG files of a Turbo Sound set; zxart.ee keeps such tunes this way, and names a few of them `.mct`. μZX opens it as one tune, each chip on its own track in the file's order. Each PSG file or tracker module in it opens as it would on its own, and each chip keeps its own length, as in a Turbo Sound set. The tune's title, author and description come first, then what each file in it says of itself; the note table, rows and loop are those of the first file that has them. An MTC with a file μZX can't play, such as a TurboFM chip's, doesn't open. An MTC states no frame rate, and the PSG files in it seldom do, so a tune written for 200 Hz usually opens four times too slow (see [Opening Files](#opening-files)).
+A module brings more than a PSG file does:
+
+- **Tempo.** The rows set the tempo and groove: see [Tempo, groove and meter](detection.md#tempo-groove-and-meter).
+- **Tuning table.** If μZX has the module's table, the clip uses it, and only the key is detected.
+- **Loop.** The module plays looping, from the point it loops back to until its end. In a project that already has clips, a module sets the loop range only if it loops back past its start, and looping stays as it was.
+- **Clock and frame rate.** Vortex Tracker modules state both, such as a Pentagon's 1.75 MHz and 48.828 Hz. The clock is set on tracks that hold only this module, and the rate on the project. Other modules state neither.
+
+No module states the chip type or stereo layout, so those stay as they are.
+
+### MTC Files
+
+An `.mtc` file holds a tune whose chips each come in a file of their own, such as the two PSG files of a Turbo Sound tune. [zxart.ee](https://zxart.ee) keeps such tunes this way, and names a few of them `.mct`.
+
+μZX opens it as one tune, with a track for each chip. Each chip keeps its own length.
+
+- The title, author and description of the MTC come first, then what each file in it says of itself.
+- The tuning table, rows and loop come from the first file that has them.
+- MTC files state no frame rate, so a tune for 200 Hz usually opens four times too slow: see [Fix a Tune That Plays Too Slowly](#fix-a-tune-that-plays-too-slowly).
+- An MTC with a file μZX can't play, such as one for a TurboFM chip, doesn't open.
 
 ### TAYM Files
 
-μZX opens `.taym` files: [TAYM](https://github.com/ruguevara/taym) is an interchange format for AY music with timer effects, exported by trackers such as Bitphase. A timer effect writes chip registers many times within a frame, which makes sounds a PSG file cannot hold: pulse-width modulation, sync-buzzer, samples. A TAYM opens like a PSG file, each AY chip on its own track named after the tune's title, and its timer effects play with it, each write at its own sample.
+[TAYM](https://github.com/ruguevara/taym) is a format for AY music with timer effects, exported by trackers such as Bitphase. It opens like a PSG file, with a track for each chip, named after the tune's title. The timer effects play with it, each write at its own sample.
 
-The clip draws each timer effect as a note at the pitch of what the timer writes: see [Timer effects](psg-visualization.md#timer-effects).
+A TAYM file sets:
 
-Resting the pointer on a frame lists the timers running there under the chip's rows (see [Keyboard and Mouse](#keyboard-and-mouse)); what a timer command at that frame set is bright, the rest dimmed.
+- **Clock, chip type and frame rate.** The clock and type go on tracks that hold only this tune, and the rate on the project.
+- **Stereo.** If a chip is meant to be heard in mono, its **Width** is set to 0. Other layouts leave the width as it was.
+- **Loop.** If the file states a loop, the tune plays looping, from the start of the loop to its end.
+- **Tuning and tempo.** A file from Bitphase names its tuning table and row lengths, and these are used in place of detected ones. For a custom equal-tempered table, its A4 is used.
 
-Each chip's clock and chip type (AY or YM) are set on the track it gets, if the tune has that track to itself, and the frame rate on the project. A chip the TAYM says is heard in mono, plain or as the Atari ST's single output, gets **Width** 0 in the AY panel; the other layouts leave the width as it was. A TAYM that states a loop plays looping in the same way, from its loop to its end, as a tracker module does; one without a loop, like a PSG file, leaves looping off. A TAYM exported by Bitphase also names its tuning table and the row lengths the tune mostly repeats: the clip takes that table, or that A4 for a custom 12TET table, instead of the detected one, and the tempo and groove follow those rows instead of detected ones. A TAYM has no patterns to say where its bars start: when it loops back past its start and the loop runs a whole number of bars to the end, its loop starts a bar, so the loop's start and end are bar lines, and the frames before the first bar line get rests before them, as an audible lead-in does.
+If the loop starts after the beginning of the tune and lasts a whole number of bars, its start and end fall on bar lines. Rests are added before the first frames to make this fit.
 
-When play starts, lands or resumes inside a timer effect, the effect plays from there, starting its pattern over; so does a clip trimmed at its start inside one. A PSG clip without timer effects stops those of the clip before it. A chip plays up to twelve timers; a file that needs more opens without those effects and μZX says so. Chips other than AY and YM are left out.
+More about timer effects:
+
+- When playback starts inside a timer effect, the effect plays from there and starts its pattern over. So does a clip trimmed to start inside one.
+- A clip without timer effects stops those of the clip before it.
+- A chip plays up to twelve timers. If a file needs more, it opens without those effects, and μZX says so.
+- Chips other than the AY and YM are left out.
 
 ## If Something Goes Wrong
 
-- **No sound.** An **Audio Problem** message says what is wrong with the audio device: none is selected, it could not be opened, it isn't running, or it runs at a sample rate under 44.1 kHz. Click **Open Audio Settings**, or open them later with `Cmd+,` (**Settings → Audio Settings...**; on macOS, **Settings...** in the app menu), and pick an output device at 44.1 kHz or more. If the device works and you still hear nothing, look at the level meters: no output there means the master volume knob, a chip's **Volume**, or its A, B and C channels, muted in red, are turned down.
-- **Crackles.** The **DSP** bar of the CPU meter near full means the sound engine can't keep up: pick a larger buffer size in the audio settings.
-- **A file doesn't open.** **Can't Open File** means it isn't a PSG file, a TAYM file, a tracker module μZX reads or an MTC of those, or it holds no music; `.ay` files, which hold Z80 code, aren't among them, nor is an MTC with an FM chip's track. **Can't Open Project** saying a project "was saved by a newer μZX" means this app needs [updating](installation.md#updating).
-- **A tune plays two or four times too slowly.** It was written for 100 or 200 Hz, which most PSG files don't record: pick its rate under **fps** (see [Opening Files](#opening-files)).
-- **The app doesn't start.** On macOS the first launch needs **Open Anyway** ([Installing on macOS](installation.md#installing-on-macos)); on Windows, **More info → Run anyway** ([Installing on Windows](installation.md#installing-on-windows)). Check the [system requirements](installation.md#system-requirements) too.
+**No sound.** If the audio device is the problem, an **Audio Problem** message says what is wrong with it.
+
+1. In the message, click **Open Audio Settings**. To open them later, press `Cmd+,`.
+2. Pick an output device that runs at 44.1 kHz or more.
+
+If the device works and you still hear nothing, look at the level meters. No level there means that the master volume or the chip's **Volume** is down, or channels **A**, **B** and **C** are muted, in red.
+
+**The sound crackles.** If **DSP** in the transport bar is near full, the sound engine can't keep up. Pick a larger buffer in the audio settings.
+
+**The sound is distorted.** If the last LED of the level meter in the transport bar is red, the output clips. See [Read the Level Meters](#read-the-level-meters).
+
+**A tune plays two or four times too slowly.** See [Fix a Tune That Plays Too Slowly](#fix-a-tune-that-plays-too-slowly).
+
+**A file doesn't open.**
+
+- **Can't Open File** means that μZX doesn't read this format, or that the file has no music in it. `.ay` files hold Z80 code, and μZX doesn't play them.
+- **Can't Open Project**, with a note that the project was saved by a newer μZX, means that you need to [update](installation.md#updating) the app.
+
+**The app doesn't start.** The first launch needs an extra step: **Open Anyway** [on macOS](installation.md#installing-on-macos), or **More info → Run anyway** [on Windows](installation.md#installing-on-windows). Check the [system requirements](installation.md#system-requirements) too.
 
 ## See Also
 
-- [Installation](installation.md): system requirements, installing, FFmpeg and updating
+- [Installation](installation.md): system requirements, installing, FFmpeg and [updating](installation.md#updating)
+- [Reading PSG clips](psg-visualization.md): every mark on the notes, with pictures
+- [How μZX detects tempo, tuning and key](detection.md): what the detection looks at, and the windows that show it
 - [Studio Guide](studio-guide.md): μZX Studio, in development
-- [ROADMAP.md](ROADMAP.md): planned features and release milestones
-- [Tuning systems](design/tuning.md): background on tuning theory used in μZX Tuning
-- [Vision](motool/vision.md): long-term project vision
+- [Tuning systems](design/tuning.md): the theory behind the tuning tables
+- [Roadmap](ROADMAP.md): planned features

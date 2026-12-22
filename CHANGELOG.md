@@ -6,56 +6,42 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [player-v0.9.0-beta] - 2026-12-22
 
-### Projects
-- A project has a tuning and a key of its own, equal temperament in C major until set. Studio's transport bar shows them in two boxes at its left end, each as wide as its name: click one to pick another. A just intonation is built on the key's tonic
-- A key is a tonic and a scale, not only major or minor: the modes, the harmonic and melodic minor and their modes, pentatonic, blues, symmetrical, exotic and bebop scales. The project's key menu has the twelve tonics in one column and the scales in the next, the less common ones in submenus by family; a PSG clip's **Tuning and Key…** has a scale box beside the detected keys, which stay major and minor. **Scale** note lanes and Key Blocks shade the rows of the scale chosen, and clips on a track share a key when tonic and scale are the same
-- Studio: the automation **Read** and **Write** buttons are two square icon buttons, without their caption, so the whole transport bar fits a 1440 px wide window
-- Projects saved by this version can't be opened by older ones, which say so and ask for an update
-- **File → Project Info...** holds a project's title, author, year, party, compo, place, album, genre, tracker, platform and description, and any `key=value` pairs of your own. A tracker module or [TAYM](https://github.com/ruguevara/taym) opened into a project with no clips fills in what it states, such as a PT3's author and the tracker it was made in, and a file named as zxart.ee names its downloads, `Author - Title (Year) (Party, Place)`, adds what the tune leaves out. **Render Video** tags the video with them
-
 ### Opening files
-- Player: **File → Open Demo** opens one of twelve tunes that come with it, by permission of their authors, listed by format, so there is something to hear and watch before you find your own. A demo keeps your changes as any tune does
+- Player: **File → Open Demo** opens one of twelve tunes that come with it, by permission of their authors
+- MTC files (`.mtc`, `.mct`), as zxart.ee keeps Turbo Sound tunes, open as one tune with each chip on its own track
+- A tracker module, TAYM or MTC that states a loop opens with looping on
+- TAYM: bars line up with the loop; a chip heard in mono opens with **Width** 0
+- Fixed: a Turbo Sound module whose second chip has no title or author no longer gets a stray `/` in the first chip's
 
 ### Notes view
-- The PSG clips of a track share one pitch axis: the row spans the pitches of all of them, and its lanes are those of the clips' tuning table when they agree, else of the project's tuning
-- Note lanes are shaded rows rather than lines: **View → Note Lanes** chooses **Piano Pattern**, the default, dark rows for the black keys, carrying the keys beside them across the clip; **Scale**, dark rows for the notes out of the clip's key; **Grid Only**, a line between every two rows and no shading; or **Hidden**, in place of the on/off switch; lanes turned off before stay hidden. A line parts two neighbouring rows of the same shade only, as between B and C and between E and F in the piano pattern; the timeline grid shows through the rows
-- Each PSG clip lights the row of its own key's tonic, the project key's when it has none, so clips in different keys on one track each show their own.
-- **Notes** and **Registers**, in a PSG clip's right-click menu, switch the whole track: every PSG clip on it shows the same view. A project saved before gives each track the view of its first PSG clip
-- The keys stand in a column of their own, between the track header and the timeline, where the piano keys and the lanes' names covered the first notes in view of every clip. The lanes cross the whole clip, and the ruler, playhead and clips start after the column
-- **View → Keys** chooses what the column shows: **Key Blocks**, a block for each lane as at the edge of a piano roll, as wide as the column and as tall as its lane; **Piano Keys**, a piano keyboard; or **Hidden**, no column. Right-click the column for the same choices and the **Note Lanes** ones. It replaces **Piano Keys** in the View menu and in the PSG clip's right-click menu. Key Blocks is the default, in place of the lanes' names; Piano Keys chosen before stays chosen. Beside **Scale** lanes, Key Blocks follow the track's key when all its PSG clips share one, black for the notes out of it and its tonic named the boldest
-- The keys name the white keys, every C darker, the same in any key; the black keys have no names. In a row too short for keys, each C is named on its octave line
-- The keys and the lanes' rows come in at the same zoom, 3 pixels a semitone. The keys are shown with the lanes hidden. In a row too short for keys, the clips' octave lines go on across the column, unless the lanes are hidden
-- A tone too high to draw as a note, its period under 8, is an upward arrow at the top of the clip in its channel's colour, hatched in the envelope's shape when the channel is on the envelope, as for a buzzer on an ultrasonic tone; it was left out
+- **View → Note Lanes**: shaded rows as **Piano Pattern** or **Scale**, lines as **Grid Only**, or **Hidden**
+- **View → Keys**: **Key Blocks**, **Piano Keys** or **Hidden**, in a column of their own that no longer covers the first notes
+- The clips of a track share one pitch axis, and switch between **Notes** and **Registers** together
+- Each clip lights the row of its key's tonic
+- A tone too high to draw as a note shows as an arrow at the top of the clip
+
+### Projects
+- Projects saved by this version can't be opened by older ones, which say so and ask for an update
+- A key can be in any scale: modes, harmonic and melodic minor, pentatonic, blues and more, also in **Tuning and Key…**
+- **File → Project Info...**: title, author, year, party and more, filled in from the tune and its file name, and written to rendered videos
 
 ### Transport and timeline
-- The playhead snaps to single frames while you hold `Cmd`, as loop edges do, when you click or scrub; with **Snap Playhead to Grid** off it lands on the nearest frame rather than between two
+- Hold `Cmd` to snap the playhead to single frames; with **Snap Playhead to Grid** off it always does
 
 ### Rendering
-- The Player renders from the command line, with no window: `--render-wav`, `--render-video` or both, `--out <folder>`, then tunes, projects or folders, to batch-render a whole folder from a script. Video uses the settings Render Video last used
-- `--loops <n>` plays the loop range n more times in what has looping on, and plays the rest once; `--turbo-sound` mixes the chip files of a Turbo Sound tune into one WAV or video
-- `--zoom frames|rows|beats|bars` zooms the video to a **View → Zoom** level, and `--zoom-in <n>` or `--zoom-out <n>` then zooms in or out n steps, as `=` and `-` do: `--zoom rows --zoom-out 1` is `Cmd+2` then `-`
-- A video's lines, the grid, lanes, keys, playhead, scope traces and the rules between scopes, are as thick for the frame's height as in a window 960 pixels high, where they were 1 pixel at any size and faded away in a 4K or 8K video watched smaller
-- Every Render Video setting has an option for one render, none of them saved: `--show`, `--scopes`, `--colours` and `--decorations` as in **View → Viz Options**; `--scopes-size <percent>` for the scopes' share of the frame's width, or of a row's height side by side; `--render` and `--output` heights; `--fps`, `--codec`, `--quality`, `--audio`, `--normalize on|off`; `--zoom screen`; and `--ffmpeg <path>`
+- Player: render files and folders from the command line, with `--render-wav` and `--render-video`; every Render Video setting has an option, and so do loops, zoom and Turbo Sound. See [Rendering from the Command Line](docs/user-guide.md#rendering-from-the-command-line)
+- Lines in a video keep their thickness at any size, where they faded away in 4K and 8K
 
 ### Viz mode
-- The scopes' traces are a little bolder
-- The note lanes are drawn as **Grid Only** when **View → Note Lanes** is **Piano Pattern** or **Scale**: their shading barely showed in Viz mode, while the key's root row stood out
+- Bolder scope traces; plain grid lines in place of shaded note lanes
 
-### Tracker modules and TAYM
-- MTC files, zxtune's Multitrack Container, open as one tune, each chip on its own track: zxart.ee keeps Turbo Sound tunes of two or three PSG files or tracker modules this way, as `.mtc` and sometimes `.mct`. The Player is their default app in Finder
-- A TAYM chip heard in mono, plain or as the Atari ST's, opens with **Width** 0
-- A TAYM's bars line up with its loop: when the loop runs a whole number of bars to the end, its start is a bar line, and the frames before the first bar line get rests before them
-- A tune that loops, a tracker module, a TAYM or an MTC that states a loop, opens with looping on, over its loop to its end, its start included; imported into a project with clips, the loop and looping stay as they were unless it loops back past its start
-- Fixed: a Vortex Tracker Turbo Sound module whose second chip has no title or author no longer adds a `/` to the first chip's
-
-### MIDI to PSG
-- **Project tuning**, on in a new MIDI to PSG, plays the project's tuning and key at the chip's clock and follows their changes; off, the plugin plays its own Tuning preset. Projects saved before have it off and sound as saved
-
-### About
-- The greets name the authors of the demo tunes too
+### Studio
+- A project has its own tuning and key, set in the transport bar
+- MIDI to PSG: **Project tuning** follows the project's tuning and key; on in a new one, off in saved projects, which sound as before
+- **Read** and **Write** are icon buttons, so the transport bar fits a 1440 px wide window
 
 ### Installing
-- macOS: the `.dmg` window shows an arrow from the app to **Applications** and, below it, the **Open Anyway** steps for the first launch. [Installation](docs/installation.md) shows each step in a screenshot
+- macOS: the `.dmg` window shows where to drag the app and the **Open Anyway** steps; [Installation](docs/installation.md) has screenshots of them
 
 ## [player-v0.8.1-alpha] - 2026-12-10
 

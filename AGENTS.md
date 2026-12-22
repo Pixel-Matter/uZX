@@ -59,7 +59,15 @@ A change to anything a user can see or do updates the user docs in the same comm
 
 Prefer concise imperative messages; use a lowercase scope when helpful (`docs:`, `ci:`, `build:`). Never commit to `develop` directly: branch from it as `feature/<name>` or `fix/<name>`, commit there, and merge back into `develop` (a PR, or a local `--no-ff` merge when asked), per **Branching Model** in `CONTRIBUTING.md`; the exceptions are release version bumps and commits that touch only `docs/`. `main` is stable and protected, so never push to it directly. Releases are cut by pushing `v*` (Studio) or `player-v*` (Player) tags; see `CONTRIBUTING.md`. PRs should describe behavior changes, link issues, list tests run, and include screenshots or recordings for UI changes.
 
-Before pushing a `feature/` or `fix/` branch and opening its PR, add what it changes for users to `CHANGELOG.md` under **[Unreleased]**, in the section of the area it touches (a new section if none fits): a short line per feature, and a `Fixed:` line for fixes. Commit the entry on the branch, so it merges with the change.
+Before pushing a `feature/` or `fix/` branch and opening its PR, add what it changes for users to `CHANGELOG.md` under **[Unreleased]**, in the section of the area it touches (a new section if none fits). Commit the entry on the branch, so it merges with the change.
+
+Write the entry for someone deciding whether to update, not for a reviewer:
+
+- One line per change, about 20 words, never a paragraph: what the user can now do, or what works now. Merge small changes to one thing into one line.
+- Name the menu item, option or key in bold or code, and leave how it works, its defaults and its edge cases to the user guide; link there if a reader needs it.
+- Leave out reasons, internals, and what a feature unreleased until now did before it changed. Say what it was like before only when the change makes no sense without it.
+- Start a fix with `Fixed:` and the symptom the user saw, not the cause; start a line for one app or system with its name, such as `Player:` or `macOS:`.
+- At release, read the whole section once more: merge lines about one feature, drop what no user would notice, and put the biggest areas first. The GitHub release notes are shorter still: a warning if older versions can't open its projects, the highlights by area, and a link to the CHANGELOG, in place of the generated list of pull requests.
 
 ## Agent-Specific Instructions
 

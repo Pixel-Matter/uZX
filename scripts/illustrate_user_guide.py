@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the guide's screenshots off screen, capture the guides' six illustrations with Peekaboo, then update their marked sections."""
+"""Draw the Player's screenshots off screen, capture Studio's three illustrations with Peekaboo, then update their marked sections."""
 
 import argparse
 from contextlib import contextmanager
@@ -17,24 +17,20 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / "tests/fixtures/Guide demo.uzx"  # scripts/make_guide_fixture.py writes both
-PLAYER_EXAMPLE = ROOT / "tests/fixtures/Turbo Sound demo.uzx"  # one clip per track, as the Player opens files
+EXAMPLE = ROOT / "tests/fixtures/Guide demo.uzx"  # written by scripts/make_guide_fixture.py
 TRACK = "Lead"  # the example's first track, whose first clip and devices the figures show
 FIGURES = {
-    "player-overview": ("Player transport and timeline", "The transport sits above the timeline; each track ends in its AY chip and level meter."),
-    "player-ay-panel": ("Player track devices", "Chip type and clock, stereo controls, the three channel strips, and the track's level meter."),
     "studio-layout": ("Studio layout with a selected PSG clip", "Track headers are on the left, clips above, and the selected clip's parameter editor below."),
     "studio-psg-editor": ("PSG parameter editor", "Choose a register parameter in the list to inspect its values against the timeline grid."),
     "studio-devices": ("Studio track device chain", "Selecting the track reveals its devices, including the AY chip emulator."),
-    "tuning-layout": ("Tuning tables, controls, and note grid", "Choose a table on the left; pitch and preview controls sit above the note grid, with CSV export below."),
 }
 # Studio is in development and has a guide of its own, apart from the Player's
 GUIDES = {
-    ROOT / "docs/user-guide.md": ("player-overview", "player-ay-panel", "tuning-layout"),
     ROOT / "docs/studio-guide.md": ("studio-layout", "studio-psg-editor", "studio-devices"),
 }
 # docs/images/screenshots, as src/gui/main/Documents.test.cpp names them; its cover.png is not a screenshot
-SCREENSHOTS = ("player-window", "viz-mode", "whole-tune", "turbo-sound", "tuning-and-key", "tempo-inspector")
+SCREENSHOTS = ("player-window", "viz-mode", "whole-tune", "turbo-sound", "window-parts", "loop-strip", "ay-chip",
+               "frame-hover", "tuning-and-key", "tempo-inspector", "tuning-tables")
 
 
 def update_guide(text, names):
@@ -157,7 +153,7 @@ def demo_startup(settings, project):
 
 @contextmanager
 def application(build, target, work, example):
-    name = "μZX Player" if target == "uZXPlayer" else "μZX Studio"
+    name = "μZX Studio"
     bundle = build / f"src/{target}_artefacts/Debug/{name}.app"
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     project_dir = work / target
@@ -169,8 +165,7 @@ def application(build, target, work, example):
     with demo_startup(settings, project), (work / f"{target}.log").open("w") as log:
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
         try:
-            title = f"{project.stem} — {name}" if target == "uZXPlayer" else project.stem
-            window = wait_window(process.pid, title)
+            window = wait_window(process.pid, project.stem)
             yield process.pid, window["window_id"]
         finally:
             if process.poll() is None:
@@ -185,18 +180,6 @@ def application(build, target, work, example):
 
 
 def capture_figures(build, work):
-    with application(build, "uZXPlayer", work, PLAYER_EXAMPLE) as (pid, window):
-        resize(pid, window, 1280, 650)  # fits the demo's two chips at the tracks' minimum height
-        menu(pid, "View > Zoom > Zoom to Project")
-        scene = observe(pid, window, work / "player-overview.png")
-        if PLAYER_EXAMPLE.stem not in scene["window_title"]:
-            raise RuntimeError("Player did not load the example project")
-        width, height = scene["coordinate_context"]["delivered_image_size"]
-        # shortcut: track rows end in a fixed 264-point devices footer (EditViewState::footerWidth)
-        # under a 48-point transport (TransportBar::height); update this crop if that layout changes.
-        observe(pid, window, work / "player-ay-panel.png", (width - 264, 80, 264, height - 80))
-        print("Captured Player transport/timeline and AY panel", flush=True)
-
     with application(build, "uZX", work, EXAMPLE) as (pid, window):
         resize(pid, window, 1360, 800)  # Studio's transport bar needs 1324 points to show whole
         menu(pid, "View > Zoom > Zoom to Project")
@@ -223,12 +206,6 @@ def capture_figures(build, work):
         element(scene, "AY", "button")
         print("Captured Studio layout, PSG editor, and track devices", flush=True)
 
-        menu(pid, "Settings > Tuning Tables...")
-        tuning = wait_window(pid, "Tuning")
-        resize(pid, tuning["window_id"], 1200, 780)
-        scene = observe(pid, tuning["window_id"], work / "tuning-layout.png")
-        element(scene, "Export to CSV")
-        print("Captured Tuning tables, controls, and grid", flush=True)
 
 
 def take_screenshots(build, work):
@@ -250,7 +227,7 @@ def take_screenshots(build, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build-dir", type=Path, default=ROOT / "build", help="CMake Debug build containing uZX, uZXPlayer and uZXTests")
+    parser.add_argument("--build-dir", type=Path, default=ROOT / "build", help="CMake Debug build containing uZX and uZXTests")
     parser.add_argument("--screenshots", action="store_true", help="only draw docs/images/screenshots, which needs no desktop")
     args = parser.parse_args()
     build = args.build_dir.resolve()
@@ -262,12 +239,11 @@ def main():
         return
     originals = {path: path.read_text() for path in GUIDES}
     updated = {path: update_guide(text, GUIDES[path]) for path, text in originals.items()}
-    for target, name in (("uZX", "μZX Studio.app"), ("uZXPlayer", "μZX Player.app")):
-        if not (build / f"src/{target}_artefacts/Debug" / name / "Contents/Info.plist").exists():
-            parser.error(f"Build {target} first: cmake --build {build} --target {target} --parallel")
+    if not (build / "src/uZX_artefacts/Debug/μZX Studio.app/Contents/Info.plist").exists():
+        parser.error(f"Build uZX first: cmake --build {build} --target uZX --parallel")
     apps = peek("app", "list")["data"]["apps"]
-    if any(a.get("bundle_id") in ("org.pixelmatter.uZX", "org.pixelmatter.uZXPlayer") for a in apps):
-        parser.error("Close Studio and Player first; capture must not touch an existing session.")
+    if any(a.get("bundle_id") == "org.pixelmatter.uZX" for a in apps):
+        parser.error("Close Studio first; capture must not touch an existing session.")
     with tempfile.TemporaryDirectory(prefix="guide-figures-", dir=cache) as temporary:
         work = Path(temporary)
         take_screenshots(build, work)
@@ -284,7 +260,7 @@ def main():
             replacement = work / path.name
             replacement.write_text(text)
             replacement.replace(path)
-    print("Updated docs/user-guide.md and docs/studio-guide.md with six illustrations", flush=True)
+    print("Updated docs/studio-guide.md with three illustrations", flush=True)
 
 
 if __name__ == "__main__":

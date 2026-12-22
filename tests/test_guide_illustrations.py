@@ -25,18 +25,20 @@ class GuideIllustrationsTest(unittest.TestCase):
                 self.assertEqual(first, guide.update_guide(first, names))
                 for name in names:
                     self.assertEqual(first.count(f"](images/user-guide/{name}.png)"), 1)
-        player = guide.update_guide((guide.ROOT / "docs/user-guide.md").read_text(), guide.GUIDES[guide.ROOT / "docs/user-guide.md"])
-        self.assertIn("![μZX Player](uzx-player.gif)", player)
-        self.assertIn("## File Formats", player)
+
+    def test_every_screenshot_is_in_the_docs(self):
+        docs = "".join(path.read_text() for path in (guide.ROOT / "docs").glob("*.md"))
+        for name in guide.SCREENSHOTS:
+            self.assertIn(f"](images/screenshots/{name}.png)", docs)
 
     def test_every_figure_belongs_to_one_guide(self):
         names = [name for names in guide.GUIDES.values() for name in names]
         self.assertCountEqual(names, guide.FIGURES)
 
     def test_missing_or_duplicate_anchor_fails_before_rewriting(self):
-        path = guide.ROOT / "docs/user-guide.md"
+        path = guide.ROOT / "docs/studio-guide.md"
         original = path.read_text()
-        marker = "<!-- guide-figure:player-overview -->"
+        marker = "<!-- guide-figure:studio-layout -->"
         for invalid in (original.replace(marker, ""), original + "\n" + original):
             with self.subTest(invalid=invalid[:30]), self.assertRaises(ValueError):
                 guide.update_guide(invalid, guide.GUIDES[path])
@@ -59,19 +61,6 @@ class GuideIllustrationsTest(unittest.TestCase):
         self.assertTrue(all(clip.findall("PSG/FRAME") for clip in clips))
         self.assertNotIn("/Users/", guide.EXAMPLE.read_text())
         self.assertIsNone(root.get("modifiedBy"))
-
-    def test_player_demo_is_a_turbo_sound_set_with_one_clip_per_track(self):
-        root = ET.parse(guide.PLAYER_EXAMPLE).getroot()
-        tracks = root.findall("TRACK")
-        self.assertEqual(len(tracks), 2)
-        for chip, track in enumerate(tracks, start=1):
-            self.assertEqual(track.get("name"), f"{guide.PLAYER_EXAMPLE.stem}.{chip}")
-            self.assertEqual(len(track.findall("PLUGIN[@type='aychip']")), 1)
-            clips = track.findall("PSGCLIP")
-            self.assertEqual(len(clips), 1, "the Player opens one clip per track")
-            self.assertTrue(clips[0].findall("PSG/FRAME"))
-        self.assertEqual(len({clip.get("length") for clip in root.findall("TRACK/PSGCLIP")}), 1)
-        self.assertNotIn("/Users/", guide.PLAYER_EXAMPLE.read_text())
 
     def test_track_locator_distinguishes_the_document_title(self):
         track = {"label": "Guide melody", "role": "textField"}
@@ -138,7 +127,7 @@ class GuideIllustrationsTest(unittest.TestCase):
                  patch.object(guide.plistlib, "loads", return_value={"CFBundleExecutable": "Player"}), \
                  patch.object(Path, "read_bytes", return_value=b"plist"):
                 with self.assertRaisesRegex(RuntimeError, "capture failed"):
-                    with guide.application(ROOT, "uZXPlayer", Path(temporary), guide.PLAYER_EXAMPLE):
+                    with guide.application(ROOT, "uZX", Path(temporary), guide.EXAMPLE):
                         raise RuntimeError("capture failed")
                 driver.assert_any_call("app", "quit", "--pid", 123, required=False)
                 process.terminate.assert_called_once()

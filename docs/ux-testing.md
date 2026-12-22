@@ -101,13 +101,14 @@ and scoped coordinates in those cases.
 ## Regenerate user-guide illustrations
 
 ```sh
-cmake --build build --target uZX uZXPlayer uZXTests --parallel
+cmake --build build --target uZX uZXTests --parallel
 python3 -B scripts/illustrate_user_guide.py
 ```
 
-It starts with the screenshots in `docs/images/screenshots`, all but `cover.png`: `uZXTests` plays demo tunes in the
-Player's window off screen (`UZX_SCREENSHOTS` in `src/gui/main/Documents.test.cpp`). For these alone, which take ten
-seconds, no desktop, and may run beside an open Studio or Player:
+It starts with the screenshots in `docs/images/screenshots`, all but `cover.png`, which are every Player figure of the
+user guide: `uZXTests` plays demo tunes in the Player's window off screen (`UZX_SCREENSHOTS` in
+`src/gui/main/Documents.test.cpp`). Playback is caught a frame earlier or later each time, so commit only the pictures
+whose content changed. For these alone, which take ten seconds, no desktop, and may run beside an open Studio or Player:
 
 ```sh
 cmake --build build --target uZXTests --parallel
@@ -115,13 +116,11 @@ python3 -B scripts/illustrate_user_guide.py --screenshots
 ```
 
 Pass `--build-dir /absolute/path/to/build` to use another Debug build. For the rest, run outside
-the sandbox with Studio and Player closed; the generator refuses to reuse an
-existing app session. It loads scratch copies of `tests/fixtures/Guide demo.uzx` in
-Studio and `tests/fixtures/Turbo Sound demo.uzx` in the Player (both written by
-`scripts/make_guide_fixture.py`),
-captures the six figures, closes each test app in a `finally` block, and then
-updates the marked sections of `docs/user-guide.md` and `docs/studio-guide.md`. During each session it
-temporarily sets that app's `recentEdits` to the scratch project so
+the sandbox with Studio closed; the generator refuses to reuse an
+existing app session. It loads a scratch copy of `tests/fixtures/Guide demo.uzx` (written by
+`scripts/make_guide_fixture.py`) in Studio, captures the three figures, closes the
+test app in a `finally` block, and then updates the marked sections of
+`docs/studio-guide.md`. During the session it temporarily sets the app's `recentEdits` to the scratch project so
 startup loads the demo directly. After the process closes, it restores the
 original settings file byte for byte, including recent files and window bounds.
 A recovery copy (`.settings.guide-backup`) is kept alongside each original until
@@ -132,11 +131,8 @@ Studio selection uses foreground mouse input because JUCE's painted parameter
 list does not invoke its click handler through Accessibility alone. Avoid changing
 focus during the brief capture; the driver refuses input when its target loses focus.
 
-The figures cover Player's transport/timeline and AY panel, Studio's layout,
-PSG parameter editor and device chain, and the Tuning table controls/grid.
-These are the spatial parts of the guide; shortcut and file-format tables remain
-text. Screenshots go into `docs/images/user-guide/`. The existing Player GIF is
-kept as a playback demonstration. Guide text is only updated after every capture
+The figures cover Studio's layout, PSG parameter editor and device chain. They go
+into `docs/images/user-guide/`. Guide text is only updated after every capture
 succeeds, and repeated runs replace the same generated blocks and image files.
 
 Run the launcher and guide-generation checks without opening any windows:

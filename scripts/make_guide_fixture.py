@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-"""Write the user guide's demo projects.
+"""Write the Studio guide's demo project.
 
 tests/fixtures/Guide demo.uzx, for Studio: 18 PSG clips on 3 AY tracks, also for checking clip headers by eye.
 Each clip has its own step of the clip colour palette (PsgClip::colourForTrackIndex), and its own key. Clips on
 the first track are 4 s long, on the second 2 s and on the third 1 s, so headers shorten in different ways; one
-clip per track plays at 25 fps in the 50 fps project, so its header shows a warning.
-
-tests/fixtures/Turbo Sound demo.uzx, for the Player: what opening a two-chip Turbo Sound set gives, one clip per
-track, both chips in A minor, each playing its own part."""
+clip per track plays at 25 fps in the 50 fps project, so its header shows a warning."""
 
 import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/fixtures/Guide demo.uzx"
-PLAYER_FIXTURE = ROOT / "tests/fixtures/Turbo Sound demo.uzx"
 TRACKS = (("Lead", 4.0), ("Bass", 2.0), ("Arp", 1.0))
 CLIPS_PER_TRACK = 6
 FPS, ZX_CLOCK = 50, 1773400
@@ -44,12 +40,11 @@ def period(midi):
     return round(ZX_CLOCK / (16 * 440.0 * 2 ** ((midi - 69) / 12)))
 
 
-def frames(tonic, minor, count, shift=0, octave=0):
-    """A melody on A over a bass on B and a held third on C, all in the key, a note every 12 frames;
-    shift starts the melody further along, octave moves the whole part."""
+def frames(tonic, minor, count):
+    """A melody on A over a bass on B and a held third on C, all in the key, a note every 12 frames."""
     scale = (0, 2, 3, 5, 7, 8, 10) if minor else (0, 2, 4, 5, 7, 9, 11)
     melody = (0, 2, 4, 7, 4, 2, 1, 0)
-    root = 60 + 12 * octave + tonic
+    root = 60 + tonic
     third = root + scale[2]
     result = []
     for i in range(count):
@@ -58,7 +53,7 @@ def frames(tonic, minor, count, shift=0, octave=0):
         if i == 0:
             attributes.update(ta=1, tb=1, tc=1, na=0, nb=0, nc=0, ea=0, eb=0, ec=0, vc=7, pc=period(third))
         if age == 0:
-            degree = melody[(step + shift) % len(melody)]
+            degree = melody[step % len(melody)]
             note = root + 12 * (degree // 7) + scale[degree % 7]
             attributes.update(pa=period(note))
             if step % 4 == 0:
@@ -161,22 +156,9 @@ def studio_demo():
     return edit_xml(tracks, "18 clips on 3 tracks, one palette colour and key each")
 
 
-def player_demo():
-    ids = iter(range(1100, 10000))
-    seconds = 16.0
-    tracks = []
-    for chip, (shift, octave) in enumerate(((0, 0), (4, -1))):  # the second chip answers an octave lower
-        name = f"{PLAYER_FIXTURE.stem}.{chip + 1}"
-        body = "\n".join(frames(9, True, round(seconds * FPS), shift, octave))
-        clip = clip_xml(ids, name, 0.0, seconds, FPS, palette(chip), body)
-        tracks.append(track_xml(ids, name, [clip], "A minor", 300))
-    return edit_xml(tracks, "a two-chip Turbo Sound tune, one clip per track")
-
-
 def main():
-    for path, xml in ((FIXTURE, studio_demo()), (PLAYER_FIXTURE, player_demo())):
-        path.write_text(xml)
-        print(f"Wrote {path.relative_to(ROOT)}")
+    FIXTURE.write_text(studio_demo())
+    print(f"Wrote {FIXTURE.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

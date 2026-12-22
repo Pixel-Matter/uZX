@@ -34,7 +34,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Rendering
 - Player: render files and folders from the command line, with `--render-wav` and `--render-video`; every Render Video setting has an option, and so do loops, zoom and Turbo Sound. See [Rendering from the Command Line](docs/user-guide.md#rendering-from-the-command-line)
 - Lines in a video keep their thickness at any size, where they faded away in 4K and 8K
-- Player, for making its own videos: `--render-scenario <scenario.json>` renders the Player's window, frame by frame and in sync with the sound, as a JSON script plays it: zooms, animated or not, scrolls, seeks, Viz mode and its options, Follow, and channel or chip solos and mutes, which the sound follows. Left out of the usage; see `docs/scenario-render.md`
+- Player: `--render-scenario <scenario.json>` renders the Player window to video from a timed script of zooms, Viz mode and solos; see [Scenario render](docs/scenario-render.md)
 
 ### Viz mode
 - Bolder scope traces; plain grid lines in place of shaded note lanes

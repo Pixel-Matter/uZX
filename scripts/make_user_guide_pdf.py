@@ -84,7 +84,7 @@ def pixels(path):
 
 def picture(path, alt):
     width, height = pixels(path)
-    scale = 0.35 if path.parent.name == "screenshots" and path.stem != "cover" else 0.77  # screenshots are at 2x
+    scale = 0.385 if path.parent.name == "screenshots" else 0.77  # screenshots are at 2x
     scale = min(scale, TEXT_WIDTH / width, MAX_HEIGHT / height)
     return f"#picture({string('/' + path.relative_to(ROOT).as_posix())}, width: {width * scale:.1f}pt, alt: {string(alt)})"
 
@@ -142,9 +142,12 @@ class Page:
         return f"#raw(block: true, {string(token.content.rstrip())})"
 
     def html_block(self, token, inside):
-        if not token.content.startswith("<!--"):
-            raise ValueError(f"{self.path.name}: HTML in the text: {token.content}")
-        return ""
+        """A comment, or a picture with a width for GitHub, which Markdown can't give it."""
+        if token.content.startswith("<!--"):
+            return ""
+        if match := re.fullmatch(r'<img src="([^"]+)" width="\d+" alt="([^"]*)">', token.content.strip()):
+            return picture((self.path.parent / unquote(match[1])).resolve(), match[2])
+        raise ValueError(f"{self.path.name}: HTML in the text: {token.content}")
 
     def inline(self, token):
         out = []

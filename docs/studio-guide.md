@@ -18,7 +18,7 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 | Control | Description |
 |---------|-------------|
-| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see **Tuning table and key** under [PSG Clips](user-guide.md#psg-clips)). The change can be undone |
+| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see [Tuning table and key](detection.md#tuning-table-and-key)). The change can be undone |
 | Project key | The project's key, the box right of the tuning: `C major` in a new project. Click it to pick the key's tonic, one of the twelve notes in the menu's first column, or its scale, in the second: **Major**, **Minor**, the other five modes, and under them the other scales in submenus by family (minor variations, modes of the harmonic and melodic minor, pentatonic, blues, symmetrical, exotic and bebop). A click changes one of the two and keeps the other, so `D minor` becomes `D Dorian` with one click on **Dorian**. A just intonation or the Pythagorean tuning is built on the key's tonic, so the tonic changes how they sound; equal temperament and the tracker tables sound the same in every key. The scale changes no sound: it says which rows **Scale** note lanes shade. The change can be undone |
 | Record | Arm recording |
 | Automation Read | The first of the two square buttons right of the position, a line: lit while on, when parameters follow their automation curves during playback |
@@ -34,7 +34,7 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 ## Timeline
 
-The timeline contains **tracks** stacked vertically. Each track has a **header** on the left and a **body** on the right. Between them, while a track shows a PSG clip as notes, every track has a narrow column for its keys (see **Tuning table and key** under [PSG Clips](user-guide.md#psg-clips)), unless **View → Keys** hides it; the timeline starts after it.
+The timeline contains **tracks** stacked vertically. Each track has a **header** on the left and a **body** on the right. Between them, while a track shows a PSG clip as notes, every track has a narrow column for its keys (see [Note lanes and keys](psg-visualization.md#note-lanes-and-keys)), unless **View → Keys** hides it; the timeline starts after it.
 
 ### Track Header
 

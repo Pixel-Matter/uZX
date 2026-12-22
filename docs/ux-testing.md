@@ -144,3 +144,33 @@ Run the launcher and guide-generation checks without opening any windows:
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_*.py'
 ```
+
+## Regenerate the PSG reference sheets
+
+The images in [Reading PSG clips](psg-visualization.md).
+
+Regenerate one sheet (the second argument is its filename):
+
+```sh
+./tests/generate-psg-visual-guide.sh docs/images/psg-visualization noise-detail.png
+```
+
+Without the second argument the script renders every sheet. A full run also writes an exhaustive atlas (`atlas/`, 2,192 states across all 512 tone/noise/envelope flag combinations) and its `states.json` manifest next to the sheets; both are git-ignored, for looking up a confusing case locally. The optional first argument selects a different output directory. The script configures and builds `uZXTests`, then runs the `PsgVisualGuide` test with export enabled.
+
+Without export enabled, `PsgVisualGuide` checks the full flag/equality matrix without writing image files:
+
+```sh
+build/src/uZXTests_artefacts/Debug/uZXTests PsgVisualGuide
+```
+
+The generator and painting regressions share [PsgClipTestHelpers.h](../src/gui/timeline/PsgClipTestHelpers.h); case definitions and export checks live in [PsgVisualGuide.test.cpp](../src/gui/timeline/PsgVisualGuide.test.cpp).
+
+## PSG painting benchmark
+
+An opt-in benchmark, [PsgPaintingBenchmark.test.cpp](../src/gui/timeline/PsgPaintingBenchmark.test.cpp), times cached `paintNotes()` calls (median and p95 of 51 warm samples) on JUCE's offscreen bitmap backend. It does nothing unless the variable is set, and it measures paint cost, not live frame times:
+
+```sh
+UZX_PSG_PAINT_BENCHMARK=/tmp/psg-paint.json build/src/uZXTests_artefacts/Debug/uZXTests PsgPaintingBenchmark
+```
+
+For live paint times in the app, start it with `UZX_PAINT_STATS=1` to draw each PSG clip's timing overlay.

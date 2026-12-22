@@ -5,13 +5,14 @@
 | Users | [installation.md](installation.md) | Downloads, system requirements, installing and updating on each platform, FFmpeg for video export |
 | Users | [user-guide.md](user-guide.md) | Everything a user can see or do in the Player and its Tuning window, with all its shortcuts |
 | Users | [studio-guide.md](studio-guide.md) | μZX Studio, in development and not part of the Player 1.0 release: what it adds to the Player |
+| Users | [detection.md](detection.md) | How the tempo, tuning table and key of a tune are detected, the Tuning and Key window and the Tempo Inspector |
 | Users | [psg-visualization.md](psg-visualization.md) | How to read the notes view of a PSG clip, with generated reference sheets |
 | Planning | [ROADMAP.md](ROADMAP.md) | Open work by milestone, highest priority first |
 | Planning | [TODO.md](TODO.md) | Granular open tasks for Studio and the shared engine |
 | Planning | [refactoring.md](refactoring.md) | Code-review findings behind the TODO's refactoring list, and notes not promoted to findings |
 | Planning | [ux-review.md](ux-review.md) | Open findings of the Player v1.0 UX review |
 | Planning | [ux.md](ux.md) | Shared interaction decisions and the Player's main user tasks |
-| Contributors | [ux-testing.md](ux-testing.md) | Driving the apps on macOS for UX checks and guide screenshots |
+| Contributors | [ux-testing.md](ux-testing.md) | Driving the apps on macOS for UX checks and guide screenshots, and regenerating the PSG reference sheets |
 | Design | [design/tuning.md](design/tuning.md) | Tuning background, the tuning model, detection on PSG clips |
 | Design | [design/just-intonation-on-ay.md](design/just-intonation-on-ay.md) | Essay: why just intonation suits the AY chip |
 | Design | [design/psg-timing.md](design/psg-timing.md) | Frame indexes, `framesPerBeat`, and what tempo changes do |

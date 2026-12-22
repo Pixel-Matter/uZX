@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Capture the guides' six illustrations with Peekaboo, then update their marked sections."""
+"""Draw the guide's screenshots off screen, capture the guides' six illustrations with Peekaboo, then update their marked sections."""
 
 import argparse
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -32,6 +33,8 @@ GUIDES = {
     ROOT / "docs/user-guide.md": ("player-overview", "player-ay-panel", "tuning-layout"),
     ROOT / "docs/studio-guide.md": ("studio-layout", "studio-psg-editor", "studio-devices"),
 }
+# docs/images/screenshots, as src/gui/main/Documents.test.cpp names them; its cover.png is not a screenshot
+SCREENSHOTS = ("player-window", "viz-mode", "whole-tune", "turbo-sound", "tuning-and-key", "tempo-inspector")
 
 
 def update_guide(text, names):
@@ -228,11 +231,35 @@ def capture_figures(build, work):
         print("Captured Tuning tables, controls, and grid", flush=True)
 
 
+def take_screenshots(build, work):
+    """The Player playing its demo tunes, drawn off screen by uZXTests: no desktop, and none of the user's settings."""
+    tests = build / "src/uZXTests_artefacts/Debug/uZXTests"
+    if not tests.exists():
+        raise RuntimeError(f"Build uZXTests first: cmake --build {build} --target uZXTests --parallel")
+    with (work / "uZXTests.log").open("w") as log:
+        subprocess.run([str(tests), "Documents"], env=os.environ | {"UZX_SCREENSHOTS": str(work)},
+                       stdout=log, stderr=subprocess.STDOUT, timeout=120, check=True)
+    for name in SCREENSHOTS:
+        png_size(work / f"{name}.png")
+    destination = ROOT / "docs/images/screenshots"
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in SCREENSHOTS:
+        (work / f"{name}.png").replace(destination / f"{name}.png")
+    print(f"Updated docs/images/screenshots with {len(SCREENSHOTS)} screenshots", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build-dir", type=Path, default=ROOT / "build", help="CMake Debug build containing uZX and uZXPlayer")
+    parser.add_argument("--build-dir", type=Path, default=ROOT / "build", help="CMake Debug build containing uZX, uZXPlayer and uZXTests")
+    parser.add_argument("--screenshots", action="store_true", help="only draw docs/images/screenshots, which needs no desktop")
     args = parser.parse_args()
     build = args.build_dir.resolve()
+    cache = ROOT / ".cache"
+    cache.mkdir(exist_ok=True)
+    if args.screenshots:
+        with tempfile.TemporaryDirectory(prefix="guide-screenshots-", dir=cache) as temporary:
+            take_screenshots(build, Path(temporary))
+        return
     originals = {path: path.read_text() for path in GUIDES}
     updated = {path: update_guide(text, GUIDES[path]) for path, text in originals.items()}
     for target, name in (("uZX", "μZX Studio.app"), ("uZXPlayer", "μZX Player.app")):
@@ -241,10 +268,9 @@ def main():
     apps = peek("app", "list")["data"]["apps"]
     if any(a.get("bundle_id") in ("org.pixelmatter.uZX", "org.pixelmatter.uZXPlayer") for a in apps):
         parser.error("Close Studio and Player first; capture must not touch an existing session.")
-    cache = ROOT / ".cache"
-    cache.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="guide-figures-", dir=cache) as temporary:
         work = Path(temporary)
+        take_screenshots(build, work)
         capture_figures(build, work)
         for name in FIGURES:
             png_size(work / f"{name}.png")

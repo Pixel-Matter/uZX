@@ -11,6 +11,7 @@ public:
     KeyMenuTests() : juce::UnitTest("KeyMenu", "MoTool") {}
 
     void runTest() override {
+        beginTest("Twelve tonics, then Major, Minor and the other modes; the other scales by family");
         using ScaleType = Scale::ScaleType;
         const DetectedKey dDorian {Scale::Tonic::D, ScaleType::Dorian, 1.0f};
         const auto menu = buildKeyMenu(dDorian);
@@ -34,7 +35,6 @@ public:
                 top.add(i.getItem().text);
         }
 
-        beginTest("Twelve tonics, then Major, Minor and the other modes; the other scales by family");
         expectEquals(top.joinIntoString(" "),
                      String::fromUTF8("C C♯ D D♯ E F F♯ G G♯ A A♯ B Major Minor Dorian Phrygian Lydian Mixolydian Locrian"));
         expectEquals(families.joinIntoString(", "),

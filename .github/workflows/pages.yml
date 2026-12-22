@@ -1,7 +1,11 @@
 name: Pages
 
-# pixelmatter.org/uZX: the README and docs/ as Jekyll pages. CI deploys them when a Player release is published;
-# run this by hand to publish a docs fix between releases. PRs that touch the docs only build them.
+# pixelmatter.org/uZX, the Player's home page and user guide, which scripts/make_user_guide_site.py makes of the README
+# and docs/. CI deploys them when a Player release is published; run this by hand to publish a docs fix between
+# releases. PRs that touch them only build them.
+#
+# Two repository variables (Settings → Secrets and variables → Actions → Variables) say whose site it is, SITE_URL and
+# SITE_ANALYTICS; the script explains them. A fork has none, so its site is at its own github.io address, uncounted.
 
 permissions:
   contents: read
@@ -11,7 +15,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main, develop]
-    paths: ['*.md', 'docs/**', '.github/workflows/pages.yml']
+    paths: ['*.md', 'docs/**', 'resources/fonts/**', 'scripts/*guide*', 'tests/test_*', '.github/workflows/pages.yml']
 
 jobs:
   build:
@@ -20,46 +24,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7  # no submodules: only the docs are published
 
-      - name: Stage the README and docs
-        run: |
-          mkdir site
-          cp README.md CHANGELOG.md AUTHOR.md AGENTS.md site/
-          # Jekyll renders a CONTRIBUTING or LICENCE file only when it has front matter
-          for f in CONTRIBUTING.md LICENCE.md; do { printf -- '---\n---\n'; cat "$f"; } > "site/$f"; done
-          cp -r docs site/
-          # The page's own address, and "Improve this page" edits develop, where changes go
-          cat > site/_config.yml <<'YAML'
-          title: μZX Player
-          # The home page's title adds it, so short; else it is the repo's long description
-          description: AY / YM Chiptune Player & Visualizer
-          url: https://pixelmatter.org
-          baseurl: /uZX
-          github:
-            source:
-              branch: develop
-          YAML
-          # Google Analytics in every page's head, which the theme takes from this file
-          mkdir site/_includes
-          cat > site/_includes/head-custom.html <<'HTML'
-          <!-- Google Analytics, which keeps no cookies: its storage is denied. -->
-          <script async src="https://www.googletagmanager.com/gtag/js?id=G-4QQYBQ6M01"></script>
-          <script>
-          window.dataLayer = window.dataLayer || [];
-          function gtag() { dataLayer.push(arguments); }
-          gtag("consent", "default", { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied", analytics_storage: "denied" });
-          gtag("js", new Date());
-          gtag("config", "G-4QQYBQ6M01");
-          </script>
-          HTML
-          # Links to code and test files, which aren't published, go to GitHub at this commit
-          sed -i -E "s#\]\(\.\./(src|tests)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/\1/#g" site/docs/*.md
+      - run: pipx install uv
 
-      - uses: actions/jekyll-build-pages@v1
-        with:
-          source: site
-          destination: _site
+      - name: Check the links and the pages
+        run: python3 -B -m unittest discover -s tests -p 'test_*_*.py' -k docs -k user_guide
+
+      - run: |
+          uv run scripts/make_user_guide_site.py
+          echo "::notice::Site for ${SITE_URL:-the default github.io address}, analytics: ${SITE_ANALYTICS:-none}"
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_ANALYTICS: ${{ vars.SITE_ANALYTICS }}
 
       - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
 
   deploy:
     if: github.event_name != 'pull_request'

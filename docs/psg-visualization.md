@@ -1,6 +1,6 @@
 # Reading PSG clips
 
-This is a visual reference for the PSG renderer, including its ambiguous cases. Regenerate the images when the renderer changes; see [Regenerate](#regenerate).
+This is a visual reference for the notes view of a PSG clip, including its ambiguous cases.
 
 Each image is painted by `PsgClipComponent::paintNotes()`, the same code used in the application. The examples use synthetic register frames, not a recording or an audio simulation. Captions explain register state; they do not guarantee what you will hear.
 
@@ -25,6 +25,8 @@ Each image is painted by `PsgClipComponent::paintNotes()`, the same code used in
 The envelope color is purple. An envelope-controlled tone keeps its channel color. The separate envelope-pitch mark is a purple note with brighter purple hatching, unless one channel plays the envelope alone: then the envelope is that channel's sound, and its mark has the channel's color, as a timer effect that restarts the envelope does.
 
 Hatching indicates envelope shape: attack-first shapes use rising diagonals, decay-first shapes use falling diagonals, and shapes A/E use zigzags. This is a shape cue, not a trace of the instantaneous envelope level. One-shot shapes also receive a schematic pitch mark when their period lies within the display window.
+
+A bright line across an envelope note, reaching a little past its edges, marks a frame that restarts the envelope by writing its shape, even the same shape again.
 
 ## One channel: every flag combination
 
@@ -88,10 +90,10 @@ The renderer divides overlapping notes into thin vertical slices within the pitc
 
 Envelope hatching, the noise band, and outside-note noise rectangles are drawn only when both conditions hold:
 
-- At least **6 pixels per PSG frame** horizontally.
+- At least **3 pixels per PSG frame** horizontally, unless Viz mode's **Note Decorations** are **Always**.
 - At least **2 pixels per note row** vertically, before overlap subdivision.
 
-Tone fills and envelope-pitch outlines remain when details disappear. Zoomed out until a frame is narrower than a pixel, a note that ends is still drawn one whole pixel wide at the opacity of its volume, so short notes keep their colour. Outside-note rectangles require room for a full 2×2 mark within the configured spread above or below a silhouette; crowded neighbors can suppress them. The native-size samples below show the same states at normal detail, 5 px/frame, 6 px/frame, and a short lane. Narrow/short samples are centered in their panels without enlargement.
+Tone fills and envelope-pitch outlines remain when details disappear. Zoomed out until a frame is narrower than a pixel, a note that ends is still drawn one whole pixel wide at the opacity of its volume, so short notes keep their colour. Outside-note rectangles require room for a full 2×2 mark within the configured spread above or below a silhouette; crowded neighbors can suppress them. The native-size samples below show the same states at normal detail, 2 px/frame, 3 px/frame, and a short lane. Narrow/short samples are centered in their panels without enlargement.
 
 ![Matching and different pitches at the LOD thresholds](images/psg-visualization/lod.png)
 
@@ -102,6 +104,79 @@ Tone fills and envelope-pitch outlines remain when details disappear. Zoomed out
 All 16 shape values are shown with a tone and a different envelope pitch. Values with the same hatch direction can look identical; the renderer does not encode every shape bit in the pattern.
 
 ![All 16 envelope shapes](images/psg-visualization/shapes.png)
+
+## Timer effects
+
+A [TAYM file](user-guide.md#taym-files) can hold timer effects, which write chip registers many times within a frame. Each effect is drawn as a note at the pitch of what the timer writes.
+
+The color shows what the timer drives:
+
+| Color | The timer drives |
+| --- | --- |
+| A channel's color | That channel's volume or pitch, or an envelope that only this channel plays |
+| The envelope's color | The envelope's shape |
+| Gray | The mixer or the noise period, which belong to no channel |
+
+A timer's note is a dim bar between two bright edges, where a tone's is solid. The denser the bar, the longer the pulse stays on in each cycle. A tall note is filled from the bottom to the height of that share, so a sweeping pulse width rises and falls like a meter. A short tick marks where a timer starts.
+
+A timer that writes a channel's volume is as opaque as a tone at the loudest volume it writes, so a quiet effect is faint.
+
+What else the timer writes is drawn on its note:
+
+- The envelope's stripes, in the direction of its shape, where the timer restarts the envelope or puts a channel on it.
+- Thin vertical lines where the timer changes a period: in the note's color for a tone period, light gray for the noise period, and the envelope's color for the envelope's period.
+
+These are note decorations. Zoomed out, they disappear as the envelope's stripes do, and the note is filled like a tone's.
+
+Some timers look different:
+
+- A timer's note shares its lane with a tone or another timer at the same pitch, and each takes part of its height.
+- A timer whose writes don't repeat, such as a sample, is a thin bar along the bottom of the clip. So is one that writes the same value over and over.
+- A tone that the tune's frames leave at volume 0 is drawn where a timer gives its channel a volume. It counts for the clip's tuning there.
+
+## Note lanes and keys
+
+In the **Notes** view, the rows behind the notes are the notes of the tuning table, as in a piano roll. The keys at the left of the timeline name them. Notes are drawn where the chip plays them and never snapped to a row, so drift, bends and portamento stay visible.
+
+All the PSG clips of a track share one pitch axis, so a note is at the same height in every clip.
+
+### Note lanes
+
+**View → Note Lanes**, or a right-click on a clip or the keys, chooses the shading:
+
+| Choice | How it looks |
+| --- | --- |
+| **Piano Pattern**, the default | The rows of the black keys are dark, the others light |
+| **Scale** | The rows of the notes in the clip's key are light, the others dark |
+| **Grid Only** | No shading, with a line between every two rows |
+| **Hidden** | No rows and no lines |
+
+- With **Piano Pattern** and **Scale**, the row of the key's tonic is lighter than the rest, and a line parts two neighboring rows of the same shade.
+- A brighter line below each C marks the octaves, in every choice but **Hidden**.
+- With **Scale**, a minor key uses its natural minor. Any other scale uses its own notes: a pentatonic has five light rows an octave.
+- Each clip is shaded for its own key, or for the project's if it has none. Where the key changes along a track, the next clip shows it.
+- The timeline grid shows through the rows. Where its beat and bar lines cross a row's line, the brighter one shows.
+- In a track lower than 3 pixels a semitone, only the octave lines are drawn. In a very low one, nothing is.
+
+The rows follow the tuning table the clips have in common, whatever their keys. If the tables differ, the rows follow the project's tuning at the clock of the track's AY chip. The frame hover and **Tuning and Key…** still show each clip's own.
+
+### Keys
+
+**View → Keys**, or a right-click on the keys, chooses how they look:
+
+| Choice | How it looks |
+| --- | --- |
+| **Key Blocks**, the default | A block for each row, white or black, as wide as the column |
+| **Piano Keys** | A piano keyboard, with shorter black keys |
+| **Hidden** | No keys. The timeline starts where they were |
+
+- The white keys are named, and every C is darker than the rest. A track too low to name every row leaves the keys unnamed.
+- With **Scale** note lanes, **Key Blocks** follow the key: its notes are white and the others black, and the tonic's name is the boldest. This needs every PSG clip on the track to be in the same key and scale; otherwise the blocks stay a piano's.
+- Below 3 pixels a semitone, the column shows a line under each C, with its name, in place of the keys. If the note lanes are hidden, it shows only the names. In a very low track it is empty.
+- The keys stay when the note lanes are **Hidden**.
+- The column is there while any track shows a PSG clip as notes, and is as wide on every track. A track with no PSG clip, or one showing registers, leaves its part empty.
+
+**Note Lanes** and **Keys** apply to every track and are remembered for every file.
 
 ## Volume and display limits
 
@@ -125,31 +200,3 @@ The arrow sits at the lower edge, below ordinary note silhouettes. Cross-hatchin
 ## Pitch range of the examples
 
 All main examples share a pitch range fixed by an offscreen reference frame. That frame is excluded from painting. Equal source pitches are therefore comparable across cells, rather than being stretched independently to fill each picture.
-
-## Regenerate
-
-Regenerate one sheet (the second argument is its filename):
-
-```sh
-./tests/generate-psg-visual-guide.sh docs/images/psg-visualization noise-detail.png
-```
-
-Without the second argument the script renders every sheet. A full run also writes an exhaustive atlas (`atlas/`, 2,192 states across all 512 tone/noise/envelope flag combinations) and its `states.json` manifest next to the sheets; both are git-ignored, for looking up a confusing case locally. The optional first argument selects a different output directory. The script configures and builds `uZXTests`, then runs the `PsgVisualGuide` test with export enabled.
-
-Without export enabled, `PsgVisualGuide` checks the full flag/equality matrix without writing image files:
-
-```sh
-build/src/uZXTests_artefacts/Debug/uZXTests PsgVisualGuide
-```
-
-The generator and painting regressions share [PsgClipTestHelpers.h](../src/gui/timeline/PsgClipTestHelpers.h); case definitions and export checks live in [PsgVisualGuide.test.cpp](../src/gui/timeline/PsgVisualGuide.test.cpp).
-
-## Painting benchmark
-
-An opt-in benchmark, [PsgPaintingBenchmark.test.cpp](../src/gui/timeline/PsgPaintingBenchmark.test.cpp), times cached `paintNotes()` calls (median and p95 of 51 warm samples) on JUCE's offscreen bitmap backend. It does nothing unless the variable is set, and it measures paint cost, not live frame times:
-
-```sh
-UZX_PSG_PAINT_BENCHMARK=/tmp/psg-paint.json build/src/uZXTests_artefacts/Debug/uZXTests PsgPaintingBenchmark
-```
-
-For live paint times in the app, start it with `UZX_PAINT_STATS=1` to draw each PSG clip's timing overlay.

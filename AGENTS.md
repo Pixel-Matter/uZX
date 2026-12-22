@@ -55,6 +55,16 @@ Add JUCE `UnitTest` classes in adjacent `*.test.cpp` files and register them wit
 
 A change to anything a user can see or do updates the user docs in the same commit: `docs/user-guide.md` for the Player and the Tuning window, `docs/studio-guide.md` for Studio, which is in development and not part of the Player 1.0 release. A Studio-only feature goes in the Studio guide alone; one the Player shares goes in the user guide, and the Studio guide links to it rather than repeating it. That covers key bindings (`addDefaultKeypress` in `src/controllers/MainCommands.h`), mouse and wheel handlers, menus, and controls. **Keyboard and Mouse** in the user guide is the list of the Player's shortcuts and gestures, and the Studio guide's lists only what Studio adds or lacks; both must match what the code actually does in each app. Don't document a binding that does nothing.
 
+Put each kind of text where it belongs, and edit the sentence that changed rather than adding one to the end of its paragraph:
+
+- Steps to get something done go under the task they serve in the user guide, one action a step with its result. A new feature gets a heading only if it is a task of its own.
+- What a control does goes in **Window Reference**, one or two sentences a table cell. A term is explained once, in **Concepts**.
+- How μZX decides something goes in `docs/detection.md`, and how a clip's marks are drawn in `docs/psg-visualization.md`; the guide links there.
+- The common case comes first, edge cases as bullets after it. Keep sentences under 25 words and paragraphs under 80.
+- Use the names on screen, checked against the code. Leave out what is planned, hidden or used to be so.
+
+`python3 -B -m unittest discover -s tests -p 'test_*.py'` checks the links and anchors in all the docs. Run it after renaming a heading.
+
 ## Commit & Pull Request Guidelines
 
 Prefer concise imperative messages; use a lowercase scope when helpful (`docs:`, `ci:`, `build:`). Never commit to `develop` directly: branch from it as `feature/<name>` or `fix/<name>`, commit there, and merge back into `develop` (a PR, or a local `--no-ff` merge when asked), per **Branching Model** in `CONTRIBUTING.md`; the exceptions are release version bumps and commits that touch only `docs/`. `main` is stable and protected, so never push to it directly. Releases are cut by pushing `v*` (Studio) or `player-v*` (Player) tags; see `CONTRIBUTING.md`. PRs should describe behavior changes, link issues, list tests run, and include screenshots or recordings for UI changes.

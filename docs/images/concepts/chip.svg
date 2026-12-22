@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="300" viewBox="0 0 680 300" role="img">
+<title>Inside the AY chip</title>
+<desc>Channels A, B and C each have their own tone, mixer and volume. One noise generator feeds all three mixers, and one envelope feeds all three volumes.</desc>
+<style>
+text { font-family: Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 13px; fill: #2c2c2a; }
+.bg { fill: #ffffff; }
+.s { font-size: 12px; fill: #5f5e5a; }
+.m { text-anchor: middle; }
+.box { fill: #f1efe8; stroke: #5f5e5a; }
+.a { fill: #fde8d8; stroke: #b4581a; }
+.b { fill: #dcf3e6; stroke: #1b7a4b; }
+.c { fill: #e6e8fd; stroke: #4f55b8; }
+.env { fill: #f3e4fa; stroke: #8a45ab; }
+.line { stroke: #5f5e5a; stroke-width: 1.5; fill: none; }
+.eline { stroke: #8a45ab; stroke-width: 1.5; fill: none; }
+.dot { fill: #5f5e5a; }
+.edot { fill: #8a45ab; }
+.even { fill: #d9d6ca; stroke: #8b8980; }
+.odd { fill: #f7f6f2; stroke: #8b8980; }
+@media (prefers-color-scheme: dark) {
+    text { fill: #e2e8f0; }
+    .s { fill: #94a3b8; }
+    .bg { fill: #0f172a; }
+    .box { fill: #334155; stroke: #94a3b8; }
+    .a { fill: #5c3216; stroke: #ee9a5f; }
+    .b { fill: #17492f; stroke: #5dc78f; }
+    .c { fill: #31356f; stroke: #a0a6f5; }
+    .env { fill: #51296a; stroke: #d29aeb; }
+    .line { stroke: #94a3b8; }
+    .eline { stroke: #d29aeb; }
+    .dot { fill: #94a3b8; }
+    .edot { fill: #d29aeb; }
+    .even { fill: #475569; stroke: #64748b; }
+    .odd { fill: #1e293b; stroke: #64748b; }
+}
+</style>
+<rect class="bg" width="680" height="300"/>
+<rect class="a" x="20" y="20" width="130" height="48" rx="6"/><text class="m" x="85" y="41">Tone A</text><text class="m s" x="85" y="57">square wave</text>
+<path class="line" d="M150 35H250M244 31L250 35L244 39"/>
+<rect class="box" x="250" y="20" width="130" height="48" rx="6"/><text class="m" x="315" y="41">Mixer</text><text class="m s" x="315" y="57">tone, noise or both</text>
+<path class="line" d="M380 35H480M474 31L480 35L474 39"/>
+<rect class="box" x="480" y="20" width="130" height="48" rx="6"/><text class="m" x="545" y="41">Volume</text><text class="m s" x="545" y="57">fixed or envelope</text>
+<path class="line" d="M610 44H650M644 40L650 44L644 48"/>
+<text x="656" y="48.5">A</text>
+<path class="line" d="M200 54H250M244 50L250 54L244 58"/>
+<path class="eline" d="M430 54H480M474 50L480 54L474 58"/>
+<rect class="b" x="20" y="88" width="130" height="48" rx="6"/><text class="m" x="85" y="109">Tone B</text><text class="m s" x="85" y="125">square wave</text>
+<path class="line" d="M150 103H250M244 99L250 103L244 107"/>
+<rect class="box" x="250" y="88" width="130" height="48" rx="6"/><text class="m" x="315" y="109">Mixer</text><text class="m s" x="315" y="125">tone, noise or both</text>
+<path class="line" d="M380 103H480M474 99L480 103L474 107"/>
+<rect class="box" x="480" y="88" width="130" height="48" rx="6"/><text class="m" x="545" y="109">Volume</text><text class="m s" x="545" y="125">fixed or envelope</text>
+<path class="line" d="M610 112H650M644 108L650 112L644 116"/>
+<text x="656" y="116.5">B</text>
+<path class="line" d="M200 122H250M244 118L250 122L244 126"/>
+<path class="eline" d="M430 122H480M474 118L480 122L474 126"/>
+<rect class="c" x="20" y="156" width="130" height="48" rx="6"/><text class="m" x="85" y="177">Tone C</text><text class="m s" x="85" y="193">square wave</text>
+<path class="line" d="M150 171H250M244 167L250 171L244 175"/>
+<rect class="box" x="250" y="156" width="130" height="48" rx="6"/><text class="m" x="315" y="177">Mixer</text><text class="m s" x="315" y="193">tone, noise or both</text>
+<path class="line" d="M380 171H480M474 167L480 171L474 175"/>
+<rect class="box" x="480" y="156" width="130" height="48" rx="6"/><text class="m" x="545" y="177">Volume</text><text class="m s" x="545" y="193">fixed or envelope</text>
+<path class="line" d="M610 180H650M644 176L650 180L644 184"/>
+<text x="656" y="184.5">C</text>
+<path class="line" d="M200 190H250M244 186L250 190L244 194"/>
+<path class="eline" d="M430 190H480M474 186L480 190L474 194"/>
+<rect class="box" x="20" y="232" width="130" height="48" rx="6"/><text class="m" x="85" y="253">Noise</text><text class="m s" x="85" y="269">one for all three</text>
+<path class="line" d="M150 256H200V54"/>
+<rect class="env" x="250" y="232" width="130" height="48" rx="6"/><text class="m" x="315" y="253">Envelope</text><text class="m s" x="315" y="269">one for all three</text>
+<path class="eline" d="M380 256H430V54"/>
+<circle class="dot" cx="200" cy="122" r="3"/>
+<circle class="dot" cx="200" cy="190" r="3"/>
+<circle class="edot" cx="430" cy="122" r="3"/>
+<circle class="edot" cx="430" cy="190" r="3"/>
+</svg>

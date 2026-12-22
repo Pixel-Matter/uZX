@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="228" viewBox="0 0 680 228" role="img">
+<title>Frames, rows and a beat</title>
+<desc>The same beat of 24 frames shared out in two ways: four rows of 6 frames each, or rows of 7, 5, 7 and 5 frames.</desc>
+<style>
+text { font-family: Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 13px; fill: #2c2c2a; }
+.bg { fill: #ffffff; }
+.s { font-size: 12px; fill: #5f5e5a; }
+.m { text-anchor: middle; }
+.box { fill: #f1efe8; stroke: #5f5e5a; }
+.a { fill: #fde8d8; stroke: #b4581a; }
+.b { fill: #dcf3e6; stroke: #1b7a4b; }
+.c { fill: #e6e8fd; stroke: #4f55b8; }
+.env { fill: #f3e4fa; stroke: #8a45ab; }
+.line { stroke: #5f5e5a; stroke-width: 1.5; fill: none; }
+.eline { stroke: #8a45ab; stroke-width: 1.5; fill: none; }
+.dot { fill: #5f5e5a; }
+.edot { fill: #8a45ab; }
+.even { fill: #d9d6ca; stroke: #8b8980; }
+.odd { fill: #f7f6f2; stroke: #8b8980; }
+@media (prefers-color-scheme: dark) {
+    text { fill: #e2e8f0; }
+    .s { fill: #94a3b8; }
+    .bg { fill: #0f172a; }
+    .box { fill: #334155; stroke: #94a3b8; }
+    .a { fill: #5c3216; stroke: #ee9a5f; }
+    .b { fill: #17492f; stroke: #5dc78f; }
+    .c { fill: #31356f; stroke: #a0a6f5; }
+    .env { fill: #51296a; stroke: #d29aeb; }
+    .line { stroke: #94a3b8; }
+    .eline { stroke: #d29aeb; }
+    .dot { fill: #94a3b8; }
+    .edot { fill: #d29aeb; }
+    .even { fill: #475569; stroke: #64748b; }
+    .odd { fill: #1e293b; stroke: #64748b; }
+}
+</style>
+<rect class="bg" width="680" height="228"/>
+<path class="line" d="M52 40V32H628V40"/>
+<text class="m" x="340" y="22">One beat: 24 frames, 0.48 seconds at 50 fps</text>
+<text x="52" y="66">Groove 6 6 6 6: four even rows</text>
+<rect class="even" x="52" y="76" width="24" height="28"/>
+<rect class="even" x="76" y="76" width="24" height="28"/>
+<rect class="even" x="100" y="76" width="24" height="28"/>
+<rect class="even" x="124" y="76" width="24" height="28"/>
+<rect class="even" x="148" y="76" width="24" height="28"/>
+<rect class="even" x="172" y="76" width="24" height="28"/>
+<text class="m s" x="124" y="121">6 frames</text>
+<rect class="odd" x="196" y="76" width="24" height="28"/>
+<rect class="odd" x="220" y="76" width="24" height="28"/>
+<rect class="odd" x="244" y="76" width="24" height="28"/>
+<rect class="odd" x="268" y="76" width="24" height="28"/>
+<rect class="odd" x="292" y="76" width="24" height="28"/>
+<rect class="odd" x="316" y="76" width="24" height="28"/>
+<text class="m s" x="268" y="121">6 frames</text>
+<rect class="even" x="340" y="76" width="24" height="28"/>
+<rect class="even" x="364" y="76" width="24" height="28"/>
+<rect class="even" x="388" y="76" width="24" height="28"/>
+<rect class="even" x="412" y="76" width="24" height="28"/>
+<rect class="even" x="436" y="76" width="24" height="28"/>
+<rect class="even" x="460" y="76" width="24" height="28"/>
+<text class="m s" x="412" y="121">6 frames</text>
+<rect class="odd" x="484" y="76" width="24" height="28"/>
+<rect class="odd" x="508" y="76" width="24" height="28"/>
+<rect class="odd" x="532" y="76" width="24" height="28"/>
+<rect class="odd" x="556" y="76" width="24" height="28"/>
+<rect class="odd" x="580" y="76" width="24" height="28"/>
+<rect class="odd" x="604" y="76" width="24" height="28"/>
+<text class="m s" x="556" y="121">6 frames</text>
+<text x="52" y="154">Groove 7 5 7 5: a long row, then a short one</text>
+<rect class="even" x="52" y="164" width="24" height="28"/>
+<rect class="even" x="76" y="164" width="24" height="28"/>
+<rect class="even" x="100" y="164" width="24" height="28"/>
+<rect class="even" x="124" y="164" width="24" height="28"/>
+<rect class="even" x="148" y="164" width="24" height="28"/>
+<rect class="even" x="172" y="164" width="24" height="28"/>
+<rect class="even" x="196" y="164" width="24" height="28"/>
+<text class="m s" x="136" y="209">7 frames</text>
+<rect class="odd" x="220" y="164" width="24" height="28"/>
+<rect class="odd" x="244" y="164" width="24" height="28"/>
+<rect class="odd" x="268" y="164" width="24" height="28"/>
+<rect class="odd" x="292" y="164" width="24" height="28"/>
+<rect class="odd" x="316" y="164" width="24" height="28"/>
+<text class="m s" x="280" y="209">5 frames</text>
+<rect class="even" x="340" y="164" width="24" height="28"/>
+<rect class="even" x="364" y="164" width="24" height="28"/>
+<rect class="even" x="388" y="164" width="24" height="28"/>
+<rect class="even" x="412" y="164" width="24" height="28"/>
+<rect class="even" x="436" y="164" width="24" height="28"/>
+<rect class="even" x="460" y="164" width="24" height="28"/>
+<rect class="even" x="484" y="164" width="24" height="28"/>
+<text class="m s" x="424" y="209">7 frames</text>
+<rect class="odd" x="508" y="164" width="24" height="28"/>
+<rect class="odd" x="532" y="164" width="24" height="28"/>
+<rect class="odd" x="556" y="164" width="24" height="28"/>
+<rect class="odd" x="580" y="164" width="24" height="28"/>
+<rect class="odd" x="604" y="164" width="24" height="28"/>
+<text class="m s" x="568" y="209">5 frames</text>
+</svg>

@@ -4,6 +4,11 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Documentation
+- The [user guide](https://pixelmatter.org/uZX) is rewritten around tasks, with new pictures, and is on the site a page per chapter
+- The whole guide is also one PDF, linked from every page of the site
+- pixelmatter.org/uZX now keeps Google Analytics cookies, except in the EEA, the UK and Switzerland
+
 ## [player-v0.9.0-beta] - 2026-12-22
 
 ### Opening files

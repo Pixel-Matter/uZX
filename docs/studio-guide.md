@@ -18,7 +18,7 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 | Control | Description |
 |---------|-------------|
-| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see **Tuning table and key** under [PSG Clips](user-guide.md#psg-clips)). The change can be undone |
+| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see [Tuning table and key](detection.md#tuning-table-and-key)). The change can be undone |
 | Project key | The project's key, the box right of the tuning: `C major` in a new project. Click it to pick the key's tonic, one of the twelve notes in the menu's first column, or its scale, in the second: **Major**, **Minor**, the other five modes, and under them the other scales in submenus by family (minor variations, modes of the harmonic and melodic minor, pentatonic, blues, symmetrical, exotic and bebop). A click changes one of the two and keeps the other, so `D minor` becomes `D Dorian` with one click on **Dorian**. A just intonation or the Pythagorean tuning is built on the key's tonic, so the tonic changes how they sound; equal temperament and the tracker tables sound the same in every key. The scale changes no sound: it says which rows **Scale** note lanes shade. The change can be undone |
 | Record | Arm recording |
 | Automation Read | The first of the two square buttons right of the position, a line: lit while on, when parameters follow their automation curves during playback |
@@ -26,15 +26,15 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 ## Importing PSG Files
 
-**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [Opening Files](user-guide.md#opening-files)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Project Info](user-guide.md#project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Opening Files](user-guide.md#opening-files)).
+**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [File Formats](user-guide.md#file-formats)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Edit the Project Info](user-guide.md#edit-the-project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Play the Chips of a Turbo Sound Tune Together](user-guide.md#play-the-chips-of-a-turbo-sound-tune-together)).
 
 ## Rendering a Video
 
-**File → Render Video...** works as in the Player: see [Rendering a Video](user-guide.md#rendering-a-video). Every track with clips is drawn as Viz mode shows it, a chip's scopes at the right of its row; tracks without clips are left out.
+**File → Render Video...** works as in the Player: see [Render a Video](user-guide.md#render-a-video). Every track with clips is drawn as Viz mode shows it, a chip's scopes at the right of its row; tracks without clips are left out.
 
 ## Timeline
 
-The timeline contains **tracks** stacked vertically. Each track has a **header** on the left and a **body** on the right. Between them, while a track shows a PSG clip as notes, every track has a narrow column for its keys (see **Tuning table and key** under [PSG Clips](user-guide.md#psg-clips)), unless **View → Keys** hides it; the timeline starts after it.
+The timeline contains **tracks** stacked vertically. Each track has a **header** on the left and a **body** on the right. Between them, while a track shows a PSG clip as notes, every track has a narrow column for its keys (see [Note lanes and keys](psg-visualization.md#note-lanes-and-keys)), unless **View → Keys** hides it; the timeline starts after it.
 
 ### Track Header
 
@@ -48,7 +48,7 @@ The timeline contains **tracks** stacked vertically. Each track has a **header**
 
 ### Clips
 
-Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [PSG Clips](user-guide.md#psg-clips).
+Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [Read the Notes](user-guide.md#read-the-notes).
 
 Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key, for example `PT #1  E minor`; a clip with no audible notes shows neither. A `?` after the label means the detection was a close call. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers. When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
 
@@ -56,7 +56,7 @@ Click a clip's header to select it; a click in its body only moves the playhead.
 
 ### Ruler
 
-A time ruler runs along the top of the timeline. The display format switches between bars/beats/frames and mm:ss depending on settings. Its lower half is the loop strip, as in the Player: see **Loop range** under [Timeline](user-guide.md#timeline).
+A time ruler runs along the top of the timeline. The display format switches between bars/beats/frames and mm:ss depending on settings. Its lower half is the loop strip, as in the Player: see [Loop a Section](user-guide.md#loop-a-section).
 
 ### Zoom and Scroll
 
@@ -124,6 +124,8 @@ Selecting the track reveals its devices, including the AY chip emulator.
 ## AY Chip
 
 The AY chip works as in the Player (see [AY Chip and Level Meter](user-guide.md#ay-chip-and-level-meter)), with a title bar: it turns the chip on or off (`⏻`) and has a menu (`☰`) with the scope settings and the chip's MIDI channels.
+
+Each channel also has a **Timers on A/B/C enable** parameter, which you can automate to turn the channel's timer effects off. The channel's volume and pitch then play as the tune's frames have them, and the stopwatch in its scope dims.
 
 ## Keyboard and Mouse
 

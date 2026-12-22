@@ -50,7 +50,7 @@ Drop a file on the window, open it with **File → Open**, or double-click it in
 ## What you can change
 
 - The chip type and clock, the stereo layout, and each channel's tone, noise, envelope, mute and solo
-- The frame rate, for a tune made for 100 or 200 Hz (see below)
+- The frame rate, for [a tune that plays too slowly](docs/user-guide.md#fix-a-tune-that-plays-too-slowly)
 - The loop range; scrub and step the playhead frame by frame
 
 Each tune keeps its changes: open it again and they are back. **File → Save** writes them to a `.uzx` project.
@@ -69,7 +69,7 @@ Most `.psg` files don't record the frame rate they were written for, so μZX ope
 2. Click **fps** in the transport bar and pick the rate, such as **200 fps**. Every clip that played at the old rate follows. A tune alone in the project takes its timeline along: its tempo scales with the rate (41 BPM at 50 Hz is 164 BPM at 200 Hz), keeping its rows, groove and meter.
 3. Or right-click a clip and pick **Frame Rate** to change only that tune, all its Turbo Sound chips included.
 
-The rate stays: the Player keeps it for that tune and brings it back when you open the tune again, and a `.uzx` project keeps it too. See [Opening Files](docs/user-guide.md#opening-files) in the User Guide.
+The rate stays: the Player keeps it for that tune and brings it back when you open the tune again, and a `.uzx` project keeps it too. See [Fix a Tune That Plays Too Slowly](docs/user-guide.md#fix-a-tune-that-plays-too-slowly) in the User Guide.
 
 ### Batch rendering
 
@@ -104,6 +104,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed build instructions, prerequi
 
 - [Installation](docs/installation.md): system requirements, setup on macOS, Windows and Linux, FFmpeg, updating
 - [User Guide](docs/user-guide.md): everything in the Player, with all shortcuts, and the Tuning window
+- [Reading PSG clips](docs/psg-visualization.md): every mark on the notes, with pictures
+- [How μZX detects tempo, tuning and key](docs/detection.md)
 - [Studio Guide](docs/studio-guide.md): μZX Studio, in development and not part of the Player 1.0 release
 - [Roadmap](docs/ROADMAP.md): planned features and release milestones
 - [Design notes](docs/README.md): tuning, PSG timing, parameter binding, and the index of all docs

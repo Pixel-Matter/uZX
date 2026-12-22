@@ -53,7 +53,7 @@ The app is ad-hoc signed: the signature shows that the app hasn't changed since 
 
 Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** is in **System Preferences → Security & Privacy → General**.
 
-μZX Player becomes the default app for `.psg` and [`.taym`](https://github.com/ruguevara/taym) files and tracker modules, so double-clicking one in Finder opens it. When another app already opens a file type, Finder may keep it; see [Opening Files](user-guide.md#opening-files) to pick the Player.
+μZX Player becomes the default app for `.psg` and [`.taym`](https://github.com/ruguevara/taym) files and tracker modules, so double-clicking one in Finder opens it. When another app already opens a file type, Finder may keep it; see [Open a Tune](user-guide.md#open-a-tune) to pick the Player.
 
 ## Installing on Windows
 
@@ -88,7 +88,7 @@ Drop a `.psg` file, a `.taym` file or a tracker module onto the window, or open 
 - **Windows**: run `winget install Gyan.FFmpeg`, then close μZX and start it again: it reads the `PATH` only when it starts.
 - **Linux**: install your distribution's `ffmpeg` package, such as `sudo apt install ffmpeg` on Debian or Ubuntu.
 
-Or download a build from [ffmpeg.org](https://ffmpeg.org/download.html) and click **Choose...** in the Render Video dialog to point to it. Each codec needs its encoder in your FFmpeg: `libx264` for H.264, `libx265` for HEVC, `libsvtav1` for AV1 and `libopus` for Opus. The dialog greys out a codec your FFmpeg can't encode. See [Rendering a Video](user-guide.md#rendering-a-video) for the dialog's options.
+Or download a build from [ffmpeg.org](https://ffmpeg.org/download.html) and click **Choose...** in the Render Video dialog to point to it. Each codec needs its encoder in your FFmpeg: `libx264` for H.264, `libx265` for HEVC, `libsvtav1` for AV1 and `libopus` for Opus. The dialog greys out a codec your FFmpeg can't encode. See [Render a Video](user-guide.md#render-a-video) for the dialog's options.
 
 ## Updating
 

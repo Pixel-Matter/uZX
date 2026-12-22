@@ -103,7 +103,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed build instructions, prerequi
 ## Documentation
 
 - [Installation](docs/installation.md): system requirements, setup on macOS, Windows and Linux, FFmpeg, updating
-- [User Guide](docs/user-guide.md): everything in the Player, with all shortcuts; Studio and Tuning too
+- [User Guide](docs/user-guide.md): everything in the Player, with all shortcuts, and the Tuning window
+- [Studio Guide](docs/studio-guide.md): μZX Studio, in development and not part of the Player 1.0 release
 - [Roadmap](docs/ROADMAP.md): planned features and release milestones
 - [Design notes](docs/README.md): tuning, PSG timing, parameter binding, and the index of all docs
 - [Vision](docs/motool/vision.md): the initial MoTool vision and long-term direction

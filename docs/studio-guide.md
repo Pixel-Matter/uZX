@@ -1,0 +1,154 @@
+# μZX Studio Guide
+
+> **In development.** μZX Studio is an early prototype, not part of the μZX Player 1.0 release and not ready for testing yet. Its features, keys and project format may change without notice.
+
+μZX Studio is a DAW-style editor for composing PSG chip music. It shares the Player's timeline, transport, AY chip and Viz mode, which the [User Guide](user-guide.md) describes; this guide covers what Studio adds or does differently.
+
+## Layout
+
+<!-- guide-figure:studio-layout -->
+![Studio layout with a selected PSG clip](images/user-guide/studio-layout.png)
+
+Track headers are on the left, clips above, and the selected clip's parameter editor below.
+<!-- /guide-figure:studio-layout -->
+
+## Transport Bar
+
+Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus the ones below. In a window too narrow for all of them, the ones at the left end of the bar go out of view first: widen the window to reach them.
+
+| Control | Description |
+|---------|-------------|
+| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see **Tuning table and key** under [PSG Clips](user-guide.md#psg-clips)). The change can be undone |
+| Project key | The project's key, the box right of the tuning: `C major` in a new project. Click it to pick the key's tonic, one of the twelve notes in the menu's first column, or its scale, in the second: **Major**, **Minor**, the other five modes, and under them the other scales in submenus by family (minor variations, modes of the harmonic and melodic minor, pentatonic, blues, symmetrical, exotic and bebop). A click changes one of the two and keeps the other, so `D minor` becomes `D Dorian` with one click on **Dorian**. A just intonation or the Pythagorean tuning is built on the key's tonic, so the tonic changes how they sound; equal temperament and the tracker tables sound the same in every key. The scale changes no sound: it says which rows **Scale** note lanes shade. The change can be undone |
+| Record | Arm recording |
+| Automation Read | The first of the two square buttons right of the position, a line: lit while on, when parameters follow their automation curves during playback |
+| Automation Write | The second of the two, a line through its points: red while on, when the controls you move are recorded as automation |
+
+## Importing PSG Files
+
+**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [Opening Files](user-guide.md#opening-files)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Project Info](user-guide.md#project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Opening Files](user-guide.md#opening-files)).
+
+## Rendering a Video
+
+**File → Render Video...** works as in the Player: see [Rendering a Video](user-guide.md#rendering-a-video). Every track with clips is drawn as Viz mode shows it, a chip's scopes at the right of its row; tracks without clips are left out.
+
+## Timeline
+
+The timeline contains **tracks** stacked vertically. Each track has a **header** on the left and a **body** on the right. Between them, while a track shows a PSG clip as notes, every track has a narrow column for its keys (see **Tuning table and key** under [PSG Clips](user-guide.md#psg-clips)), unless **View → Keys** hides it; the timeline starts after it.
+
+### Track Header
+
+| Control | Description |
+|---------|-------------|
+| Track name | Displays the track name; double-click to rename |
+| R (Arm) | Arm track for recording |
+| M (Mute) | Mute track output |
+| S (Solo) | Solo this track (mutes all others) |
+| I (Input) | Show/configure MIDI input |
+
+### Clips
+
+Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [PSG Clips](user-guide.md#psg-clips).
+
+Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key, for example `PT #1  E minor`; a clip with no audible notes shows neither. A `?` after the label means the detection was a close call. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers. When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
+
+Click a clip's header to select it; a click in its body only moves the playhead. The Details Panel updates to show clip-specific editors.
+
+### Ruler
+
+A time ruler runs along the top of the timeline. The display format switches between bars/beats/frames and mm:ss depending on settings. Its lower half is the loop strip, as in the Player: see **Loop range** under [Timeline](user-guide.md#timeline).
+
+### Zoom and Scroll
+
+- **Wheel** over the tracks: scroll tracks vertically when they don't fit
+- Horizontal scroll and zoom work as in the Player; see [Keyboard and Mouse](user-guide.md#keyboard-and-mouse).
+- Drag the resizable edge on the track header area to resize the header column.
+- Drag the bottom edge of a track row to resize track height.
+
+## Details Panel
+
+The panel below the timeline is tabbed. Available tabs depend on what is selected.
+
+### PSG Parameter Editor
+
+When a PSG clip is selected, the parameter editor appears. It shows an automation curve for a chosen PSG parameter over time.
+
+- **Parameter list**: left sidebar lists available parameters (Tone Period A/B/C, Noise Period, Envelope Period, Volume, etc.). Click to switch.
+- **Curve area**: shows the value of the parameter across the clip duration. Click to add points; drag points to edit.
+- The curve aligns with the timeline grid.
+- On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
+
+<!-- guide-figure:studio-psg-editor -->
+![PSG parameter editor](images/user-guide/studio-psg-editor.png)
+
+Choose a register parameter in the list to inspect its values against the timeline grid.
+<!-- /guide-figure:studio-psg-editor -->
+
+### Track Devices / Plugins
+
+When a track is selected, the Devices panel shows the plugin chain on that track (e.g., the AY chip instrument plugin). Click **+** between device slots to insert a new plugin.
+
+**MIDI to PSG** turns MIDI notes into notes for the first AY chip after it on the track, at that chip's clock: set the clock in the AY chip, never in MIDI to PSG. With **Project tuning** on, as in a new MIDI to PSG, it plays in the project's tuning and key, set by the two boxes at the left end of Studio's transport bar, and follows them when they change. Turn it off to play the plugin's own **Tuning preset** instead; the preset can't be picked while Project tuning is on. In a project saved by an earlier version, Project tuning is off, so the project sounds as it was saved. Equal temperament and the just intonations are computed for the chip's clock, so they stay in tune on any clock. A tracker table plays its own periods, made for one clock; when the chip runs at another, the panel shows how far every note sounds off, such as `⚠ Pentagon @ ZX Spectrum +23¢`. Set the chip's clock to the table's to play the table as written.
+
+MIDI to PSG plays the notes of every MIDI channel on the chip's three channels, several notes of one MIDI channel too. Velocity sets a note's volume, then polyphonic aftertouch, or channel pressure on channels 2 to 16. The pitch wheel bends the notes of its channel: up to two semitones on channel 1, where a keyboard plays, and up to 48 on channels 2 to 16. Both are as MPE has them, so a clip in MPE mode plays each note with its own bend and pressure. When more than three notes sound, the ones with the highest priority play: a note's priority is its MIDI channel's number, or the value of controller 86 on that channel, and among equals the newest note plays. A note that lost its place comes back when a chip channel frees. A note stays on its chip channel while it plays. Controller 10 (pan) on its MIDI channel puts its notes on the chip channel nearest to that place in the AY chip's **Layout**, and nowhere else: of the notes that ask for one chip channel, the one with the highest priority plays and the others are silent, and notes without a pan play on the chip channels left.
+
+Controllers on a MIDI channel set how its notes sound. A switch is on from 64 and off below, so a button or the upper half of a knob turns it on. Controllers 80, 81 and 82 switch the tone, noise and envelope, and controller 2 sweeps the noise period from the highest noise at 0 to the lowest at 127. Controller 85 is a switch that makes the channel's notes drive the chip's envelope: their pitch is the envelope's pitch, whatever its shape. A triangle takes two of the envelope's periods to repeat, so it gets half the period a sawtooth has at the same note. With the tone off as well, such a note takes no chip channel and only moves the envelope under the other notes; with its envelope on, it is a buzzer by itself. A note that drives the envelope lets it run on; controller 83 on its channel, from 64, restarts the envelope, with a note or inside one.
+
+Controller 70 picks the envelope shape, restarting the envelope when the shape is another. The eight shapes share the controller's range:
+
+| Controller 70 | Shape | |
+| --- | --- | --- |
+| 0–15 | Triangle | `/\/\` |
+| 16–31 | Triangle, falling first | `\/\/` |
+| 32–47 | Sawtooth | `////` |
+| 48–63 | Sawtooth, falling | `\\\\` |
+| 64–79 | Attack | `/‾‾‾` |
+| 80–95 | Decay | `\___` |
+| 96–111 | Attack, then silent | `/___` |
+| 112–127 | Decay, then full | `\‾‾‾` |
+
+**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo, and sends it on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch. **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. The controllers above still go to the instrument on the channel the notes are played on: they apply to those notes, and a note's priority is that channel's number.
+
+**PSG output channels** in the device's menu are the four MIDI channels MIDI to PSG sends the chip's controllers on; set them to the AY chip's **MIDI channel range**. No MIDI on any channel passes through MIDI to PSG.
+
+**Track → Render to Audio** renders the selected track to a WAV. When the render succeeds, Studio adds and selects a new audio track and mutes the source. **Undo** removes the new track and restores the source's previous mute state. Choose **Cancel** in the progress window to discard the render and keep the source as it was.
+
+**Track → Render to PSG** renders what the selected track's MIDI to PSG tells the chip, as register writes at 50 frames a second. It is available when the selected track has MIDI to PSG. When the render succeeds, Studio writes a `.psg` file named after the track into the project's Renders folder (a folder named after the project with `.Renders` at its end, beside the `.uzx` file), adds and selects a new track with the rendered PSG clip and an AY chip at the clock the notes were tuned for, and mutes the source. **Undo** removes the new track and restores the source's previous mute state; the file stays. **Cancel** in the progress window discards the render.
+
+<!-- guide-figure:studio-devices -->
+![Studio track device chain](images/user-guide/studio-devices.png)
+
+Selecting the track reveals its devices, including the AY chip emulator.
+<!-- /guide-figure:studio-devices -->
+
+## AY Chip
+
+The AY chip works as in the Player (see [AY Chip and Level Meter](user-guide.md#ay-chip-and-level-meter)), with a title bar: it turns the chip on or off (`⏻`) and has a menu (`☰`) with the scope settings and the chip's MIDI channels.
+
+## Keyboard and Mouse
+
+The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#keyboard-and-mouse) work in Studio too, except stepping with `Left` / `Right` and `Option+Left` / `Option+Right`, and Viz mode with `F`, `V` and `S`, which only the Player has. Studio adds these.
+
+### Keyboard
+
+| Key | Action |
+|-----|--------|
+| `Z` | Zoom to Selection |
+| `Cmd+I` | Import PSG files, TAYM files or tracker modules: one goes on the selected track, several on new tracks |
+| `Cmd+N` | New project |
+| `Delete` or `Backspace` | Delete the selected clip, track, or device |
+| `Cmd+T` | Add track |
+| `Cmd+,` | **Audio Settings...**, with the MIDI ports |
+| `Esc` | Also closes the Plugins window |
+
+### Mouse and trackpad
+
+| Gesture | Where | Action |
+|---------|-------|--------|
+| Click | Clip header | Select the clip, leaving the playhead where it is |
+| Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
+| Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
+| Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |
+| Click | Automation Read or Write, the two buttons right of the position in the transport bar | Turn reading or writing automation on or off |
+| Double-click | Track name | Rename |
+| Drop `.psg` files | Anywhere in the window | Add each on a new track |

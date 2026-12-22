@@ -84,7 +84,7 @@ def pixels(path):
 
 def picture(path, alt):
     width, height = pixels(path)
-    scale = 0.35 if path.parent.name == "screenshots" and path.stem != "cover" else 0.7  # screenshots are at 2x
+    scale = 0.35 if path.parent.name == "screenshots" and path.stem != "cover" else 0.77  # screenshots are at 2x
     scale = min(scale, TEXT_WIDTH / width, MAX_HEIGHT / height)
     return f"#picture({string('/' + path.relative_to(ROOT).as_posix())}, width: {width * scale:.1f}pt, alt: {string(alt)})"
 

@@ -1,8 +1,10 @@
 # μZX User Guide
 
+![μZX Player: see what the chip plays](images/screenshots/cover.png)
+
 μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. This guide covers it in full, and μZX Studio and μZX Tuning too.
 
-The screenshots show the macOS build using the [Guide demo project](../tests/fixtures/Guide%20demo.uzx).
+The screenshots show the macOS build using the [Guide demo project](../tests/fixtures/Guide%20demo.uzx), and two of the Player's demo tunes: Chocolate Chip by Megus, and Virtualism by nIkO and Pator.
 
 ## Applications
 
@@ -28,6 +30,10 @@ To download and install μZX Player, see [Installation](installation.md): system
 2. Press `Space` to play and pause.
 3. Press `F` for Viz mode, the tune alone on the whole screen; `Esc` leaves it.
 
+![Chocolate Chip playing in μZX Player](images/screenshots/player-window.png)
+
+Chocolate Chip playing: the notes on the timeline, coloured by channel, and at the right the chip with a scope for each channel.
+
 ### Opening Files
 
 Until a tune is open, the window says how to open one and the transport bar shows no tempo, groove or position, and while a file it can open is dragged over the window, an outline shows it will take the drop.
@@ -40,6 +46,10 @@ Until a tune is open, the window says how to open one and the transport bar show
 - Pass one or more file paths as command-line arguments. A file that isn't there, or isn't one the Player opens, is named in a message; the rest open.
 
 Drop or open several `.psg` files at once, or select them in Finder and open them, to play them together, each on its own track with its own AY chip, as a Turbo Sound tune has one file per chip. The chips' sound adds up, so each starts lower, at **Volume** −6 dB for two chips and −9.5 dB for three, and together they are no louder than one chip alone (a tracker module of several chips does the same). They replace the open project, which is named after the start their names share: `song_1.psg` and `song_2.psg` open as `song`.
+
+![A Turbo Sound tune with a track for each chip](images/screenshots/turbo-sound.png)
+
+Virtualism, a Turbo Sound tune: each of its two chips has its own track, with its notes, controls and scopes.
 
 A PSG file plays at 50 frames a second, or at the rate its header gives when the file is version 10 or later. The project takes the frame rate of the file opened last. Most files don't say their rate, so a tune written for 100 or 200 Hz opens two or four times too slow: pick its rate under **fps** in the transport bar, or under **Frame Rate** in the clip's right-click menu. The clips play at the new rate. When they are the only clips in the project, the whole timeline scales: the clips start as many frames in, and the tempo scales with the rate, so a beat keeps its frames and the grid its groove, and a module's own row timing is kept: 41 BPM at 50 Hz becomes 164 BPM at 200 Hz. Past 300 BPM, the most the tempo goes to, a beat takes twice the frames. Otherwise the clips keep where they start and the tempo stays.
 
@@ -105,11 +115,19 @@ Scroll with the scrollbar under the tracks, the wheel, or by dragging the upper 
 
 **View → Zoom**, or **Zoom** in the ruler or PSG clip context menu, offers **Frames**, **Groove Rows**, **Beats** and **Bars**, plus fit, previous zoom and zoom in/out. The four levels give one frame, a beat or a bar 16 pixels, and an average groove row 32, so its frames are wide enough for the note decorations, using the tempo and meter at the playhead. Without a subdivision pattern, Groove Rows uses a quarter beat. A level the view is already at changes nothing while the playhead is in view; with the playhead out of view, it brings the playhead back to the middle. The scale is the same in musical, seconds and frames timecode formats; the visible grid and snap spacing can differ.
 
+![A whole tune zoomed to fit the window](images/screenshots/whole-tune.png)
+
+The whole tune in view, zoomed to fit.
+
 **Previous Zoom** restores the previous horizontal position and scale without moving playback or undoing edits. Each zoom command or drag is one step; a continuous wheel or pinch gesture, or a held `=` or `-`, is one step. Scrolling and automatic playback following do not add steps. During playback, returning to a previous zoom suspends following, as scrolling does. History holds the last 64 views for the session and is not saved with the project.
 
 ### Viz Mode
 
 **View → Viz Mode** (`F`), available once a tune is open, fills the screen with the tune alone: each track's notes, and at the right of each row its chip's A, B and C scopes. The notes sit on the scopes' dark background, so each row reads as one screen; drag the gap between the notes and the scopes to make the scopes wider or narrower. The transport, ruler, scrollbar and chip controls are hidden, and so are tracks without clips. `Space` still plays and pauses, and the view follows the playhead, even with **Follow** off. `F` again or `Esc` leaves Viz mode. It stays on for the next file you open, until you leave it or quit.
+
+![Viz mode with stacked scopes](images/screenshots/viz-mode.png)
+
+Viz mode, with the scopes stacked.
 
 Each chip has a row of its own, in track order, and two keys arrange the rows:
 
@@ -246,6 +264,10 @@ See [Reading PSG clips](psg-visualization.md) for an illustrated reference to to
 
 A `?` after the label means the detection was a close call. Right-click the clip and choose **Tuning and Key…** to see the ranked tracker tables, then the fitted tunings (12TET, 5-limit and Pythagorean just intonations, each with its tonic and A4), and the keys, all with their scores, and the clip's pitch classes at sub-semitone resolution on the selected grid: a wrong grid shows as peaks between the lines, and the key's own pitch classes have brighter lines and labels than the others. For a fitted tuning, **Chip clock** chooses the machine the tune was written for and shows the A4 that gives: the score stays the same, but the notes are named for that clock. It is unavailable for tracker tables, which play the same register values on any clock. Detection tells the major keys from the minor ones only. The box right of the keys sets the key's scale to any other, a mode or one of the scales in its submenus, keeping the tonic: pick `D minor`, then **Dorian**, for D Dorian. A key in such a scale is none of the detected ones, so the key box shows its name instead of a score. Picking a tuning, clock, key or scale stores the choice with the clip; **Use detected** removes it. **Tuning Tables…**, under the histogram, closes this window and opens the Tuning Tables window, as **Settings → Tuning Tables…** does. Files imported together, such as the chips of a Turbo Sound tune, are one tune: their tuning and key are detected from all of them, and a choice on one clip applies to all. Unless you picked a key yourself, the key is worked out again on the table you pick, since another table can name every note differently. The window follows the clip as you edit it and closes when the clip is deleted or another file is opened. ProTracker tables #0 and #3 differ only by a semitone, so a tune written for #0 is shown on #3 with every note named a semitone higher; pick the table to correct it.
 
+![The Tuning and Key window](images/screenshots/tuning-and-key.png)
+
+**Tuning and Key** for Chocolate Chip: ProTracker's table #2, in F major. The tall peaks stand on the grid's lines, so the table fits.
+
 **Tempo inspector.** Right-click a PSG clip and choose **Tempo Inspector…** to see what the tempo detection reads in the clip's tune and why it answers as it does, or gives no tempo. It reads the registers alone, as for a PSG file: a tracker module's own rows are not kept with the clip. Facts at the top state the answer: **Tempo**, with what a beat is made of; **Rows**, whether they were detected, with the share of the row evidence the best row grid has against the 80% a grid must have; and **Meter**. **Project** is what the project has now: its tempo, and how many frames its beat lines are before or after the detected beats. They differ when the tune does not start on the detected grid, so that the import left the clip where it was. Row evidence is what the registers say, frame by frame, for a tracker row starting there. Below the facts:
 
 - **The grid map** has a column for every few seconds of the tune and a row for every grid from 2 to 40 frames; a cell is brighter the more of that stretch's row evidence is on one such grid. A tune at one speed is a bright line across, with its multiples under it. A line that stops, or moves to another row, is a part at another speed; a line that fades and returns is a row that slips a frame. The colours run up to the map's own brightest cell, whose share is named under the map (**Brightest**), so a tune no grid holds still shows its faint lines: a groove of many rows is one, at the frames its round lasts.
@@ -254,6 +276,10 @@ A `?` after the label means the detection was a close call. Right-click the clip
 - **The repeat plot** shows a repeat score for every lag in frames, up to four beats: a high score means the row evidence repeats after that many frames. The band is the beat lengths the 80 to 170 BPM range permits; the dashed line is the minimum score for a beat when no row grid holds. A triangle marks the beat detected.
 - **The bars** right of the repeat plot show the share of the whole tune's row evidence on each uniform row grid, of 2 to 16 frames a row, against the 80% a grid must have; the detected grid's bar is lit.
 - **The beats table** lists the beats that were weighed, with how well drums and bass, the rows' accents and the row evidence (**Repeat**) repeat at each.
+
+![The Tempo Inspector](images/screenshots/tempo-inspector.png)
+
+The Tempo Inspector on the same tune: a beat of 18 frames, in rows of 5 and 4 frames by turns.
 
 The **beat cursor** is a beat in frames you choose: click or drag in the repeat plot, where it goes to the nearest peak, or click a bar or a line of the table. The top bar shows its tempo; its doublings are marked in the plot, its row in the grid map, and its beats under the strip. **Set as project tempo** makes it the project's tempo without moving any frame. On the detected beat it puts the whole detection on the project, as opening the file would: the groove of the detected rows, and the time signature when the meter is clear, which repairs a project saved with a tempo that an earlier version got wrong. On another beat it sets the tempo alone, with the grid's usual groups. **Metronome** turns on a click on every beat, louder on the first beat of each bar, while the inspector is open, so the tempo and the bar lines can be judged by ear; the Play button, the transport bar's own, or `Space` starts and stops playback, and a click in the grid map or the strip moves the playhead there. Each panel has a title that says what it shows, and the line under the table explains what is under the pointer. The inspector closes when the clip is deleted or another file is opened.
 

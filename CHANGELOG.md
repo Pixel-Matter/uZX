@@ -4,9 +4,6 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
-### Documentation
-- μZX Studio has a guide of its own, `docs/studio-guide.md`, marked as in development and not part of the Player 1.0 release; the User Guide covers the Player and its Tuning window
-
 ## [player-v0.9.0-beta] - 2026-12-22
 
 ### Opening files
@@ -42,6 +39,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - A project has its own tuning and key, set in the transport bar
 - MIDI to PSG: **Project tuning** follows the project's tuning and key; on in a new one, off in saved projects, which sound as before
 - **Read** and **Write** are icon buttons, so the transport bar fits a 1440 px wide window
+- A guide of its own, [Studio Guide](docs/studio-guide.md); the User Guide covers the Player
 
 ### Installing
 - macOS: the `.dmg` window shows where to drag the app and the **Open Anyway** steps; [Installation](docs/installation.md) has screenshots of them

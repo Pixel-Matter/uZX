@@ -296,7 +296,7 @@ public:
         for (const bool samePitch : {false, true}) {
             for (int mode = 0; mode < 4; ++mode) {
                 auto sample = makeSample(2, 2, 2, samePitch ? std::vector<int>{0, 0} : std::vector<int>{0, 1});
-                sample.width = mode == 1 ? 5 : mode == 2 ? 6 : 192;
+                sample.width = mode == 1 ? 2 : mode == 2 ? 3 : 192;  // either side of where details appear
                 sample.height = mode == 3 ? 24 : 168;
                 sample.title = String(samePitch ? "Same" : "Different") + " pitch | " + String(sample.width)
                     + " x " + String(sample.height);

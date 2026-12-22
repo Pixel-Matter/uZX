@@ -16,9 +16,8 @@ Files opened together, such as the chips of a Turbo Sound tune, are detected as 
 
 - **The rows fit one grid.** The rows give the tempo and the groove, with four rows to a beat, or three or five where the beat divides that way.
 - **The rows don't hold one grid**, because a row is a frame longer now and then or the groove varies. The tempo is that of the beat the tune repeats at. The groove is that of the rows inside the beat, where stretches of the tune agree on them. For example, `7 8 8 8` comes from rows of 4-4-4-4-4-4-4-3 frames. Swings as wide as 4-7 are found too.
+  If the pulse is clear and a beat holds several pulses, the first one is taken as a downbeat, and the clip is placed by it.
 - **There are no rows and no such beat.** The tempo stays as it was.
-
-If the pulse is clear and a beat holds several rows, the first pulse is taken as a downbeat.
 
 **Time signature.** μZX sets 3/4 if the drum and bass patterns clearly repeat every three beats, and 4/4 if they clearly repeat every four. Otherwise it leaves the time signature as it was.
 
@@ -65,7 +64,7 @@ The name of a fitted tuning says at which clock the chip gives which A4, because
 
 The clock also decides the names of the notes. μZX never guesses the Atari ST or Amstrad clock for a PSG file, since a ZX Spectrum table two semitones low looks like 440 Hz on an Atari ST. Choose those clocks in **Tuning and Key…**.
 
-When the Player opens a tune with a fitted tuning, its AY chip runs at the clock in the name. A PSG tune on a tracker table keeps the default clock.
+When the Player opens a tune with a fitted tuning, its AY chip runs at the clock in the name, or at the ZX Spectrum's when the name has none. A PSG tune on a tracker table keeps the default clock.
 
 ### Clock warnings
 

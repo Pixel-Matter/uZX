@@ -1,6 +1,6 @@
 # Reading PSG clips
 
-This is a visual reference for the PSG renderer, including its ambiguous cases. When the renderer changes, regenerate the images: see [UX testing](ux-testing.md#regenerate-the-psg-reference-sheets).
+This is a visual reference for the notes view of a PSG clip, including its ambiguous cases.
 
 Each image is painted by `PsgClipComponent::paintNotes()`, the same code used in the application. The examples use synthetic register frames, not a recording or an audio simulation. Captions explain register state; they do not guarantee what you will hear.
 
@@ -25,6 +25,8 @@ Each image is painted by `PsgClipComponent::paintNotes()`, the same code used in
 The envelope color is purple. An envelope-controlled tone keeps its channel color. The separate envelope-pitch mark is a purple note with brighter purple hatching, unless one channel plays the envelope alone: then the envelope is that channel's sound, and its mark has the channel's color, as a timer effect that restarts the envelope does.
 
 Hatching indicates envelope shape: attack-first shapes use rising diagonals, decay-first shapes use falling diagonals, and shapes A/E use zigzags. This is a shape cue, not a trace of the instantaneous envelope level. One-shot shapes also receive a schematic pitch mark when their period lies within the display window.
+
+A bright line across an envelope note, reaching a little past its edges, marks a frame that restarts the envelope by writing its shape, even the same shape again.
 
 ## One channel: every flag combination
 
@@ -88,10 +90,10 @@ The renderer divides overlapping notes into thin vertical slices within the pitc
 
 Envelope hatching, the noise band, and outside-note noise rectangles are drawn only when both conditions hold:
 
-- At least **6 pixels per PSG frame** horizontally.
+- At least **3 pixels per PSG frame** horizontally, unless Viz mode's **Note Decorations** are **Always**.
 - At least **2 pixels per note row** vertically, before overlap subdivision.
 
-Tone fills and envelope-pitch outlines remain when details disappear. Zoomed out until a frame is narrower than a pixel, a note that ends is still drawn one whole pixel wide at the opacity of its volume, so short notes keep their colour. Outside-note rectangles require room for a full 2×2 mark within the configured spread above or below a silhouette; crowded neighbors can suppress them. The native-size samples below show the same states at normal detail, 5 px/frame, 6 px/frame, and a short lane. Narrow/short samples are centered in their panels without enlargement.
+Tone fills and envelope-pitch outlines remain when details disappear. Zoomed out until a frame is narrower than a pixel, a note that ends is still drawn one whole pixel wide at the opacity of its volume, so short notes keep their colour. Outside-note rectangles require room for a full 2×2 mark within the configured spread above or below a silhouette; crowded neighbors can suppress them. The native-size samples below show the same states at normal detail, 2 px/frame, 3 px/frame, and a short lane. Narrow/short samples are centered in their panels without enlargement.
 
 ![Matching and different pitches at the LOD thresholds](images/psg-visualization/lod.png)
 

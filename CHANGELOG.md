@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Documentation
+- μZX Studio has a guide of its own, `docs/studio-guide.md`, marked as in development and not part of the Player 1.0 release; the User Guide covers the Player and its Tuning window
+
 ## [player-v0.9.0-beta] - 2026-12-22
 
 ### Opening files

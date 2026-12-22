@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the guide's screenshots off screen, capture its six illustrations with Peekaboo, then update its marked sections."""
+"""Draw the guide's screenshots off screen, capture the guides' six illustrations with Peekaboo, then update their marked sections."""
 
 import argparse
 from contextlib import contextmanager
@@ -17,7 +17,6 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE = ROOT / "docs/user-guide.md"
 EXAMPLE = ROOT / "tests/fixtures/Guide demo.uzx"  # scripts/make_guide_fixture.py writes both
 PLAYER_EXAMPLE = ROOT / "tests/fixtures/Turbo Sound demo.uzx"  # one clip per track, as the Player opens files
 TRACK = "Lead"  # the example's first track, whose first clip and devices the figures show
@@ -29,12 +28,18 @@ FIGURES = {
     "studio-devices": ("Studio track device chain", "Selecting the track reveals its devices, including the AY chip emulator."),
     "tuning-layout": ("Tuning tables, controls, and note grid", "Choose a table on the left; pitch and preview controls sit above the note grid, with CSV export below."),
 }
+# Studio is in development and has a guide of its own, apart from the Player's
+GUIDES = {
+    ROOT / "docs/user-guide.md": ("player-overview", "player-ay-panel", "tuning-layout"),
+    ROOT / "docs/studio-guide.md": ("studio-layout", "studio-psg-editor", "studio-devices"),
+}
 # docs/images/screenshots, as src/gui/main/Documents.test.cpp names them; its cover.png is not a screenshot
 SCREENSHOTS = ("player-window", "viz-mode", "whole-tune", "turbo-sound", "tuning-and-key", "tempo-inspector")
 
 
-def update_guide(text):
-    for name, (alt, caption) in FIGURES.items():
+def update_guide(text, names):
+    for name in names:
+        alt, caption = FIGURES[name]
         start, end = f"<!-- guide-figure:{name} -->", f"<!-- /guide-figure:{name} -->"
         pattern = re.escape(start) + r".*?" + re.escape(end)
         if len(re.findall(pattern, text, flags=re.DOTALL)) != 1:
@@ -255,8 +260,8 @@ def main():
         with tempfile.TemporaryDirectory(prefix="guide-screenshots-", dir=cache) as temporary:
             take_screenshots(build, Path(temporary))
         return
-    original = GUIDE.read_text()
-    updated = update_guide(original)
+    originals = {path: path.read_text() for path in GUIDES}
+    updated = {path: update_guide(text, GUIDES[path]) for path, text in originals.items()}
     for target, name in (("uZX", "μZX Studio.app"), ("uZXPlayer", "μZX Player.app")):
         if not (build / f"src/{target}_artefacts/Debug" / name / "Contents/Info.plist").exists():
             parser.error(f"Build {target} first: cmake --build {build} --target {target} --parallel")
@@ -269,16 +274,17 @@ def main():
         capture_figures(build, work)
         for name in FIGURES:
             png_size(work / f"{name}.png")
-        if GUIDE.read_text() != original:
-            raise RuntimeError("The guide changed during capture; leaving its text untouched")
+        if any(path.read_text() != text for path, text in originals.items()):
+            raise RuntimeError("A guide changed during capture; leaving the guides' text untouched")
         destination = ROOT / "docs/images/user-guide"
         destination.mkdir(parents=True, exist_ok=True)
         for name in FIGURES:
             (work / f"{name}.png").replace(destination / f"{name}.png")
-        replacement = work / "user-guide.md"
-        replacement.write_text(updated)
-        replacement.replace(GUIDE)
-    print("Updated docs/user-guide.md with six illustrations", flush=True)
+        for path, text in updated.items():
+            replacement = work / path.name
+            replacement.write_text(text)
+            replacement.replace(path)
+    print("Updated docs/user-guide.md and docs/studio-guide.md with six illustrations", flush=True)
 
 
 if __name__ == "__main__":

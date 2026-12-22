@@ -70,12 +70,16 @@ public:
     explicit PlayButton(te::Edit&);
     ~PlayButton() override;
 
+    /** For a video drawn offline, where the edit plays with no transport: shows it playing from now on. */
+    void showPlayingOffline();
+
 private:
     void changeListenerCallback(ChangeBroadcaster*) override;
     void showState();
 
     te::SafeSelectable<te::Edit> edit_;  // a window may outlive the edit it plays
     bool playing_ = false;
+    bool playingOffline_ = false;
 };
 
 class TransportBar  : public Component,

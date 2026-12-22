@@ -7,6 +7,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Documentation
 - μZX Studio has a guide of its own, `docs/studio-guide.md`, marked as in development and not part of the Player 1.0 release; the User Guide covers the Player and its Tuning window
 
+### Rendering
+- Player: `--render-scenario <scenario.json>` renders the Player window to video from a timed script of zooms, Viz mode and solos; see [Scenario render](docs/scenario-render.md)
+
 ## [player-v0.9.0-beta] - 2026-12-22
 
 ### Opening files

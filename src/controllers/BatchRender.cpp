@@ -4,7 +4,9 @@
 #include <iostream>
 
 #include "../formats/psg/TurboSound.h"
+#include "../formats/video/Scenario.h"
 #include "../formats/video/VideoExport.h"
+#include "../gui/video/ScenarioScene.h"
 #include "../gui/video/VideoRenderJob.h"
 #include "../models/Behavior.h"
 #include "../util/FileOps.h"
@@ -273,10 +275,13 @@ juce::String applyVideoOptions(const juce::StringPairArray& given, Video::Settin
 }
 
 bool isRequested(const juce::StringArray& args) {
-    return args.contains("--render-wav") || args.contains("--render-video");
+    return args.contains("--render-wav") || args.contains("--render-video") || args.contains("--render-scenario");
 }
 
 int run(const juce::StringArray& args, const juce::String& appName) {
+    if (args.contains("--render-scenario"))
+        return runScenario(args, appName);
+
     bool wav = false, video = false, turboSound = false;
     int loops = 0, zoomOut = 0;
     juce::StringPairArray given;  // the Render Video options, by name
@@ -402,6 +407,92 @@ int run(const juce::StringArray& args, const juce::String& appName) {
         }
     }
     return failed == 0 ? 0 : 1;
+}
+
+int runScenario(const juce::StringArray& args, const juce::String& appName) {
+    juce::File scenarioFile, out, ffmpegPath;
+    juce::Array<juce::File> tuneFiles;
+    for (int i = 0; i < args.size(); ++i) {
+        const auto& arg = args[i];
+        if (arg == "--render-scenario" && i + 1 < args.size())
+            scenarioFile = argFile(args[++i]);
+        else if (arg == "--out" && i + 1 < args.size())
+            out = argFile(args[++i]);
+        else if (arg == "--ffmpeg" && i + 1 < args.size())
+            ffmpegPath = argFile(args[++i]);
+        else if (arg.startsWith("-psn"))
+            continue;
+        else if (arg.startsWithChar('-')) {
+            std::cerr << "Unknown option, or one without its value: " << arg << "\n"
+                      << "Usage: <app> --render-scenario <scenario.json> [--out <file.mp4>] [--ffmpeg <path>] "
+                         "[<tune file>...]\n";
+            return 2;
+        } else
+            tuneFiles.add(argFile(arg));
+    }
+    if (!scenarioFile.existsAsFile()) {
+        std::cerr << "Scenario not found: " << scenarioFile.getFullPathName() << "\n";
+        return 2;
+    }
+
+    Scenario::Scenario scenario;
+    if (const auto parsed = Scenario::parse(scenarioFile.loadFileAsString(), scenario); parsed.failed()) {
+        std::cerr << scenarioFile.getFullPathName() << ": " << parsed.getErrorMessage() << "\n";
+        return 2;
+    }
+    if (tuneFiles.isEmpty())
+        for (const auto& path : scenario.tune)
+            tuneFiles.add(scenarioFile.getParentDirectory().getChildFile(path));
+    for (const auto& file : tuneFiles) {
+        if (!file.existsAsFile() || !canOpen(file)) {
+            std::cerr << file.getFullPathName() << ": not found, or not a tune or a .uzx project\n";
+            return 2;
+        }
+    }
+    if (out == juce::File())
+        out = scenarioFile.withFileExtension("mp4");
+
+    tracktion::Engine engine{std::make_unique<PropertyStorage>(appName),
+                             std::make_unique<ConsoleUI>(),
+                             std::make_unique<ExtEngineBehaviour>()};
+    registerPlugins(engine);
+
+    const auto settings = scenario.videoSettings();
+    const auto found = Video::findFfmpeg(ffmpegPath);
+    if (!found || !found->has(Video::encoderFor(settings.codec)) || !found->has(Video::encoderFor(settings.audio))) {
+        std::cerr << (found ? "ffmpeg at " + found->program.getFullPathName() + " can't encode the video or audio codec"
+                            : juce::String("ffmpeg not found: install it, or give it with --ffmpeg"))
+                  << "\n";
+        return 1;
+    }
+
+    juce::StringArray paths;
+    for (const auto& file : tuneFiles)
+        paths.add(file.getFullPathName());
+    std::cout << paths.joinIntoString(" + ") << "\n";
+    juce::String error;
+    auto edit = open(engine, tuneFiles, error);
+    if (edit == nullptr) {
+        std::cerr << "  " << error << "\n";
+        return 1;
+    }
+
+    auto scene = std::make_unique<ScenarioScene>(*edit, scenario);
+    if (const auto problem = scene->check(); problem.isNotEmpty()) {
+        std::cerr << scenarioFile.getFullPathName() << ": " << problem << "\n";
+        return 2;
+    }
+    bool written = false;
+    {
+        VideoRenderJob job(*edit, settings, found->program, out, scenario.playedSections(), std::move(scene));
+        if (job.getError().isEmpty())
+            engine.getUIBehaviour().runTaskWithProgressBar(job);
+        if (job.getError().isNotEmpty())
+            std::cerr << "  " << job.getError() << "\n";
+        written = job.hasWritten();
+    }
+    std::cout << "  " << (written ? "-> " : "failed: ") << out.getFullPathName() << "\n";
+    return written ? 0 : 1;
 }
 
 }  // namespace MoTool::BatchRender

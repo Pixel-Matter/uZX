@@ -4,6 +4,7 @@
 
 #include "MainController.h"
 #include "PlayerController.h"
+#include "ScenarioRecorder.h"
 #include "../gui/common/LookAndFeel.h"
 
 namespace MoTool {
@@ -68,6 +69,7 @@ private:
     std::unique_ptr<AppController> appController_;
     std::unique_ptr<ArrangerController> arrangerController_;
     std::unique_ptr<PlayerController> playerController_;
+    std::unique_ptr<ScenarioRecorder> scenarioRecorder_;  // UZX_RECORD_SCENARIO, in the Player
 };
 
 } // namespace MoTool

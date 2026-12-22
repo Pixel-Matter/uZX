@@ -101,11 +101,20 @@ and scoped coordinates in those cases.
 ## Regenerate user-guide illustrations
 
 ```sh
-cmake --build build --target uZX uZXPlayer --parallel
+cmake --build build --target uZX uZXPlayer uZXTests --parallel
 python3 -B scripts/illustrate_user_guide.py
 ```
 
-Pass `--build-dir /absolute/path/to/build` to use another Debug build. Run outside
+It starts with the screenshots in `docs/images/screenshots`, all but `cover.png`: `uZXTests` plays demo tunes in the
+Player's window off screen (`UZX_SCREENSHOTS` in `src/gui/main/Documents.test.cpp`). For these alone, which take ten
+seconds, no desktop, and may run beside an open Studio or Player:
+
+```sh
+cmake --build build --target uZXTests --parallel
+python3 -B scripts/illustrate_user_guide.py --screenshots
+```
+
+Pass `--build-dir /absolute/path/to/build` to use another Debug build. For the rest, run outside
 the sandbox with Studio and Player closed; the generator refuses to reuse an
 existing app session. It loads scratch copies of `tests/fixtures/Guide demo.uzx` in
 Studio and `tests/fixtures/Turbo Sound demo.uzx` in the Player (both written by

@@ -1,0 +1,84 @@
+"""The site's pages: whole links, pictures and menu, one Analytics tag on each, and no old address lost."""
+
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from urllib.parse import unquote
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = "https://pixelmatter.org/uZX/"
+
+
+class Html(HTMLParser):
+    def __init__(self, path):
+        super().__init__()
+        self.links, self.ids, self.headings, self.no_alt = [], [], [], 0
+        self.feed(path.read_text(encoding="utf-8"))
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.links += [attrs[name] for name in ("href", "src", "srcset") if name in attrs]
+        self.ids += [attrs["id"]] if "id" in attrs else []
+        self.headings += [tag] if re.fullmatch("h[1-6]", tag) else []
+        self.no_alt += tag == "img" and "alt" not in attrs
+
+
+@unittest.skipUnless(shutil.which("uv"), "uv fetches the generator's packages")
+class UserGuideSiteTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temporary.cleanup)
+        cls.site = Path(cls.temporary.name).resolve() / "site"
+        run = subprocess.run(["uv", "run", ROOT / "scripts/make_user_guide_site.py", "-o", cls.site],
+                             capture_output=True, text=True)
+        if run.returncode:
+            raise AssertionError(run.stderr)
+        cls.files = {path: Html(path) for path in cls.site.rglob("*.html")}
+        cls.moved = {path for path in cls.files if "<title>Moved</title>" in path.read_text()}
+        cls.pages = {path: html for path, html in cls.files.items() if path not in cls.moved}
+
+    def missing(self, page, link):
+        if link.startswith(SITE):
+            page, link = self.site / "index.html", link.removeprefix(SITE) or "index.html"
+        if re.match("[a-z]+:", link):
+            return False
+        name, _, anchor = link.partition("#")
+        file = (page.parent / unquote(name)).resolve() if name else page
+        return not file.is_file() or (anchor and unquote(anchor) not in self.files[file].ids)
+
+    def test_links_lead_somewhere(self):
+        for path, html in self.files.items():
+            with self.subTest(page=str(path.relative_to(self.site))):
+                self.assertEqual([link for link in html.links if self.missing(path, link)], [])
+
+    def test_every_page_counts_visits_once(self):
+        for path in self.pages:
+            with self.subTest(page=path.name):
+                self.assertEqual(path.read_text().count('gtag("config", "G-4QQYBQ6M01")'), 1)
+
+    def test_pages_are_well_made(self):
+        for path, html in self.pages.items():
+            with self.subTest(page=path.name):
+                self.assertEqual(html.headings.count("h1"), 1)
+                self.assertEqual(len(html.ids), len(set(html.ids)))
+                self.assertEqual(html.no_alt, 0)
+
+    def test_old_addresses_lead_to_the_new_ones(self):
+        old = {path.relative_to(self.site).as_posix() for path in self.moved}
+        self.assertLessEqual({"docs/index.html", "docs/user-guide.html", "docs/installation.html",
+                              "docs/psg-visualization.html", "docs/design/tuning.html", "CHANGELOG.html"}, old)
+        for path in self.moved:
+            anchors = json.loads(re.search("^const now = (.*);$", path.read_text(), re.MULTILINE)[1])
+            with self.subTest(page=str(path.relative_to(self.site))):
+                self.assertEqual([link for link in anchors.values() if self.missing(path, link)], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

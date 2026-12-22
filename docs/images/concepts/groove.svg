@@ -18,20 +18,20 @@ text { font-family: Inter, -apple-system, "Segoe UI", Helvetica, Arial, sans-ser
 .even { fill: #d9d6ca; stroke: #8b8980; }
 .odd { fill: #f7f6f2; stroke: #8b8980; }
 @media (prefers-color-scheme: dark) {
-    text { fill: #f1efe8; }
-    .s { fill: #b4b2a9; }
-    .bg { fill: #1f1f1e; }
-    .box { fill: #444441; stroke: #b4b2a9; }
+    text { fill: #e2e8f0; }
+    .s { fill: #94a3b8; }
+    .bg { fill: #0f172a; }
+    .box { fill: #334155; stroke: #94a3b8; }
     .a { fill: #5c3216; stroke: #ee9a5f; }
     .b { fill: #17492f; stroke: #5dc78f; }
     .c { fill: #31356f; stroke: #a0a6f5; }
     .env { fill: #51296a; stroke: #d29aeb; }
-    .line { stroke: #b4b2a9; }
+    .line { stroke: #94a3b8; }
     .eline { stroke: #d29aeb; }
-    .dot { fill: #b4b2a9; }
+    .dot { fill: #94a3b8; }
     .edot { fill: #d29aeb; }
-    .even { fill: #6b6a64; stroke: #9a988f; }
-    .odd { fill: #33332f; stroke: #9a988f; }
+    .even { fill: #475569; stroke: #64748b; }
+    .odd { fill: #1e293b; stroke: #64748b; }
 }
 </style>
 <rect class="bg" width="680" height="228"/>

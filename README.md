@@ -50,7 +50,7 @@ Drop a file on the window, open it with **File → Open**, or double-click it in
 ## What you can change
 
 - The chip type and clock, the stereo layout, and each channel's tone, noise, envelope, mute and solo
-- The frame rate, for a tune made for 100 or 200 Hz (see below)
+- The frame rate, for [a tune that plays too slowly](docs/user-guide.md#fix-a-tune-that-plays-too-slowly)
 - The loop range; scrub and step the playhead frame by frame
 
 Each tune keeps its changes: open it again and they are back. **File → Save** writes them to a `.uzx` project.

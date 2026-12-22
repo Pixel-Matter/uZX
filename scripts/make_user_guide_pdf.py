@@ -6,7 +6,7 @@
 
 Usage: uv run scripts/make_user_guide_pdf.py [-o FILE]
 
-The text comes from the Markdown files in CHAPTERS as it is, so there is nothing to edit here when they change.
+The text comes from the Markdown files in guide_source.CHAPTERS as it is, so there is nothing to edit here when they change.
 Links between them jump inside the PDF, and links to any other file of the repository open it on GitHub. A link to
 a heading that doesn't exist, or Markdown the converter doesn't know, stops the run with an error.
 
@@ -16,19 +16,11 @@ uv fetches the two packages; Typst sets the pages, with the app's own fonts from
 import argparse
 import json
 from pathlib import Path
-import re
-import struct
-from urllib.parse import unquote
 
-from markdown_it import MarkdownIt
 import typst
 
+from guide_source import CHAPTERS, GUIDE, ROOT, css_size, local, online, parse, plain, player_version, sections
 
-ROOT = Path(__file__).resolve().parents[1]
-DOCS = ROOT / "docs"
-GUIDE = DOCS / "user-guide.md"
-CHAPTERS = (DOCS / "installation.md", GUIDE, DOCS / "detection.md", DOCS / "psg-visualization.md")
-ONLINE = "https://github.com/Pixel-Matter/uZX/blob/develop/"
 
 TEXT_WIDTH, MAX_HEIGHT = 482, 560  # of a picture, in points: A4 less its margins, and room for a heading and text
 STYLE = r"""
@@ -55,6 +47,7 @@ STYLE = r"""
 #show heading.where(level: 3): set block(above: 15pt, below: 8pt)
 #show raw: set text(font: ("Iosevka Fixed", "DejaVu Sans Mono"), size: 1.08em / 0.8)
 #show raw.where(block: false): highlight.with(fill: luma(238), extent: 1.5pt, radius: 2pt)
+#show raw.where(block: true): it => { show regex("\S+"): box; it }  // no line ends inside an --option
 #show raw.where(block: true): block.with(fill: luma(244), inset: 8pt, radius: 3pt, width: 100%)
 #show outline.entry.where(level: 1): set text(weight: "bold")
 #show outline.entry.where(level: 1): set block(above: 1.1em)
@@ -62,30 +55,14 @@ STYLE = r"""
 """
 
 
-def slug(heading):
-    """A heading's anchor as GitHub makes it."""
-    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
-
-
 def string(text):
     """A Typst string, which takes any other character as it is; JSON's \\u escapes are not Typst's."""
     return json.dumps(text, ensure_ascii=False)
 
 
-def pixels(path):
-    data = path.read_bytes()
-    if path.suffix == ".png":
-        return struct.unpack(">II", data[16:24])
-    if path.suffix == ".gif":
-        return struct.unpack("<HH", data[6:10])
-    width, height = re.search(rb'<svg[^>]* width="(\d+)" height="(\d+)"', data).groups()
-    return int(width), int(height)
-
-
 def picture(path, alt):
-    width, height = pixels(path)
-    scale = 0.385 if path.parent.name == "screenshots" else 0.77  # screenshots are at 2x
-    scale = min(scale, TEXT_WIDTH / width, MAX_HEIGHT / height)
+    width, height = css_size(path)
+    scale = min(0.77, TEXT_WIDTH / width, MAX_HEIGHT / height)
     return f"#picture({string('/' + path.relative_to(ROOT).as_posix())}, width: {width * scale:.1f}pt, alt: {string(alt)})"
 
 
@@ -93,7 +70,7 @@ class Page:
     """One Markdown file as Typst markup. Its headings are labelled `file.md#anchor`, its first one `file.md` too."""
 
     def __init__(self, path, promote=0):
-        self.path, self.promote, self.anchors = path, promote, {}
+        self.path, self.promote, self.started = path, promote, False
 
     def blocks(self, tokens):
         """Markdown-it lists the blocks flat, with an _open and a _close around what is inside."""
@@ -108,12 +85,10 @@ class Page:
         return "\n\n".join(out)
 
     def heading(self, token, inside):
-        anchor = slug(plain(inside[0]))
-        repeat = self.anchors.get(anchor, 0)
-        self.anchors[anchor] = repeat + 1
-        label = f"{self.path.name}#{anchor}" + (f"-{repeat}" if repeat else "")
-        first = f'#metadata(none)#label("{self.path.name}")\n' if len(self.anchors) == 1 and self.path != GUIDE else ""
+        first = "" if self.started or self.path == GUIDE else f'#metadata(none)#label("{self.path.name}")\n'
+        self.started = True
         level = int(token.tag[1]) - self.promote
+        label = f"{self.path.name}#{token.meta['anchor']}"
         return f"{first}#heading(level: {level})[{self.inline(inside[0])}]#label({string(label)})"
 
     def paragraph(self, token, inside):
@@ -141,14 +116,6 @@ class Page:
     def fence(self, token, inside):
         return f"#raw(block: true, {string(token.content.rstrip())})"
 
-    def html_block(self, token, inside):
-        """A comment, or a picture with a width for GitHub, which Markdown can't give it."""
-        if token.content.startswith("<!--"):
-            return ""
-        if match := re.fullmatch(r'<img src="([^"]+)" width="\d+" alt="([^"]*)">', token.content.strip()):
-            return picture((self.path.parent / unquote(match[1])).resolve(), match[2])
-        raise ValueError(f"{self.path.name}: HTML in the text: {token.content}")
-
     def inline(self, token):
         out = []
         for child in token.children:
@@ -168,19 +135,16 @@ class Page:
                 case "strong_close" | "em_close" | "link_close":
                     out.append("];")
                 case "image":
-                    out.append(picture((self.path.parent / unquote(child.attrs["src"])).resolve(), child.content))
+                    out.append(picture(local(self.path, child.attrs["src"])[0], child.content))
                 case _:
                     raise ValueError(f"{self.path.name}: no way to print {child.type}: {token.content}")
         return "".join(out)
 
     def target(self, href):
-        if re.match(r"[a-z]+:", href):
-            return string(href)
-        name, _, anchor = href.partition("#")
-        path = (self.path.parent / unquote(name)).resolve() if name else self.path
+        path, anchor = local(self.path, href)
         if path in CHAPTERS:
-            return f"label({string(path.name + ('#' + unquote(anchor) if anchor else ''))})"
-        return string(ONLINE + path.relative_to(ROOT).as_posix().replace(" ", "%20") + ("#" + anchor if anchor else ""))
+            return f"label({string(path.name + (f'#{anchor}' if anchor else ''))})"
+        return string(online(path, anchor) if path else href)
 
 
 def children(tokens):
@@ -195,32 +159,25 @@ def children(tokens):
     return out
 
 
-def plain(inline):
-    return "".join(child.content for child in inline.children if child.type in ("text", "code_inline"))
-
-
 def book():
-    parser = MarkdownIt("commonmark").enable("table")
-    version = re.search(r'UZX_PLAYER_VERSION "([^"]+)"', (ROOT / "versions.cmake").read_text())[1]
     front, body = "", []
     for path in CHAPTERS:
-        tokens = parser.parse(path.read_text(encoding="utf-8"))
+        tokens = parse(path)
         page = Page(path, promote=path == GUIDE)
         if path == GUIDE:
             # The guide's title, cover and opening make the title page; its list of sections gives way to the contents.
-            first = next(i for i, token in enumerate(tokens) if token.type == "heading_open" and token.tag == "h2")
-            opening = tokens[:first]
+            opening = sections(tokens)[0]
             title = opening[1].content
             contents = next(i for i, token in enumerate(opening) if token.type == "bullet_list_open")
             front = page.blocks(opening[3:contents])
-            tokens = tokens[first:]
+            tokens = tokens[len(opening):]
         body.append(page.blocks(tokens))
 
     title = title.replace("μZX", "μZX Player")
     return "\n".join((
         f"#let title = {string(title)}", STYLE,
         f'#text(size: 30pt, weight: "bold", title)#label("{GUIDE.name}")\n',
-        f"#text(size: 12pt, fill: luma(90))[Version {version}, #datetime.today().display(\"[month repr:long] [year]\")]\n",
+        f"#text(size: 12pt, fill: luma(90))[Version {player_version()}, #datetime.today().display(\"[month repr:long] [year]\")]\n",
         front, "#pagebreak()", "#heading(level: 1, outlined: false)[Contents]",
         "#text(size: 8.5pt, columns(2, outline(title: none, depth: 2)))",
         '#set page(numbering: "1", footer: context [#set text(size: 8pt, fill: luma(90))\n'
@@ -228,13 +185,17 @@ def book():
         "\n\n#pagebreak(weak: true)\n\n".join(body)))
 
 
+def make(output):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    typst.compile(book().encode(), output=str(output), root=str(ROOT), font_paths=[str(ROOT / "resources/fonts")],
+                  ignore_system_fonts=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("-o", "--output", type=Path, default=ROOT / "build/uZX Player User Guide.pdf")
     output = parser.parse_args().output
-    output.parent.mkdir(parents=True, exist_ok=True)
-    typst.compile(book().encode(), output=str(output), root=str(ROOT), font_paths=[str(ROOT / "resources/fonts")],
-                  ignore_system_fonts=True)
+    make(output)
     print(f"Wrote {output}")
 
 

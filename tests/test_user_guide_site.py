@@ -2,6 +2,7 @@
 
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -12,7 +13,7 @@ from urllib.parse import unquote
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = "https://pixelmatter.org/uZX/"
+SITE = "https://example.org/player/"
 
 
 class Html(HTMLParser):
@@ -31,15 +32,20 @@ class Html(HTMLParser):
 
 @unittest.skipUnless(shutil.which("uv"), "uv fetches the generator's packages")
 class UserGuideSiteTest(unittest.TestCase):
+    @staticmethod
+    def make(folder, **variables):
+        environment = {name: value for name, value in os.environ.items() if name not in ("SITE_URL", "SITE_ANALYTICS")}
+        run = subprocess.run(["uv", "run", ROOT / "scripts/make_user_guide_site.py", "-o", folder],
+                             capture_output=True, text=True, env=environment | variables)
+        if run.returncode:
+            raise AssertionError(run.stderr)
+
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.site = Path(cls.temporary.name).resolve() / "site"
-        run = subprocess.run(["uv", "run", ROOT / "scripts/make_user_guide_site.py", "-o", cls.site],
-                             capture_output=True, text=True)
-        if run.returncode:
-            raise AssertionError(run.stderr)
+        cls.make(cls.site, SITE_URL=SITE.rstrip("/"), SITE_ANALYTICS="G-TEST")
         cls.files = {path: Html(path) for path in cls.site.rglob("*.html")}
         cls.moved = {path for path in cls.files if "<title>Moved</title>" in path.read_text()}
         cls.pages = {path: html for path, html in cls.files.items() if path not in cls.moved}
@@ -61,7 +67,16 @@ class UserGuideSiteTest(unittest.TestCase):
     def test_every_page_counts_visits_once(self):
         for path in self.pages:
             with self.subTest(page=path.name):
-                self.assertEqual(path.read_text().count('gtag("config", "G-4QQYBQ6M01")'), 1)
+                self.assertEqual(path.read_text().count('"example.org") gtag("config", "G-TEST")'), 1)
+
+    def test_a_fork_has_its_own_address_and_no_counter(self):
+        fork = Path(self.temporary.name) / "fork"
+        self.make(fork, GITHUB_REPOSITORY="Someone/uZX-fork", SITE_URL="", SITE_ANALYTICS="")
+        home = (fork / "index.html").read_text()
+        self.assertIn('<link rel="canonical" href="https://someone.github.io/uZX-fork/">', home)
+        self.assertIn('href="https://github.com/Someone/uZX-fork/releases', home)
+        for path in fork.rglob("*.html"):
+            self.assertNotIn("googletagmanager", path.read_text())
 
     def test_pages_are_well_made(self):
         for path, html in self.pages.items():

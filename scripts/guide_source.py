@@ -3,6 +3,7 @@
 make_user_guide_pdf.py and make_user_guide_site.py turn what `parse` gives into pages.
 """
 
+import os
 from pathlib import Path
 import re
 import struct
@@ -20,7 +21,8 @@ GUIDE = DOCS / "user-guide.md"
 DETECTION = DOCS / "detection.md"
 READING = DOCS / "psg-visualization.md"
 CHAPTERS = (INSTALLATION, GUIDE, DETECTION, READING)
-ONLINE = "https://github.com/Pixel-Matter/uZX/blob/develop/"
+REPOSITORY = os.environ.get("GITHUB_REPOSITORY") or "Pixel-Matter/uZX"  # GitHub Actions sets it, a fork's to the fork
+GITHUB = f"https://github.com/{REPOSITORY}"
 
 MARKDOWN = MarkdownIt("commonmark").enable("table")
 
@@ -73,7 +75,8 @@ def local(source, href):
 
 def online(path, anchor):
     """A file of the repository on GitHub."""
-    return ONLINE + path.relative_to(ROOT).as_posix().replace(" ", "%20") + (f"#{anchor}" if anchor else "")
+    address = path.relative_to(ROOT).as_posix().replace(" ", "%20")
+    return f"{GITHUB}/blob/develop/{address}" + (f"#{anchor}" if anchor else "")
 
 
 def pixels(path):

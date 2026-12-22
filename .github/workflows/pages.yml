@@ -1,8 +1,11 @@
 name: Pages
 
-# pixelmatter.org/uZX: the Player's home page and user guide, which scripts/make_user_guide_site.py makes of the README
+# pixelmatter.org/uZX, the Player's home page and user guide, which scripts/make_user_guide_site.py makes of the README
 # and docs/. CI deploys them when a Player release is published; run this by hand to publish a docs fix between
 # releases. PRs that touch them only build them.
+#
+# Two repository variables (Settings → Secrets and variables → Actions → Variables) say whose site it is, SITE_URL and
+# SITE_ANALYTICS; the script explains them. A fork has none, so its site is at its own github.io address, uncounted.
 
 permissions:
   contents: read
@@ -26,15 +29,19 @@ jobs:
       - name: Check the links and the pages
         run: python3 -B -m unittest discover -s tests -p 'test_*_*.py' -k docs -k user_guide
 
-      - run: uv run scripts/make_user_guide_site.py
+      - run: |
+          uv run scripts/make_user_guide_site.py
+          echo "::notice::Site for ${SITE_URL:-the default github.io address}, analytics: ${SITE_ANALYTICS:-none}"
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_ANALYTICS: ${{ vars.SITE_ANALYTICS }}
 
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build/site
 
   deploy:
-    # A fork builds the site and checks it, but doesn't publish a copy of pixelmatter.org
-    if: github.event_name != 'pull_request' && github.repository == 'Pixel-Matter/uZX'
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

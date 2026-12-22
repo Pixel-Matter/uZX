@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["markdown-it-py==4.4.0", "typst==0.15.2", "fonttools[woff]==4.60.1"]
 # ///
-"""Makes pixelmatter.org/uZX: a home page, the user guide a page per chapter, and the guide's PDF.
+"""Makes the Player's site: a home page, the user guide a page per chapter, and the guide's PDF.
 
 Usage: uv run scripts/make_user_guide_site.py [-o FOLDER]
 Then:  python3 -m http.server -d build/site
@@ -10,6 +10,11 @@ Then:  python3 -m http.server -d build/site
 The text comes from README.md and the guide's Markdown files as it is; GROUPS says which sections make which page.
 The run stops with an error at a section of the guide that no page has, a link to a heading that doesn't exist, and
 HTML in the text. A link to a file that isn't part of the site opens it on GitHub.
+
+The environment says whose site it is; .github/workflows/pages.yml passes the repository variables of these names:
+  SITE_URL        where it is published, such as https://pixelmatter.org/uZX/; the repository's own github.io address
+                  if not set
+  SITE_ANALYTICS  the Google Analytics tag that counts visits there, such as G-XXXXXXXXXX; no counter if not set
 
 The addresses the site had before, a page for each Markdown file, lead to where their text is now.
 """
@@ -22,17 +27,21 @@ import os
 from pathlib import Path
 import re
 import shutil
+from urllib.parse import urlsplit
 
 from fontTools.ttLib import TTFont
 
-from guide_source import (CHAPTERS, DETECTION, DOCS, GUIDE, INSTALLATION, MARKDOWN, README, READING, ROOT, css_size,
-                          local, online, parse, plain, player_version, sections)
+from guide_source import (CHAPTERS, DETECTION, DOCS, GITHUB, GUIDE, INSTALLATION, MARKDOWN, README, READING,
+                          REPOSITORY, ROOT, css_size, local, online, parse, plain, player_version, sections)
 import make_user_guide_pdf
 
 
-SITE = "https://pixelmatter.org/uZX/"
-EDIT = "https://github.com/Pixel-Matter/uZX/edit/develop/"
-RELEASES = "https://github.com/Pixel-Matter/uZX/releases?q=player-v&expanded=true"
+OWNER, NAME = REPOSITORY.split("/")
+SITE = (os.environ.get("SITE_URL") or f"https://{OWNER.lower()}.github.io/{NAME}").rstrip("/") + "/"
+HOST = urlsplit(SITE).hostname
+TAG = os.environ.get("SITE_ANALYTICS", "")
+if not HOST or not re.fullmatch(r"(G-[A-Z0-9]+)?", TAG):
+    raise SystemExit(f"SITE_URL {SITE!r} or SITE_ANALYTICS {TAG!r} is not what it should be")
 PDF = "uZX-Player-User-Guide.pdf"
 COVER = DOCS / "images/screenshots/cover.png"
 
@@ -79,9 +88,9 @@ GROUPS = {
 PAGES = [HOME, *(page for group in GROUPS.values() for page in group)]
 LEFT_OUT = {"See Also"}  # of the guide: the menu has those links
 
-# The page's own address only, so a preview counts no visits.
-ANALYTICS = """<!-- Google Analytics. It keeps cookies, but not in the EEA, the UK and Switzerland, where that takes a consent banner. -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-4QQYBQ6M01"></script>
+# At the site's own address only, so a preview counts no visits.
+ANALYTICS = "" if not TAG else """<!-- Google Analytics. It keeps cookies, but not in the EEA, the UK and Switzerland, where that takes a consent banner. -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=TAG"></script>
 <script>
 window.dataLayer = window.dataLayer || [];
 function gtag() { dataLayer.push(arguments); }
@@ -90,8 +99,8 @@ gtag("consent", "default", { analytics_storage: "denied", region: [
   "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
   "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"] });
 gtag("js", new Date());
-if (location.hostname === "pixelmatter.org") gtag("config", "G-4QQYBQ6M01");
-</script>"""
+if (location.hostname === "HOST") gtag("config", "TAG");
+</script>""".replace("TAG", TAG).replace("HOST", HOST)
 
 # The menu is folded on a phone and always open beside the text; the page you are on is in view.
 MENU_SCRIPT = """<script>
@@ -225,7 +234,7 @@ def html(page, text, description, pdf_size):
     link = lambda address: relative(address, here)
     title = page.title if "μZX Player" in page.title else f"{page.title} · μZX Player"
     edit = "" if not page.parts else (
-        f'<a href="{EDIT}{page.parts[0][0].relative_to(ROOT).as_posix()}">Improve this page</a>')
+        f'<a href="{GITHUB}/edit/develop/{page.parts[0][0].relative_to(ROOT).as_posix()}">Improve this page</a>')
     canonical = SITE + ("" if page is HOME else here)
     return f"""<!DOCTYPE html>
 <html lang="en-GB">
@@ -263,8 +272,8 @@ def html(page, text, description, pdf_size):
 <nav class="steps" aria-label="Pages">{step(page, -1, "Previous")}{step(page, 1, "Next")}</nav>
 <footer>
 <span>Version {player_version()}</span>
-<a href="https://github.com/Pixel-Matter/uZX">GitHub</a>
-<a href="https://pixelmatter.org">pixelmatter.org</a>
+<a href="{GITHUB}">GitHub</a>
+<a href="https://{HOST}">{HOST}</a>
 {edit}
 </footer>
 </main>
@@ -321,7 +330,7 @@ def home(where, images, pdf_size):
 <h1>μZX Player</h1>
 <p class="tagline">See what the chip plays</p>
 {show(lead)}
-<p class="actions"><a class="button" href="{escape(RELEASES)}">Download</a>
+<p class="actions"><a class="button" href="{GITHUB}/releases?q=player-v&amp;expanded=true">Download</a>
 <a class="button quiet" href="guide/quick-start.html">Quick Start</a>
 <a class="button quiet" href="{PDF}">User Guide PDF <small>{pdf_size}</small></a></p>
 </header>

@@ -87,8 +87,10 @@ public:
             addAndMakeVisible(label);
         for (auto* box :
              {&showBox, &scopesBox, &coloursBox, &zoomBox, &decorationsBox, &renderBox, &outputBox, &fpsBox, &loopsBox,
-              &codecBox, &qualityBox, &audioBox})
+              &codecBox, &qualityBox, &audioBox}) {
+            box->setWantsKeyboardFocus(false);  // else Enter, which renders, works the focused control too
             addAndMakeVisible(box);
+        }
 
         // Viz mode's own options, saved as they change: the Player's view behind shows each choice
         const auto viz = VizOptions::load(appSettings(e.engine));
@@ -117,11 +119,13 @@ public:
         zoomBox.addItemList({"As on screen", "Frames", "Groove Rows", "Beats", "Bars"}, 1);
         zoomBox.setSelectedId((int) settings.zoom + 1, juce::dontSendNotification);
         zoomBox.onChange = [this] { settings.zoom = (Video::Settings::Zoom) (zoomBox.getSelectedId() - 1); };
-        for (auto* button : {&chooseButton, &cancelButton, &renderButton})
+        for (auto* button :
+             std::initializer_list<juce::Button*>{&chooseButton, &cancelButton, &renderButton, &normalizeButton}) {
+            button->setWantsKeyboardFocus(false);
             addAndMakeVisible(button);
+        }
         for (auto* button : {&cancelButton, &renderButton})
             MoLookAndFeel::setLargeText(*button);
-        addAndMakeVisible(normalizeButton);
         normalizeButton.setToggleState(settings.normalize, juce::dontSendNotification);
         normalizeButton.setTooltip("Scales the sound so its loudest peak is 1 dB below full scale: "
                                    "a tune of several chips doesn't clip, and a quiet one comes up");

@@ -108,19 +108,6 @@ te::AudioTrack* addAndSelectAudioTrack(te::Edit& edit, te::SelectionManager& sel
     return added;
 }
 
-// inline te::AutomationTrack* addAutomationTrackAfter(te::Edit& edit, te::Track* track) {
-//     auto insertPoint = (track != nullptr) ? track : getAllTracks(edit).getLast();
-//     edit.getTransport().stopIfRecording();
-//     return edit.insertNewAutomationTrack(te::TrackInsertPoint(nullptr, insertPoint), nullptr).get();
-// }
-
-// inline te::AutomationTrack* addAndSelectAutomationTrack(te::Edit& edit, te::SelectionManager& selectionManager) {
-//     auto sel = selectionManager.getSelectedObject(0);
-//     auto added = addAutomationTrackAfter(edit, dynamic_cast<te::AudioTrack*>(sel));
-//     selectionManager.select({added});
-//     return added;
-// }
-
 namespace {
 
 /** Reads a tune file (see uZX::readTune); shows an error and returns nothing when it is none uZX opens or holds no

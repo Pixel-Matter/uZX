@@ -32,14 +32,6 @@ double ReferenceTuningSystem::getA4Frequency() const {
     return a4Frequency.get();
 }
 
-// juce::ValueTree ReferenceTuningSystem::getState() const {
-//     return state;
-// }
-
-// void ReferenceTuningSystem::setState(const juce::ValueTree& newState) {
-//     state = newState;
-// }
-
 // EqualTemperamentTuning implementation
 EqualTemperamentTuning::EqualTemperamentTuning(double a4Freq)
     : ReferenceTuningSystem(a4Freq)

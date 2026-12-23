@@ -357,10 +357,6 @@ public:
 
     int getSliderThumbRadius(Slider& slider) override;
 
-    // void drawLinearSlider(Graphics& g, int x, int y, int width, int height,
-    //                       float sliderPos, float minSliderPos, float maxSliderPos,
-    //                       const Slider::SliderStyle style, Slider& slider) override;
-
     void drawGroupComponentOutline(Graphics& g, int width, int height,
                                    const String& text, const Justification& position, GroupComponent& group) override;
 

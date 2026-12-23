@@ -57,13 +57,6 @@ public:
     inline std::optional<uint16_t> getParam(PsgParamType type) const noexcept {
         return data[type];
     }
-    // std::vector<std::pair<PsgParamType, int>> getPsgParams() const noexcept;
-
-//     int getType() const noexcept                { return type; }
-//     void setType (int type, juce::UndoManager* um);
-
-    // static juce::String getParameterName(PsgParamType type) noexcept;
-
     juce::ValueTree state;
 
 private:

@@ -108,46 +108,4 @@ void ChipInstrumentPlugin::restorePluginStateFromValueTree(const ValueTree& v) {
     PluginBase::restorePluginStateFromValueTree(v);
 }
 
-// Array<float> ChipInstrumentPlugin::getLiveModulationPositions(te::AutomatableParameter::Ptr param) {
-//     // return instrument.getLiveModulationPositions(param);
-// }
-
-// bool ChipInstrumentPlugin::isModulated(te::AutomatableParameter::Ptr param) {
-//     // return instrument.isModulated(param);
-// }
-
-// Array<ChipInstrumentPlugin::ModSource> ChipInstrumentPlugin::getModulationSources(te::AutomatableParameter::Ptr param) {
-//     // return instrument.getModulationSources(param);
-// }
-
-// float ChipInstrumentPlugin::getModulationDepth(ChipInstrumentPlugin::ModSource src,
-//                                                te::AutomatableParameter::Ptr param) {
-//     // return instrument.getModulationDepth(src, param);
-// }
-
-// void ChipInstrumentPlugin::setModulationDepth(ChipInstrumentPlugin::ModSource src,
-//                                               te::AutomatableParameter::Ptr param,
-//                                               float depth) {
-//     // instrument.setModulationDepth(src, param, depth);
-// }
-
-// void ChipInstrumentPlugin::clearModulation(ModSource src, te::AutomatableParameter::Ptr param) {
-//     // instrument.clearModulation(src, param);
-// }
-
-// float ChipInstrumentPlugin::paramValue(te::AutomatableParameter::Ptr param) {
-//     jassert(param != nullptr);
-//     if (param == nullptr)
-//         return 0.0f;
-
-//     auto smoothItr = smoothers.find(param.get());
-//     if (smoothItr == smoothers.end())
-//         return param->getCurrentValue();
-
-//     float val = param->getCurrentNormalisedValue();
-//     smoothItr->second.setValue(val);
-//     return
-//     param->valueRange.convertFrom0to1(smoothItr->second.getCurrentValue());
-// }
-
 }  // namespace MoTool::uZX

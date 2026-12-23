@@ -63,18 +63,12 @@ public:
                                                    "Play in the project's tuning and key, not the preset below", true}};
         ParameterValue<TunType> tuningTable     {{"tuningTable", IDs::tuningTable, "Tuning preset", "Selected tuning table",
                                                   TunType::EqualTemperament, TunType::getLabels()}};
-        // ParameterValue<Scale::ScaleType> scaleType {{"scaleType", IDs::scaleType, "Scale", "Selected scale type",
-        //                                              Scale::ScaleType::IonianOrMajor, Scale::ScaleType::getLongLabels()}};
-        // ParameterValue<double>  chipClock       {{"clock",       IDs::chipClock,   "Clock",         "Clock frequncy",
-        //                                           1.7734, {0.894887, 2.0, 0.01}, "MHz"}};
 
         template<typename Visitor>
         void visit(Visitor&& visitor) {
             visitor(baseMidiChannel);
             visitor(useProjectTuning);
             visitor(tuningTable);
-            // visitor(scaleType);
-            // visitor(chipClock);
         }
     };
 
@@ -94,9 +88,6 @@ public:
 
     /** Gives the PSG the plugin writes to a recorder as well; see NotesToPsgMapper::setRecorder. */
     void setRecorder(PsgRecorder* recorder) { midiEffect.setRecorder(recorder); }
-
-    // Scale::ScaleType getScaleType() const;
-    // void setScaleType(Scale::ScaleType scaleType);
 
     StaticParams staticParams;
 

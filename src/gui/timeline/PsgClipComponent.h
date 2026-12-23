@@ -126,39 +126,7 @@ private:
         band is a stretched blit of it, not a gradient evaluated per pixel. */
     Image noiseBand_;
 
-    // void onVBlank() {
-    //     // Throttle to ~30fps (skip every other vblank on 60Hz display)
-    //     if (++vblankCounter_ < vblankDivider_)
-    //         return;
-    //     vblankCounter_ = 0;
-
-    //     if (needsRepaint_) {
-    //         needsRepaint_ = false;
-    //         repaint();
-    //     }
-    // }
-
-    // // Mark for repaint on next VBlank instead of immediate
-    // void visibilityChanged() override {
-    //     MidiClipComponent::visibilityChanged();
-    //     needsRepaint_ = true;
-    // }
-
-    // void moved() override {
-    //     MidiClipComponent::moved();
-    //     needsRepaint_ = true;
-    // }
-
-    // void resized() override {
-    //     MidiClipComponent::resized();
-    //     needsRepaint_ = true;
-    // }
-
     GUIPaintMeasurer paintMeasurer_;
-    // VBlankAttachment vblankAttachment_;
-    // bool needsRepaint_ = true;
-    // int vblankCounter_ = 0;
-    // int vblankDivider_ = 2;  // 60Hz / 2 = 30fps
 };
 
 /** A PSG clip's header: fps and clock warnings, tuning and key, and the channel legend. */

@@ -186,11 +186,6 @@ void TitleBar::showDeviceMenu(Component* target) {
         if (const auto vendor = plugin_->getVendor().trim(); vendor.isNotEmpty())
             addInfoLine("by " + vendor);
 
-        // auto description = plugin_->getSelectableDescription().trim();
-        // if (description.isEmpty())
-        //     description = plugin_->getName();
-        // addInfoLine(description);
-
         hasInfoSection = menu.getNumItems() > 0;
     }
 

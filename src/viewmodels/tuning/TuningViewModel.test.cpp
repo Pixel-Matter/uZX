@@ -1,7 +1,7 @@
 #include <JuceHeader.h>
 #include "TuningViewModel.h"
 #include "../../util/TestHelpers.h"
-#include "../../utils/StringLiterals.h"
+#include "../../util/StringLiterals.h"
 #include <iostream>
 
 // Debug helper: always flushes stderr (unbuffered on Windows), survives crashes
@@ -218,14 +218,6 @@ public:
             // Split into lines for analysis
             auto lines = StringArray::fromLines(csvData);
             expectGreaterThan(static_cast<int>(lines.size()), 10, "Should have multiple lines of data");
-
-            // Check metadata header
-            // expect(lines[0].startsWith("# Tuning System Export"), "Should start with metadata header");
-            // expect(lines[1].contains("# Tuning:"), "Should contain tuning name");
-            // expect(lines[2].contains("# Type:"), "Should contain tuning type");
-            // expect(lines[3].contains("# Scale: C Major"), "Should contain scale info");
-            // expect(lines[4].contains("# Clock Frequency:"), "Should contain clock frequency");
-            // expect(lines[5].contains("# A4 Frequency: 440"), "Should contain A4 frequency");
 
             // Find data header line
             int dataHeaderIndex = -1;

@@ -99,10 +99,6 @@ public:
     void setA4Frequency(double frequency);
     double getA4Frequency() const;
 
-    // // Serialization
-    // juce::ValueTree getState() const;
-    // void setState(const juce::ValueTree& state);
-
     juce::ValueTree state;
 
 protected:

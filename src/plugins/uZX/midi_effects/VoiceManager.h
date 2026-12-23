@@ -56,18 +56,6 @@ public:
         }
     }
 
-    /** Removes all voices. */
-    void clearVoices() {
-        const ScopedLock sl(voicesLock);
-        voices.clear();
-    }
-
-    /** Removes a voice by index. */
-    void removeVoice(int index) {
-        const ScopedLock sl(voicesLock);
-        voices.remove(index);
-    }
-
     void ensureNumVoices(int newNumVoices) {
         jassert(newNumVoices >= 0);
 
@@ -96,9 +84,6 @@ public:
                 voices.remove(0);
         }
     }
-
-    /** Returns the number of voices. */
-    int getNumVoices() const noexcept { return voices.size(); }
 
     /** Returns a voice by index. */
     Voice* getVoice(int index) const {
@@ -206,7 +191,7 @@ public:
 
     void addNote(MPENote newNote) {
         const ScopedLock sl(voicesLock);
-        if (auto* voice = findFreeVoice(newNote, isVoiceStealingEnabled())) {
+        if (auto* voice = findFreeVoice(newNote, true)) {
             startVoice(voice, newNote);
         } else {
             DBG("No voice available to play note " << newNote.initialNote);
@@ -289,12 +274,6 @@ public:
         }
     }
 
-    /** Enables or disables voice stealing. */
-    void setVoiceStealingEnabled(bool shouldSteal) noexcept { shouldStealVoices = shouldSteal; }
-
-    /** Returns whether voice stealing is enabled. */
-    bool isVoiceStealingEnabled() const noexcept { return shouldStealVoices; }
-
     //==============================================================================
     // Play Rate Management
 
@@ -327,46 +306,12 @@ public:
         }
     }
 
-    /** Finds a voice currently playing the given note. */
-    Voice* findVoicePlayingNote(MPENote note) const {
-        const ScopedLock sl(voicesLock);
-
-        for (auto* voice : voices) {
-            if (voice->isCurrentlyPlayingNote(note))
-                return voice;
-        }
-
-        return nullptr;
-    }
-
-    /** Calls a function for each voice playing the given note. */
-    void forEachVoicePlayingNote(MPENote note, std::function<void(Voice*)> callback) {
-        const ScopedLock sl(voicesLock);
-
-        for (auto* voice : voices) {
-            if (voice->isCurrentlyPlayingNote(note))
-                callback(voice);
-        }
-    }
-
-    /** Calls a function for each voice playing any note matching the given criteria. */
-    template <typename Predicate>
-    void forEachVoiceWhere(Predicate&& predicate, std::function<void(Voice*)> callback) {
-        const ScopedLock sl(voicesLock);
-
-        for (auto* voice : voices) {
-            if (predicate(voice))
-                callback(voice);
-        }
-    }
-
 private:
     //==============================================================================
     OwnedArray<Voice> voices;
     mutable CriticalSection voicesLock;
     OwnerMidiFx& midiFx;
 
-    std::atomic<bool> shouldStealVoices {true};
     std::atomic<bool> reuseSameVoiceForSameNote {true};
     uint32 lastNoteOnCounter = 0;
     double currentPlayRate = 0.0;

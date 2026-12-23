@@ -85,24 +85,7 @@ void AYChipPlugin::valueTreePropertyChanged(ValueTree& v, const Identifier& id) 
                 staticParams.baseMidiChannel.forceUpdateOfCachedValue();
             }
         }
-        // Commented out because updateFromDynamicParams is called in applyToBuffer
-        // else if (id == IDs::volume) {
-        //     if (chip != nullptr) {
-        //         const ScopedLock sl(lock);
-        //         chip->setMasterVolume(dynamicParams.volume.getLiveValue());
-        //     }
-        // } else if (id == IDs::stereo || id == IDs::layout) {
-        //     if (chip != nullptr) {
-        //         const ScopedLock sl(lock);
-        //         dynamicParams.layout.value.forceUpdateOfCachedValue();
-        //         chip->setLayoutAndStereoWidth(dynamicParams.layout.getLiveValue(), dynamicParams.stereoWidth.getLiveValue());
-        //     }
-        // }
-
-        // no need to do anything
-        // else if (id == IDs::noDC) {
-        //     // DBG("removeDC = " << (staticParams.removeDCValue ? "true" : "false"));
-        // }
+        // The dynamic parameters need nothing here: applyToBuffer reads them every block
         propertiesChanged();
     }
     Plugin::valueTreePropertyChanged(v, id);

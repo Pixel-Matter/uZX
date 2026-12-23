@@ -159,18 +159,6 @@ void MultitrackMidiPreview::placeNote(int channelIndex, int midiNote, double not
                     tracktion::BeatPosition::fromBeats(currentTime),
                     tracktion::BeatDuration::fromBeats(noteLength),
                     velocity, 0, nullptr);
-
-    // // print out all notes in the channel
-    // auto& seq = channelClips[static_cast<size_t>(channelIndex)]->getSequence();
-    // DBG("=== Notes in channel " << channelIndex << " ===");
-    // const auto& notes = seq.getNotes();
-    // for (auto noteEvent : notes) {
-    //     DBG("Note: " << noteEvent->getNoteNumber()
-    //         << " at beat " << noteEvent->getBeatPosition().inBeats()
-    //         << " duration " << noteEvent->getLengthBeats().inBeats()
-    //         << " velocity " << noteEvent->getVelocity());
-    // }
-    // DBG("=== End of notes ===");
 }
 
 void MultitrackMidiPreview::playSingleNote(int midiNote, double noteLength, bool enableTone, bool enableEnvelope, uZX::EnvelopeShape envelopeShape, int envInterval) {
@@ -244,14 +232,6 @@ void MultitrackMidiPreview::stopPlayback() {
 }
 
 void MultitrackMidiPreview::changeListenerCallback(juce::ChangeBroadcaster* /*source*/) {
-    // if (source == &transport) {
-    //     // Handle transport changes if needed
-    //     // DBG("Transport state changed: "
-    //     //     << (transport.isPlaying() ? "Playing" : "Stopped")
-    //     //     << (transport.isRecording() ? ", Recording" : "")
-    //     //     << (transport.isStopping() ? ", Stopping" : "")
-    //     // );
-    // }
 }
 
 

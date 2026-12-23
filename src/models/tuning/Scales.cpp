@@ -224,21 +224,6 @@ String Scale::Degree::toString() const {
     return accidentalSymbols() + String(degree);
 }
 
-// Scale::Degree Scale::Degree::fromSemitones(int semitones, int degreeNum) noexcept {
-//     // Normalize semitones to the range [0, 11]
-//     // degreeNum must be 1-based (1 for root, 2 for second, etc.)
-
-//     static constexpr std::array<int, 7> majorSemitones {0, 2, 4, 5, 7, 9, 11}; // Major scale intervals
-//     // FIXME this is wrong
-//     jassert(degreeNum >= 1 && degreeNum <= 8 && "Degree number must be between 1 and 8");
-//     semitones = (semitones % 12 + 12) % 12;
-//     return Scale::Degree(degreeNum, static_cast<Accidental>(semitones - degreeNum));
-// }
-
-// int Scale::Degree::toSemitones() const noexcept {
-//     return (degree - 1) + static_cast<int>(accidental);
-// }
-
 Scale::Scale(std::initializer_list<Steps> intervalSteps)
     : type(ScaleType::User)
 {

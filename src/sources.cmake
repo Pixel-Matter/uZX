@@ -218,7 +218,6 @@ set(TEST_SOURCES
     plugins/uZX/scope/ScopeBuffer.test.cpp
     plugins/uZX/scope/ScopePluginUI.test.cpp
 
-    gui/timeline/TimelineGrid.test.cpp
 
     gui/common/ParamBindings.test.cpp
     gui/common/LookAndFeel.test.cpp

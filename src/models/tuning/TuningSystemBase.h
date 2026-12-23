@@ -76,18 +76,12 @@ public:
     double getOfftune(double midiNote, PeriodMode mode = Tone) const;
 
     // Setters
-    // void setChipCapabilities(const ChipCapabilities& capabilities);
-    // const ChipCapabilities& getChipCapabilities() const;
     void setA4Frequency(double frequency);
     double getA4Frequency() const;
     void setClockFrequency(double frequency);
     double getClockFrequency() const;
     void setRoot(Scale::Tonic newRoot);
     Scale::Tonic getRoot() const;
-
-    // Serialization
-    // virtual juce::ValueTree getState() const = 0;
-    // virtual void setState(const juce::ValueTree& state) = 0;
 protected:
     // TODO use CachedValues refTo-ed to a state value in a tree
     constexpr static inline std::array<ChipCapabilities, 3> periodModes {{

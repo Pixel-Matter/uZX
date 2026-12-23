@@ -148,10 +148,6 @@ void NotesToPsgPlugin::valueTreePropertyChanged(ValueTree& v, const Identifier& 
         staticParams.useProjectTuning.forceUpdateOfCachedValue();
         recreateTuningSystem();
     }
-    // else if (id == IDs::scaleType) {
-    //     staticParams.scaleType.forceUpdateOfCachedValue();
-    //     recreateTuningSystem();
-    // }
 }
 
 void NotesToPsgPlugin::updateParams() {
@@ -190,14 +186,5 @@ void NotesToPsgPlugin::setTuningSystem(std::shared_ptr<TuningSystem> tuningSyste
     midiEffect.setTuningSystem(std::move(tuningSystem));
     sendChangeMessage();
 }
-
-// Scale::ScaleType NotesToPsgPlugin::getScaleType() const {
-//     return staticParams.scaleType.getStoredValue();
-// }
-
-// void NotesToPsgPlugin::setScaleType(Scale::ScaleType scaleType) {
-//     staticParams.scaleType.setStoredValue(scaleType);
-//     recreateTuningSystem();
-// }
 
 } // namespace MoTool::uZX

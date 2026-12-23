@@ -869,12 +869,6 @@ bool AppController::perform(const InvocationInfo& info) {
                 Helpers::addAndSelectAudioTrack(*edit, selectionManager_);
             break;
 
-        // case AppCommands::addAutomationTrack:
-        //     if (edit_ != nullptr) {
-        //         Helpers::addAndSelectAutomationTrack(*edit_, selectionManager_);
-        //     }
-        //     break;
-
         // Track commands
         case MainAppCommands::trackRenderToAudio:
             if (auto* edit = MoToolApp::getArrangerController().getEdit())
@@ -1208,31 +1202,6 @@ ArrangerController::~ArrangerController() {
     window_.clearContentComponent();
 }
 
-void ArrangerController::devicesChanged() {
-    // if (!edit_) return;
-
-    // edit_->getTransport().ensureContextAllocated();
-
-    // Do not need this because we can setup this in UI per track
-    // if (auto defaultMidiDevice = engine_.getDeviceManager().getDefaultMidiInDevice()) {
-    //     // Find the input device instance for the default MIDI device
-    //     te::InputDeviceInstance* defaultInstance = nullptr;
-    //     for (auto instance : edit_->getAllInputDevices()) {
-    //         if (&instance->getInputDevice() == defaultMidiDevice) {
-    //             defaultInstance = instance;
-    //             break;
-    //         }
-    //     }
-
-    //     for (auto at : te::getTracksOfType<te::AudioTrack>(*edit_, true)) {
-    //         if (at) {
-    //             [[maybe_unused]] auto res = defaultInstance->setTarget(at->itemID, false, &edit_->getUndoManager(), 0);
-    //         }
-    //     }
-    // }
-    // edit_->restartPlayback();
-}
-
 bool ArrangerController::canOpen(const File& file) const {
     return file.hasFileExtension(EditFileOps::getDefaultEditFileSuffix());
 }
@@ -1303,39 +1272,6 @@ void ArrangerController::handleRecord() {
         te::EditFileOperations(*edit_).save(true, true, false);
     }
 }
-
-// void handleInsertAudioClip() {
-//     Helpers::browseForAudioFile(edit.engine, [this](const File& f) {
-//         if (f.existsAsFile()) {
-//             auto track = getSelectedOrInsertAudioTrack(edit, selectionManager);
-//             te::AudioFile audioFile(edit.engine, f);
-//             if (audioFile.isValid()) {
-//                 if (auto inserted = track->insertWaveClip(
-//                     f.getFileNameWithoutExtension(),
-//                     f,
-//                     {{{}, te::TimeDuration::fromSeconds(audioFile.getLength())}, {}},
-//                     false)
-//                 ) {
-//                     // DBG("Inserted clip: " << inserted->getName());
-//                 }
-//             }
-//         }
-//     });
-// }
-
-// void handleInsertMidiClip() {
-//     auto seq = Helpers::readMidi(MIDI_CLIP_DATA, 1);
-//     auto len = seq.getEndTime();
-//     double insertTime = edit.getTransport().getPosition().inSeconds();
-//     seq.addTimeToMessages(insertTime);
-//     auto time = te::TimeRange(te::TimePosition::fromSeconds(insertTime), te::TimeDuration::fromSeconds(len));
-//     auto track = getSelectedOrInsertAudioTrack(edit, selectionManager);
-
-//     if (auto clip = track->insertMIDIClip("MidiClip", time, &selectionManager)) {
-//         clip->mergeInMidiSequence(seq, te::MidiList::NoteAutomationType::none);
-//         clip->setMidiChannel(te::MidiChannel(1));
-//     }
-// }
 
 std::unique_ptr<te::Edit> ArrangerController::createOrLoadStartupEdit() {
     return createOrLoadEdit(EditFileOps::getStartupEditFile(engine_.getPropertyStorage()));

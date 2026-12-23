@@ -173,7 +173,6 @@ private:
     std::unique_ptr<te::Edit> createOrLoadStartupEdit() override;
     void showEdit() override;
 
-    void devicesChanged() override;
     bool canOpen(const File& file) const override;
     /** Opens the first project; Studio registers only projects as its documents. */
     void openFiles(const Array<File>& files) override;

@@ -1,6 +1,6 @@
 # Refactoring plan
 
-Findings from two source-inspection reviews. The November 2026 one (findings 1–20) is done and deleted. The December 2026 one read the code added since commit `809b5eb` for bugs, and the whole tree for structure. Its findings 21–24, bugs in the Player, were fixed right after it. Nothing here was established by running the app: each finding is read from the code, and a bug fix starts with a test that fails.
+Findings from two source-inspection reviews. The November 2026 one (findings 1–20) is done and deleted. The December 2026 one read the code added since commit `809b5eb` for bugs, and the whole tree for structure. Its findings 21–25, four bugs in the Player and dead code, were fixed right after it. Nothing here was established by running the app: each finding is read from the code, and a bug fix starts with a test that fails.
 
 New findings go here with the next free number, and on the [TODO.md](TODO.md#refactoring) checklist. Numbers are stable IDs, not an order. A finished finding is deleted from both. The deferred notes at the end were inspected and not promoted to findings.
 
@@ -9,15 +9,6 @@ Keep each step small and behavior-preserving: establish the ownership boundary f
 ## Before Player 1.0
 
 Size: S is a local change with its test, M touches several files, L is a series of changes.
-
-### 25. Dead code (S)
-
-- Seven headers nothing includes, about 400 lines: `gui/layout/Layout.h`, `gui/common/ComboBox.h`, `util/base64_cx.h`, `util/types.h`, `plugins/uZX/DevicePlugin.h`, `plugins/uZX/midi_effects/MidiOptions.h`, `tracktion_juce_all_includes.h`.
-- Commented-out code, mostly in `LookAndFeel.cpp`, `TuningViewModel.h`, `MainController.cpp`, `ParameterSliderHelpers.h` and `ChipInstrumentPlugin.cpp`.
-- An empty `CustomTuning.test.cpp` and a second `TimelineGrid.test.cpp` entry in `sources.cmake`.
-- `src/utils/` holds one header, `StringLiterals.h`: move it to `src/util/`.
-- Unused `VoiceManager` methods: `clearVoices`, `removeVoice`, `getNumVoices`, `findVoicePlayingNote`, `forEachVoicePlayingNote`, `forEachVoiceWhere`, `setVoiceStealingEnabled`.
-- To decide: `src/gui/nodes` and `src/nodes`, about 1,900 lines, not compiled. Git keeps them if they are deleted.
 
 ### 26. Player and Studio repeat the same file commands (M)
 
@@ -78,7 +69,9 @@ Split a file when a change next needs it, not for its length. `TempoInspector.cp
 
 ## Deferred review notes
 
-Two prototype test sources are commented out in `sources.cmake`: `CustomClip.test.cpp` and `PsgTrack.test.cpp`. Check their intent and what replaced them before deleting or re-enabling them.
+Two prototype test sources are commented out in `sources.cmake`: `CustomClip.test.cpp` and `PsgTrack.test.cpp`. Check their intent and what replaced them before deleting or re-enabling them. `PsgTrack.h` is used only by its test.
+
+`src/gui/nodes` and `src/nodes`, about 1,900 lines, are not compiled. They are kept on purpose.
 
 Static plugin parameters are read on the audio thread while the message thread writes their `CachedValue`. They are single small numbers, so a stale value lasts a block at most; this is formally a data race and not promoted to a finding.
 

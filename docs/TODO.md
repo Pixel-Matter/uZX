@@ -8,7 +8,6 @@ Findings of the code quality review by their number in [refactoring.md](refactor
 
 Before Player 1.0:
 
-- [ ] 25: dead code
 - [ ] 26: file commands repeated by the Player and Studio
 
 After Player 1.0:

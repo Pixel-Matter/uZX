@@ -108,7 +108,9 @@ void MoToolApp::shutdown() {
 void MoToolApp::systemRequestedQuit() {
     // Async dialogs (Audio/MIDI settings, plugin list) listen to the engine, but JUCE would only
     // delete them after shutdown() has destroyed it. Close them first, then quit once they're gone.
-    if (ModalComponentManager::getInstance()->cancelAllModalComponents()) {
+    // Closing a render's progress cancels it, and it may take a moment more to stop.
+    const bool dialogsClosing = ModalComponentManager::getInstance()->cancelAllModalComponents();
+    if (dialogsClosing || (appController_ != nullptr && getActiveController().isRendering())) {
         Timer::callAfterDelay(100, [] {
             if (auto* app = JUCEApplicationBase::getInstance())
                 app->systemRequestedQuit();

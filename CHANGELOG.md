@@ -10,6 +10,10 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Transport and timeline
 - Fixed: a tempo, groove, time signature or position box closed while you typed in it during playback
 
+### Render Video
+- Fixed: Windows: the progress bar could stay at 0% for the whole render, and **Cancel** crashed the app
+- A tune opened from Finder or Explorer during a render opens once it has ended
+
 ### Projects
 - Fixed: Linux: **Save As** cut a name such as `My song v1.2` to `My song v1`, and replaced that project without asking
 

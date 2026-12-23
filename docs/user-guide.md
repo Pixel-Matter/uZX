@@ -385,7 +385,7 @@ In file names, underscores count as spaces, and a track number in front, such as
 1. Optional: press `F` for Viz mode, so that you see your choices of what to draw behind the dialog.
 2. Choose **File → Render Video...**.
 3. Choose a size, a zoom and what to show. The settings from last time are kept.
-4. Click **Render...**, then choose a name and place for the `.mp4` file. A progress bar shows how far it is; **Cancel** stops it.
+4. Click **Render...**, then choose a name and place for the `.mp4` file. A progress bar shows how far it is; **Cancel** stops it. A tune you open from Finder or Explorer meanwhile opens once the render ends.
 5. When it is done, μZX offers to show the file.
 
 The video runs from the start of the tune to 3 seconds after its end, and renders faster than real time. The master volume doesn't change its sound.

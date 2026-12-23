@@ -97,6 +97,8 @@ public:
     virtual void initialize();
 
     te::Edit* getEdit();
+    /** While the edit renders it has to stay: opening another waits, and so does quitting. */
+    bool isRendering() const { return edit_ != nullptr && edit_->isRendering(); }
     EditViewState* getEditViewState() { return editViewState_.get(); }
     te::Engine& getEngine();
 
@@ -106,7 +108,7 @@ public:
     void bringWindowToFront();
 
     /** Opens the files a command line names, or that Finder hands over, as openFiles() does, and names
-        those it can't find or open. */
+        those it can't find or open. During a render they open once it has ended. */
     void handleOpenCommandLine(const String& commandLine);
 
     void zoomHorizontal(float increment);
@@ -149,6 +151,8 @@ private:
     void useGlobalMasterVolume();
 
     Value masterVolume_;  // edit_'s master volume slider position
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(BaseController)
 };
 
 

@@ -53,10 +53,12 @@ main a:not(:hover), .side a:not(:hover) { text-decoration: none; }
 
 /* The menu */
 
-.side { padding: 1rem 1.25rem; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; line-height: 1.4; }
-.side .owner { display: block; width: fit-content; margin-bottom: 2.25rem; }
-.side .owner img { display: block; }
+.side { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.25rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--rule); font-size: 0.9375rem; line-height: 1.4; }
+.side .owner { display: flex; align-items: center; gap: 0.5rem; color: var(--quiet); font-size: 0.8125rem; }
+.side .owner:hover { color: var(--accent); }
+.side .owner img { filter: brightness(0); }
 .side .brand { display: flex; align-items: center; gap: 0.625rem; color: var(--text); font-size: 1.125rem; font-weight: 700; }
+.side .menu { flex-basis: 100%; }
 .side summary { margin-top: 0.5rem; padding: 0.5rem 0; color: var(--accent); cursor: pointer; }
 .side h2 { margin: 1.25rem 0 0.25rem; font-size: 0.8125rem; color: var(--quiet); }
 .side ul { margin: 0; padding: 0; list-style: none; }
@@ -69,7 +71,7 @@ main a:not(:hover), .side a:not(:hover) { text-decoration: none; }
 small { font-size: 0.8125rem; color: var(--quiet); }
 
 @media (prefers-color-scheme: dark) {
-    .side .owner img { filter: invert(1); }
+    .side .owner img { filter: brightness(0) invert(1); }
 }
 
 /* The text */
@@ -120,7 +122,9 @@ footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 2.5rem;
 
 @media (min-width: 60rem) {
     body { display: grid; grid-template-columns: 17.5rem minmax(0, 1fr); }
-    .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 2rem 1.5rem; border: 0; border-right: 1px solid var(--rule); }
+    .side { display: block; position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 2rem 1.5rem; border: 0; border-right: 1px solid var(--rule); }
+    .side .owner { gap: 0.625rem; width: max-content; margin-bottom: 0.75rem; }
+    .side .owner img { width: 32px; object-fit: contain; }  /* over the Player's icon */
     .side summary { display: none; }
     .side .menu { margin-top: 1.25rem; }
     main { width: 100%; padding: 2.75rem 2rem 4rem; }

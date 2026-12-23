@@ -34,7 +34,7 @@ class Html(HTMLParser):
 class UserGuideSiteTest(unittest.TestCase):
     @staticmethod
     def make(folder, **variables):
-        environment = {name: value for name, value in os.environ.items() if name not in ("SITE_URL", "SITE_ANALYTICS")}
+        environment = {name: value for name, value in os.environ.items() if not name.startswith("SITE_")}
         run = subprocess.run(["uv", "run", ROOT / "scripts/make_user_guide_site.py", "-o", folder],
                              capture_output=True, text=True, env=environment | variables)
         if run.returncode:
@@ -45,7 +45,8 @@ class UserGuideSiteTest(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.site = Path(cls.temporary.name).resolve() / "site"
-        cls.make(cls.site, SITE_URL=SITE.rstrip("/"), SITE_ANALYTICS="G-TEST")
+        cls.make(cls.site, SITE_URL=SITE.rstrip("/"), SITE_ANALYTICS="G-TEST",
+                 SITE_LOGO="https://example.org/logo.svg")
         cls.files = {path: Html(path) for path in cls.site.rglob("*.html")}
         cls.moved = {path for path in cls.files if "<title>Moved</title>" in path.read_text()}
         cls.pages = {path: html for path, html in cls.files.items() if path not in cls.moved}
@@ -69,14 +70,20 @@ class UserGuideSiteTest(unittest.TestCase):
             with self.subTest(page=path.name):
                 self.assertEqual(path.read_text().count('"example.org") gtag("config", "G-TEST")'), 1)
 
-    def test_a_fork_has_its_own_address_and_no_counter(self):
+    def test_every_page_has_the_logo(self):
+        for path, html in self.pages.items():
+            with self.subTest(page=path.name):
+                self.assertEqual(html.links.count("https://example.org/logo.svg"), 1)
+
+    def test_a_fork_has_its_own_address_no_counter_and_no_logo(self):
         fork = Path(self.temporary.name) / "fork"
-        self.make(fork, GITHUB_REPOSITORY="Someone/uZX-fork", SITE_URL="", SITE_ANALYTICS="")
+        self.make(fork, GITHUB_REPOSITORY="Someone/uZX-fork", SITE_URL="", SITE_ANALYTICS="", SITE_LOGO="")
         home = (fork / "index.html").read_text()
         self.assertIn('<link rel="canonical" href="https://someone.github.io/uZX-fork/">', home)
         self.assertIn('href="https://github.com/Someone/uZX-fork/releases', home)
         for path in fork.rglob("*.html"):
             self.assertNotIn("googletagmanager", path.read_text())
+            self.assertNotIn('class="owner"', path.read_text())
 
     def test_pages_are_well_made(self):
         for path, html in self.pages.items():

@@ -17,6 +17,12 @@ namespace MoTool {
 using namespace Commands;
 
 
+/** Shows a value in a readout, unless the user is typing in it: setText would close the editor. */
+static void showValue(Label& readout, const String& text) {
+    if (! readout.isBeingEdited())
+        readout.setText(text, dontSendNotification);
+}
+
 EditableReadout::EditableReadout() {
     setEditable(true, true, false);  // edit on single or double click
     setKeyboardType(TextInputTarget::decimalKeyboard);
@@ -28,7 +34,7 @@ EditableReadout::EditableReadout() {
 void EditableReadout::setValue(double value, int decimals) {
     lastValue_ = value;
     decimals_ = decimals;
-    setText(String(value, decimals), dontSendNotification);
+    showValue(*this, String(value, decimals));
 }
 
 void EditableReadout::commitEditedText() {
@@ -209,6 +215,17 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     divControl_.onTextChange = [this] { commitEditedDivisions(); };
     timeSigLabel_.setEditable(true, true, false);
     timeSigLabel_.onTextChange = [this] { commitEditedTimeSig(); };
+
+    // A readout stands still while it is typed into, so it catches up afterwards. Later, not now: the text
+    // typed is committed after the editor is gone.
+    for (auto* readout : std::initializer_list<Label*> {&bpmControl_, &fpbControl_, &divControl_, &timeSigLabel_,
+                                                        &transportReadout_})
+        readout->onEditorHide = [this] {
+            MessageManager::callAsync([bar = SafePointer<TransportBar>(this)] {
+                if (bar != nullptr)
+                    bar->updateTimeLabels(bar->transport_.getPosition());
+            });
+        };
 
     // Unit and prefix labels: small and grey, so the values and the buttons stand out
     struct { Label& label; const char* text; } units[] = {
@@ -466,10 +483,10 @@ void TransportBar::updateAutomationButtons() {
 
 void TransportBar::updateTimeLabels(te::TimePosition pos) {
     auto& ts = edit_.tempoSequence;
-    transportReadout_.setText(Helpers::makeSnapLadder(edit_, pos).getPositionLabel(pos, ts), dontSendNotification);
+    showValue(transportReadout_, Helpers::makeSnapLadder(edit_, pos).getPositionLabel(pos, ts));
 
     bpmControl_.setValue(ts.getBpmAt(pos), 2);
-    timeSigLabel_.setText(ts.getTimeSigAt(pos).getStringTimeSig(), dontSendNotification);
+    showValue(timeSigLabel_, ts.getTimeSigAt(pos).getStringTimeSig());
     const auto framesPerBeat = jmax(1, roundToInt(PsgTiming::getFramesPerBeat(edit_)));
     fpbControl_.setValue(framesPerBeat, 0);
     showGroove(framesPerBeat);
@@ -495,7 +512,7 @@ void TransportBar::showGroove(int framesPerBeat) {
     auto pattern = Helpers::getGridSubdivisionPattern(edit_, framesPerBeat);
     if (pattern.empty())
         pattern = {framesPerBeat};
-    divControl_.setText(Helpers::formatGridSubdivisionPattern(pattern), dontSendNotification);
+    showValue(divControl_, Helpers::formatGridSubdivisionPattern(pattern));
 }
 
 void TransportBar::commitEditedTimeSig() {

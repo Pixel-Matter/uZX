@@ -15,6 +15,8 @@ The environment says whose site it is; .github/workflows/pages.yml passes the re
   SITE_URL        where it is published, such as https://pixelmatter.org/uZX/; the repository's own github.io address
                   if not set
   SITE_ANALYTICS  the Google Analytics tag that counts visits there, such as G-XXXXXXXXXX; no counter if not set
+  SITE_LOGO       the address of the logo above the Player's in the menu, black on nothing and 44 px high, which
+                  links to the site's host; no logo if not set
 
 The addresses the site had before, a page for each Markdown file, lead to where their text is now.
 """
@@ -40,6 +42,7 @@ OWNER, NAME = REPOSITORY.split("/")
 SITE = (os.environ.get("SITE_URL") or f"https://{OWNER.lower()}.github.io/{NAME}").rstrip("/") + "/"
 HOST = urlsplit(SITE).hostname
 TAG = os.environ.get("SITE_ANALYTICS", "")
+LOGO = os.environ.get("SITE_LOGO", "")
 if not HOST or not re.fullmatch(r"(G-[A-Z0-9]+)?", TAG):
     raise SystemExit(f"SITE_URL {SITE!r} or SITE_ANALYTICS {TAG!r} is not what it should be")
 PDF = "uZX-Player-User-Guide.pdf"
@@ -101,6 +104,9 @@ gtag("consent", "default", { analytics_storage: "denied", region: [
 gtag("js", new Date());
 if (location.hostname === "HOST") gtag("config", "TAG");
 </script>""".replace("TAG", TAG).replace("HOST", HOST)
+
+OWNER_LOGO = "" if not LOGO else (
+    f'<a class="owner" href="https://{HOST}/"><img src="{escape(LOGO)}" height="44" alt="{HOST}"></a>\n')
 
 # The menu is folded on a phone and always open beside the text; the page you are on is in view.
 MENU_SCRIPT = """<script>
@@ -260,7 +266,7 @@ def html(page, text, description, pdf_size):
 <body>
 <a class="skip" href="#text">Skip to the text</a>
 <nav class="side" aria-label="User guide">
-<a class="brand" href="{link(HOME.address)}"><img src="{link('images/icon_player_small.svg')}" width="32" height="32" alt="">μZX Player</a>
+{OWNER_LOGO}<a class="brand" href="{link(HOME.address)}"><img src="{link('images/icon_player_small.svg')}" width="32" height="32" alt="">μZX Player</a>
 <details class="menu"><summary>Menu</summary>
 {menu(page)}
 <p><a href="{link(PDF)}">User Guide as a PDF</a> <small>{pdf_size}</small></p>

@@ -4,8 +4,9 @@ name: Pages
 # and docs/. CI deploys them when a Player release is published; run this by hand to publish a docs fix between
 # releases. PRs that touch them only build them.
 #
-# Two repository variables (Settings → Secrets and variables → Actions → Variables) say whose site it is, SITE_URL and
-# SITE_ANALYTICS; the script explains them. A fork has none, so its site is at its own github.io address, uncounted.
+# Three repository variables (Settings → Secrets and variables → Actions → Variables) say whose site it is, SITE_URL,
+# SITE_ANALYTICS and SITE_LOGO; the script explains them. A fork has none, so its site is at its own github.io address,
+# uncounted and without a logo.
 
 permissions:
   contents: read
@@ -35,6 +36,7 @@ jobs:
         env:
           SITE_URL: ${{ vars.SITE_URL }}
           SITE_ANALYTICS: ${{ vars.SITE_ANALYTICS }}
+          SITE_LOGO: ${{ vars.SITE_LOGO }}
 
       - uses: actions/upload-pages-artifact@v5
         with:

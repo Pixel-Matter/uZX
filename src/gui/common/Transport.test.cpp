@@ -99,6 +99,36 @@ public:
                     expectEquals(knob->getTitle(), String("Master volume"));
         }
 
+        beginTest("A readout being typed into keeps its text while the tune plays on, then shows the new values");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            auto& transport = edit->getTransport();
+            tracktion::SelectionManager selectionManager(engine);
+            EditViewState viewState(*edit, selectionManager);
+            TransportBar bar(viewState, {.showRecord = false, .showAutomation = false});
+            bar.setSize(1200, TransportBar::height);
+
+            int edited = 0;
+            for (auto* child : bar.getChildren()) {
+                auto* label = dynamic_cast<Label*>(child);
+                if (label == nullptr || !label->isEditableOnSingleClick())
+                    continue;
+                ++edited;
+                const auto what = label->getDescription();
+                const auto before = label->getText();
+                label->showEditor();
+                label->getCurrentTextEditor()->setText("typed", false);
+                transport.setPosition(tracktion::TimePosition::fromSeconds(edited * 10.0));  // as while playing
+                expect(label->isBeingEdited(), what + " closed");
+                expectEquals(label->getText(true), String("typed"), what);
+
+                label->hideEditor(true);  // as Esc
+                TestHelpers::flushMessageQueue();
+                expect((label->getText() == before) == (what != "Position"), what + " is as it is now");
+            }
+            expectEquals(edited, 5, "bpm, fpb, groove, sig and pos");
+        }
+
         beginTest("No button, knob or menu in the bar takes the keys: after a click they still play and step");
         {
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);

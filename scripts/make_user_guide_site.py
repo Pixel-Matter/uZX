@@ -15,7 +15,7 @@ The environment says whose site it is; .github/workflows/pages.yml passes the re
   SITE_URL        where it is published, such as https://pixelmatter.org/uZX/; the repository's own github.io address
                   if not set
   SITE_ANALYTICS  the Google Analytics tag that counts visits there, such as G-XXXXXXXXXX; no counter if not set
-  SITE_LOGO       the address of the logo above the Player's in the menu, black on nothing and 44 px high, which
+  SITE_LOGO       the address of the logo above the Player's in the menu, black on nothing and 29 px high, which
                   links to the site's host; no logo if not set
 
 The addresses the site had before, a page for each Markdown file, lead to where their text is now.
@@ -106,7 +106,7 @@ if (location.hostname === "HOST") gtag("config", "TAG");
 </script>""".replace("TAG", TAG).replace("HOST", HOST)
 
 OWNER_LOGO = "" if not LOGO else (
-    f'<a class="owner" href="https://{HOST}/"><img src="{escape(LOGO)}" height="44" alt="{HOST}"></a>\n')
+    f'<a class="owner" href="https://{HOST}/"><img src="{escape(LOGO)}" height="29" alt="{HOST}"></a>\n')
 
 # The menu is folded on a phone and always open beside the text; the page you are on is in view.
 MENU_SCRIPT = """<script>

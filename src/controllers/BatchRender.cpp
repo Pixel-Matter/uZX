@@ -276,6 +276,14 @@ bool isRequested(const juce::StringArray& args) {
     return args.contains("--render-wav") || args.contains("--render-video");
 }
 
+juce::String takeOutputName(const juce::File& folder, const juce::String& name, juce::StringArray& taken) {
+    auto free = name;
+    // Any case: macOS and Windows take Song.wav and song.wav for one file
+    for (int n = 2; !taken.addIfNotAlreadyThere(folder.getChildFile(free).getFullPathName(), true); ++n)
+        free = name + " (" + juce::String(n) + ")";
+    return free;
+}
+
 int run(const juce::StringArray& args, const juce::String& appName) {
     bool wav = false, video = false, turboSound = false;
     int loops = 0, zoomOut = 0;
@@ -366,6 +374,7 @@ int run(const juce::StringArray& args, const juce::String& appName) {
     }
 
     int failed = 0;
+    juce::StringArray taken;
     for (const auto& tune : tunes) {
         juce::StringArray paths;
         juce::String error;
@@ -386,8 +395,8 @@ int run(const juce::StringArray& args, const juce::String& appName) {
 
         auto played = settings;
         played.loops = edit->getTransport().looping ? loops : 0;  // only what loops in the Player
-        const auto name = uZX::getSetName(tune);
         const auto folder = out != juce::File() ? out : tune[0].getParentDirectory();
+        const auto name = takeOutputName(folder, uZX::getSetName(tune), taken);
         auto report = [&failed](bool written, const juce::File& dest) {
             std::cout << "  " << (written ? "-> " : "failed: ") << dest.getFullPathName() << "\n";
             failed += written ? 0 : 1;

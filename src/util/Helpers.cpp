@@ -125,26 +125,22 @@ namespace {
 
 /** Reads a tune file (see uZX::readTune); shows an error and returns nothing when it is none uZX opens or holds no
     music, and a warning when a TAYM opens without some of its timers. */
-std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file) {
+std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file, te::UIBehaviour& ui) {
     // A TAYM, the largest, has a command for every timer in every frame: a megabyte or two for a long tune
     constexpr int64 maxTuneFileSize = 64 * 1024 * 1024;
     MemoryBlock bytes;
     auto tune = file.getSize() <= maxTuneFileSize && file.loadFileAsData(bytes) ? uZX::readTune(bytes) : std::nullopt;
     if (! tune) {
-        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-            "Can't Open File",
+        ui.showWarningAlert("Can't Open File",
             "'" + file.getFileName() + "' is not a PSG file, a TAYM file, a tracker module or an MTC of those, "
-            "or contains no music.",
-            "OK");
+            "or contains no music.");
         return {};
     }
 
     if (std::ranges::any_of(tune->chips, [](const auto& chip) { return chip.timers.unplayable; }))
-        AlertWindow::showMessageBoxAsync(AlertWindow::WarningIcon,
-            "Timer Effects Left Out",
+        ui.showWarningAlert("Timer Effects Left Out",
             "'" + file.getFileName() + "' has more timers on a chip, or more timer lanes or actions, "
-            "than can be played here. It opens without those timer effects.",
-            "OK");
+            "than can be played here. It opens without those timer effects.");
     return tune;
 }
 
@@ -178,7 +174,7 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
     std::vector<uZX::AYChipPlugin*> newChips;  // on tracks that were empty: their settings are the tune's
     std::optional<double> tuneClock;  // the first clip's, when its file states the clock
     for (const auto& f : files) {
-        auto read = readTuneOrShowError(f);
+        auto read = readTuneOrShowError(f, edit.engine.getUIBehaviour());
         if (! read)
             continue;
 

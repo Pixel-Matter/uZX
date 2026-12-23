@@ -425,7 +425,7 @@ What to write, and where:
 |--------|--------------|
 | `--render-wav` | Writes `<name>.wav`: 24-bit, 48 kHz stereo, with the length and loudness the video would have |
 | `--render-video` | Writes `<name>.mp4` with the settings **Render Video** last used, apart from those you give as options |
-| `--out <folder>` | Puts the files in this folder, and makes it if needed. Without it, each goes beside its source. Files of the same name are replaced |
+| `--out <folder>` | Puts the files in this folder, and makes it if needed. Without it, each goes beside its source. Files of an earlier run are replaced. When two tunes of one run have the same name, the second becomes `song (2)` |
 | `--loops <n>` | Plays the loop range `n` more times, but only in tunes with looping on. The rest play once |
 | `--turbo-sound` | Mixes the chip files of a Turbo Sound tune into one file: `song_1.psg` and `song_2.psg` make `song.wav`. Without it, each renders on its own |
 

@@ -318,6 +318,7 @@ public:
         return getOctaveRange().getLength();
     }
 
+    /** The tuning as it is now. A change makes a new one, so this one can be read on any thread. */
     std::shared_ptr<TuningSystem> getTuningSystem() const {
         return tuningSystem;
     }
@@ -497,7 +498,7 @@ public:
     void setCurrentTonic(Scale::Tonic tonic) {
         selectedParams.tonic.setStoredValue(tonic);
         // TODO double update after assigning to keyIndex1?
-        tuningSystem->setRoot(tonic); // Update tuning system tonic
+        rebuildTuningSystem();
         sendChangeMessage();
     }
 
@@ -606,26 +607,25 @@ private:
         } else if (value.refersToSameSourceAs(selectedParams.tonic.getPropertyAsValue())) {
             // DBG("Root changed from valueChanged");
             selectedParams.tonic.forceUpdateOfCachedValue();
-            tuningSystem->setRoot(getCurrentTonic());
+            rebuildTuningSystem();
             // DBG("Root changed from valueChanged sendChangeMessage");
             sendChangeMessage();
         } else if (value.refersToSameSourceAs(selectedParams.a4Frequency.getPropertyAsValue())) {
             selectedParams.a4Frequency.forceUpdateOfCachedValue();
             double newFreq = selectedParams.a4Frequency.getStoredValue();
             if (newFreq >= 220.0 && newFreq <= 880.0) {
-                tuningSystem->setA4Frequency(newFreq);
+                rebuildTuningSystem();
                 // DBG("A4 frequency changed from valueChanged sendChangeMessage");
                 sendChangeMessage();
             }
         } else if (value.refersToSameSourceAs(selectedParams.clockFrequencyMhz.getPropertyAsValue())) {
             selectedParams.clockFrequencyMhz.forceUpdateOfCachedValue();
-            double newFreqMHz = selectedParams.clockFrequencyMhz.getStoredValue();
-            tuningSystem->setClockFrequency(newFreqMHz * MHz);
+            rebuildTuningSystem();
             // DBG("Clock frequency changed from valueChanged sendChangeMessage");
             sendChangeMessage();
         } else if (value.refersToSameSourceAs(selectedParams.tuningType.getPropertyAsValue())) {
             selectedParams.tuningType.forceUpdateOfCachedValue();
-            updateReferenceTuning();
+            rebuildTuningSystem();
             sendChangeMessage();
         } else if (value.refersToSameSourceAs(selectedParams.tuningTable.getPropertyAsValue())) {
             selectedParams.tuningTable.forceUpdateOfCachedValue();
@@ -681,15 +681,16 @@ private:
         }
     }
 
-    void updateReferenceTuning() {
-        if (tuningSystem) {
-            tuningSystem->setReferenceTuning(makeReferenceTuningSystem(
-                selectedParams.tuningType.getStoredValue(),
-                getCurrentTonic(),
-                getCurrentScaleType(),
-                selectedParams.a4Frequency.getStoredValue()
-        ));
-        }
+    /** Makes a new tuning from the parameters as they are now. The preview's audio thread reads the one it was
+        given, so that one is never changed. */
+    void rebuildTuningSystem() {
+        auto tuning = makeBuiltinTuning(selectedParams.tuningTable.getStoredValue());
+        tuning->setClockFrequency(selectedParams.clockFrequencyMhz.getStoredValue() * MHz);
+        tuning->setReferenceTuning(makeReferenceTuningSystem(selectedParams.tuningType.getStoredValue(),
+                                                             getCurrentTonic(),
+                                                             getCurrentScaleType(),
+                                                             selectedParams.a4Frequency.getStoredValue()));
+        tuningSystem = std::move(tuning);
     }
 
     void updatePlayState() {

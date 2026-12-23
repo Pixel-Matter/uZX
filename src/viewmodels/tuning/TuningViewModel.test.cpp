@@ -36,6 +36,40 @@ public:
         }
         DBGCI("viewModel destroyed [RefTuning]");
 
+        beginTest("A tuning handed to the preview, whose audio thread reads it, never changes: a new one takes its place");
+        {
+            TuningViewModel viewModel(*edit);
+            auto& params = viewModel.selectedParams;
+            const auto expectReplaced = [&](const String& what, auto change) {
+                TestHelpers::flushMessageQueue();
+                const auto old = viewModel.getTuningSystem();
+                const auto* reference = old->getReferenceTuning();
+                const auto description = old->getDescription();
+                const auto tonic = old->getRoot();
+                change();
+                TestHelpers::flushMessageQueue();
+                expect(viewModel.getTuningSystem() != old, what + " makes a new tuning");
+                expect(old->getReferenceTuning() == reference, what + " frees nothing of the old one");
+                expect(old->getDescription() == description && old->getRoot() == tonic, what + " leaves the old one");
+            };
+            expectReplaced("Temperament", [&] { params.tuningType.setStoredValue(TuningSystemType::Pythagorean); });
+            expectReplaced("Tonic", [&] { params.tonic.setStoredValue(Scale::Tonic::A); });
+            expectReplaced("setCurrentTonic", [&] { viewModel.setCurrentTonic(Scale::Tonic::D); });
+            expectReplaced("A4", [&] { params.a4Frequency.setStoredValue(432.0); });
+            expectReplaced("Clock", [&] { params.clockFrequencyMhz.setStoredValue(1.0); });
+
+            const auto tuning = viewModel.getTuningSystem();
+            expect(viewModel.getTuningType() == TuningSystemType::Pythagorean, "each change keeps the ones before it");
+            expect(tuning->getRoot() == Scale::Tonic::D);
+            expectWithinAbsoluteError(tuning->getA4Frequency(), 432.0, 1.0e-9);
+            expectWithinAbsoluteError(tuning->getClockFrequency(), 1.0e6, 1.0e-3);
+
+            expectReplaced("Table", [&] { params.tuningTable.setStoredValue(BuiltinTuningType::CustomPT_0_PT); });
+            const auto period = viewModel.getTuningSystem()->midiNoteToPeriod(60);
+            expectReplaced("Clock of a table", [&] { params.clockFrequencyMhz.setStoredValue(1.5); });
+            expectEquals(viewModel.getTuningSystem()->midiNoteToPeriod(60), period, "a table keeps its periods");
+        }
+
         beginTest("Scale and Key selection - C Major");
         DBGCI("beginTest: C Major");
         {

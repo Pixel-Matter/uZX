@@ -85,6 +85,9 @@ void autoSaveEdit(tracktion::Edit& edit);
 
 bool saveEditAs(tracktion::Edit& edit, const File& file);
 
+/** The file an edit saved as `file` goes to: with .uzx after the whole name, dots and all, unless it has it. */
+File withEditFileSuffix(const File& file);
+
 bool saveEditAsWithDialog(tracktion::Edit& edit);
 
 } // namespace MoTool::EditFileOps

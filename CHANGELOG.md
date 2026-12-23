@@ -7,6 +7,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Transport and timeline
 - Fixed: a tempo, groove, time signature or position box closed while you typed in it during playback
 
+### Projects
+- Fixed: Linux: **Save As** cut a name such as `My song v1.2` to `My song v1`, and replaced that project without asking
+
 ### Installing
 - Windows: an installer adds the Player to the Start menu and to **Open with** for every file type it opens; the `.zip` is still there
 - Linux: `install.sh` registers the same file types, so a double-click in the file manager opens a tune

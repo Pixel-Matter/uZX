@@ -339,6 +339,18 @@ public:
             expectEquals(EditFileOps::getRecentEditsDirectory(storage).getFullPathName(), root.getFullPathName());
         }
 
+        beginTest("Save As adds .uzx to the whole name, so v1.2 doesn't save over v1");
+        {
+            const auto savedAs = [&](const String& name) {
+                return EditFileOps::withEditFileSuffix(root.getChildFile(name)).getFileName();
+            };
+            expectEquals(savedAs("My song v1.2"), String("My song v1.2.uzx"));
+            expectEquals(savedAs("My song"), String("My song.uzx"));
+            expectEquals(savedAs("My song.uzx"), String("My song.uzx"));
+            expectEquals(savedAs("My song.UZX"), String("My song.UZX"));
+            expectEquals(savedAs("song.pt3"), String("song.pt3.uzx"));
+        }
+
         beginTest("A working edit is written every time");
         {
             const auto working = EditFileOps::getUnnamedEditFile(storage);

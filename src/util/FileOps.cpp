@@ -292,12 +292,23 @@ bool saveEditAs(te::Edit& edit, const File& file) {
     return saved;
 }
 
+File withEditFileSuffix(const File& file) {
+    const auto suffix = getDefaultEditFileSuffix();
+    return file.hasFileExtension(suffix) ? file : file.getSiblingFile(file.getFileName() + suffix);
+}
+
 bool saveEditAsWithDialog(te::Edit& edit) {
     auto newEditName = suffestSaveAsFileName(edit);
 
     juce::FileChooser fc("Save As...", newEditName, getAppFileGlob());
     if (fc.browseForFileToSave(false)) {
-        auto savedFile = fc.getResult().withFileExtension(getDefaultEditFileSuffix());
+        const auto savedFile = withEditFileSuffix(fc.getResult());
+        // The file chooser asked about the name as typed. Linux ones don't add the suffix to it
+        if (savedFile != fc.getResult() && savedFile.existsAsFile()
+            && !AlertWindow::showOkCancelBox(AlertWindow::QuestionIcon, "Replace File?",
+                                             "'" + savedFile.getFileName() + "' already exists. Replace it?",
+                                             "Replace", "Cancel"))
+            return false;
         return saveEditAs(edit, savedFile);
     }
     return false;

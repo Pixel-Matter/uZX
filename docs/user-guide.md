@@ -656,32 +656,35 @@ Where the range covers the whole project or has an end out of view, a drag or do
 
 ## File Formats
 
-| Extension | Description |
-|-----------|-------------|
-| `.psg` | A recording of the chip's registers, the common format for AY music |
-| `.taym` | [TAYM](https://github.com/ruguevara/taym): frames with timer effects. See [TAYM Files](#taym-files) |
-| `.mtc`, `.mct` | zxtune's Multitrack Container: a tune of several chips in one file. See [MTC Files](#mtc-files) |
-| `.pt3`, `.stc` and others | ZX Spectrum tracker modules. See [Tracker Modules](#tracker-modules) |
-| `.uzx` | A μZX project, with its tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one, which says so and leaves the file as it is |
+μZX opens all of these:
+
+| Format | Extension | Description |
+|--------|-----------|-------------|
+| PSG | `.psg` | A recording of the chip's registers, the common format for AY music |
+| TAYM | `.taym` | Frames with timer effects. See [TAYM Files](#taym-files) |
+| Multitrack Container | `.mtc`, `.mct` | zxtune's format for a tune of several chips in one file. See [MTC Files](#mtc-files) |
+| Pro Tracker 3 | `.pt3` | Module of Pro Tracker 3, which Vortex Tracker II saves too. Can hold Turbo Sound |
+| Pro Tracker 2 | `.pt2` | Module of Pro Tracker 2 |
+| Pro Tracker 1 | `.pt1` | Module of Pro Tracker 1 |
+| Vortex Tracker II | `.vt2`, `.txt` | Text module of Vortex Tracker II; its early versions saved it as `.txt`. Can hold Turbo Sound |
+| Sound Tracker, compiled | `.stc` | Module of Sound Tracker 1, compiled for playing |
+| Sound Tracker | `.st1` | Module of Sound Tracker 1, as the tracker itself saves it |
+| Sound Tracker 3 | `.st3` | Compiled module of Sound Tracker 3 |
+| Sound Tracker Pro | `.stp` | Compiled module of Sound Tracker Pro |
+| ASC Sound Master | `.asc` | Module of ASC Sound Master 1.x |
+| ASC Sound Master 0 | `.as0` | Module of the first versions of ASC Sound Master, 0.x |
+| SQ-Tracker | `.sqt` | Compiled module of SQ-Tracker |
+| Pro Sound Creator | `.psc` | Module of Pro Sound Creator |
+| Pro Sound Maker | `.psm` | Compiled module of Pro Sound Maker |
+| Global Tracker | `.gtr` | Module of Global Tracker |
+| Fast Tracker | `.ftc` | Module of the ZX Spectrum's Fast Tracker, not the PC one |
+| μZX project | `.uzx` | Tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one, which says so and leaves the file as it is |
 
 ### Tracker Modules
 
-μZX plays these with [zxtune](https://github.com/vitamin-caig/zxtune)'s players, up to where the tune loops. It recognises the format from what is in the file.
+The formats from Pro Tracker 3 to Fast Tracker in the table are ZX Spectrum tracker modules. μZX plays them with [zxtune](https://github.com/vitamin-caig/zxtune)'s players, up to where the tune loops. It recognises the format from what is in the file.
 
-| Tracker | Extensions |
-|---------|------------|
-| Pro Tracker 1, 2 and 3 | `.pt1`, `.pt2`, `.pt3` |
-| Vortex Tracker II, text modules | `.vt2`, or `.txt` from its early versions |
-| Sound Tracker | `.stc`, `.st1`, `.st3` |
-| Sound Tracker Pro | `.stp` |
-| ASC Sound Master | `.asc`, `.as0` |
-| SQ-Tracker | `.sqt` |
-| Pro Sound Creator | `.psc` |
-| Pro Sound Maker | `.psm` |
-| Global Tracker | `.gtr` |
-| Fast Tracker | `.ftc` |
-
-Turbo Sound modules of Pro Tracker 3 and Vortex Tracker open too, with a track for each chip. Tracks are named after the module's title, or after the file if it has none.
+Turbo Sound modules of Pro Tracker 3 and Vortex Tracker open with a track for each chip. Tracks are named after the module's title, or after the file if it has none.
 
 A module brings more than a PSG file does:
 

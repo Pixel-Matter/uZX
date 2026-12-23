@@ -4,6 +4,10 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Installing
+- Windows: an installer adds the Player to the Start menu and to **Open with** for every file type it opens; the `.zip` is still there
+- Linux: `install.sh` registers the same file types, so a double-click in the file manager opens a tune
+
 ### Documentation
 - The [user guide](https://pixelmatter.org/uZX) is rewritten around tasks, with new pictures, and is on the site a page per chapter
 - The README and the guide say how μZX is pronounced, “musics”, so a search for muzx, muzix or musix can find it

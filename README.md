@@ -57,7 +57,7 @@ Each tune keeps its changes: open it again and they are back. **File → Save** 
 
 ## Download
 
-Take the newest [Player release](https://github.com/Pixel-Matter/uZX/releases?q=player-v&expanded=true), tagged `player-v…`, and download `uZXPlayer-<version>-macOS.dmg`. Open it and drag the app to **Applications**; the first launch needs **Open Anyway** in System Settings → Privacy & Security, because the app isn't notarized by Apple. Windows (`-windows-x64.zip`) and Linux (`-linux-x86_64.tar.gz`) builds are there too, unsigned and less tested.
+Take the newest [Player release](https://github.com/Pixel-Matter/uZX/releases?q=player-v&expanded=true), tagged `player-v…`, and download `uZXPlayer-<version>-macOS.dmg`. Open it and drag the app to **Applications**; the first launch needs **Open Anyway** in System Settings → Privacy & Security, because the app isn't notarized by Apple. Windows (`-windows-x64-setup.exe`, or a `.zip`) and Linux (`-linux-x86_64.tar.gz`) builds are there too, unsigned and less tested.
 
 [Installation](docs/installation.md) has the system requirements, step-by-step setup for each system, FFmpeg for video export, and updating.
 

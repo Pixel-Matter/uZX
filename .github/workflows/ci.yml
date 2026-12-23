@@ -7,12 +7,21 @@ on:
   push:
     branches: [main, develop]
     tags: ['v*', 'player-v*']
+    # Files no build or C++ test reads; the changes job below has the same list for PRs.
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - 'scripts/**'
+      - 'tests/*.py'
+      - 'tests/*.sh'
       - '.claude/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/dependabot.yml'
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/rerun-no-runner.yml'
+      - '.github/workflows/test-sccache.yml'
       - 'LICENSE'
-  # No paths-ignore: required checks must report on every PR, docs-only ones included.
+  # No paths-ignore: required checks must report on every PR, ones that change no code included.
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -54,13 +63,13 @@ jobs:
         run: |
           code=true
           if [ -n "$PR" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > files
-            grep -qvE '\.md$|^docs/|^\.claude/|^LICENSE$' files || code=false
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, .previous_filename // empty' > files
+            grep -qvE '\.md$|^(docs|scripts|\.claude)/|^tests/[^/]*\.(py|sh)$|^LICENSE$|^\.github/(ISSUE_TEMPLATE/|dependabot\.yml$|workflows/(pages|rerun-no-runner|test-sccache)\.yml$)' files || code=false
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-  # Docs-only PRs: report the required build checks without building.
-  build-docs-only:
+  # PRs that change no code: report the required build checks without building.
+  build-no-code:
     needs: changes
     if: needs.changes.outputs.code == 'false'
     name: build (${{ matrix.os }})
@@ -69,7 +78,7 @@ jobs:
         os: [macos-15, ubuntu-24.04, windows-2022]
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Docs-only change, nothing to build"
+      - run: echo "No code changed, nothing to build"
 
   build:
     needs: changes

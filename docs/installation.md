@@ -58,7 +58,13 @@ Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** i
 ## Installing on Windows
 
 1. Right-click the `.zip`, choose **Extract All...**, and pick a folder to keep the app in. It holds one file, `μZX Player.exe`.
-2. Double-click `μZX Player.exe`. The app isn't signed, so SmartScreen says **Windows protected your PC**: click **More info**, then **Run anyway**.
+2. Double-click `μZX Player.exe`. The app isn't signed, so SmartScreen says **Windows protected your PC**, in a window of your Windows accent colour. Click **More info**.
+
+   ![Windows protected your PC, with More info marked](images/installation/smartscreen-more-info.png)
+
+3. Check that **App** says `μZX Player.exe`, and click **Run anyway**.
+
+   ![The same window naming μZX Player.exe, with Run anyway marked](images/installation/smartscreen-run-anyway.png)
 
 Later launches open the app directly.
 

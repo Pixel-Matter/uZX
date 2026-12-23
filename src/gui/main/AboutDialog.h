@@ -64,8 +64,9 @@ private:
     /** Places the parts top to bottom across this width; returns the height they take. */
     int layOut(int width);
 
+    std::unique_ptr<juce::Drawable> companyLogo_, appLogo_;  // no appLogo_ for an app without an icon
+    juce::Rectangle<int> companyLogoArea_, appLogoArea_;
     juce::Label titleLabel_;
-    juce::Label companyLabel_;
     MultiLineTextComponent infoText_;
     juce::HyperlinkButton websiteLink_ { "pixelmatter.org", juce::URL("https://pixelmatter.org") };
     juce::HyperlinkButton githubLink_ { "github.com/Pixel-Matter/uZX", juce::URL("https://github.com/Pixel-Matter/uZX") };

@@ -103,7 +103,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed build instructions, prerequi
 ## Documentation
 
 - [Installation](docs/installation.md): system requirements, setup on macOS, Windows and Linux, FFmpeg, updating
-- [User Guide](docs/user-guide.md): everything in the Player, with all shortcuts, and the Tuning window
+- [User Guide](docs/user-guide.md): everything in the Player, with all shortcuts, and the Tuning window. Also [on the web](https://pixelmatter.org/uZX/) and [as a PDF](https://pixelmatter.org/uZX/uZX-Player-User-Guide.pdf), both for the latest published version
 - [Reading PSG clips](docs/psg-visualization.md): every mark on the notes, with pictures
 - [How μZX detects tempo, tuning and key](docs/detection.md)
 - [Studio Guide](docs/studio-guide.md): μZX Studio, in development and not part of the Player 1.0 release

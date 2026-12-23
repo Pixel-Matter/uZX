@@ -33,7 +33,6 @@ Current release: `player-v0.9.0-beta`, the first beta (ad-hoc signed builds for 
 #### P2: nice to have
 
 - [x] **DMG background image**, note in background how to pass the gatekeeper with "Open anyway"
-- [ ] **PDF user guide**
 
 ### After 1.0
 

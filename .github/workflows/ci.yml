@@ -187,6 +187,63 @@ jobs:
       - name: Run tests
         run: ${{ matrix.test-bin }}
 
+      # Installs the Player's package with a stand-in for the app
+      - name: Check the installed file types (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y shared-mime-info desktop-file-utils libglib2.0-bin
+          unset XDG_DATA_HOME
+          export HOME="$RUNNER_TEMP/home"
+          mkdir "$HOME"
+          cp -R build/package/uZXPlayer/linux "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          desktop-file-validate uzx-player.desktop
+          echo '#!/bin/sh' > uzx-player
+          ./install.sh
+
+          failed=0
+          check() {  # <file> <MIME type>
+            got=$(gio info -a standard::content-type "$1" | sed -n 's/.*content-type: //p')
+            [ "$got" = "$2" ] || { echo "::error::$1 is $got, not $2"; failed=1; }
+          }
+          for type in $(sed -n 's/^MimeType=//p' uzx-player.desktop | tr ';' ' '); do
+            gio mime "$type" | grep -q uzx-player.desktop || { echo "::error::Nothing opens $type"; failed=1; }
+            for ext in $(sed -n "\\|type=\"$type\"|,/<.mime-type>/s/.*pattern=\"\*\.\(.*\)\".*/\1/p" uzx-player.xml); do
+              printf '\001\002\003\004' > "tune.$ext"
+              check "tune.$ext" "$type"
+            done
+          done
+          # Other files with a module's extension keep their type
+          printf -- '-----BEGIN PGP SIGNATURE-----\n' > signature.asc
+          check signature.asc application/pgp-signature
+          exit $failed
+
+      - name: Check the installed file types (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($what, $ok) { if (-not $ok) { throw "Failed: $what" } }
+          $classes = 'HKCU:\Software\Classes'
+          New-Item "$classes\.stp" -Value Other.App -Force | Out-Null
+
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp /DAppVersion=0 "/DAppExe=$env:SystemRoot\System32\where.exe" `
+            "/O$env:RUNNER_TEMP" /Fsetup build\package\uZXPlayer\installer.iss
+          Check 'the installer compiles' ($LASTEXITCODE -eq 0)
+          Start-Process -Wait "$env:RUNNER_TEMP\setup.exe" /VERYSILENT
+
+          $command = (Get-Item "$classes\uZXPlayer.module\shell\open\command").GetValue('')
+          Check "the command, $command" ($command -match '^"(.+)" "%1"$' -and (Test-Path -LiteralPath $Matches[1]))
+          $folder = Split-Path $Matches[1]
+          foreach ($ext in 'pt3', 'stp') {
+            Check ".$ext lists the Player" ((Get-Item "$classes\.$ext\OpenWithProgids").Property -contains 'uZXPlayer.module')
+          }
+          Check '.pt3 opens in the Player' ((Get-Item "$classes\.pt3").GetValue('') -eq 'uZXPlayer.module')
+          Check '.stp stays with its app' ((Get-Item "$classes\.stp").GetValue('') -eq 'Other.App')
+
+          Start-Process -Wait "$folder\unins000.exe" /VERYSILENT
+          Check 'uninstalling removes the types' (-not (Test-Path "$classes\uZXPlayer.module") -and -not (Test-Path "$classes\.pt3"))
+          Check '.stp still stays with its app' ((Get-Item "$classes\.stp").GetValue('') -eq 'Other.App')
+
   # ---------- Release pipeline ----------
 
   create-release:
@@ -376,21 +433,12 @@ jobs:
 
       - name: Package and Upload to GitHub Release
         run: |
-          if [ "$APP_TARGET" = uZXPlayer ]; then
-            BIN="μZX Player"; ID=uzx-player; ICON=icon_player_big.png; CATEGORIES="AudioVideo;Audio;Player;"
-          else
-            BIN="μZX Studio"; ID=uzx-studio; ICON=icon_studio_big.png; CATEGORIES="AudioVideo;Audio;AudioVideoEditing;"
-          fi
-
-          # A folder: the binary under an ASCII name without spaces, its menu entry and icon, and
-          # install.sh, which puts them where the desktop finds them
+          # A folder: the binary under an ASCII name without spaces, and what CMake made for it, its menu entry,
+          # file types and icon, with the install.sh that puts them where the desktop finds them
           DIR="${APP_TARGET}-${VERSION}-linux-x86_64"
-          mkdir "${DIR}"
-          cp "build/src/${APP_TARGET}_artefacts/Release/${BIN}" "${DIR}/${ID}"
-          cp "resources/${ICON}" "${DIR}/${ID}.png"
-          cp resources/linux/install.sh "${DIR}/"
-          printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=${BIN}" "Exec=${ID} %F" "Icon=${ID}" \
-            "Terminal=false" "Categories=${CATEGORIES}" > "${DIR}/${ID}.desktop"
+          cp -R "build/package/${APP_TARGET}/linux" "${DIR}"
+          ID=$(basename "${DIR}"/*.desktop .desktop)
+          cp "build/src/${APP_TARGET}_artefacts/Release/μZX "* "${DIR}/${ID}"
           tar -czf "${DIR}.tar.gz" "${DIR}"
           gh release upload "${TAG_NAME}" "${DIR}.tar.gz"
         env:
@@ -452,10 +500,15 @@ jobs:
 
       - name: Package and Upload to GitHub Release
         run: |
-          $zip = "$env:APP_TARGET-$env:VERSION-windows-x64.zip"
+          $name = "$env:APP_TARGET-$env:VERSION-windows-x64"
+          $exe = (Get-Item "build\src\$($env:APP_TARGET)_artefacts\Release\*.exe").FullName
 
-          Compress-Archive -Path "build\src\$($env:APP_TARGET)_artefacts\Release\*.exe" -DestinationPath $zip
-          gh release upload "$env:TAG_NAME" $zip
+          # The installer registers the file types; the zip is the bare app
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$env:VERSION" "/DAppExe=$exe" "/O$PWD" `
+            "/F$name-setup" "build\package\$env:APP_TARGET\installer.iss"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path $exe -DestinationPath "$name.zip"
+          gh release upload "$env:TAG_NAME" "$name-setup.exe" "$name.zip"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ github.ref_name }}

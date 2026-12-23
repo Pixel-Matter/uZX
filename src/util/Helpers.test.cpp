@@ -4,6 +4,7 @@
 #include "../models/EditUtilities.h"
 #include "../models/ProjectMetadata.h"
 #include "../models/PsgClip.h"
+#include "../formats/TuneFile.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/tracker/TrackerModule.h"
 #include "../plugins/uZX/aychip/AYPlugin.h"
@@ -38,6 +39,17 @@ public:
             expect(! Helpers::isTuneFile(root.getChildFile("tune.ay")));
             expect(Helpers::getTuneFileWildcard().startsWith("*.psg;"));
             expect(! Helpers::getTuneFileWildcard().contains("*.ay;"));
+        }
+
+        beginTest("The Player registers every format it opens with the system, except .txt");
+        {
+            auto opened = uZX::getTuneExtensions();
+            opened.removeString("txt");
+            opened.add("uzx");
+            opened.sort(false);
+            auto registered = StringArray::fromTokens(UZX_PLAYER_FILE_EXTENSIONS, false);  // cmake/FileTypes.cmake
+            registered.sort(false);
+            expectEquals(registered.joinIntoString(" "), opened.joinIntoString(" "));
         }
 
         beginTest("Each file lands on a new track after the existing ones");

@@ -129,7 +129,7 @@ std::optional<TrackerModule> readMtcModule(const juce::MemoryBlock& bytes, const
 
 const juce::StringArray& getMtcExtensions() {
     // zxart.ee serves one of its MTCs, "200%" by Abstract 64 et al., as .mct. The Player registers both with
-    // Finder (PLAYER_DOCUMENT_TYPES in src/CMakeLists.txt).
+    // the system (cmake/FileTypes.cmake).
     static const juce::StringArray extensions{"mtc", "mct"};
     return extensions;
 }

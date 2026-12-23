@@ -1,6 +1,6 @@
 # Installing μZX Player
 
-μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. It is free and needs no installer: on macOS you drag it to Applications, on Windows you unzip it, and on Linux a script adds it to your applications menu. macOS is the supported platform. The Windows and Linux builds are previews: they are unsigned and less tested.
+μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. It is free: on macOS you drag it to Applications, on Windows you run an installer, and on Linux a script adds it to your applications menu. macOS is the supported platform. The Windows and Linux builds are previews: they are unsigned and less tested.
 
 ## Download
 
@@ -9,7 +9,7 @@ Download μZX Player from its [releases on GitHub](https://github.com/Pixel-Matt
 | System | File |
 | --- | --- |
 | macOS | `uZXPlayer-<version>-macOS.dmg` |
-| Windows | `uZXPlayer-<version>-windows-x64.zip` |
+| Windows | `uZXPlayer-<version>-windows-x64-setup.exe`, or the `.zip` to run the app without installing it |
 | Linux | `uZXPlayer-<version>-linux-x86_64.tar.gz` |
 
 `SHA256SUMS.txt` beside them lists each file's checksum. To check a download, compare it with the output of `shasum -a 256 <file>` on macOS, `sha256sum <file>` on Linux, or `Get-FileHash <file>` in PowerShell on Windows.
@@ -30,7 +30,7 @@ Plan on 500 MB of free memory. The Player holds the whole tune in memory, so it 
 - A 2-minute tune for one chip at 50 Hz, in a 1280 × 800 window: 225 MB.
 - A 3-minute Turbo Sound tune for two chips at 200 Hz, 37,000 frames per chip: 280 to 330 MB in a 1280 × 800 window, and 360 MB full screen on a 2560 × 1440 display, up to 430 MB while the tune opens.
 
-- **Windows**: the app is a single `.exe` with its runtime built in, so there is nothing else to install.
+- **Windows**: the app has its runtime built in, so there is nothing else to install.
 - **Linux**: the app draws through X11, so it needs an X11 desktop, or XWayland on a Wayland one, and plays through ALSA. **Check for Updates** needs libcurl, which the app loads only when you use it. The build is made on Ubuntu 24.04, so a distribution older than that may lack the library versions it needs.
 - **Video export** needs FFmpeg, installed apart from the app: see [Installing FFmpeg](#installing-ffmpeg-for-video-export).
 
@@ -57,16 +57,19 @@ Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** i
 
 ## Installing on Windows
 
-1. Right-click the `.zip`, choose **Extract All...**, and pick a folder to keep the app in. It holds one file, `μZX Player.exe`.
-2. Double-click `μZX Player.exe`. The app isn't signed, so SmartScreen says **Windows protected your PC**, in a window of your Windows accent colour. Click **More info**.
+1. Double-click `uZXPlayer-<version>-windows-x64-setup.exe`. It isn't signed, so SmartScreen says **Windows protected your PC**, in a window of your Windows accent colour. Click **More info**.
 
    ![Windows protected your PC, with More info marked](images/installation/smartscreen-more-info.png)
 
-3. Check that **App** says `μZX Player.exe`, and click **Run anyway**.
+2. Check that **App** names the file you downloaded, and click **Run anyway**. The picture shows the app from the `.zip`.
 
    ![The same window naming μZX Player.exe, with Run anyway marked](images/installation/smartscreen-run-anyway.png)
 
-Later launches open the app directly.
+3. Follow the installer. It installs for you alone, so it doesn't ask for administrator rights, and adds **μZX Player** to the Start menu.
+
+The installer also puts the Player under **Open with** for the files it opens, and makes it the app for those no other app opens; see [Open a Tune](user-guide.md#open-a-tune). To remove the app and its file types, uninstall it in **Settings → Apps**.
+
+To use the app without installing it, take the `.zip`, choose **Extract All...**, and double-click `μZX Player.exe`. SmartScreen asks the same, and no file types are registered.
 
 ## Installing on Linux
 
@@ -77,7 +80,7 @@ Later launches open the app directly.
    cd uZXPlayer-<version>-linux-x86_64
    ```
 
-2. Run `./install.sh`. It copies the app to `~/.local/bin/uzx-player` and adds it, with its icon, to your applications menu. Nothing goes outside your home folder, so it doesn't ask for `sudo`.
+2. Run `./install.sh`. It copies the app to `~/.local/bin/uzx-player` and adds it, with its icon and file types, to your applications menu. Nothing goes outside your home folder, so it doesn't ask for `sudo`.
 3. Start **μZX Player** from the applications menu, or run `uzx-player` when `~/.local/bin` is on your `PATH`.
 
 To try the app without installing it, run `./uzx-player` in the unpacked folder.
@@ -103,7 +106,7 @@ Or download a build from [ffmpeg.org](https://ffmpeg.org/download.html) and clic
 To update, quit μZX and install the new release over the old one:
 
 - **macOS**: drag the app from the new `.dmg` to **Applications** and click **Replace**. If macOS asks again whether to open it, repeat the **Open Anyway** steps.
-- **Windows**: extract the new `.zip` and replace the old `μZX Player.exe` with the new one. SmartScreen may ask again for the new file.
+- **Windows**: run the new installer, or replace the `μZX Player.exe` you extracted with the one in the new `.zip`. SmartScreen may ask again for the new file.
 - **Linux**: unpack the new archive and run its `./install.sh`.
 
 Settings and the changes you made to each tune are kept outside the app, so an update keeps them. A project saved by a newer μZX doesn't open in an older one.

@@ -78,7 +78,7 @@ You can also open a tune in these ways:
 
 - Drop it onto the window. An outline shows that the window will take the file.
 - Pick it under **File → Open Recent**.
-- Double-click it in Finder.
+- Double-click it in Finder, or in the file manager on Windows and Linux.
 - Pick one of the tunes that come with the Player under **File → Open Demo**.
 - Give the Player one or more file paths on the command line. If a file is missing or can't be opened, a message names it, and the rest open.
 
@@ -91,7 +91,10 @@ The Player opens `.psg` and `.taym` files, tracker modules, `.mtc` files and `.u
 - If another app already opens a file type, such as a zxtune player for modules, Finder may keep it. Use **Open With** to pick the Player once, or **Get Info → Open with → Change All…** to pick it for every file of that type.
 - `.uzx` files open in the Player when no other app claims them. If μZX Studio is installed, they open there.
 
-**Opening from the file manager on Windows and Linux.** The Player registers no file types there. Choose it in the file manager's **Open with**. If the Player is already running, Windows opens the file in it, and Linux opens a new Player window.
+**Opening from the file manager on Windows and Linux.** The Windows installer and `install.sh` on Linux register the same file types; the Windows `.zip` registers none.
+
+- If another app already opens a file type, it keeps it. Right-click a file and choose **Open with** to pick the Player.
+- If the Player is already running, Windows opens the file in it, and Linux opens a new Player window.
 
 ### Play the Chips of a Turbo Sound Tune Together
 

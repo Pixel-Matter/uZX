@@ -10,6 +10,8 @@ set(TEST_TARGET_NAME uZXTests)
 set_property(GLOBAL PROPERTY USE_FOLDERS YES)
 option(JUCE_ENABLE_MODULE_SOURCE_GROUPS "Enable Module Source Groups" ON)
 
+include(${CMAKE_SOURCE_DIR}/cmake/FileTypes.cmake)
+
 # JUCE Application Setup
 juce_add_gui_app(${STUDIO_TARGET_NAME}
     VERSION "${UZX_STUDIO_VERSION}"
@@ -29,35 +31,8 @@ juce_add_gui_app(${TUNING_TARGET_NAME}
     BUNDLE_ID "org.pixelmatter.${TUNING_TARGET_NAME}"
 )
 
-# The Player's file types on macOS. The rank tells Finder how strong its claim is: the default app
-# for .psg, .taym, .mtc and tracker modules; for .uzx (Studio's), an alternate one, which opens them only when
-# no app claims them more strongly. Not
-# DOCUMENT_EXTENSIONS: JUCE gives all of those one entry ranked Default.
-# The modules are getTrackerModuleExtensions() (src/formats/tracker/TrackerModule.cpp) without
-# early Vortex Tracker's .txt, so that the Player isn't offered for every text file.
-set(PLAYER_MODULE_EXTENSIONS pt3 pt2 pt1 stc st1 st3 stp asc as0 sqt psc psm gtr ftc vt2)
-list(TRANSFORM PLAYER_MODULE_EXTENSIONS PREPEND "<string>")
-list(TRANSFORM PLAYER_MODULE_EXTENSIONS APPEND "</string>")
-list(JOIN PLAYER_MODULE_EXTENSIONS "" PLAYER_MODULE_EXTENSIONS)
-set(PLAYER_DOCUMENT_TYPES "<plist><dict><key>CFBundleDocumentTypes</key><array>
-  <dict><key>CFBundleTypeName</key><string>PSG File</string>
-    <key>CFBundleTypeExtensions</key><array><string>psg</string></array>
-    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
-  <dict><key>CFBundleTypeName</key><string>TAYM File</string>
-    <key>CFBundleTypeExtensions</key><array><string>taym</string></array>
-    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
-  <dict><key>CFBundleTypeName</key><string>Multitrack Container</string>
-    <key>CFBundleTypeExtensions</key><array><string>mtc</string><string>mct</string></array>
-    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
-  <dict><key>CFBundleTypeName</key><string>Tracker Module</string>
-    <key>CFBundleTypeExtensions</key><array>${PLAYER_MODULE_EXTENSIONS}</array>
-    <key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Default</string></dict>
-  <dict><key>CFBundleTypeName</key><string>μZX Project</string>
-    <key>CFBundleTypeExtensions</key><array><string>uzx</string></array>
-    <key>CFBundleTypeRole</key><string>Editor</string><key>LSHandlerRank</key><string>Alternate</string></dict>
-</array></dict></plist>")
-
 # JUCE Player Application Setup
+uzx_file_types_plist(${PLAYER_TARGET_NAME} PLAYER_DOCUMENT_TYPES)
 juce_add_gui_app(${PLAYER_TARGET_NAME}
     VERSION "${UZX_PLAYER_VERSION}"
     PRODUCT_NAME "μZX Player"
@@ -67,6 +42,11 @@ juce_add_gui_app(${PLAYER_TARGET_NAME}
     ICON_SMALL "${CMAKE_SOURCE_DIR}/resources/icon_player_small.png"
     PLIST_TO_MERGE "${PLAYER_DOCUMENT_TYPES}"
 )
+
+uzx_write_packaging(${STUDIO_TARGET_NAME} "μZX Studio" uzx-studio "AudioVideo;Audio;AudioVideoEditing;"
+    "${CMAKE_SOURCE_DIR}/resources/icon_studio_big.png")
+uzx_write_packaging(${PLAYER_TARGET_NAME} "μZX Player" uzx-player "AudioVideo;Audio;Player;"
+    "${CMAKE_SOURCE_DIR}/resources/icon_player_big.png")
 
 juce_add_console_app(${TEST_TARGET_NAME})
 
@@ -163,6 +143,10 @@ target_sources(${TEST_TARGET_NAME} PRIVATE
 # zxtune's sample modules with its register dumps, for the TrackerModule tests.
 target_compile_definitions(${TEST_TARGET_NAME} PRIVATE
     UZX_ZXTUNE_REGRESSION_DIR="${CMAKE_SOURCE_DIR}/third_party/zxtune/regression")
+# The extensions the Player registers with the system, for the Helpers test.
+uzx_file_extensions(${PLAYER_TARGET_NAME} PLAYER_FILE_EXTENSIONS)
+set_source_files_properties(util/Helpers.test.cpp PROPERTIES
+    COMPILE_DEFINITIONS "UZX_PLAYER_FILE_EXTENSIONS=\"${PLAYER_FILE_EXTENSIONS}\"")
 
 set(PROJECT_DISCOVERY_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/DiscoverJuceTests.cmake")
 set(PROJECT_DISCOVERY_FILE "${CMAKE_CURRENT_BINARY_DIR}/${TEST_TARGET_NAME}_discovered.cmake")

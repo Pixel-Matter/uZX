@@ -6,6 +6,11 @@
 
 Usage: uv run scripts/make_user_guide_site.py [-o FOLDER]
 Then:  python3 -m http.server -d build/site
+Or:    uv run scripts/make_user_guide_site.py --offline [-o ZIP]
+
+--offline makes the copy that the Player carries for Help → User Guide, a zip for CMake's UZX_USER_GUIDE. Its pages
+load nothing from the web: no visit counter and no logo. It has no PDF and no old addresses, and a still picture in
+place of the animated one, which would be half of it.
 
 The text comes from README.md and the guide's Markdown files as it is; GROUPS says which sections make which page.
 The run stops with an error at a section of the guide that no page has, a link to a heading that doesn't exist, and
@@ -29,6 +34,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 from urllib.parse import urlsplit
 
 from fontTools.ttLib import TTFont
@@ -47,6 +53,7 @@ if not HOST or not re.fullmatch(r"(G-[A-Z0-9]+)?", TAG):
     raise SystemExit(f"SITE_URL {SITE!r} or SITE_ANALYTICS {TAG!r} is not what it should be")
 PDF = "uZX-Player-User-Guide.pdf"
 COVER = DOCS / "images/screenshots/cover.png"
+STILL = DOCS / "images/screenshots/player-window.png"  # in place of the animated picture
 
 
 @dataclass
@@ -166,14 +173,16 @@ def relative(address, page):
     return os.path.relpath(path, Path(page).parent).replace(os.sep, "/") + (f"#{anchor}" if anchor else "")
 
 
-def picture(path, alt, page, images, eager=False):
+def picture(path, alt, page, images, offline, eager=False):
+    if offline and path.suffix == ".gif":
+        path = STILL
     images.add(path)
     width, height = css_size(path)
     source = relative("images/" + path.name, page)
     still = ""
     if path.suffix == ".gif":  # for those who ask their system for less motion
-        images.add(DOCS / "images/screenshots/player-window.png")
-        still = (f'<source srcset="{relative("images/player-window.png", page)}" '
+        images.add(STILL)
+        still = (f'<source srcset="{relative("images/" + STILL.name, page)}" '
                  'media="(prefers-reduced-motion: reduce)">')
     image = (f'<img src="{source}" width="{width:.0f}" height="{height:.0f}" alt="{escape(alt)}"'
              f'{"" if eager else " loading=lazy"}>')
@@ -181,7 +190,7 @@ def picture(path, alt, page, images, eager=False):
     return f'<a class="picture" href="{source}"><picture>{still}{image}</picture></a>'
 
 
-def body(page, where, images):
+def body(page, where, images, offline):
     """The page's text as HTML."""
     out = []
     for path, tokens in page.text:
@@ -191,7 +200,7 @@ def body(page, where, images):
                     child.attrs["href"] = resolve(path, child.attrs["href"], page.address, where)
                 elif child.type == "image":
                     child.type, child.content = "html_inline", picture(
-                        local(path, child.attrs["src"])[0], child.content, page.address, images)
+                        local(path, child.attrs["src"])[0], child.content, page.address, images, offline)
             if token.type in ("table_open", "table_close"):
                 opening = token.type == "table_open"
                 token.type = "html_block"
@@ -235,13 +244,15 @@ def step(page, by, label):
             f"<small>{label}</small>{other.name}</a>")
 
 
-def html(page, text, description, pdf_size):
+def html(page, text, description, pdf_size, offline):
     here = page.address
     link = lambda address: relative(address, here)
     title = page.title if "μZX Player" in page.title else f"{page.title} · μZX Player"
     edit = "" if not page.parts else (
         f'<a href="{GITHUB}/edit/develop/{page.parts[0][0].relative_to(ROOT).as_posix()}">Improve this page</a>')
     canonical = SITE + ("" if page is HOME else here)
+    pdf = "" if offline else f'<p><a href="{link(PDF)}">User Guide as a PDF</a> <small>{pdf_size}</small></p>\n'
+    online_site = f'<a href="{canonical}">Latest version online</a>' if offline else f'<a href="https://{HOST}">{HOST}</a>'
     return f"""<!DOCTYPE html>
 <html lang="en-GB">
 <head>
@@ -261,16 +272,15 @@ def html(page, text, description, pdf_size):
 <link rel="icon" href="{link('images/icon_player_small.svg')}" type="image/svg+xml">
 <link rel="preload" href="{link('fonts/Inter-Regular.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{link('site.css')}">
-{ANALYTICS}
+{"" if offline else ANALYTICS}
 </head>
 <body>
 <a class="skip" href="#text">Skip to the text</a>
 <nav class="side" aria-label="User guide">
-{OWNER_LOGO}<a class="brand" href="{link(HOME.address)}"><img src="{link('images/icon_player_small.svg')}" width="32" height="32" alt="">μZX Player</a>
+{"" if offline else OWNER_LOGO}<a class="brand" href="{link(HOME.address)}"><img src="{link('images/icon_player_small.svg')}" width="32" height="32" alt="">μZX Player</a>
 <details class="menu"><summary>Menu</summary>
 {menu(page)}
-<p><a href="{link(PDF)}">User Guide as a PDF</a> <small>{pdf_size}</small></p>
-</details>
+{pdf}</details>
 {MENU_SCRIPT}
 </nav>
 <main id="text">
@@ -279,7 +289,7 @@ def html(page, text, description, pdf_size):
 <footer>
 <span>Version {player_version()}</span>
 <a href="{GITHUB}">GitHub</a>
-<a href="https://{HOST}">{HOST}</a>
+{online_site}
 {edit}
 </footer>
 </main>
@@ -322,7 +332,7 @@ def summary(tokens):
     return text if len(text) <= 160 else text[:157].rsplit(" ", 1)[0] + "..."
 
 
-def home(where, images, pdf_size):
+def home(where, images, pdf_size, offline):
     """The README's opening, a way to each part of the guide, and what the README says of the Player."""
     intro = [token for token in sections(parse(README))[0] if token.type == "inline"]
     lead = next(token for token in intro if plain(token).startswith("μZX Player plays"))
@@ -332,19 +342,20 @@ def home(where, images, pdf_size):
     ways = "".join(f"<section><h3>{name}</h3><ul>" + "".join(
         f'<li><a href="{page.address}">{page.name}</a></li>' for page in pages) + "</ul></section>"
         for name, pages in GROUPS.items())
+    download = "" if offline else (
+        f'<a class="button" href="{GITHUB}/releases?q=player-v&amp;expanded=true">Download</a>\n')
+    pdf = "" if offline else f'\n<a class="button quiet" href="{PDF}">User Guide PDF <small>{pdf_size}</small></a>'
     text = f"""<header class="hero">
 <h1>μZX Player</h1>
 <p class="tagline">See what the chip plays</p>
 {show(lead)}
-<p class="actions"><a class="button" href="{GITHUB}/releases?q=player-v&amp;expanded=true">Download</a>
-<a class="button quiet" href="guide/quick-start.html">Quick Start</a>
-<a class="button quiet" href="{PDF}">User Guide PDF <small>{pdf_size}</small></a></p>
+<p class="actions">{download}<a class="button quiet" href="guide/quick-start.html">Quick Start</a>{pdf}</p>
 </header>
-{picture(DOCS / "uzx-player.gif", "μZX Player playing a tune", HOME.address, images, eager=True)}
+{picture(DOCS / "uzx-player.gif", "μZX Player playing a tune", HOME.address, images, offline, eager=True)}
 {show(sessions)}
 <h2>User Guide</h2>
 <div class="ways">{ways}</div>
-{body(HOME, where, images)}"""
+{body(HOME, where, images, offline)}"""
     return text, plain(lead)
 
 
@@ -356,25 +367,29 @@ def fonts(folder):
         font.save(folder / f"{name}.woff2")
 
 
-def make(folder):
-    where, images = collect(), {COVER, ROOT / "resources/icon_player_small.svg"}
+def make(folder, offline=False):
+    where, images = collect(), {ROOT / "resources/icon_player_small.svg"}
     if folder.exists():
         if not (folder / "site.css").exists():
             raise SystemExit(f"{folder} is not a site this script made: give it another folder")
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
-    make_user_guide_pdf.make(folder / PDF)
-    pdf_size = f"{(folder / PDF).stat().st_size / 1e6:.0f} MB"
+    pdf_size = ""
+    if not offline:
+        images.add(COVER)
+        make_user_guide_pdf.make(folder / PDF)
+        pdf_size = f"{(folder / PDF).stat().st_size / 1e6:.0f} MB"
 
     pages = {}
     for page in PAGES:
-        text, description = home(where, images, pdf_size) if page is HOME else (
-            body(page, where, images), summary(page.text[0][1]))
-        pages[page.address] = html(page, text, description, pdf_size)
-    lost = Page("404.html", "", [], title="Page not found")
-    pages[lost.address] = html(lost, "<h1>Page not found</h1><p>The page has moved or never was. "
-                                     "The menu has everything the site does.</p>", "", pdf_size)
-    pages |= dict(old_addresses(where))
+        text, description = home(where, images, pdf_size, offline) if page is HOME else (
+            body(page, where, images, offline), summary(page.text[0][1]))
+        pages[page.address] = html(page, text, description, pdf_size, offline)
+    if not offline:
+        lost = Page("404.html", "", [], title="Page not found")
+        pages[lost.address] = html(lost, "<h1>Page not found</h1><p>The page has moved or never was. "
+                                         "The menu has everything the site does.</p>", "", pdf_size, offline)
+        pages |= dict(old_addresses(where))
     for address, text in pages.items():
         (folder / address).parent.mkdir(parents=True, exist_ok=True)
         (folder / address).write_text(text, encoding="utf-8")
@@ -388,11 +403,26 @@ def make(folder):
     shutil.copyfile(ROOT / "scripts/user_guide_site.css", folder / "site.css")
 
 
+def make_zip(output):
+    with tempfile.TemporaryDirectory() as temporary:
+        make(Path(temporary) / "guide", offline=True)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.unlink(missing_ok=True)
+        made = shutil.make_archive(Path(temporary) / "zip", "zip", Path(temporary) / "guide")
+        shutil.move(made, output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("-o", "--output", type=Path, default=ROOT / "build/site")
-    output = parser.parse_args().output
-    make(output)
+    parser.add_argument("--offline", action="store_true", help="make the zip that the Player carries")
+    parser.add_argument("-o", "--output", type=Path, help="build/site, or build/user-guide.zip with --offline")
+    options = parser.parse_args()
+    if options.offline:
+        output = options.output or ROOT / "build/user-guide.zip"
+        make_zip(output)
+    else:
+        output = options.output or ROOT / "build/site"
+        make(output)
     print(f"Wrote {output}")
 
 

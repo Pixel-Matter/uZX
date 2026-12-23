@@ -65,6 +65,7 @@ set(SHARED_SOURCES
 # GUI-specific files
 set(GUI_SOURCES
     util/DemoTunes.cpp
+    util/UserGuide.cpp
     util/FileOps.cpp
     util/Helpers.cpp
 
@@ -141,6 +142,7 @@ set(TEST_SOURCES
     util/Oklch.test.cpp
     util/Helpers.test.cpp
     util/DemoTunes.test.cpp
+    util/UserGuide.test.cpp
     util/FileOps.test.cpp
     util/PipedProcess.test.cpp
     util/UpdateCheck.test.cpp

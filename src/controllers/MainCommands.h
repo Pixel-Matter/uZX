@@ -85,7 +85,8 @@ public:
 
         // Help Menu
         helpAbout            = 1000,
-        helpCheckForUpdates
+        helpCheckForUpdates,
+        helpUserGuide
 
         // Add more commands as needed...
     };
@@ -114,7 +115,7 @@ public:
             viewNextVizLayout, viewSwitchVizScopes,
             viewZoomFrames, viewZoomRows, viewZoomBeats, viewZoomBars, viewZoomBack,
             settingsAudioMidi, settingsPlugins, settingsTuningTables,
-            helpAbout, helpCheckForUpdates
+            helpUserGuide, helpAbout, helpCheckForUpdates
         };
 
         return Array<CommandID>(ids, numElementsInArray(ids));
@@ -144,6 +145,7 @@ public:
             case viewVizMode: case viewExitVizMode: case viewNextVizLayout: case viewSwitchVizScopes:
             // Studio keeps the plain arrows for editing
             case transportStepBack: case transportStepForward: case transportFrameBack: case transportFrameForward:
+            case helpUserGuide:  // it is the Player's
                 return isPlayer;
 
             // the Player can't add tracks or chips back (Open replaces the tune, so it has no Import), records nothing, and hosts no plugins
@@ -537,6 +539,10 @@ public:
                 break;
 
             // Help commands
+            case helpUserGuide:
+                result.setInfo("User Guide", "Open the user guide in the browser", "Help", 0);
+                break;
+
             case helpAbout:
                 result.setInfo("About", "Show about dialog", "Help", 0);
                 break;

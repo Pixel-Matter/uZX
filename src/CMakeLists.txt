@@ -524,6 +524,24 @@ foreach(_target ${STUDIO_TARGET_NAME} ${TUNING_TARGET_NAME})
     target_sources(${_target} PRIVATE controllers/NoDemoTunes.cpp)
 endforeach()
 
+# The offline user guide that the Player's Help → User Guide opens. The releases have it; without it the command opens
+# the guide on the web.
+set(UZX_USER_GUIDE "" CACHE FILEPATH "Zip made by scripts/make_user_guide_site.py --offline, for the Player to carry")
+foreach(_target ${STUDIO_TARGET_NAME} ${TUNING_TARGET_NAME} ${PLAYER_TARGET_NAME} ${TEST_TARGET_NAME})
+    target_sources(${_target} PRIVATE controllers/EmbeddedUserGuide.cpp)
+endforeach()
+if(UZX_USER_GUIDE)
+    if(NOT EXISTS "${UZX_USER_GUIDE}")
+        message(FATAL_ERROR "UZX_USER_GUIDE: no such file: ${UZX_USER_GUIDE}")
+    endif()
+    juce_add_binary_data(uZXUserGuide HEADER_NAME UserGuideBinaryData.h NAMESPACE UserGuideBinaryData SOURCES
+        "${UZX_USER_GUIDE}")
+    foreach(_target ${PLAYER_TARGET_NAME} ${TEST_TARGET_NAME})
+        target_link_libraries(${_target} PRIVATE uZXUserGuide)
+        target_compile_definitions(${_target} PRIVATE UZX_HAS_USER_GUIDE=1)
+    endforeach()
+endif()
+
 # Commented sections moved to bottom for reference
 # # VST2 SDK Configuration
 # if (DEFINED ENV{VST2_SDK_DIR})

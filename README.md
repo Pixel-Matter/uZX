@@ -9,7 +9,7 @@
 [![Built with JUCE](https://img.shields.io/badge/built%20with-JUCE-8DC63F)](https://juce.com/)
 [![Powered by Tracktion Engine](https://img.shields.io/badge/powered%20by-Tracktion%20Engine-00A9FF)](https://github.com/Tracktion/tracktion_engine/)
 
-μZX Player plays AY-3-8910 / YM2149 chip music from the ZX Spectrum, Amstrad CPC, MSX and Atari ST, and shows what the chip plays: each channel's notes, envelope and noise on a timeline, and a scope for each channel. macOS is the supported platform; the Windows and Linux builds are previews, unsigned and less tested.
+μZX Player plays AY-3-8910 / YM2149 chip music from the ZX Spectrum, Amstrad CPC, MSX and Atari ST, and shows what the chip plays: each channel's notes, envelope and noise on a timeline, and a scope for each channel. μZX is pronounced “musics”; it is also written uZX, muzx, muzix or musix. macOS is the supported platform; the Windows and Linux builds are previews, unsigned and less tested.
 
 ```text
       █▌█▌█▌  █▌█▌█▌  █▌  █▌  █▌█▌█▌  █▌                ,--------.   ,---.

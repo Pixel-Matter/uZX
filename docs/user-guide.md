@@ -2,7 +2,7 @@
 
 <img src="images/screenshots/cover.png" width="630" alt="μZX Player: see what the chip plays">
 
-μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. This guide covers the Player and the Tuning Tables window it opens. To download and install the Player, see [Installation](installation.md). To look for a newer version, choose **Help → Check for Updates...**; on macOS it is in the app menu, under **About**.
+μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. μZX is pronounced “musics”; it is also written uZX, muzx, muzix or musix. This guide covers the Player and the Tuning Tables window it opens. To download and install the Player, see [Installation](installation.md). To look for a newer version, choose **Help → Check for Updates...**; on macOS it is in the app menu, under **About**.
 
 **μZX Studio**, an editor for writing AY music, is in development and not part of the Player 1.0 release. It has a [guide of its own](studio-guide.md).
 

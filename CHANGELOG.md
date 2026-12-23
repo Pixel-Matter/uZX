@@ -6,6 +6,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Documentation
 - The [user guide](https://pixelmatter.org/uZX) is rewritten around tasks, with new pictures, and is on the site a page per chapter
+- The README and the guide say how μZX is pronounced, “musics”, so a search for muzx, muzix or musix can find it
 - The whole guide is also one PDF, linked from every page of the site
 - pixelmatter.org/uZX now keeps Google Analytics cookies, except in the EEA, the UK and Switzerland
 

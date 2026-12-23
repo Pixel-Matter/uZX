@@ -25,4 +25,8 @@ int run(const juce::StringArray& args, const juce::String& appName);
     don't fit, and what it takes; empty if all did. */
 juce::String applyVideoOptions(const juce::StringPairArray& given, Video::Settings& settings, VizOptions& viz);
 
+/** The name, without an extension, a tune called `name` renders to in `folder`: `name (2)` and so on when an
+    earlier tune of the run has it. `taken` holds the names of the run so far, and gets this one. */
+juce::String takeOutputName(const juce::File& folder, const juce::String& name, juce::StringArray& taken);
+
 }  // namespace MoTool::BatchRender

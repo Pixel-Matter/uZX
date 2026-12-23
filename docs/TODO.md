@@ -4,7 +4,23 @@ Granular open tasks for μZX Studio and the shared engine. Player priorities are
 
 ## Refactoring
 
-No open findings. [refactoring.md](refactoring.md) holds the review's scope and its deferred notes; new findings are listed here by their number there.
+Findings of the code quality review by their number in [refactoring.md](refactoring.md), which holds the evidence, the review's scope and its deferred notes.
+
+Before Player 1.0:
+
+- [ ] 26: file commands repeated by the Player and Studio
+
+After Player 1.0:
+
+- [ ] 27: just intonation, a note bent below MIDI note −1 can end the app
+- [ ] 28: a note-off at the very end of a block is lost
+- [ ] 29: chip instrument state that outlives its notes
+- [ ] 30: Render to PSG can start with a wrong recording
+- [ ] 31: notes come early from an automated MIDI plugin
+- [ ] 32: memory allocation on the audio thread
+- [ ] 33: shared code depends on the controllers and the GUI
+- [ ] 34: files that do several jobs
+- [ ] 35: small ones
 
 ## Design tokens
 

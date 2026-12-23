@@ -31,6 +31,7 @@
 #include "../util/DemoTunes.h"
 #include "../util/FileOps.h"
 #include "../util/Helpers.h"
+#include "../util/UserGuide.h"
 #include "controllers/App.h"
 #include "controllers/TuningController.h"
 
@@ -347,8 +348,9 @@ StringArray AppController::getMenuBarNames() {
     auto names = isPlayer ? StringArray { "File", "Edit", "Transport", "View", "Settings", "Help" }
                           : MainAppCommands::getMenuBarNames();
    #if JUCE_MAC
-    // About and Audio Settings are in the app menu, see initialize()
-    names.removeString("Help");
+    // About, Check for Updates and Audio Settings are in the app menu, see initialize(), so Studio's Help has nothing
+    if (! isPlayer)
+        names.removeString("Help");
    #endif
     return names;
 }
@@ -461,8 +463,12 @@ PopupMenu AppController::getMenuForIndex(int /* menuIndex */, const String& menu
         } else if (menuName == "Settings") {
             return MainAppCommands::createMenu(&commandManager_, menuName);  // as Studio's, less what isn't registered
         } else if (menuName == "Help") {
+            menu.addCommandItem(&commandManager_, MainAppCommands::helpUserGuide);
+           #if ! JUCE_MAC  // in the app menu on macOS
+            menu.addSeparator();
             menu.addCommandItem(&commandManager_, MainAppCommands::helpAbout);
             menu.addCommandItem(&commandManager_, MainAppCommands::helpCheckForUpdates);
+           #endif
         }
         return menu;
     }
@@ -966,6 +972,10 @@ bool AppController::perform(const InvocationInfo& info) {
             openTuningWindow();
             break;
         }
+
+        case MainAppCommands::helpUserGuide:
+            UserGuide::open(engine_.getPropertyStorage());
+            break;
 
         case MainAppCommands::helpAbout:
             showAboutDialog();

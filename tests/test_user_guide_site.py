@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from urllib.parse import unquote
 
 
@@ -33,9 +34,9 @@ class Html(HTMLParser):
 @unittest.skipUnless(shutil.which("uv"), "uv fetches the generator's packages")
 class UserGuideSiteTest(unittest.TestCase):
     @staticmethod
-    def make(folder, **variables):
+    def make(folder, *options, **variables):
         environment = {name: value for name, value in os.environ.items() if not name.startswith("SITE_")}
-        run = subprocess.run(["uv", "run", ROOT / "scripts/make_user_guide_site.py", "-o", folder],
+        run = subprocess.run(["uv", "run", ROOT / "scripts/make_user_guide_site.py", "-o", folder, *options],
                              capture_output=True, text=True, env=environment | variables)
         if run.returncode:
             raise AssertionError(run.stderr)
@@ -84,6 +85,28 @@ class UserGuideSiteTest(unittest.TestCase):
         for path in fork.rglob("*.html"):
             self.assertNotIn("googletagmanager", path.read_text())
             self.assertNotIn('class="owner"', path.read_text())
+
+    def test_the_offline_copy_is_whole_and_loads_nothing_from_the_web(self):
+        archive, folder = (Path(self.temporary.name).resolve() / name for name in ("guide.zip", "offline"))
+        self.make(archive, "--offline", SITE_URL=SITE, SITE_ANALYTICS="G-TEST", SITE_LOGO="https://example.org/logo.svg")
+        with zipfile.ZipFile(archive) as content:
+            content.extractall(folder)
+        self.assertTrue((folder / "guide/quick-start.html").is_file())  # the page the Player opens, see UserGuide.cpp
+        self.assertEqual([*folder.rglob("*.pdf"), *folder.rglob("*.gif")], [])
+        pages = {path: Html(path) for path in folder.rglob("*.html")}
+        for path, html in pages.items():
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(page=str(path.relative_to(folder))):
+                self.assertNotRegex(text, r'(src|srcset)="https?:|<link rel="(stylesheet|preload|icon)" href="https?:')
+                self.assertNotIn("googletagmanager", text)
+                self.assertIn("Latest version online", text)
+                for link in html.links:
+                    if re.match("[a-z]+:", link):
+                        continue
+                    name, _, anchor = link.partition("#")
+                    file = (path.parent / unquote(name)).resolve() if name else path
+                    self.assertTrue(file.is_file(), link)
+                    self.assertTrue(not anchor or unquote(anchor) in pages[file].ids, link)
 
     def test_pages_are_well_made(self):
         for path, html in self.pages.items():

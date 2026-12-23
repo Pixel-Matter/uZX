@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Interface
+- The **About** window shows the Pixel Matter logo and the app's own
+
 ### Documentation
 - The [user guide](https://pixelmatter.org/uZX) is rewritten around tasks, with new pictures, and is on the site a page per chapter
 - The README and the guide say how μZX is pronounced, “musics”, so a search for muzx, muzix or musix can find it

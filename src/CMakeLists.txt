@@ -500,13 +500,16 @@ add_custom_command(TARGET ${TEST_TARGET_NAME} POST_BUILD
     COMMENT "Discovering JUCE unit tests for ${TEST_TARGET_NAME}"
 )
 
-# Binary Data Resources (embedded fonts)
+# Binary Data Resources (embedded fonts, and the logos of the About dialog)
 juce_add_binary_data(MoToolBinaryData SOURCES
     ${CMAKE_SOURCE_DIR}/resources/fonts/Inter-Regular.ttf
     ${CMAKE_SOURCE_DIR}/resources/fonts/Inter-Bold.ttf
     ${CMAKE_SOURCE_DIR}/resources/fonts/IosevkaAile-Regular.ttf
     ${CMAKE_SOURCE_DIR}/resources/fonts/IosevkaAile-SemiBold.ttf
     ${CMAKE_SOURCE_DIR}/resources/fonts/IosevkaFixed-Regular.ttf
+    ${CMAKE_SOURCE_DIR}/resources/pixel_matter_logo.svg
+    ${CMAKE_SOURCE_DIR}/resources/icon_player.svg
+    ${CMAKE_SOURCE_DIR}/resources/icon_studio.svg
 )
 
 target_link_libraries(motool_common PUBLIC MoToolBinaryData)

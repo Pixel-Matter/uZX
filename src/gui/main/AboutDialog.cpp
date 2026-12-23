@@ -168,21 +168,29 @@ void ScrollerComponent::paint(Graphics& g) {
     g.fillRect(bounds.withTrimmedLeft(bounds.getWidth() - fadeWidth));
 }
 
+static std::unique_ptr<Drawable> createAppLogo() {
+    switch (MoToolApp::getTarget()) {
+        case MoToolApp::Target::uZXPlayer:
+            return Drawable::createFromImageData(BinaryData::icon_player_svg, BinaryData::icon_player_svgSize);
+        case MoToolApp::Target::uZXStudio:
+            return Drawable::createFromImageData(BinaryData::icon_studio_svg, BinaryData::icon_studio_svgSize);
+        default:
+            return {};
+    }
+}
+
 AboutDialogComponent::AboutDialogComponent()
-    : greets_(String("Greets to diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar, fatalsnipe, EA, Chiyoko,")
+    : companyLogo_(Drawable::createFromImageData(BinaryData::pixel_matter_logo_svg,
+                                                 BinaryData::pixel_matter_logo_svgSize)),
+      appLogo_(createAppLogo()),
+      greets_(String("Greets to diver, spke, n1k-o, bfox, wbcbz7, Pator, Megus, Volutar, fatalsnipe, EA, Chiyoko,")
               + " Abstract 64, Natt, Alex Winston, Rei8bit, oisee, Otomata Labs"
               + " and all ZX Spectrum musicians and demosceners!") {
     setOpaque(true);
 
-    companyLabel_.setText(String::fromUTF8(ProjectInfo::companyName), dontSendNotification);
-    companyLabel_.setJustificationType(Justification::centred);
-    companyLabel_.setColour(Label::textColourId, Colors::Theme::textPrimary);
-    companyLabel_.setFont(Fonts::ui(Fonts::body));
-    addAndMakeVisible(companyLabel_);
-
     titleLabel_.setText(JUCEApplication::getInstance()->getApplicationName(), dontSendNotification);
-    titleLabel_.setFont(FontOptions(48.0f, Font::bold));
-    titleLabel_.setJustificationType(Justification::centred);
+    titleLabel_.setFont(FontOptions(40.0f, Font::bold));
+    titleLabel_.setBorderSize({});
     titleLabel_.setColour(Label::textColourId, Colors::Theme::textPrimary);
     addAndMakeVisible(titleLabel_);
 
@@ -250,6 +258,9 @@ AboutDialogComponent::AboutDialogComponent()
 
 void AboutDialogComponent::paint(Graphics& g) {
     g.fillAll(Colors::Theme::backgroundAlt);
+    companyLogo_->drawWithin(g, companyLogoArea_.toFloat(), RectanglePlacement::centred, 1.0f);
+    if (appLogo_ != nullptr)
+        appLogo_->drawWithin(g, appLogoArea_.toFloat(), RectanglePlacement::centred, 1.0f);
 }
 
 void AboutDialogComponent::resized() {
@@ -262,8 +273,18 @@ int AboutDialogComponent::layOut(int width) {
     static constexpr int gap = Space::apart;  // between sections, each standing alone
     auto bounds = Rectangle<int>(width, std::numeric_limits<int>::max() / 2).reduced(Space::dialog);
 
-    companyLabel_.setBounds(bounds.removeFromTop(24));
-    titleLabel_.setBounds(bounds.removeFromTop(56));
+    bounds.removeFromTop(Space::related);
+    companyLogoArea_ = bounds.removeFromTop(44).withSizeKeepingCentre(92, 44);  // a pixel of the logo is one here
+
+    bounds.removeFromTop(Space::group);
+    const int logoSize = appLogo_ != nullptr ? 56 : 0;
+    const int logoGap = appLogo_ != nullptr ? Space::apart : 0;
+    const auto title = titleLabel_.getText();
+    const int titleWidth = GlyphArrangement::getStringWidthInt(titleLabel_.getFont(), title) + 1;
+    auto titleArea = bounds.removeFromTop(56).withSizeKeepingCentre(logoSize + logoGap + titleWidth, 56);
+    appLogoArea_ = titleArea.removeFromLeft(logoSize);
+    titleArea.removeFromLeft(logoGap);
+    titleLabel_.setBounds(titleArea.translated(0, -1));  // its capitals level with the logo's letters
 
     bounds.removeFromTop(gap);
     websiteLink_.setBounds(bounds.removeFromTop(24));

@@ -225,4 +225,5 @@ set(TEST_SOURCES
     gui/common/KeyMenu.test.cpp
     gui/common/Transport.test.cpp
     gui/common/LevelMeter.test.cpp
+    gui/common/ProgressDialog.test.cpp
 )

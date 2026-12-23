@@ -1048,6 +1048,14 @@ void BaseController::bringWindowToFront() {
 }
 
 void BaseController::handleOpenCommandLine(const String& commandLine) {
+    if (isRendering()) {
+        Timer::callAfterDelay(200, [weakThis = WeakReference<BaseController>(this), commandLine] {
+            if (weakThis != nullptr)
+                weakThis->handleOpenCommandLine(commandLine);
+        });
+        return;
+    }
+
     Array<File> openable;
     StringArray missing, unsupported;
     for (const auto& f : CommandLine::getFiles(commandLine)) {

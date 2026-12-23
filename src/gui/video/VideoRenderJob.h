@@ -20,7 +20,8 @@ class PlayerDocumentComponent;
     each frame as the Player's Viz mode shows it, at the zoom on screen; ffmpeg encodes the frames as they
     come, then adds the sound. With loops, the sound of each played section (see Video::playedSections)
     renders on its own, and Video::joinSounds joins them before ffmpeg adds them. Create and delete on the
-    message thread; run with UIBehaviour::runTaskWithProgressBar.
+    message thread, and run it while that thread goes on: with ProgressDialog::launch, or in a batch render
+    UIBehaviour::runTaskWithProgressBar. The edit has to outlive it.
 */
 class VideoRenderJob : public tracktion::ThreadPoolJobWithProgress,
                        private juce::AudioFormatWriter::ThreadedWriter::IncomingDataReceiver

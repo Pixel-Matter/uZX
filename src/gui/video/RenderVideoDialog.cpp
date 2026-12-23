@@ -1,5 +1,6 @@
 #include "RenderVideoDialog.h"
 #include "../common/LookAndFeel.h"
+#include "../common/ProgressDialog.h"
 
 #include "../../controllers/EditState.h"
 #include "../../formats/video/VideoExport.h"
@@ -18,14 +19,8 @@ juce::String sizeText(int height) {
     return juce::String(Video::Settings::widthFor(height)) + juce::String::fromUTF8(" × ") + juce::String(height);
 }
 
-void renderTo(tracktion::Edit& edit,
-              const Video::Settings& settings,
-              const juce::File& ffmpeg,
-              const juce::File& dest) {
-    VideoRenderJob job(edit, settings, ffmpeg, dest);
-    if (job.getError().isEmpty())
-        edit.engine.getUIBehaviour().runTaskWithProgressBar(job);
-
+/** Says where the video went, or what went wrong; nothing if it was cancelled. */
+void showOutcome(const VideoRenderJob& job, const juce::File& dest) {
     if (job.hasWritten()) {
 #if JUCE_MAC
         const juce::String reveal = "Reveal in Finder";
@@ -52,6 +47,18 @@ void renderTo(tracktion::Edit& edit,
                            .withButton("OK");
         juce::NativeMessageBox::showAsync(options, nullptr);
     }
+}
+
+/** Starts the render and returns; the edit has to stay until it ends (see BaseController::isRendering). */
+void renderTo(tracktion::Edit& edit,
+              const Video::Settings& settings,
+              const juce::File& ffmpeg,
+              const juce::File& dest) {
+    auto job = std::make_shared<VideoRenderJob>(edit, settings, ffmpeg, dest);
+    if (job->getError().isEmpty())
+        ProgressDialog::launch(job, edit.engine.getBackgroundJobs(), [job, dest] { showOutcome(*job, dest); });
+    else
+        showOutcome(*job, dest);
 }
 
 //==============================================================================

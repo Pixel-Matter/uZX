@@ -189,21 +189,6 @@ public:
     void runTest() override {
         ChipCapabilities testCaps {16, Range<int>(1, 4096)};
         double testClockFreq = 1773400.0; // ZX Spectrum clock frequency
-        // const auto scale = Scale(Scale::ScaleType::AeolianOrMinor);
-        // std::array<FractionNumber, 12> justIntonationRatios {
-        //     FractionNumber {1, 1},   // Unison          C   A
-        //     FractionNumber {16, 15}, // Minor second    C#  A#
-        //     FractionNumber {9, 8},   // Major second    D   B
-        //     FractionNumber {6, 5},   // Minor third     D#  C
-        //     FractionNumber {5, 4},   // Major third     E   C#
-        //     FractionNumber {4, 3},   // Perfect fourth  F   D
-        //     FractionNumber {45, 32}, // Triton          F#  D#
-        //     FractionNumber {3, 2},   // Perfect fifth   G   E
-        //     FractionNumber {8, 5},   // Minor sixth     G#  F
-        //     FractionNumber {5, 3},   // Major sixth     A   F#
-        //     FractionNumber {16, 9},  // Minor seventh   A#  G
-        //     FractionNumber {15, 8}   // Major seventh   B   G#
-        // };
 
         beginTest("getName method");
         {

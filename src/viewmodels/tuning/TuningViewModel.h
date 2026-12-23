@@ -357,69 +357,10 @@ public:
         return notes;
     }
 
-    // // get values in the range -0.5...0.5 representing offtunes of all periods around this note
-    // std::vector<double> getTicksAroundNote(const TuningNote& note) const {
-    //     jassert(tuningSystem != nullptr);
-    //     std::vector<double> ticks;
-    //     auto lowerNote = (double) note.midiNote - 0.5f;
-    //     auto mode = getCurrentPeriodMode();
-    //     DBG("Current mode: " << static_cast<size_t>(mode));
-    //     // TODO use chip capabilities to calc periods
-    //     auto upperPeriod = tuningSystem->midiNoteToPeriod(lowerNote, mode);
-    //     auto actualLowerNote = tuningSystem->periodToMidiNote(upperPeriod, mode);
-    //     if (actualLowerNote > (double) note.midiNote + 0.5f) {
-    //         return ticks; // No ticks available
-    //     }
-    //     if (actualLowerNote < (double) note.midiNote - 0.5f) {
-    //         --upperPeriod;
-    //     }
-    //     auto upperNote = (double) note.midiNote + 0.5f;
-    //     auto lowerPeriod = tuningSystem->midiNoteToPeriod(upperNote, mode);
-
-    //     auto actualUpperNote = tuningSystem->periodToMidiNote(lowerPeriod, mode);
-    //     if (actualUpperNote < (double) note.midiNote - 0.5f) {
-    //         return ticks; // No ticks available
-    //     }
-    //     if (actualUpperNote > (double) note.midiNote + 0.5f) {
-    //         ++lowerPeriod;
-    //     }
-    //     auto ticksNum = upperPeriod - lowerPeriod + 1;
-    //     if (ticksNum <= 0) {
-    //         return ticks; // No ticks available
-    //     }
-    //     // find suitable step for power of 10
-    //     auto step = std::log2(ticksNum);
-    //     if (step < 0.0) {
-    //         step = std::pow(10.0, std::ceil(step));
-    //     } else {
-    //         step = std::pow(10.0, std::floor(step));
-    //     }
-    //     // // DBG("Ticks around note " << note.name
-    //     //     << ": lowerPeriod = " << lowerPeriod
-    //     //     << ", upperPeriod = " << upperPeriod
-    //     //     << ", note = " << note.midiNote
-    //     //     << ", actualLowerNote = " << actualLowerNote
-    //     //     << ", actualUpperNote = " << actualUpperNote
-    //     //     << ", ticksNum = " << ticksNum
-    //     //     << ", step = " << step);
-    //     ticks.reserve(static_cast<size_t>(ticksNum));
-    //     int intStep = static_cast<int>(step);
-    //     for (int p = upperPeriod; p >= lowerPeriod; p -= intStep) {
-    //         auto n = tuningSystem->periodToMidiNote(p, mode);
-    //         ticks.push_back(n - note.midiNote);
-    //         // // DBG("Tick for period " << p << ": note = " << n << ", offtune = " << (n - note.midiNote));
-    //     }
-    //     return ticks;
-    // }
-
     // used in tests
     String getScaleName() const {
         return Scale::getTonicName(getCurrentTonic()) + " " + Scale(getCurrentScaleType()).getName();
     }
-
-    // String getTuningTypeName() const {
-    //     return tuningSystem ? String(std::string(tuningSystem->getType().getLabel())) : "Unknown tuning system type";
-    // }
 
     String getTuningDescription() const {
         return tuningSystem ? tuningSystem->getDescription() : "Default tuning";
@@ -703,25 +644,6 @@ private:
         sendChangeMessage(); // Notify listeners about the state change
     }
 
-    // Helper methods
-    // Helper method for finding best matching clock preset
-
-    // int findBestMatchingClockPreset(double frequency) {
-    //     int bestMatch = static_cast<int>(ChipClockEnum::Custom); // Default to Custom
-    //     double bestDiff = std::numeric_limits<double>::max();
-
-    //     for (int i = 0; i < static_cast<int>(ChipClockEnum::Custom); ++i) {
-    //         double presetFreq = ChipClockEnum::clockValues[i];
-    //         double diff = std::abs(frequency - presetFreq);
-    //         if (diff < bestDiff && diff < 1000.0) { // Within 1kHz tolerance
-    //             bestMatch = i;
-    //             bestDiff = diff;
-    //         }
-    //     }
-
-    //     return bestMatch;
-    // }
-    //-------------------------------------------------------------------------
 private:
     // Transient view state
     ValueTree transientState;

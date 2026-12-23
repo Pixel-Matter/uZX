@@ -8,7 +8,6 @@
 #include "../../controllers/Parameters.h"
 #include "../../controllers/ParamEndpoint.h"
 
-#include "ParameterSliderHelpers.h"
 #include "MidiParameterMapping.h"
 #include "MouseListener.h"
 

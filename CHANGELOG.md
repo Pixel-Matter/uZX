@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Interface
+- The **About** window shows the Pixel Matter logo and the app's own
+
 ### Transport and timeline
 - Fixed: a tempo, groove, time signature or position box closed while you typed in it during playback
 
@@ -22,6 +25,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - The README and the guide say how μZX is pronounced, “musics”, so a search for muzx, muzix or musix can find it
 - The whole guide is also one PDF, linked from every page of the site
 - pixelmatter.org/uZX now keeps Google Analytics cookies, except in the EEA, the UK and Switzerland
+
+### Rendering
+- Fixed: tunes of the same name, rendered together from the command line, overwrote each other; the second is now `song (2)`
 
 ## [player-v0.9.0-beta] - 2026-12-22
 

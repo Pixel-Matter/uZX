@@ -35,10 +35,6 @@ std::unique_ptr<te::Edit> TuningController::createOrLoadStartupEdit() {
 void TuningController::setEdit(std::unique_ptr<te::Edit> edit, bool /*savePrev*/) {
     jassert(edit != nullptr);
 
-    // if (savePrev && edit_ != nullptr) {
-    //     te::EditFileOperations(*edit_).save(true, true, false);
-    // }
-
     auto w = window_.getWidth(), h = window_.getHeight();
     window_.clearContentComponent();
     edit_ = std::move(edit);

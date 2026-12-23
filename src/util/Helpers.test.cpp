@@ -264,6 +264,7 @@ public:
 
         struct TestUI : tracktion::UIBehaviour {
             void showWarningMessage(const String& message) override { warning = message; }
+            void showWarningAlert(const String&, const String& message) override { warning = message; }
             void runTaskWithProgressBar(tracktion::ThreadPoolJobWithProgress& job) override {
                 if (cancel) {
                     auto& task = dynamic_cast<tracktion::Renderer::RenderTask&>(job);
@@ -319,6 +320,15 @@ public:
             expect(testUI.warning.isNotEmpty());
             expectEquals(renders.loadFileAsString(), String("existing"));
             expect(renders.deleteFile());
+
+            beginTest("A file that is no tune is reported by the engine's UI, which prints it where there is no window");
+            {
+                testUI.warning.clear();
+                const auto broken = root.getChildFile("broken.psg");
+                expect(broken.replaceWithText("nothing"));
+                expect(Helpers::importPsgFiles(*edit, {broken}).isEmpty());
+                expect(testUI.warning.contains("broken.psg"));
+            }
 
             beginTest("Cancellation cleans up the partial file without adding a track");
             source->setMute(false);

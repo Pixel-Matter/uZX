@@ -65,6 +65,18 @@ public:
             expectEquals(s.outputHeight(), 4320);
         }
 
+        beginTest("Tunes with the same name render to files of their own, in the same order on every run");
+        {
+            const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+            const auto a = temp.getChildFile("a"), b = temp.getChildFile("b");
+            juce::StringArray taken;
+            expectEquals(takeOutputName(a, "song", taken), juce::String("song"));
+            expectEquals(takeOutputName(a, "Song", taken), juce::String("Song (2)"), "one file on macOS and Windows");
+            expectEquals(takeOutputName(a, "song", taken), juce::String("song (3)"));
+            expectEquals(takeOutputName(a, "song v1.2", taken), juce::String("song v1.2"));
+            expectEquals(takeOutputName(b, "song", taken), juce::String("song"), "another folder");
+        }
+
         beginTest("A value an option doesn't take names the option and what it takes");
         for (const auto& [name, value] : std::vector<std::pair<const char*, const char*>>{{"--codec", "x264"},
                                                                                          {"--render", "1000"},

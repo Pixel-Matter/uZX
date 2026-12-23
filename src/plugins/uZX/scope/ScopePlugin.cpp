@@ -27,11 +27,6 @@ void ScopePlugin::deinitialise() {
 
 void ScopePlugin::getChannelNames(StringArray* ins, StringArray* outs) {
     Plugin::getChannelNames(ins, outs);
-    // if (ins != nullptr) {
-    //     ins->add("Channel A");
-    //     ins->add("Channel B");
-    //     ins->add("Channel C");
-    // }
 }
 
 void ScopePlugin::applyToBuffer(const te::PluginRenderContext& fc) {

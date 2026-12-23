@@ -51,9 +51,6 @@ struct ScaleDegree {
     String toString() const;
     operator String() const { return "Degree(" + String(degree) + ", " + String(accidental) + ")"; }
 
-    // static Degree fromSemitones(int semitones, int degreeNum) noexcept;
-    // int toSemitones() const noexcept;
-
 };
 
 
@@ -66,9 +63,6 @@ public:
         enum Enum {
             C = 0, CSharp, D, DSharp, E, F, FSharp, G, GSharp, A, ASharp, B
         };
-        // static inline constexpr std::string_view labels[] {
-        //     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
-        // };
         static inline constexpr std::string_view longLabels[] {
             "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"
         };

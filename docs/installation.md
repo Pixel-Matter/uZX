@@ -53,7 +53,7 @@ The app is ad-hoc signed: the signature shows that the app hasn't changed since 
 
 Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** is in **System Preferences → Security & Privacy → General**.
 
-μZX Player becomes the default app for `.psg` and [`.taym`](https://github.com/ruguevara/taym) files and tracker modules, so double-clicking one in Finder opens it. When another app already opens a file type, Finder may keep it; see [Open a Tune](user-guide.md#open-a-tune) to pick the Player.
+μZX Player becomes the default app for `.psg` and [`.taym`](https://github.com/ruguevara/taym) files and tracker modules, so double-clicking one in Finder opens it. When another app already opens a file type, Finder may keep it; see [Open Tunes from the File Manager](user-guide.md#open-tunes-from-the-file-manager) to pick the Player.
 
 ## Installing on Windows
 
@@ -67,7 +67,7 @@ Later launches open the app directly. On macOS 12 and earlier, **Open Anyway** i
 
 3. Follow the installer. It installs for you alone, so it doesn't ask for administrator rights, and adds **μZX Player** to the Start menu.
 
-The installer also puts the Player under **Open with** for the files it opens, and makes it the app for those no other app opens; see [Open a Tune](user-guide.md#open-a-tune). To remove the app and its file types, uninstall it in **Settings → Apps**.
+The installer also puts the Player under **Open with** for the files it opens, and makes it the app for those no other app opens: see [Open Tunes from the File Manager](user-guide.md#open-tunes-from-the-file-manager). To remove the app and its file types, uninstall it in **Settings → Apps**.
 
 To use the app without installing it, take the `.zip`, choose **Extract All...**, and double-click `μZX Player.exe`. SmartScreen asks the same, and no file types are registered.
 

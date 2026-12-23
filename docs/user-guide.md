@@ -2,7 +2,7 @@
 
 <img src="images/screenshots/cover.png" width="630" alt="μZX Player: see what the chip plays">
 
-μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. μZX is pronounced “musics”; it is also written uZX, muzx, muzix or musix. This guide covers the Player and the Tuning Tables window it opens. To download and install the Player, see [Installation](installation.md). To look for a newer version, choose **Help → Check for Updates...**; on macOS it is in the app menu, under **About**.
+μZX Player plays AY-3-8910 / YM2149 chip music and shows what the chip plays. μZX is pronounced “musics”; it is also written uZX, muzx, muzix or musix. This guide covers the Player and the Tuning Tables window it opens. To download and install the Player, see [Installation](installation.md): a disk image on macOS, an installer on Windows, a script on Linux. To look for a newer version, choose **Help → Check for Updates...**; on macOS it is in the app menu, under **About**.
 
 This guide is also [on the web](https://pixelmatter.org/uZX/), a page per chapter, and [one PDF](https://pixelmatter.org/uZX/uZX-Player-User-Guide.pdf). Both are for the latest published version of the Player.
 
@@ -78,7 +78,7 @@ You can also open a tune in these ways:
 
 - Drop it onto the window. An outline shows that the window will take the file.
 - Pick it under **File → Open Recent**.
-- Double-click it in Finder, or in the file manager on Windows and Linux.
+- Double-click it in Finder, or in the file manager on Windows and Linux: see [Open Tunes from the File Manager](#open-tunes-from-the-file-manager).
 - Pick one of the tunes that come with the Player under **File → Open Demo**.
 - Give the Player one or more file paths on the command line. If a file is missing or can't be opened, a message names it, and the rest open.
 
@@ -86,15 +86,31 @@ The Player opens `.psg` and `.taym` files, tracker modules, `.mtc` files and `.u
 
 **Demo tunes.** The menu groups them by format: **MTC**, **PSG**, **PT3** and **TAYM**. `(TS)` marks a Turbo Sound tune and `(3xAY)` a tune for three chips. They are included by permission of their authors, credited in [CREDITS.md](../resources/demos/CREDITS.md). The Player copies a demo to a `Demos` folder next to its settings, so opening it again brings back your changes, as for any tune.
 
-**Opening from Finder.** The Player is the default app for `.psg`, `.taym` and `.mtc` files and tracker modules, except the `.txt` modules of early Vortex Tracker.
+### Open Tunes from the File Manager
 
-- If another app already opens a file type, such as a zxtune player for modules, Finder may keep it. Use **Open With** to pick the Player once, or **Get Info → Open with → Change All…** to pick it for every file of that type.
-- `.uzx` files open in the Player when no other app claims them. If μZX Studio is installed, they open there.
+Once installed, the Player opens these files when you double-click them, unless another app already does:
 
-**Opening from the file manager on Windows and Linux.** The Windows installer and `install.sh` on Linux register the same file types; the Windows `.zip` registers none.
+- `.psg`, `.taym`, `.mtc` and `.mct` files
+- tracker modules: `.pt3`, `.pt2`, `.pt1`, `.vt2`, `.stc`, `.st1`, `.st3`, `.stp`, `.asc`, `.as0`, `.sqt`, `.psc`, `.psm`, `.gtr` and `.ftc`
+- `.uzx` projects
 
-- If another app already opens a file type, it keeps it. Right-click a file and choose **Open with** to pick the Player.
-- If the Player is already running, Windows opens the file in it, and Linux opens a new Player window.
+`.txt` modules of early Vortex Tracker are left out, because most `.txt` files are plain text. Open them with **File → Open...**, or drop them onto the window.
+
+**On macOS**, the Player registers these types once it is in **Applications**. To pick it for a type that another app opens:
+
+1. Select a file of that type in Finder and choose **File → Get Info**.
+2. Under **Open with**, choose **μZX Player**, then click **Change All...**.
+
+**On Windows**, the [installer](installation.md#installing-on-windows) registers them. The app from the `.zip` registers none. To pick the Player for a type that another app opens:
+
+1. Right-click a file of that type and choose **Open with → Choose another app**.
+2. Choose **μZX Player**, then click **Always**. On Windows 10, tick **Always use this app** and click **OK**.
+
+**On Linux**, [`install.sh`](installation.md#installing-on-linux) registers them. To pick the Player for a file, right-click it and choose **Open with**.
+
+- `.asc` and `.stc` are also the extensions of PGP and old OpenOffice files, so some desktops may not take such modules for tunes.
+- If the Player is already running, macOS and Windows open the file in it. Linux opens a new Player window.
+- If μZX Studio is installed on a Mac, `.uzx` files open there.
 
 ### Play the Chips of a Turbo Sound Tune Together
 
@@ -683,6 +699,8 @@ Where the range covers the whole project or has an end out of view, a drag or do
 | Fast Tracker | `.ftc` | Module of the ZX Spectrum's Fast Tracker, not the PC one |
 | μZX project | `.uzx` | Tracks, clips and settings. A project saved by a newer μZX doesn't open in an older one, which says so and leaves the file as it is |
 
+The installed Player registers all of these but `.txt` with the system: see [Open Tunes from the File Manager](#open-tunes-from-the-file-manager).
+
 ### Tracker Modules
 
 The formats from Pro Tracker 3 to Fast Tracker in the table are ZX Spectrum tracker modules. μZX plays them with [zxtune](https://github.com/vitamin-caig/zxtune)'s players, up to where the tune loops. It recognises the format from what is in the file.
@@ -750,6 +768,8 @@ If the device works and you still hear nothing, look at the level meters. No lev
 - **Can't Open Project**, with a note that the project was saved by a newer μZX, means that you need to [update](installation.md#updating) the app.
 
 **The app doesn't start.** The first launch needs an extra step: **Open Anyway** [on macOS](installation.md#installing-on-macos), or **More info → Run anyway** [on Windows](installation.md#installing-on-windows). Check the [system requirements](installation.md#system-requirements) too.
+
+**A double-click doesn't open a tune in the Player.** Another app may already open that file type, or the Player runs from the Windows `.zip`, which registers none: see [Open Tunes from the File Manager](#open-tunes-from-the-file-manager).
 
 ## See Also
 

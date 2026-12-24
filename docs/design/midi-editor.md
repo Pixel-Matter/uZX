@@ -194,7 +194,7 @@ Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until t
 
 ## Target shape
 
-What steps 1 and 2 of [Order of work](#order-of-work) add. None of it is in the code yet: [What the code has](#what-the-code-has) says what is. GUI code depends on view models, and view models on models and Tracktion.
+What steps 1 and 2 of [Order of work](#order-of-work) add. [What the code has](#what-the-code-has) says which parts are in the code. GUI code depends on view models, and view models on models and Tracktion.
 
 **State**, all in `EditViewState` (`src/controllers/EditState.h`). It is saved with the edit and kept out of undo, as today's view settings are.
 
@@ -268,6 +268,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | A place for the editor | `EditComponent` gives its bottom 300 px to `DetailsPanelComponent`, which has two tabs: **Clip Parameters** and **Track Devices**. The tracks get the rest. `EditComponentOptions::showEditingPanels` hides the panel in the Player |
 | Choosing what the panel shows | The selection: a selected PSG clip brings up Clip Parameters, a selected track Track Devices (`DetailsPanelComponent::updateTabVisibility`). No component takes a double-click on a clip |
 | The devices' track | `DetailsPanelComponent` gives `TrackDevicesPanel` the selected track. A selected clip changes nothing |
+| The height of each zone | `computeEditStack()` in `src/gui/timeline/EditStackLayout.h` shares a height between the tracks, the clip editor under its divider, and Track Devices. `EditComponent` takes the devices' 300 px from it, and asks for no editor |
 | A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the clip it is given as a stepped line, on the timeline's zoom and grid. `DetailsPanelComponent` gives it the last selected PSG clip, and the width of its list. Display only: a click selects the clip |
 | A divider that saves its place | `VizScopesGap` in `TrackComponents.*`: its drag writes a clamped `CachedValue` of `EditViewState`, and `EditComponent` lays out again |
 | View state saved and kept out of undo | `EditViewState` and `ZoomViewState` in `src/controllers/EditState.h`: properties on the `EDITVIEWSTATE` and `ZOOMVIEWSTATE` children of the edit's state, referred to without an `UndoManager` |

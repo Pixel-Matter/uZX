@@ -197,6 +197,7 @@ set(TEST_SOURCES
     gui/timeline/TimelineGrid.test.cpp
     gui/timeline/Ruler.test.cpp
     gui/timeline/ClipComponents.test.cpp
+    gui/timeline/EditStackLayout.test.cpp
     gui/timeline/EditComponent.test.cpp
     gui/main/Documents.test.cpp
     gui/timeline/PsgClipComponent.test.cpp

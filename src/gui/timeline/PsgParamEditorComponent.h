@@ -33,11 +33,11 @@ private:
 };
 
 
-/** Shows one parameter of a PSG clip as a stepped line. Display only: a click selects the clip. */
+/** Shows one parameter of a PSG clip as a stepped line, the same whatever is selected. Display only: a
+    click selects the clip. */
 class PsgParamEditorComponent: public Component,
                                private ZoomViewState::Listener,
-                               private TimelineGrid::Listener,
-                               private ChangeListener
+                               private TimelineGrid::Listener
 {
 public:
     PsgParamEditorComponent(EditViewState& evs, TimelineGrid& g);
@@ -53,14 +53,10 @@ public:
     void paint(Graphics& g) override;
     bool hitTest(int x, int y) override;
     void mouseDown(const MouseEvent& e) override;
-    void mouseEnter(const MouseEvent&) override { repaint(); }
-    void mouseExit(const MouseEvent&) override { repaint(); }
 
 private:
     void viewRangeChanged() override { repaint(); }
     void gridChanged() override { repaint(); }
-    // The selection: the clip is drawn highlighted while it is selected
-    void changeListenerCallback(ChangeBroadcaster*) override { repaint(); }
 
     float timeToX(te::TimePosition t) const;
     te::TimePosition xToTime(float x) const;

@@ -33,7 +33,8 @@ public:
     std::function<Array<Rectangle<int>>()> getCoveredAreas;
 
     /** A double-click on the line, for what is under it: the first click of a double-click on a clip or a
-        track moves the line under the pointer, and the line takes the second. */
+        track moves the line under the pointer, and the line takes the second. While it is set, that second
+        press does not stop the tune to scrub it, as every other press on the line does. */
     std::function<void(const MouseEvent&)> onDoubleClick;
 
 private:

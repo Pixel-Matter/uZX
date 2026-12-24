@@ -58,13 +58,14 @@ private:
     void mouseDoubleClick(const MouseEvent&) override;
     void paint(Graphics& g) override;
 
-    /** Opens the clip whose body or header `c` is, or is part of, if the clip editor can edit it. */
+    /** Opens the clip whose body or header `c` is, or is part of, if the clip editor can edit it, and
+        selects it. */
     void openClipOf(Component* c);
     /** Builds the clip editor and its divider for the open clip, or removes them when none is open. True if
         they came or went. */
     bool updateClipEditor();
-    /** Track Devices follow the selection: the selected track, else the selected clip's. With neither they
-        keep the track they showed last. */
+    /** Track Devices follow the selection: the selected track, else the selected clip's, which an opened
+        clip is. With neither they keep the track they showed last. */
     void showDevicesOfSelection();
 
     EditComponentOptions options;

@@ -616,9 +616,24 @@ private:
             expect(findChild<ClipEditorPanel>(studio) == nullptr);
             doubleClick(studio, *body, ModifierKeys::rightButtonModifier);
             expect(isOpen({}), "the right button opens the clip's menu, twice too");
+            doubleClick(studio, *body, ModifierKeys::leftButtonModifier | ModifierKeys::popupMenuClickModifier);
+            expect(isOpen({}), "and so does the left one with what makes it the menu's click");
+           #if JUCE_MAC
+            doubleClick(studio, *body, ModifierKeys::leftButtonModifier | ModifierKeys::ctrlModifier);
+            expect(isOpen({}), "on a Mac that is Ctrl");
+           #endif
+            expect(selectionManager.getNumObjectsSelected() == 0, "what does not open is not selected either");
 
+            // Opening selects the clip, so Track Devices go from the track selected before to the clip's
+            selectionManager.selectOnly(audioTrack);
+            selectionManager.dispatchPendingMessages();
+            expect(devices->getCurrentTrack() == audioTrack);
             doubleClick(studio, *body);
             expect(isOpen(psgID), "the body");
+            expect(selectionManager.isSelected(psg.get()) && selectionManager.getNumObjectsSelected() == 1,
+                   "the open clip is the selected one");
+            selectionManager.dispatchPendingMessages();
+            expect(devices->getCurrentTrack() == track, "and Track Devices show its track");
             auto* panel = findChild<ClipEditorPanel>(studio);
             expect(panel != nullptr && panel->isVisible());
             if (panel == nullptr)
@@ -667,6 +682,21 @@ private:
             const auto onRuler = Point<float>(onBody.x, 5.0f);
             playhead->mouseDoubleClick(mouseEventFor(*playhead, onRuler, onRuler, ModifierKeys::leftButtonModifier));
             expect(isOpen({}), "over the ruler there is no clip");
+
+            // A press on the line stops the tune, to scrub it. The second press of a double-click is no such
+            // grab: the tune plays on while its clip opens
+            auto& transport = edit->getTransport();
+            const auto playsOnAfterPress = [&](PlayheadComponent& line, int clicks) {
+                transport.play(false);
+                expect(transport.isPlaying());
+                line.mouseDown(mouseEventFor(line, onBody, onBody, ModifierKeys::leftButtonModifier, clicks));
+                line.mouseUp(mouseEventFor(line, onBody, onBody, {}, clicks));
+                const bool playing = transport.isPlaying();
+                transport.stop(false, false);
+                return playing;
+            };
+            expect(! playsOnAfterPress(*playhead, 1), "one press on the line stops the tune");
+            expect(playsOnAfterPress(*playhead, 2), "the second press of a double-click does not");
 
             beginTest("Real clicks through the window: single clicks seek and select as before, the second one opens the clip");
             runWindowClickTests(studio, view, *psg);
@@ -885,6 +915,17 @@ private:
             playhead->mouseDoubleClick(mouseEventFor(*playhead, onBody, onBody, ModifierKeys::leftButtonModifier));
             expect(isOpen({}));
             expect(findChild<ClipEditorPanel>(player) == nullptr);
+            expect(selectionManager.getNumObjectsSelected() == 0, "and selects nothing");
+
+            // The Player's line has no double-click to wait for: every press on it stops the tune, as before
+            auto& transport = edit->getTransport();
+            for (int clicks : {1, 2}) {
+                transport.play(false);
+                expect(transport.isPlaying());
+                playhead->mouseDown(mouseEventFor(*playhead, onBody, onBody, ModifierKeys::leftButtonModifier, clicks));
+                playhead->mouseUp(mouseEventFor(*playhead, onBody, onBody, {}, clicks));
+                expect(! transport.isPlaying(), "press " + String(clicks));
+            }
         }
         expect(! undo.canUndo());
     }
@@ -969,8 +1010,10 @@ private:
         click(onBody, true);
         TestHelpers::flushMessageQueue();
         expect(isOpen(), "a double-click on the body");
-        expect(playheadIsAt(snapped) && ! selection.isSelected(clip));
+        expect(playheadIsAt(snapped), "leaves the playhead where the first click put it");
+        expect(selection.isSelected(clip), "and selects the clip it opens");
         closeEditor();
+        selection.deselectAll();
 
         // The body without snapping: the first click brings the playhead under the pointer, and the second
         // click is the playhead's
@@ -986,6 +1029,21 @@ private:
         TestHelpers::flushMessageQueue();
         expect(isOpen(), "a double-click on the body, the second on the playhead");
         expect(playheadIsAt(sought));
+        expect(selection.isSelected(clip));
+
+        // The same while the tune plays: the press on the playhead's line is the double-click's, and play goes on
+        closeEditor();
+        selection.deselectAll();
+        onBody.x += 30;
+        transport.play(false);
+        click(onBody);
+        expect(transport.isPlaying(), "a click in a clip's body moves the playhead of a playing tune");
+        expect(studio.getComponentAt(onBody) == findChild<PlayheadComponent>(studio), "under the pointer");
+        click(onBody, true);
+        TestHelpers::flushMessageQueue();
+        expect(isOpen(), "a double-click on the body while playing");
+        expect(transport.isPlaying(), "and the tune plays on");
+        transport.stop(false, false);
         view.setSnapPlayheadToGrid(true);
 
         // The divider above the open editor: pressed, moved and released, it resizes the editor
@@ -1370,13 +1428,14 @@ private:
         return nullptr;
     }
 
+    /** `clicks` is 2 for the second press of a double-click, and for all that follows it up to the release. */
     static MouseEvent mouseEventFor(Component& c, Point<float> pos = {10.0f, 10.0f},
-                                    Point<float> downPos = {10.0f, 10.0f}, ModifierKeys mods = {}) {
+                                    Point<float> downPos = {10.0f, 10.0f}, ModifierKeys mods = {}, int clicks = 1) {
         const auto now = Time::getCurrentTime();
         return {Desktop::getInstance().getMainMouseSource(), pos, mods,
                 MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
                 MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY,
-                &c, &c, now, downPos, now, 1, pos != downPos};
+                &c, &c, now, downPos, now, clicks, pos != downPos};
     }
 
     static MouseWheelDetails wheel(float deltaX, float deltaY) {

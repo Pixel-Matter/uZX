@@ -76,7 +76,7 @@ The clip editor shows one clip in detail, between the tracks and [Track Devices]
 - Only PSG clips open: a double-click on any other clip does nothing.
 - A double-click in a clip's body also moves the playhead there, as a single click does. A tune that is playing plays on.
 - The editor keeps its clip while you select other clips and tracks.
-- The open clip and the editor's height are saved with the project, which opens with the editor as it was.
+- The open clip and the editor's height are saved with the project, which opens with the editor as it was saved. Opening or resizing the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
 - Deleting the open clip closes the editor, and **Undo** brings both back.
 - The tracks keep their ruler, their scroll bar and one row, and Track Devices keep their height. The editor gets no more than the rest.
 - A window too short for the editor hides it, and a taller window shows it again at the height you gave it.

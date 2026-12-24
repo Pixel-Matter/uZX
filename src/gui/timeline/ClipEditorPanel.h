@@ -16,7 +16,8 @@ namespace MoTool {
 
     Its owner builds it while a clip is open (EditViewState::clipEditorClip) and tells it which. The close
     button only clears that id: the owner hears of it and takes the panel away. */
-class ClipEditorPanel : public Component {
+class ClipEditorPanel : public Component
+{
 public:
     ClipEditorPanel(EditViewState&, TimelineGrid&);
 
@@ -51,15 +52,20 @@ private:
 
     A drag writes EditViewState::clipEditorHeight, cut to what the owner's height has room for
     (computeEditStack); the owner hears the change and lays out again. */
-class ClipEditorDivider : public Component {
+class ClipEditorDivider : public Component
+{
 public:
     explicit ClipEditorDivider(EditViewState&);
 
     void paint(Graphics& g) override;
+    void mouseDown(const MouseEvent& e) override;
     void mouseDrag(const MouseEvent& e) override;
 
 private:
     EditViewState& editViewState;
+    /** Where in the strip the press was. A drag's events can't say: the strip moves under them, and each
+        gives the press from where the strip is by then. */
+    int grabbedY = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClipEditorDivider)
 };

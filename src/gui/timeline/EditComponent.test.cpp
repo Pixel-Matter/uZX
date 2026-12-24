@@ -700,11 +700,17 @@ private:
                    "neither the divider nor the panel takes the keyboard focus");
             for (auto* c : KeyboardFocusTraverser().getAllComponents(&studio))
                 expect(c != divider && ! panel->isParentOf(c), "nothing of theirs is in the focus order");
-            // Grabbed in the middle of the strip, the pointer then at `y` in the view
+            // Pressed in the middle of the strip, the pointer then at `y` in the view. As JUCE does, each event
+            // says where the press was from the strip's place at the time, and the drag moves the strip
+            const float pressedY = (float) divider->getY() + (float) dividerHeight / 2.0f;
+            const auto dividerEvent = [&](float y) {
+                const auto top = (float) divider->getY();
+                return mouseEventFor(*divider, {500.0f, y - top}, {500.0f, pressedY - top},
+                                     ModifierKeys::leftButtonModifier);
+            };
+            divider->mouseDown(dividerEvent(pressedY));
             const auto dragDividerTo = [&](int y) {
-                const Point<float> grabbed {500.0f, (float) dividerHeight / 2.0f};
-                const Point<float> now {500.0f, (float) (y - divider->getY())};
-                divider->mouseDrag(mouseEventFor(*divider, now, grabbed, ModifierKeys::leftButtonModifier));
+                divider->mouseDrag(dividerEvent((float) y));
                 TestHelpers::flushMessageQueue();
             };
             const int devicesTop = devices->getY();
@@ -947,10 +953,14 @@ private:
         mouseThroughWindow(studio, grip, ModifierKeys::leftButtonModifier, time);
         expectEquals(view.clipEditorHeight.get(), before, "a press changes nothing");
         mouseThroughWindow(studio, grip.translated(0, -20), ModifierKeys::leftButtonModifier, time + 100);
+        TestHelpers::flushMessageQueue();  // the strip is laid out again before the next move, as in the app
+        expectEquals(view.clipEditorHeight.get(), before + 20, "dragged up, the editor is taller");
+        expectEquals(divider->getBounds().getCentreY(), grip.y - 20, "the strip stays under the pointer");
         mouseThroughWindow(studio, grip.translated(0, -40), ModifierKeys::leftButtonModifier, time + 200);
         TestHelpers::flushMessageQueue();
-        expectEquals(view.clipEditorHeight.get(), before + 40, "dragged up, the editor is taller");
+        expectEquals(view.clipEditorHeight.get(), before + 40, "by as much as the pointer went, however many moves it took");
         expectEquals(panel->getHeight(), before + 40);
+        expectEquals(divider->getBounds().getCentreY(), grip.y - 40);
         mouseThroughWindow(studio, grip.translated(0, -40), {}, time + 300);
         TestHelpers::flushMessageQueue();
         expectEquals(view.clipEditorHeight.get(), before + 40, "and stays so after the release");

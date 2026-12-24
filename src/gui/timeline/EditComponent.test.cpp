@@ -729,6 +729,25 @@ private:
             expect(! playsOnAfterPress(*playhead, 1), "one press on the line stops the tune");
             expect(playsOnAfterPress(*playhead, 2), "the second press of a double-click does not");
 
+            // The hand may tremble in that second press, and may drag the line away after it
+            const auto leftDown = ModifierKeys(ModifierKeys::leftButtonModifier);
+            const auto seconds = [&] { return transport.getPosition().inSeconds(); };
+            transport.setPosition(te::TimePosition::fromSeconds(1.0));
+            transport.play(false);
+            playhead->mouseDown(mouseEventFor(*playhead, onBody, onBody, leftDown, 2));
+            playhead->mouseDrag(mouseEventFor(*playhead, onBody, onBody, leftDown, 2));
+            expect(transport.isPlaying() && ! transport.isUserDragging(), "a move too small to be a drag leaves the tune playing");
+            const auto away = onBody.translated(60.0f, 0.0f);
+            playhead->mouseDrag(mouseEventFor(*playhead, away, onBody, leftDown));
+            expect(! transport.isPlaying() && transport.isUserDragging(), "a drag grabs the line: the tune stops, to scrub");
+            expectWithinAbsoluteError(seconds(), view.zoom.xToTime(roundToInt(away.x)).inSeconds(), 0.2, "and the line follows the pointer");
+            playhead->mouseUp(mouseEventFor(*playhead, away, onBody, {}));
+            expect(! transport.isUserDragging(), "until the release");
+            playhead->mouseDown(mouseEventFor(*playhead, away, away, leftDown));
+            expect(transport.isUserDragging(), "and the next press grabs it as any press");
+            playhead->mouseUp(mouseEventFor(*playhead, away, away, {}));
+            transport.setPosition({});
+
             beginTest("Real clicks through the window: single clicks seek and select as before, the second one opens the clip");
             runWindowClickTests(studio, view, *psg);
             closeEditor();

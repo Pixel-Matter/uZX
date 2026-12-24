@@ -226,7 +226,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 - `EditComponent` builds the editor and the devices panel only where `EditComponentOptions` asks for them. The Player, Viz mode and video then construct neither.
 - The panel, its zoom and its frame clock exist only while a clip is open.
 - One `EditComponent::mouseDoubleClick` opens clips. It hears every double-click under the tracks through the mouse listener it already has there.
-- The playhead's line lies over the tracks and takes the clicks on it. The first click in a clip's body moves the line under the pointer, so the second click is often the line's: `PlayheadComponent::onDoubleClick` hands it to `EditComponent`, which opens the clip under it. That second press does not stop the tune, as every other press on the line does.
+- The playhead's line lies over the tracks and takes the clicks on it. The first click in a clip's body moves the line under the pointer, so the second click is often the line's: `PlayheadComponent::onDoubleClick` hands it to `EditComponent`, which opens the clip under it. That second press does not stop the tune, as every other press on the line does. A drag after it grabs the line, and stops the tune to scrub.
 
 **The second time view** is a second `ZoomViewState`, not a second `EditViewState`.
 

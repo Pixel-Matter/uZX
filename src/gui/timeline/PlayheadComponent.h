@@ -34,7 +34,8 @@ public:
 
     /** A double-click on the line, for what is under it: the first click of a double-click on a clip or a
         track moves the line under the pointer, and the line takes the second. While it is set, that second
-        press does not stop the tune to scrub it, as every other press on the line does. */
+        press does not stop the tune to scrub it, as every other press on the line does, unless the pointer
+        then drags the line away. */
     std::function<void(const MouseEvent&)> onDoubleClick;
 
 private:
@@ -42,6 +43,7 @@ private:
     void playheadMoved() override;
 
     void checkRepaint();
+    void beginScrub();
     int getLineWidth() const;  // 2 pixels on screen
     Component* getSiblingUnder(const MouseEvent&) const;
 
@@ -50,6 +52,8 @@ private:
     TimelineGrid& grid;
 
     int xPosition = 0;
+    /** The button is down from the second press of a double-click, which has not grabbed the line. */
+    bool pressedToOpen = false;
     // bool firstTimer = true;
 };
 

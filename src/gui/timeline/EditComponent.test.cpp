@@ -614,6 +614,11 @@ private:
             doubleClick(studio, *audioBody);
             expect(isOpen({}), "an audio clip has no editor, and does not open");
             expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            view.clipEditorClip = audio->itemID;  // as a project made by a later version may have it
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr && findChild<ClipEditorDivider>(studio) == nullptr,
+                   "the id of a clip the editor has nothing for shows no editor");
+            closeEditor();
             doubleClick(studio, *body, ModifierKeys::rightButtonModifier);
             expect(isOpen({}), "the right button opens the clip's menu, twice too");
             doubleClick(studio, *body, ModifierKeys::leftButtonModifier | ModifierKeys::popupMenuClickModifier);
@@ -654,16 +659,42 @@ private:
             auto* curves = findDescendant<PsgParamEditorComponent>(*panel);
             expect(curves != nullptr && curves->hasClip(), "the clip's parameter curves");
 
-            // Its header says which clip
-            const auto image = studio.createComponentSnapshot(studio.getLocalBounds(), true, 1.0f);
-            int nameColumns = 0;
-            for (int x = 30; x < 120; ++x) {
-                bool text = false;
-                for (int y = panel->getY(); y < panel->getY() + ClipEditorPanel::headerHeight; ++y)
-                    text = text || image.getPixelAt(x, y) != image.getPixelAt(500, y);
-                nameColumns += text ? 1 : 0;
-            }
-            expect(nameColumns > 10, "the clip's name is in the panel's header");
+            // Its header says which clip: the columns of pixels its name's text is drawn in, right of the button
+            const auto nameInHeader = [&] {
+                const auto image = studio.createComponentSnapshot(studio.getLocalBounds(), true, 1.0f);
+                String columns;
+                for (int x = 30; x < 330; ++x) {
+                    bool text = false;
+                    for (int y = panel->getY(); y < panel->getY() + ClipEditorPanel::headerHeight; ++y)
+                        text = text || image.getPixelAt(x, y) != image.getPixelAt(500, y);
+                    columns += text ? "#" : ".";
+                }
+                return columns;
+            };
+            const auto reopen = [&] {
+                closeEditor();
+                doubleClick(studio, *body);
+                panel = findChild<ClipEditorPanel>(studio);
+                return panel != nullptr;
+            };
+            const auto textWidth = [](const String& columns) { return columns.retainCharacters("#").length(); };
+            const auto name = nameInHeader();
+            expect(textWidth(name) > 10 && textWidth(name) < 90, "the clip's name is in the panel's header");
+            psg->setName("A name much longer than the first");
+            expect(reopen());
+            if (panel == nullptr)
+                return;
+            expect(textWidth(nameInHeader()) > 2 * textWidth(name), "it is the open clip's name: a longer one takes more of the header");
+            psg->setName("Lead 1");
+            expect(reopen());
+            if (panel == nullptr)
+                return;
+            expect(nameInHeader() == name, "and the first name is drawn as it was");
+            undo.clearUndoHistory();  // of the two names
+
+            view.clipEditorClip = audio->itemID;
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr, "open on a clip, the id of one it has nothing for closes it");
 
             closeEditor();
             expect(findChild<ClipEditorPanel>(studio) == nullptr && findChild<ClipEditorDivider>(studio) == nullptr);
@@ -782,6 +813,17 @@ private:
             expectEquals(view.clipEditorHeight.get(), most, "no taller than the tracks' ruler, scroll bar and one row allow");
             expectEquals(panel->getHeight(), most);
             expectEquals(divider->getY(), EditStackLayout::minTracksHeight);
+            // minTracksHeight is three heights kept elsewhere: the ruler's, a row's least and the scroll bar's
+            auto* tracksView = findChild<Viewport>(studio);
+            auto* ruler = findChild<RulerComponent>(studio);
+            auto* timeScrollBar = findChild<ScrollBar>(studio);
+            expectEquals(tracksView->getHeight(), TrackViewState(track->state).getConstrainer().getMinimumHeight(),
+                         "the tracks keep one row at its least height");
+            expect(ruler->getY() == 0 && ruler->getHeight() > 0 && ruler->getBottom() == tracksView->getY(),
+                   "under their ruler");
+            expect(timeScrollBar->getY() == tracksView->getBottom() && timeScrollBar->getHeight() > 0
+                       && timeScrollBar->getBottom() == divider->getY(),
+                   "and over their time scroll bar");
             dragDividerTo(790);
             expectEquals(view.clipEditorHeight.get(), EditStackLayout::minEditorHeight, "and no shorter than its minimum");
             expectEquals(panel->getHeight(), EditStackLayout::minEditorHeight);
@@ -827,6 +869,26 @@ private:
                 expect(curves != nullptr && curves->hasClip(), "showing the clip, another object now");
             }
             psg = track->getClips().getFirst();
+            undo.clearUndoHistory();
+
+            beginTest("Deleting the open clip's track takes the clip editor away, and undo brings both back");
+            psg = nullptr;
+            undo.beginNewTransaction();
+            edit->deleteTrack(track);
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr && findChild<ClipEditorDivider>(studio) == nullptr);
+            expect(isOpen(psgID));
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            track = te::getAudioTracks(*edit)[0];  // made again from its state
+            psg = track->getClips().getFirst();
+            expect(psg != nullptr && psg->itemID == psgID);
+            panel = findChild<ClipEditorPanel>(studio);
+            expect(panel != nullptr && panel->isVisible());
+            if (panel != nullptr) {
+                curves = findDescendant<PsgParamEditorComponent>(*panel);
+                expect(curves != nullptr && curves->hasClip(), "showing the track's clip");
+            }
             undo.clearUndoHistory();
         }
 
@@ -885,6 +947,15 @@ private:
             expect(showsAfter(track, [&] { selectionManager.selectOnly(psg.get()); }), "a selected clip's track");
             expect(showsAfter(audioTrack, [&] { selectionManager.selectOnly(audio.get()); }), "another clip's");
             expect(showsAfter(track, [&] { selectionManager.selectOnly(track); }), "a selected track");
+            // A track and a clip are never selected together: the engine's selection holds one kind of thing,
+            // so a clip added to a selected track's selection, as by Shift and a click on its curve, is alone in it
+            expect(showsAfter(track, [&] {
+                selectionManager.selectOnly(audioTrack);
+                selectionManager.select(psg.get(), true);
+            }), "a clip added to another track's selection");
+            expect(selectionManager.getNumObjectsSelected() == 1 && selectionManager.isSelected(psg.get()));
+            selectionManager.selectOnly(track);
+            selectionManager.dispatchPendingMessages();
             expect(showsAfter(track, [&] { selectionManager.deselectAll(); }), "nothing selected: as before");
             te::Plugin::Ptr plugin = audioTrack->pluginList[0];
             expect(plugin != nullptr);

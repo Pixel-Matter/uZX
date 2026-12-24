@@ -49,15 +49,20 @@ void PlayheadComponent::mouseDown(const MouseEvent& e) {
     editViewState.zoom.beginDrag();  // the view does not follow the playhead being dragged
     // The second press of a double-click that is for what lies under the line does not grab the line: the
     // first click put the line here, and the tune plays on
-    if (onDoubleClick && e.getNumberOfClicks() > 1)
-        return;
-    // Scrubbing: play stops, and while the button is down the engine plays the clips up to the playhead once
-    // for each move. The plugins hold what that leaves them, a chip its frame's registers, until the release
+    pressedToOpen = onDoubleClick && e.getNumberOfClicks() > 1;
+    if (! pressedToOpen)
+        beginScrub();
+}
+
+// Scrubbing: play stops, and while the button is down the engine plays the clips up to the playhead once
+// for each move. The plugins hold what that leaves them, a chip its frame's registers, until the release
+void PlayheadComponent::beginScrub() {
     edit.getTransport().stop(false, false);
     edit.getTransport().setUserDragging(true);
 }
 
 void PlayheadComponent::mouseUp(const MouseEvent&) {
+    pressedToOpen = false;
     edit.getTransport().setUserDragging(false);
     editViewState.zoom.endDrag();
 }
@@ -94,6 +99,13 @@ void PlayheadComponent::mouseMagnify(const MouseEvent& e, float scale) {
 }
 
 void PlayheadComponent::mouseDrag(const MouseEvent& e) {
+    if (pressedToOpen) {
+        // The hand's tremble in a double-click moves nothing. A drag is for the line after all, and grabs it
+        if (! e.mouseWasDraggedSinceMouseDown())
+            return;
+        pressedToOpen = false;
+        beginScrub();
+    }
     // Past either edge, scroll by the overshoot, again and again while the mouse is held there
     auto r = getLocalBounds();
     auto x = jlimit(r.getX(), r.getRight() - 1, e.x);

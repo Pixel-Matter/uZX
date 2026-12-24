@@ -69,7 +69,7 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
     addAndMakeVisible(timeScrollBar);
     ruler.setVisible(! editViewState.vizMode);
     timeScrollBar.setVisible(! editViewState.vizMode);
-    if (options.showDetailsPanel)
+    if (options.showEditingPanels)
         addAndMakeVisible(detailsPanel);
     if (! editViewState.showClipHeaders && editViewState.showsNotes()) {
         legend = std::make_unique<PsgLegendComponent>();
@@ -177,7 +177,7 @@ void EditComponent::resized() {
     const auto scrollbarWidth = getLookAndFeel().getDefaultScrollbarWidth();
     auto r = getLocalBounds();
 
-    if (options.showDetailsPanel) {
+    if (options.showEditingPanels) {
         detailsPanel.setBounds(r.removeFromBottom(300));
         detailsPanel.resized();  // for internal components
     }

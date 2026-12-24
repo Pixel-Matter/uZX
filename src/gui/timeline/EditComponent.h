@@ -15,7 +15,7 @@ class PsgLegendComponent;
 class PsgSetInfoComponent;
 
 struct EditComponentOptions {
-    bool showDetailsPanel = true;
+    bool showEditingPanels = true;
     bool autoFitTrackHeights = false;
     bool transparentClips = false;
     bool disableClipSelection = false;

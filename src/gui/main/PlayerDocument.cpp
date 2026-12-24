@@ -84,7 +84,7 @@ PlayerDocumentComponent::PlayerDocumentComponent(te::Edit& edit, EditViewState& 
     : editViewState_ {evs}
     , transportBar_ {evs, {.showRecord = false, .showAutomation = false, .showProjectTuning = false,
                            .readoutsNeedClips = true}}
-    , editComponent_ {edit, evs, {.showDetailsPanel = false, .autoFitTrackHeights = true, .transparentClips = true, .disableClipSelection = true}}
+    , editComponent_ {edit, evs, {.showEditingPanels = false, .autoFitTrackHeights = true, .transparentClips = true, .disableClipSelection = true}}
 {
     if (! evs.vizMode)
         addAndMakeVisible(transportBar_);

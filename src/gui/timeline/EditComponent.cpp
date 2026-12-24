@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "EditComponent.h"
+#include "EditStackLayout.h"
 #include "TrackComponents.h"
 #include "PlayheadComponent.h"
 #include "PsgClipComponent.h"
@@ -177,8 +178,9 @@ void EditComponent::resized() {
     const auto scrollbarWidth = getLookAndFeel().getDefaultScrollbarWidth();
     auto r = getLocalBounds();
 
+    const auto stack = computeEditStack(getHeight(), options.showEditingPanels, false, 0);
     if (options.showEditingPanels) {
-        detailsPanel.setBounds(r.removeFromBottom(300));
+        detailsPanel.setBounds(r.removeFromBottom(stack.devices));
         detailsPanel.resized();  // for internal components
     }
     auto scrollBarArea = r.removeFromBottom(editViewState.vizMode ? 0 : scrollbarWidth);

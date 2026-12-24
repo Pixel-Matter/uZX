@@ -143,10 +143,13 @@ bool EditComponent::updateClipEditor() {
     const bool wasOpen = clipEditor != nullptr;
     if (clip == nullptr || ! ClipEditorPanel::canEdit(*clip)) {
         clipEditor.reset();
+        clipEditorDivider.reset();
     } else {
         if (clipEditor == nullptr) {
             clipEditor = std::make_unique<ClipEditorPanel>(editViewState, grid);
             addAndMakeVisible(*clipEditor);
+            clipEditorDivider = std::make_unique<ClipEditorDivider>(editViewState);
+            addAndMakeVisible(*clipEditorDivider);
         }
         clipEditor->setClip(*clip);  // again for the same id: undoing a deletion makes another object of the clip
     }
@@ -170,7 +173,8 @@ void EditComponent::openClipOf(Component* c) {
 
 void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Identifier& i) {
     if (v.hasType(IDs::EDITVIEWSTATE)) {
-        if (i == IDs::headersWidth || i == IDs::vizScopesWidth || i == IDs::footersWidth) {
+        if (i == IDs::headersWidth || i == IDs::vizScopesWidth || i == IDs::footersWidth
+            || i == IDs::clipEditorHeight) {
             markAndUpdate(updateSizes);
         } else if (i == IDs::vizScopesShare) {
             tracksContainer.resized();  // the rows keep their size, and share it anew
@@ -250,7 +254,8 @@ void EditComponent::resized() {
         clipEditor->setVisible(stack.editor > 0);  // a window too short has no room for it
         clipEditor->setBounds(r.removeFromBottom(stack.editor));
         clipEditor->setLeftColumnWidth(timelineLeft);
-        r.removeFromBottom(stack.divider);
+        clipEditorDivider->setVisible(stack.editor > 0);
+        clipEditorDivider->setBounds(r.removeFromBottom(stack.divider));
     }
     auto scrollBarArea = r.removeFromBottom(editViewState.vizMode ? 0 : scrollbarWidth);
     const int tracksHeight = r.getHeight() - rulerHeight;

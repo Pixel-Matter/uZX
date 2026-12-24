@@ -279,6 +279,7 @@ public:
         tracktion::SelectionManager selectionManager(engine);
         EditViewState view(*edit, selectionManager);
         auto& undo = edit->getUndoManager();
+        TestHelpers::flushMessageQueue();  // what inserting the clip queued, which can be undone
         undo.clearUndoHistory();
         const auto openClip = [](const EditViewState& v) {
             return tracktion::findClipForID(v.edit, v.clipEditorClip.get());
@@ -289,11 +290,15 @@ public:
         expect(openClip(view) == nullptr);
         expect(view.clipEditorHeight.get() > 0);
 
-        beginTest("The open clip and the editor's height are not edits to undo");
+        beginTest("The open clip and the editor's height are not edits to undo, nor changes to save by themselves");
+        TestHelpers::flushMessageQueue();  // the edit hears of its undo history, and is changed by it
+        edit->resetChangedStatus();
         view.clipEditorClip = clipID;
         view.clipEditorHeight = 321;
         expect(openClip(view) == clip.get());
         expect(! undo.canUndo());
+        TestHelpers::flushMessageQueue();
+        expect(! edit->hasChangedSinceSaved(), "like the zoom: a project's file is not written for them alone");
 
         beginTest("Both are saved with the edit, and the id finds its clip in the edit opened from the file");
         {

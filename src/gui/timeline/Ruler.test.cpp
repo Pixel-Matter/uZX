@@ -9,6 +9,31 @@ namespace MoTool::Tests {
 
 using namespace tracktion::literals;
 
+namespace {
+
+/** An event at (x, y) of a press at (downX, y), with the left button unless `mods` says otherwise. */
+MouseEvent mouseAt(Component& c, float x, float y, float downX, int clicks = 1,
+                   ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+    const auto now = Time::getCurrentTime();
+    return {Desktop::getInstance().getMainMouseSource(),
+            {x, y},
+            mods,
+            MouseInputSource::defaultPressure,
+            MouseInputSource::defaultOrientation,
+            MouseInputSource::defaultRotation,
+            MouseInputSource::defaultTiltX,
+            MouseInputSource::defaultTiltY,
+            &c,
+            &c,
+            now,
+            {downX, y},
+            now,
+            clicks,
+            ! juce::approximatelyEqual(x, downX)};
+}
+
+}  // namespace
+
 class RulerLoopDragTests : public juce::UnitTest
 {
 public:
@@ -159,29 +184,145 @@ public:
         transport.looping = true;
         expect(clearLoop().isEnabled, "the whole project, looped");
     }
-
-private:
-    /** A left-button event at (x, y) of a press at (downX, y). */
-    static MouseEvent mouseAt(Component& c, float x, float y, float downX, int clicks = 1) {
-        const auto now = Time::getCurrentTime();
-        return {Desktop::getInstance().getMainMouseSource(),
-                {x, y},
-                ModifierKeys(ModifierKeys::leftButtonModifier),
-                MouseInputSource::defaultPressure,
-                MouseInputSource::defaultOrientation,
-                MouseInputSource::defaultRotation,
-                MouseInputSource::defaultTiltX,
-                MouseInputSource::defaultTiltY,
-                &c,
-                &c,
-                now,
-                {downX, y},
-                now,
-                clicks,
-                ! juce::approximatelyEqual(x, downX)};
-    }
 };
 
 static RulerLoopStripTests rulerLoopStripTests;
+
+//==============================================================================
+/** The ruler of a second time view of the edit, as the clip editor's: on the grid of a zoom of its own, 800
+    pixels over the four seconds from 2 s, while the arrangement shows the ten seconds from 10 s. */
+class RulerSecondViewTests : public juce::UnitTest
+{
+public:
+    RulerSecondViewTests() : UnitTest("RulerSecondView", "MoTool") {}
+
+    void runTest() override {
+        auto& engine = *te::Engine::getEngines()[0];
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        edit->tempoSequence.getTempo(0)->setBpm(120.0);  // a beat each half second, 100 pixels
+        Helpers::setProjectFps(*edit, 50.0);
+        te::getAudioTracks(*edit)[0]->insertMIDIClip({0_tp, 30_tp}, nullptr);
+
+        te::SelectionManager selection(engine);
+        EditViewState view(*edit, selection);
+        view.zoom.setViewWidthPx(1000);
+        ZoomViewState second {*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
+        second.setViewWidthPx(800);
+        TimelineGrid grid(view, second);
+        RulerComponent ruler(*edit, view, grid);
+        ruler.setBounds(0, 0, 800, 24);
+
+        auto& transport = edit->getTransport();
+        const auto setUp = [&] {
+            view.zoom.setRange({10_tp, 20_tp});
+            second.setRange({2_tp, 6_tp});
+        };
+        setUp();
+        const auto arrangementStart = view.zoom.getStart();
+        const auto arrangementScale = view.zoom.getTimePerPixel();
+        const auto arrangementStays = [&] {
+            return view.zoom.getStart() == arrangementStart && view.zoom.getTimePerPixel() == arrangementScale;
+        };
+        const auto loopIs = [&](double start, double end) {
+            const auto loop = transport.getLoopRange();
+            return std::abs(loop.getStart().inSeconds() - start) < 1.0e-6
+                   && std::abs(loop.getEnd().inSeconds() - end) < 1.0e-6;
+        };
+        const auto wheel = [](float deltaY) {
+            MouseWheelDetails w {};
+            w.deltaY = deltaY;
+            return w;
+        };
+        const float strip = 18.0f, upperHalf = 6.0f;
+        const ModifierKeys none, cmd {ModifierKeys::commandModifier}, right {ModifierKeys::rightButtonModifier};
+
+        beginTest("Wheel, pinch and a drag over it scroll and zoom its own view, and leave the arrangement's");
+        ruler.mouseWheelMove(mouseAt(ruler, 400, upperHalf, 400, 1, none), wheel(-0.5f));
+        expectGreaterThan(second.getStart().inSeconds(), 2.0, "the wheel scrolls");
+        expect(arrangementStays());
+
+        setUp();
+        ruler.mouseWheelMove(mouseAt(ruler, 400, upperHalf, 400, 1, cmd), wheel(0.1f));
+        expectLessThan(second.getTimePerPixel().inSeconds(), 0.005, "with Cmd it zooms in");
+        expectWithinAbsoluteError(second.xToTime(400).inSeconds(), 4.0, 1.0e-6, "around the pointer");
+        expect(arrangementStays());
+
+        setUp();
+        ruler.mouseMagnify(mouseAt(ruler, 400, upperHalf, 400, 1, none), 2.0f);
+        expectWithinAbsoluteError(second.getTimePerPixel().inSeconds(), 0.0025, 1.0e-9, "a pinch zooms");
+        expectWithinAbsoluteError(second.xToTime(400).inSeconds(), 4.0, 1.0e-6, "around the pointer");
+        expect(arrangementStays());
+
+        setUp();
+        ruler.mouseDown(mouseAt(ruler, 400, upperHalf, 400));
+        ruler.mouseDrag(mouseAt(ruler, 300, upperHalf, 400));
+        ruler.mouseUp(mouseAt(ruler, 300, upperHalf, 400));
+        expectWithinAbsoluteError(second.getStart().inSeconds(), 2.5, 1.0e-6, "a drag left by 100 pixels scrolls half a second on");
+        expect(arrangementStays());
+
+        beginTest("Its loop strip shows and takes the loop range where its own zoom has it");
+        setUp();
+        transport.setLoopRange({3_tp, 4_tp});  // pixels 200 to 400 here; out of the arrangement's view
+        transport.looping = false;
+        {
+            // Three pixels after a beat's tick, so on no tick, and clear of the triangles at the range's ends
+            const auto image = ruler.createComponentSnapshot(ruler.getLocalBounds(), false, 1.0f);
+            expect(image.getPixelAt(303, (int) strip) == Colors::Timeline::loopOff, "the range, between 200 and 400");
+            expect(image.getPixelAt(103, (int) strip) == Colors::Theme::background, "nothing before it");
+            expect(image.getPixelAt(603, (int) strip) == Colors::Theme::background, "nothing after it");
+        }
+        ruler.mouseDown(mouseAt(ruler, 300, strip, 300));
+        ruler.mouseDrag(mouseAt(ruler, 400, strip, 300));
+        ruler.mouseUp(mouseAt(ruler, 400, strip, 300));
+        expect(loopIs(3.5, 4.5) && !transport.looping, "a drag inside the range moves it, by the beat the pointer went");
+
+        ruler.mouseDoubleClick(mouseAt(ruler, 700, strip, 700, 2));  // beside the range
+        expect(loopIs(2.0, 6.0) && transport.looping, "a double-click loops what this view shows");
+        expect(arrangementStays());
+
+        beginTest("It is drawn again when its own view moves");
+        {
+            // In a parent, and buffered: what it painted last is shown until it asks to be repainted
+            Component parent;
+            parent.setBounds(ruler.getBounds());
+            parent.addAndMakeVisible(ruler);
+            ruler.setBufferedToImage(true);
+            transport.looping = false;
+            transport.setLoopRange({3_tp, 4_tp});
+            const auto pixelInStrip = [&] {
+                return parent.createComponentSnapshot(parent.getLocalBounds(), false, 1.0f).getPixelAt(303, (int) strip);
+            };
+            expect(pixelInStrip() == Colors::Timeline::loopOff, "the range, between 200 and 400");
+            second.setStart(5_tp);
+            expect(pixelInStrip() == Colors::Theme::background, "scrolled away, the range is still drawn there");
+            second.setStart(2_tp);
+            expect(pixelInStrip() == Colors::Timeline::loopOff);
+            ruler.setBufferedToImage(false);
+            parent.removeChildComponent(&ruler);
+        }
+
+        beginTest("A click on it moves the one playhead, to the time its own zoom has there");
+        view.setSnapPlayheadToGrid(false);
+        ruler.mouseDown(mouseAt(ruler, 200, upperHalf, 200));
+        ruler.mouseUp(mouseAt(ruler, 200, upperHalf, 200));
+        expectWithinAbsoluteError(transport.getPosition().inSeconds(), 3.0, 1.0e-9);
+        expect(second.getStart() == 2_tp, "the view clicked in stays");
+
+        beginTest("With its menu off it builds none, and a right-click shows nothing");
+        expect(ruler.isMenuEnabled(), "a ruler has its menu unless told otherwise");
+        expectGreaterThan(ruler.createMenu().getNumItems(), 0);
+        ruler.setMenuEnabled(false);
+        expect(!ruler.isMenuEnabled());
+        expectEquals(ruler.createMenu().getNumItems(), 0);
+        ruler.mouseDown(mouseAt(ruler, 500, upperHalf, 500, 1, right));
+        expect(!PopupMenu::dismissAllActiveMenus(), "no menu came up");
+        ruler.mouseUp(mouseAt(ruler, 500, upperHalf, 500, 1, right));
+        expectWithinAbsoluteError(transport.getPosition().inSeconds(), 3.0, 1.0e-9, "and a right-click doesn't seek");
+        ruler.setMenuEnabled(true);
+        expectGreaterThan(ruler.createMenu().getNumItems(), 0);
+    }
+};
+
+static RulerSecondViewTests rulerSecondViewTests;
 
 }  // namespace MoTool::Tests

@@ -11,14 +11,15 @@ RulerComponent::RulerComponent(te::Edit& ed, EditViewState& evs, TimelineGrid& g
     : edit {ed}
     , editViewState {evs}
     , grid {g}
+    , zoom {g.getZoom()}
 {
-    editViewState.zoom.addListener(this);
+    zoom.addListener(this);
     grid.addListener(this);
     edit.getTransport().state.addListener(this);
 }
 
 RulerComponent::~RulerComponent() {
-    editViewState.zoom.removeListener(this);
+    zoom.removeListener(this);
     grid.removeListener(this);
     edit.getTransport().state.removeListener(this);
 }
@@ -45,7 +46,6 @@ void RulerComponent::paint(Graphics& g) {
     auto& transport = edit.getTransport();
     const auto loop = transport.getLoopRange();
     if (!loop.isEmpty()) {
-        const auto& zoom = editViewState.zoom;
         const auto x1 = (float) roundToInt(zoom.timeToX(loop.getStart()));
         const auto x2 = (float) roundToInt(zoom.timeToX(loop.getEnd())) + 1.0f;
         g.setColour(transport.looping ? Colors::Timeline::loopOn : Colors::Timeline::loopOff);
@@ -92,6 +92,8 @@ void RulerComponent::paint(Graphics& g) {
 
 PopupMenu RulerComponent::createMenu() {
     PopupMenu m;
+    if (!menuEnabled)
+        return m;
     if (auto* manager = edit.engine.getUIBehaviour().getApplicationCommandManager())
         m.addSubMenu("Zoom", Commands::MainAppCommands::createZoomMenu(manager, !editViewState.disableClipSelection));
     m.addSeparator();
@@ -126,7 +128,8 @@ void RulerComponent::clearLoop() {
 
 void RulerComponent::mouseDown(const MouseEvent& e) {
     if (e.mods.isPopupMenu()) {
-        createMenu().showMenuAsync({});
+        if (auto menu = createMenu(); menu.getNumItems() > 0)
+            menu.showMenuAsync({});
     } else {
         isDragging = false;
         loopDrag = isInLoopStrip(e) ? loopDragAt(e.x) : LoopDrag::none;
@@ -142,14 +145,14 @@ void RulerComponent::mouseDrag(const MouseEvent& e) {
     if (!isDragging && e.getDistanceFromDragStart() >= dragThreshold) {
         isDragging = true;
         if (loopDrag == LoopDrag::none)
-            editViewState.zoom.beginDrag();
+            zoom.beginDrag();
     }
 
     if (!isDragging)
         return;
 
     if (loopDrag == LoopDrag::none) {
-        editViewState.zoom.dragBy(e.getMouseDownX(), e.getDistanceFromDragStartX(), e.getDistanceFromDragStartY());
+        zoom.dragBy(e.getMouseDownX(), e.getDistanceFromDragStartX(), e.getDistanceFromDragStartY());
         return;
     }
 
@@ -166,7 +169,7 @@ void RulerComponent::mouseDrag(const MouseEvent& e) {
 void RulerComponent::mouseUp(const MouseEvent& e) {
     if (isDragging) {
         if (loopDrag == LoopDrag::none)  // whatever modifiers are held now, or following stays off
-            editViewState.zoom.endDrag();
+            zoom.endDrag();
     } else if (!e.mods.isPopupMenu()) {
         edit.getTransport().setPosition(grid.playheadTimeAtX(e.x, e.mods));
     }
@@ -199,7 +202,6 @@ RulerComponent::LoopDrag RulerComponent::loopDragAt(int x) const {
     if (loop.isEmpty())
         return LoopDrag::create;
 
-    const auto& zoom = editViewState.zoom;
     return loopDragAt((float) x, zoom.timeToX(loop.getStart()), zoom.timeToX(loop.getEnd()), (float) getWidth(),
                       PlayWholeEdit::isWholeEdit(loop, PlayWholeEdit::getEnd(edit)));
 }
@@ -215,7 +217,6 @@ RulerComponent::LoopDrag RulerComponent::loopDragAt(float x, float x1, float x2,
 }
 
 te::TimeRange RulerComponent::loopOfView() const {
-    const auto& zoom = editViewState.zoom;
     const auto view = zoom.getRange();
     // Half a pixel of slack, as in loopDragAt: a line on the view's border is in view, whatever the rounding
     const auto slack = zoom.getTimePerPixel() * 0.5;
@@ -250,13 +251,13 @@ te::TimeRange RulerComponent::draggedLoop(LoopDrag drag, te::TimeRange original,
 
 void RulerComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
     if (e.mods.isCommandDown())
-        editViewState.zoom.zoomAroundX(wheel.deltaY, e.x);
+        zoom.zoomAroundX(wheel.deltaY, e.x);
     else
-        editViewState.zoom.scrollByWheel(wheel);
+        zoom.scrollByWheel(wheel);
 }
 
 void RulerComponent::mouseMagnify(const MouseEvent& e, float scale) {
-    editViewState.zoom.magnifyAroundX(scale, e.x);
+    zoom.magnifyAroundX(scale, e.x);
 }
 
 void RulerComponent::gridChanged() {

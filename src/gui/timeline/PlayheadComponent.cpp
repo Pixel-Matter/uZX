@@ -13,14 +13,15 @@ PlayheadComponent::PlayheadComponent(te::Edit& e, EditViewState& evs, TimelineGr
     : edit (e)
     , editViewState (evs)
     , grid (g)
+    , zoom (g.getZoom())
 {
     // edit.getTransport().state.addListener(this);
-    editViewState.zoom.addListener(this);
+    zoom.addListener(this);
 }
 
 PlayheadComponent::~PlayheadComponent() {
     // edit.getTransport().state.removeListener(this);
-    editViewState.zoom.removeListener(this);
+    zoom.removeListener(this);
 }
 
 void PlayheadComponent::paint(Graphics& g) {
@@ -46,7 +47,7 @@ void PlayheadComponent::mouseEnter(const MouseEvent&) {
 }
 
 void PlayheadComponent::mouseDown(const MouseEvent& e) {
-    editViewState.zoom.beginDrag();  // the view does not follow the playhead being dragged
+    zoom.beginDrag();  // the view does not follow the playhead being dragged
     // The second press of a double-click that is for what lies under the line does not grab the line: the
     // first click put the line here, and the tune plays on
     pressedToOpen = onDoubleClick && e.getNumberOfClicks() > 1;
@@ -64,7 +65,7 @@ void PlayheadComponent::beginScrub() {
 void PlayheadComponent::mouseUp(const MouseEvent&) {
     pressedToOpen = false;
     edit.getTransport().setUserDragging(false);
-    editViewState.zoom.endDrag();
+    zoom.endDrag();
 }
 
 void PlayheadComponent::mouseDoubleClick(const MouseEvent& e) {
@@ -111,7 +112,7 @@ void PlayheadComponent::mouseDrag(const MouseEvent& e) {
     auto x = jlimit(r.getX(), r.getRight() - 1, e.x);
     beginDragAutoRepeat(x != e.x ? 40 : 0);
     if (x != e.x)
-        editViewState.zoom.scrollBy(e.x - x);
+        zoom.scrollBy(e.x - x);
     edit.getTransport().setPosition(grid.playheadTimeAtX(x, e.mods));
     // DBG("PlayheadComponent::mouseDrag, transportPos after setPosition: " << edit.getTransport().getPosition().inSeconds());
     // fix for Playhead painting while dragging
@@ -128,7 +129,7 @@ void PlayheadComponent::viewRangeChanged() {
 }
 
 void PlayheadComponent::checkRepaint() {
-    int newX = roundToInt(editViewState.zoom.timeToX(editViewState.zoom.getPlayheadPosition()));
+    int newX = roundToInt(zoom.timeToX(zoom.getPlayheadPosition()));
     // DBG("PlayheadComponent::checkRepaint, pos: " << edit.getTransport().getPosition().inSeconds()
         // << " newX: " << newX << " oldX: " << xPosition);
     if (newX == xPosition)

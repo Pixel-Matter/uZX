@@ -527,7 +527,7 @@ jobs:
           -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DPROJECT_CHANNEL=${{ env.RELEASE_CHANNEL }}
-          -DUZX_USER_GUIDE=user-guide.zip
+          "-DUZX_USER_GUIDE=user-guide.zip"
           -DCMAKE_C_COMPILER_LAUNCHER="${{ env.SCCACHE_PATH }}"
           -DCMAKE_CXX_COMPILER_LAUNCHER="${{ env.SCCACHE_PATH }}"
 

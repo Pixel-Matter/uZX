@@ -45,8 +45,12 @@ void PlayheadComponent::mouseEnter(const MouseEvent&) {
     setMouseCursor(MouseCursor::LeftRightResizeCursor);
 }
 
-void PlayheadComponent::mouseDown(const MouseEvent&) {
+void PlayheadComponent::mouseDown(const MouseEvent& e) {
     editViewState.zoom.beginDrag();  // the view does not follow the playhead being dragged
+    // The second press of a double-click that is for what lies under the line does not grab the line: the
+    // first click put the line here, and the tune plays on
+    if (onDoubleClick && e.getNumberOfClicks() > 1)
+        return;
     // Scrubbing: play stops, and while the button is down the engine plays the clips up to the playhead once
     // for each move. The plugins hold what that leaves them, a chip its frame's registers, until the release
     edit.getTransport().stop(false, false);

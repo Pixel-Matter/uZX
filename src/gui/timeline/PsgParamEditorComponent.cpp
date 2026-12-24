@@ -182,11 +182,9 @@ PsgParamEditorComponent::PsgParamEditorComponent(EditViewState& evs, TimelineGri
 {
     evs.zoom.addListener(this);
     grid.addListener(this);
-    evs.selectionManager.addChangeListener(this);
 }
 
 PsgParamEditorComponent::~PsgParamEditorComponent() {
-    editViewState.selectionManager.removeChangeListener(this);
     editViewState.zoom.removeListener(this);
     grid.removeListener(this);
 }
@@ -246,9 +244,8 @@ void PsgParamEditorComponent::paint(Graphics& g) {
 
     paintGrid(g);
 
-    const bool highlighted = isMouseOverOrDragging() || editViewState.selectionManager.isSelected(clip);
-
-    if (highlighted) {
+    // The clip is the open one, lit whatever is selected: its parameter's name, a full line and its points
+    {
         const String text(std::string(currentParam.getLabel()));
         g.setFont(Fonts::ui(Fonts::caption));
         const auto tw = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), text);
@@ -287,7 +284,7 @@ void PsgParamEditorComponent::paint(Graphics& g) {
         }
 
         g.setColour(Colors::Theme::light);
-        g.strokePath(curvePath, PathStrokeType(highlighted ? 1.0f : 0.5f));
+        g.strokePath(curvePath, PathStrokeType(1.0f));
     }
 
     // Where the envelope restarts, on the envelope's rows: a tick down the row at any zoom, since a
@@ -307,7 +304,7 @@ void PsgParamEditorComponent::paint(Graphics& g) {
     }
 
     // Points only when frames are far enough apart: under 1/200 s per pixel
-    if (!highlighted || view.getLength().inSeconds() / getWidth() > 1 / 50.0f / 4.0f)
+    if (view.getLength().inSeconds() / getWidth() > 1 / 50.0f / 4.0f)
         return;
 
     RectangleList<float> rects, fills;

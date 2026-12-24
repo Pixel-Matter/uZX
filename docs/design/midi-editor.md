@@ -108,7 +108,7 @@ The Player, Viz mode and video rendering have neither the clip editor nor this T
 
 **Opening and closing.**
 
-- A double-click on a clip's body or header opens the clip.
+- A double-click on a clip's body or header opens the clip and selects it.
 - Single clicks stay as they are: one in the body moves the playhead, one on the header selects the clip.
 - The close button beside the clip's name hides the panel.
 - Deleting the opened clip hides the panel, and undoing the deletion shows it again.
@@ -142,7 +142,7 @@ The Player, Viz mode and video rendering have neither the clip editor nor this T
 - A double-click that opens a clip fits the clip in the editor's width. Opening a neighbour from inside the editor keeps the zoom.
 - The wheel and a pinch over the editor act on the editor, as they act on the timeline over the tracks.
 
-**Track Devices** follows the work. It shows the selected track, else the selected clip's track, else the track of the selected notes. With none of these it keeps the track it showed last.
+**Track Devices** follows the work. It shows the selected track, else the selected clip's track, else the track of the selected notes. A clip is selected when it is opened, so the devices are those of the editor's track. With none of these it keeps the track it showed last.
 
 ## The editor
 
@@ -226,7 +226,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 - `EditComponent` builds the editor and the devices panel only where `EditComponentOptions` asks for them. The Player, Viz mode and video then construct neither.
 - The panel, its zoom and its frame clock exist only while a clip is open.
 - One `EditComponent::mouseDoubleClick` opens clips. It hears every double-click under the tracks through the mouse listener it already has there.
-- The playhead's line lies over the tracks and takes the clicks on it. The first click in a clip's body moves the line under the pointer, so the second click is often the line's: `PlayheadComponent::onDoubleClick` hands it to `EditComponent`, which opens the clip under it.
+- The playhead's line lies over the tracks and takes the clicks on it. The first click in a clip's body moves the line under the pointer, so the second click is often the line's: `PlayheadComponent::onDoubleClick` hands it to `EditComponent`, which opens the clip under it. That second press does not stop the tune, as every other press on the line does.
 
 **The second time view** is a second `ZoomViewState`, not a second `EditViewState`.
 
@@ -267,10 +267,10 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | Need | Today |
 | --- | --- |
 | A place for the editor | With `EditComponentOptions::showEditingPanels`, `EditComponent` owns a `TrackDevicesPanel` in its bottom 300 px and, while `clipEditorClip` finds a clip the panel can edit, a `ClipEditorPanel` (`src/gui/timeline/ClipEditorPanel.*`) above it. The tracks get the rest. The panel is a header, with a close button and the clip's name, over its content. The Player passes false, and neither panel is constructed |
-| Choosing what the panel shows | A double-click on a clip's body or header writes the clip's id to `clipEditorClip`, if `ClipEditorPanel::canEdit` the clip: a PSG clip only. `EditComponent::mouseDoubleClick` hears it through its mouse listener on the tracks, and through `PlayheadComponent::onDoubleClick` when the playhead's line took the second click. The close button clears the id. `EditComponent::updateClipEditor` finds the clip again when the id changes and when a clip or a track is added or removed, so a deleted clip closes the panel and its undo opens it. A deleted clip's id stays until the project is opened again: `prepareOpenedEdit` then calls `EditViewState::forgetMissingOpenClip`, because the engine gives the ids after the last one in the file to what is made next |
-| The devices' track | `EditComponent::showDevicesOfSelection`: the selected track, else the selected clip's track, else the track shown last |
+| Choosing what the panel shows | `EditComponent::openClipOf` writes the id of the clip under a double-click to `clipEditorClip` and selects the clip, if `ClipEditorPanel::canEdit` it: a PSG clip only. Two callers reach it: `EditComponent::mouseDoubleClick`, which hears the double-clicks under the tracks through its mouse listener there, and the `PlayheadComponent::onDoubleClick` that `EditComponent` sets, for a second click the playhead's line took. The close button clears the id. `EditComponent::updateClipEditor` finds the clip again when the id changes and when a clip or a track is added or removed, so a deleted clip closes the panel and its undo opens it. A deleted clip's id stays until the project is opened again: `prepareOpenedEdit` then calls `EditViewState::forgetMissingOpenClip`, because the engine gives the ids after the last one in the file to what is made next |
+| The devices' track | `EditComponent::showDevicesOfSelection`: the selected track, else the selected clip's track, else the track shown last. `openClipOf` selects the clip it opens, so the devices are its track's |
 | The height of each zone | `computeEditStack()` in `src/gui/timeline/EditStackLayout.h` shares a height between the tracks, the clip editor under its divider, and Track Devices. `EditComponent::resized` lays the zones out from it, with `clipEditorHeight` as the editor's wanted height. `ClipEditorDivider` lies in the divider's 8 px, and its drag writes the height that `computeEditStack()` allows |
-| A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the clip it is given as a stepped line, on the timeline's zoom and grid. `ClipEditorPanel` gives it the open clip, and `EditComponent` gives the panel the timeline's left edge as the width of its list. Display only: a click selects the clip. The list starts on `EditViewState::clipEditorPsgParameter`, the row chosen last, which is not saved and outlives the panel |
+| A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the clip it is given as a stepped line, on the timeline's zoom and grid, the same whatever is selected. `ClipEditorPanel` gives it the open clip, and `EditComponent` gives the panel the timeline's left edge as the width of its list. Display only: a click selects the clip. The list starts on `EditViewState::clipEditorPsgParameter`, the row chosen last, which is not saved and outlives the panel |
 | A divider that saves its place | `VizScopesGap` in `TrackComponents.*`: its drag writes a clamped `CachedValue` of `EditViewState`, and `EditComponent` lays out again. `ClipEditorDivider` in `ClipEditorPanel.*` does the same with `clipEditorHeight` |
 | View state saved and kept out of undo | `EditViewState` and `ZoomViewState` in `src/controllers/EditState.h`: properties on the `EDITVIEWSTATE` and `ZOOMVIEWSTATE` children of the edit's state, referred to without an `UndoManager`. `clipEditorClip` and `clipEditorHeight` are two of them |
 | A second time view | None. A `ZoomViewState` can stand on any tree, but `TimelineGrid`, `RulerComponent` and `PlayheadComponent` read `EditViewState::zoom`. Only `EditComponent`'s frame clock advances a zoom, and its time scroll bar is a class nested in it |

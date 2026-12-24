@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "PsgParamEditorComponent.h"
+#include "../common/LookAndFeel.h"
 #include "../../formats/psg/PsgData.h"
 
 namespace MoTool::Tests {
@@ -48,6 +49,28 @@ public:
         expect(! editor.hasClip());
         expect(! editor.hitTest(0, 20));
         editor.setClip(clip.get());
+
+        beginTest("The clip it is given is drawn lit whatever is selected: its parameter's name, and the same line");
+        {
+            const auto snapshot = [&] { return editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f); };
+            const auto same = [](const Image& a, const Image& b) {
+                for (int y = 0; y < a.getHeight(); ++y)
+                    for (int x = 0; x < a.getWidth(); ++x)
+                        if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                            return false;
+                return a.getBounds() == b.getBounds();
+            };
+            selection.deselectAll();
+            settle();
+            const auto unselected = snapshot();
+            expect(unselected.getPixelAt(9, 2) == Colors::Theme::light, "the box of the parameter's name, at the top left");
+            expect(unselected.getPixelAt(390, 2) != Colors::Theme::light);
+            selection.selectOnly(clip.get());
+            settle();
+            expect(same(unselected, snapshot()), "selected, the clip looks the same");
+            selection.selectOnly(te::getAudioTracks(*edit)[0]);
+            settle();
+        }
 
         beginTest("A click on the line selects the clip");
         editor.mouseDown({Desktop::getInstance().getMainMouseSource(), {0.0f, 20.0f}, ModifierKeys::leftButtonModifier,

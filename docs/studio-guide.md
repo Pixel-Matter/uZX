@@ -84,7 +84,7 @@ The clip editor shows one clip in detail, between the tracks and [Track Devices]
 
 A PSG clip opens as a curve of one of its parameters over time. The curve is for reading: it can't be edited.
 
-- **Parameter list**: the column at the left lists the clip's parameters, such as **A: Volume**, **A: Tone Period** and **Envelope: Shape**. Click one to show it.
+- **Parameter list**: the column at the left lists the clip's parameters, such as **A: Volume**, **A: Tone Period** and **Envelope: Shape**. Click one to show it, for this clip and the ones you open after it.
 - **Curve area**: the parameter's value across the clip, on the timeline's grid and zoom. A click on the curve selects the clip.
 - On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
 

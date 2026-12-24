@@ -3,7 +3,6 @@
 #include <JuceHeader.h>
 
 #include "TrackComponents.h"
-#include "DetailsPanelComponent.h"
 #include "Ruler.h"
 #include "PlayheadComponent.h"
 #include "LoopLinesComponent.h"
@@ -11,10 +10,13 @@
 
 namespace MoTool {
 
+class ClipEditorPanel;
 class PsgLegendComponent;
 class PsgSetInfoComponent;
+class TrackDevicesPanel;
 
 struct EditComponentOptions {
+    /** Studio's panels under the tracks: Track Devices, and the clip editor while a clip is open. */
     bool showEditingPanels = true;
     bool autoFitTrackHeights = false;
     bool transparentClips = false;
@@ -51,7 +53,17 @@ private:
     void mouseDown(const MouseEvent&) override;
     void mouseDrag(const MouseEvent&) override;
     void mouseUp(const MouseEvent&) override;
+    /** A double-click anywhere in the tracks: on a clip's body or header, it opens the clip in the clip editor. */
+    void mouseDoubleClick(const MouseEvent&) override;
     void paint(Graphics& g) override;
+
+    /** Opens the clip whose body or header `c` is, or is part of, if the clip editor can edit it. */
+    void openClipOf(Component* c);
+    /** Builds the clip editor for the open clip, or removes it when none is open. True if it came or went. */
+    bool updateClipEditor();
+    /** Track Devices follow the selection: the selected track, else the selected clip's. With neither they
+        keep the track they showed last. */
+    void showDevicesOfSelection();
 
     EditComponentOptions options;
     te::Edit& edit;
@@ -75,7 +87,9 @@ private:
     RulerComponent ruler {edit, editViewState, grid};
     TracksContainerComponent tracksContainer {edit, editViewState, grid};
     ZoomableViewport trackViewport {editViewState};
-    DetailsPanelComponent detailsPanel {editViewState, grid};
+    // Only with options.showEditingPanels; the clip editor only while a clip is open
+    std::unique_ptr<TrackDevicesPanel> devicesPanel;
+    std::unique_ptr<ClipEditorPanel> clipEditor;
 
     /** Drags hold the view like ruler drags; wheel and pinch act as on the ruler. */
     class TimeScrollBar : public ScrollBar {
@@ -98,7 +112,7 @@ private:
     std::unique_ptr<Label> emptyHint;
     void updateEmptyHint();
 
-    bool updateSizes = false, updateScrollRange = false, updateEmpty = false;
+    bool updateSizes = false, updateScrollRange = false, updateEmpty = false, updateOpenClip = false;
     bool middleDragging = false;
 
     // The display's frame clock: the playhead, the view and everything drawn from them move once per frame

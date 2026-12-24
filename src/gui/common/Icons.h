@@ -24,6 +24,7 @@ const Path& automationWrite();  // a line through its points
 const Path& power();
 const Path& menu();
 const Path& add();
+const Path& close();
 const Path& stopwatch();
 
 /** Fills `icon` in `colour`, its 24×24 grid scaled to the largest square in `area`, centred. */

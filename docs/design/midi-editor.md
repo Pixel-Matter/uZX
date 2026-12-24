@@ -1,6 +1,6 @@
 # Chiptune MIDI editor
 
-> **Status: design, not implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. Today Studio shows a MIDI clip's notes and cannot create a clip or edit a note.
+> **Status: design, partly implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. The panel is in the code and opens PSG clips: see [What the code has](#what-the-code-has). Today Studio shows a MIDI clip's notes and cannot create a clip or edit a note.
 
 How notes are written and edited in μZX Studio, where their editor sits in the window, and how a note names its instrument. It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md): the editor writes performance MIDI, the input of the chip instrument. Code it touches: `src/gui/timeline/`, `src/viewmodels/timeline/`, `src/controllers/EditState.*`, `src/models/`, `src/plugins/uZX/instrument/`.
 
@@ -124,7 +124,7 @@ The Player, Viz mode and video rendering have neither the clip editor nor this T
 
 | Opened clip | The panel shows | Its left column |
 | --- | --- | --- |
-| PSG | The parameter curves of every PSG clip on the track: today's **Clip Parameters** tab, still display only | The parameter list |
+| PSG | The parameter curves of every PSG clip on the track, still display only | The parameter list |
 | MIDI | The notes of every MIDI clip on the track, and the lanes under them: see [The editor](#the-editor) | The keys |
 | Audio | Nothing yet: the clip does not open | |
 
@@ -226,6 +226,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 - `EditComponent` builds the editor and the devices panel only where `EditComponentOptions` asks for them. The Player, Viz mode and video then construct neither.
 - The panel, its zoom and its frame clock exist only while a clip is open.
 - One `EditComponent::mouseDoubleClick` opens clips. It hears every double-click under the tracks through the mouse listener it already has there.
+- The playhead's line lies over the tracks and takes the clicks on it. The first click in a clip's body moves the line under the pointer, so the second click is often the line's: `PlayheadComponent::onDoubleClick` hands it to `EditComponent`, which opens the clip under it.
 
 **The second time view** is a second `ZoomViewState`, not a second `EditViewState`.
 
@@ -265,13 +266,13 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 
 | Need | Today |
 | --- | --- |
-| A place for the editor | `EditComponent` gives its bottom 300 px to `DetailsPanelComponent`, which has two tabs: **Clip Parameters** and **Track Devices**. The tracks get the rest. `EditComponentOptions::showEditingPanels` hides the panel in the Player |
-| Choosing what the panel shows | The selection: a selected PSG clip brings up Clip Parameters, a selected track Track Devices (`DetailsPanelComponent::updateTabVisibility`). No component takes a double-click on a clip |
-| The devices' track | `DetailsPanelComponent` gives `TrackDevicesPanel` the selected track. A selected clip changes nothing |
-| The height of each zone | `computeEditStack()` in `src/gui/timeline/EditStackLayout.h` shares a height between the tracks, the clip editor under its divider, and Track Devices. `EditComponent` takes the devices' 300 px from it, and asks for no editor |
-| A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the clip it is given as a stepped line, on the timeline's zoom and grid. `DetailsPanelComponent` gives it the last selected PSG clip, and the width of its list. Display only: a click selects the clip |
+| A place for the editor | With `EditComponentOptions::showEditingPanels`, `EditComponent` owns a `TrackDevicesPanel` in its bottom 300 px and, while `clipEditorClip` finds a clip the panel can edit, a `ClipEditorPanel` (`src/gui/timeline/ClipEditorPanel.*`) above it. The tracks get the rest. The panel is a header, with a close button and the clip's name, over its content. The Player passes false, and neither panel is constructed |
+| Choosing what the panel shows | A double-click on a clip's body or header writes the clip's id to `clipEditorClip`, if `ClipEditorPanel::canEdit` the clip: a PSG clip only. `EditComponent::mouseDoubleClick` hears it through its mouse listener on the tracks, and through `PlayheadComponent::onDoubleClick` when the playhead's line took the second click. The close button clears the id. `EditComponent::updateClipEditor` finds the clip again when the id changes and when a clip or a track is added or removed, so a deleted clip closes the panel and its undo opens it |
+| The devices' track | `EditComponent::showDevicesOfSelection`: the selected track, else the selected clip's track, else the track shown last |
+| The height of each zone | `computeEditStack()` in `src/gui/timeline/EditStackLayout.h` shares a height between the tracks, the clip editor under its divider, and Track Devices. `EditComponent::resized` lays the zones out from it, with `clipEditorHeight` as the editor's wanted height. The divider's 8 px are empty, and nothing writes the height yet |
+| A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the clip it is given as a stepped line, on the timeline's zoom and grid. `ClipEditorPanel` gives it the open clip, and `EditComponent` gives the panel the timeline's left edge as the width of its list. Display only: a click selects the clip |
 | A divider that saves its place | `VizScopesGap` in `TrackComponents.*`: its drag writes a clamped `CachedValue` of `EditViewState`, and `EditComponent` lays out again |
-| View state saved and kept out of undo | `EditViewState` and `ZoomViewState` in `src/controllers/EditState.h`: properties on the `EDITVIEWSTATE` and `ZOOMVIEWSTATE` children of the edit's state, referred to without an `UndoManager`. `EditViewState` holds `clipEditorClip` and `clipEditorHeight` already, and no component reads them |
+| View state saved and kept out of undo | `EditViewState` and `ZoomViewState` in `src/controllers/EditState.h`: properties on the `EDITVIEWSTATE` and `ZOOMVIEWSTATE` children of the edit's state, referred to without an `UndoManager`. `clipEditorClip` and `clipEditorHeight` are two of them |
 | A second time view | None. A `ZoomViewState` can stand on any tree, but `TimelineGrid`, `RulerComponent` and `PlayheadComponent` read `EditViewState::zoom`. Only `EditComponent`'s frame clock advances a zoom, and its time scroll bar is a class nested in it |
 | A MIDI clip's notes on the timeline | `MidiClipComponent`: paints them in the track's Tracktion MIDI range, takes no note gestures |
 | Note lanes, names, piano keys | A track row has one pitch axis, `TrackPitchAxis` (`src/viewmodels/timeline/`): its pitch range and its `NoteLane` list. It is made from the `PeriodGrid` of the row's PSG clips or of the project's tuning. A row without PSG clips has no lanes. `src/gui/timeline/NoteLanes.*` draws it. `paintNoteLanes` draws a row per lane under a clip's notes, shaded by `getLaneRow` for the clip's key as the app's `NoteLanes` setting says. `paintNoteKeys` draws the keys beside them, named by pitch alone, as its `NoteKeys` setting says. Both take the `TrackPitchAxis` and the `LaneView` that `makeLaneView` gives for a height. Its `LaneDetail` is one ladder for both: rows and keys from 3 px a semitone, below that octave lines. `PsgClipComponent` draws the lanes; `TrackKeysComponent`, a column between a row's header and its body, draws the keys |
@@ -288,7 +289,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 Refactor first, then change behaviour. Each step leaves something a user can do.
 
 1. **Notes in the clip editor**, in three parts. Each is worth having when it lands.
-    - **The panel.** Track Devices is always visible, without tabs. A double-click on a PSG clip opens its parameter curves between the tracks and the devices. A divider resizes the panel and a close button hides it. The height and the opened clip are saved with the project.
+    - **The panel.** In the code, but for its divider: Track Devices is always visible, without tabs. A double-click on a PSG clip opens its parameter curves between the tracks and the devices. A close button hides the panel, and the opened clip is saved with the project. Still to do: a divider that resizes the panel, and saves its height with the project.
     - **The editor's own time.** Its ruler, grid, zoom, time scroll bar and playhead, and every clip of the track on its axis. A click on a neighbouring PSG clip opens it.
     - **Notes.** **Add → MIDI Clip** makes a clip, and a double-click on a MIDI clip opens its keys, lanes and notes. Notes are selected, added, deleted, moved, resized and nudged with the arrow keys, each change one undo step. A clicked note sounds through the track's devices.
 2. **Velocity lane**: a bar for each note under the notes. Dragging a bar changes that note's velocity, or the selection's.

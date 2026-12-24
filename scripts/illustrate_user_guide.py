@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "tests/fixtures/Guide demo.uzx"  # written by scripts/make_guide_fixture.py
 TRACK = "Lead"  # the example's first track, whose first clip and devices the figures show
 FIGURES = {
-    "studio-layout": ("Studio layout with a selected PSG clip", "Track headers are on the left, clips above, and the selected clip's parameter editor below."),
+    "studio-layout": ("Studio layout with a PSG clip open in the clip editor", "The tracks are at the top, the clip editor with the open clip under them, and the track's devices at the bottom."),
     "studio-psg-editor": ("PSG parameter editor", "Choose a register parameter in the list to inspect its values against the timeline grid."),
-    "studio-devices": ("Studio track device chain", "Selecting the track reveals its devices, including the AY chip emulator."),
+    "studio-devices": ("Studio track device chain", "Track Devices show the selected track's devices, including the AY chip emulator."),
 }
 # Studio is in development and has a guide of its own, apart from the Player's
 GUIDES = {
@@ -101,11 +101,11 @@ def element(scene, label, role=None):
     return matches[0]
 
 
-def click_at(pid, window, scene, x, y):
+def click_at(pid, window, scene, x, y, double=False):
     peek("app", "focus", "--pid", pid, "--foreground")
     # Native clicks fire JUCE's listBoxItemClicked; AXPress only changes row selection.
     peek("click", "--pid", pid, "--window-id", window, "--snapshot", scene["snapshot_id"],
-         "--at", f"{round(x)},{round(y)}", "--foreground")
+         "--at", f"{round(x)},{round(y)}", "--foreground", *(("--double",) if double else ()))
 
 
 def menu(pid, path):
@@ -188,21 +188,26 @@ def capture_figures(build, work):
         origin = scene["coordinate_context"]["logical_bounds"][0]
         b = track["bounds"]
         # shortcut: 90 points right of the track's name is inside the clip, past the piano keys column
-        # (40 points wide, NoteLanes.cpp); update it if that column widens.
-        click_at(pid, window, scene, b["x"] + b["width"] + 90 - origin[0], b["y"] + 60 - origin[1])
-        scene = observe(pid, window, work / "studio-selected.png")
+        # (40 points wide, NoteLanes.cpp); update it if that column widens. The clip's header is level with
+        # the track's name: a double-click on it selects the clip and opens it in the clip editor.
+        click_at(pid, window, scene, b["x"] + b["width"] + 90 - origin[0], b["y"] + b["height"] / 2 - origin[1],
+                 double=True)
+        scene = observe(pid, window, work / "studio-opened.png")
         # JUCE exposes painted list items as Row N, not their visible parameter names.
         b = element(scene, "Row 1")["bounds"]
         click_at(pid, window, scene, b["x"] + b["width"] / 2 - origin[0], b["y"] + b["height"] / 2 - origin[1])
         scene = observe(pid, window, work / "studio-layout.png")
         width, height = scene["coordinate_context"]["delivered_image_size"]
-        top = round(element(scene, "Clip Parameters")["bounds"]["y"] - origin[1] - 8)
-        observe(pid, window, work / "studio-psg-editor.png", (0, top, width, height - top))
+        # The clip editor starts 4 points above its close button (Space::inset, ClipEditorPanel.cpp) and ends
+        # at Track Devices, the window's bottom 300 points (EditStackLayout::devicesHeight).
+        top = round(element(scene, "Close Clip Editor", "button")["bounds"]["y"] - origin[1] - 4)
+        devices = height - 300
+        observe(pid, window, work / "studio-psg-editor.png", (0, top, width, devices - top))
         scene = observe(pid, window, work / "studio-before-devices.png")
         b = element(scene, TRACK, "textField")["bounds"]
         click_at(pid, window, scene, b["x"] + b["width"] / 2 - origin[0], b["y"] + 90 - origin[1])
         # shortcut: the demo has one AY device; widen the crop when adding more devices.
-        scene = observe(pid, window, work / "studio-devices.png", (0, top, min(width, 360), height - top))
+        scene = observe(pid, window, work / "studio-devices.png", (0, devices, min(width, 360), 300))
         element(scene, "AY", "button")
         print("Captured Studio layout, PSG editor, and track devices", flush=True)
 

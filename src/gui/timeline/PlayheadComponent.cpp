@@ -58,6 +58,11 @@ void PlayheadComponent::mouseUp(const MouseEvent&) {
     editViewState.zoom.endDrag();
 }
 
+void PlayheadComponent::mouseDoubleClick(const MouseEvent& e) {
+    if (onDoubleClick)
+        onDoubleClick(e);
+}
+
 // The playhead line sits on top of the timeline: pass wheel and pinch on to what is under it, past anything
 // that lets the mouse through itself, such as the loop lines
 Component* PlayheadComponent::getSiblingUnder(const MouseEvent& e) const {

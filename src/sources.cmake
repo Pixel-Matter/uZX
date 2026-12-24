@@ -114,7 +114,7 @@ set(GUI_SOURCES
     gui/timeline/TuningPickerComponent.cpp
     gui/timeline/PsgParamEditorComponent.cpp
     gui/timeline/Ruler.cpp
-    gui/timeline/DetailsPanelComponent.cpp
+    gui/timeline/ClipEditorPanel.cpp
 
     gui/devices/PluginTree.cpp
     gui/devices/TrackDevicesPanel.cpp

@@ -8,8 +8,7 @@ namespace MoTool {
 // PsgParamEditorWrapper implementation
 //==============================================================================
 PsgParamEditorWrapper::PsgParamEditorWrapper(EditViewState& evs, TimelineGrid& g)
-    : editViewState_(evs)
-    , editor_(evs, g)
+    : editor_(evs, g)
 {
     // Initialize parameter types - most commonly used parameters
     paramTypes_ = {
@@ -81,34 +80,21 @@ void PsgParamEditorWrapper::paint(Graphics& g) {
     // No need to paint background - ListBox handles it
 }
 
+void PsgParamEditorWrapper::setClip(PsgClip* clip) {
+    editor_.setClip(clip);
+}
+
+void PsgParamEditorWrapper::setListWidth(int width) {
+    const int newWidth = jmax(0, width);
+    if (listWidth_ == newWidth)
+        return;
+    listWidth_ = newWidth;
+    resized();
+}
+
 void PsgParamEditorWrapper::resized() {
     auto bounds = getLocalBounds();
-    const int timelineLeft = editViewState_.getTimelineLeft();
-
-    // Get tab bar width from parent TabbedComponent
-    int tabBarWidth = 0;
-    if (!tabbedComponent_) {
-        // Find TabbedComponent parent on first resize
-        auto* parent = getParentComponent();
-        while (parent) {
-            if (auto* tabbed = dynamic_cast<TabbedComponent*>(parent)) {
-                tabbedComponent_ = tabbed;
-                break;
-            }
-            parent = parent->getParentComponent();
-        }
-    }
-
-    if (tabbedComponent_) {
-        tabBarWidth = tabbedComponent_->getTabBarDepth();
-    }
-
-    // Left area for parameter selector, up to the timeline: timelineLeft - tabBarWidth - 8px
-    const int listWidth = timelineLeft - tabBarWidth - 8;
-    auto leftArea = bounds.removeFromLeft(listWidth);
-    paramList_.setBounds(leftArea);
-
-    // Right area for the editor
+    paramList_.setBounds(bounds.removeFromLeft(listWidth_));
     editor_.setBounds(bounds);
 }
 
@@ -200,15 +186,13 @@ PsgParamEditorComponent::~PsgParamEditorComponent() {
     grid.removeListener(this);
 }
 
-void PsgParamEditorComponent::setCurrentParam(PsgParamType param) {
-    currentParam = param;
+void PsgParamEditorComponent::setClip(PsgClip* clip) {
+    currentClip = clip;
     repaint();
 }
 
-void PsgParamEditorComponent::changeListenerCallback(ChangeBroadcaster*) {
-    // Keeps showing the last PSG clip while something else is selected
-    if (auto* s = editViewState.selectionManager.getFirstItemOfType<PsgClip>())
-        currentClip = s;
+void PsgParamEditorComponent::setCurrentParam(PsgParamType param) {
+    currentParam = param;
     repaint();
 }
 

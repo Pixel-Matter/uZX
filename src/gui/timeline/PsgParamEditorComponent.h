@@ -33,7 +33,7 @@ private:
 };
 
 
-/** Shows one parameter of the last selected PSG clip as a stepped line. Display only: a click selects the clip. */
+/** Shows one parameter of a PSG clip as a stepped line. Display only: a click selects the clip. */
 class PsgParamEditorComponent: public Component,
                                private ZoomViewState::Listener,
                                private TimelineGrid::Listener,
@@ -43,9 +43,11 @@ public:
     PsgParamEditorComponent(EditViewState& evs, TimelineGrid& g);
     ~PsgParamEditorComponent() override;
 
+    /** Shows `clip` until another is set, whatever is selected; nullptr shows none. */
+    void setClip(PsgClip* clip);
     void setCurrentParam(PsgParamType param);
     PsgParamType getCurrentParam() const { return currentParam; }
-    /** False once the shown clip is deleted. */
+    /** False before a clip is set, and once the shown clip is deleted. */
     bool hasClip() const { return currentClip.get() != nullptr; }
 
     void paint(Graphics& g) override;
@@ -57,7 +59,8 @@ public:
 private:
     void viewRangeChanged() override { repaint(); }
     void gridChanged() override { repaint(); }
-    void changeListenerCallback(ChangeBroadcaster* cb) override;
+    // The selection: the clip is drawn highlighted while it is selected
+    void changeListenerCallback(ChangeBroadcaster*) override { repaint(); }
 
     float timeToX(te::TimePosition t) const;
     te::TimePosition xToTime(float x) const;
@@ -83,7 +86,11 @@ class PsgParamEditorWrapper : public Component,
 public:
     PsgParamEditorWrapper(EditViewState& evs, TimelineGrid& g);
     ~PsgParamEditorWrapper() override;
-    /** The editor starts at the timeline's left edge (EditViewState::getTimelineLeft). */
+    /** The clip whose parameters are shown: see PsgParamEditorComponent::setClip(). */
+    void setClip(PsgClip* clip);
+    /** The width of the parameter list. The editor takes the rest, so the owner gives the width that starts
+        the editor at the timeline's left edge (EditViewState::getTimelineLeft). 0 until set. */
+    void setListWidth(int width);
     void resized() override;
     void paint(Graphics& g) override;
 
@@ -93,10 +100,9 @@ public:
     void listBoxItemClicked(int row, const MouseEvent&) override;
 
 private:
-    EditViewState& editViewState_;
     PsgParamEditorComponent editor_;
     ListBox paramList_;
-    TabbedComponent* tabbedComponent_ = nullptr;
+    int listWidth_ = 0;
 
     std::vector<PsgParamType::Enum> paramTypes_;
 

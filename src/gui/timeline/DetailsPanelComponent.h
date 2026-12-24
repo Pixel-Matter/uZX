@@ -6,6 +6,7 @@
 
 namespace MoTool {
 
+class PsgParamEditorWrapper;
 class TimelineGrid;
 class TrackDevicesPanel;
 
@@ -25,6 +26,7 @@ private:
     EditViewState& editViewState;
 
     TabbedComponent tabbedComponent {TabbedButtonBar::TabsAtLeft};
+    PsgParamEditorWrapper* clipParameters;  // owned by tabbedComponent
     TrackDevicesPanel* devicesPanel;  // owned by tabbedComponent
 
     void updateTabVisibility();

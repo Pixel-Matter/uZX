@@ -9,8 +9,8 @@ namespace MoTool {
 
 DetailsPanelComponent::DetailsPanelComponent(EditViewState& evs, TimelineGrid& g) : editViewState(evs) {
     tabbedComponent.setOutline(0);
-    tabbedComponent.addTab("Clip Parameters", Colors::Theme::background,
-                           new PsgParamEditorWrapper(evs, g), true);
+    clipParameters = new PsgParamEditorWrapper(evs, g);
+    tabbedComponent.addTab("Clip Parameters", Colors::Theme::background, clipParameters, true);
     devicesPanel = new TrackDevicesPanel(evs);
     tabbedComponent.addTab("Track Devices", Colors::Theme::background, devicesPanel, true);
 
@@ -30,18 +30,22 @@ void DetailsPanelComponent::paint(Graphics& g) {
 }
 
 void DetailsPanelComponent::resized() {
+    const int leftMargin = 8;
     auto bounds = getLocalBounds();
-    bounds.removeFromLeft(8);
+    bounds.removeFromLeft(leftMargin);
     tabbedComponent.setBounds(bounds.reduced(0, 8));
     // EditComponent calls this when the timeline's left edge moves too: Clip Parameters starts its editor
-    // there, though the panel keeps its size
-    tabbedComponent.getTabContentComponent(0)->resized();
+    // there, after the margin, the tabs and its list, though the panel keeps its size
+    clipParameters->setListWidth(editViewState.getTimelineLeft() - tabbedComponent.getTabBarDepth() - leftMargin);
 }
 
 void DetailsPanelComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
     if (source == &editViewState.selectionManager) {
         if (auto* track = editViewState.selectionManager.getFirstItemOfType<tracktion::Track>())
             devicesPanel->setCurrentTrack(track);
+        // Clip Parameters keeps showing the last PSG clip while something else is selected
+        if (auto* clip = editViewState.selectionManager.getFirstItemOfType<PsgClip>())
+            clipParameters->setClip(clip);
         updateTabVisibility();
     }
 }

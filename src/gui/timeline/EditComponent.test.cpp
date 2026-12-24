@@ -392,6 +392,15 @@ private:
             TestHelpers::flushMessageQueue();
             expectEquals(editorX(), view.getTrackHeaderWidth());
             setNoteKeys(engine, NoteKeys::piano);
+
+            expect(! editor->hasClip());
+            selectionManager.selectOnly(track->getClips().getFirst());
+            selectionManager.dispatchPendingMessages();
+            expect(editor->hasClip(), "it shows the selected PSG clip");
+            selectionManager.selectOnly(track);
+            selectionManager.dispatchPendingMessages();
+            expect(editor->hasClip(), "and keeps it while a track is selected");
+            selectionManager.deselectAll();
         }
 
         beginTest("A row too short for keys: the clip's octave lines go on across the column");

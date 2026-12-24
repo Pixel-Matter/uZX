@@ -34,14 +34,20 @@ public:
         expect(! editor.hasClip());
         expect(! editor.hitTest(0, 20));
 
-        beginTest("Shows the selected PSG clip and keeps it while a track is selected");
+        beginTest("Shows the clip it is given and keeps it while a track is selected");
         selection.selectOnly(clip.get());
         settle();
+        expect(! editor.hasClip(), "selecting a clip does not show it");
+        editor.setClip(clip.get());
         expect(editor.hasClip());
         expect(editor.hitTest(0, 20), "volume 12 of 15 is drawn at y 20");
         selection.selectOnly(te::getAudioTracks(*edit)[0]);
         settle();
         expect(editor.hasClip());
+        editor.setClip(nullptr);
+        expect(! editor.hasClip());
+        expect(! editor.hitTest(0, 20));
+        editor.setClip(clip.get());
 
         beginTest("A click on the line selects the clip");
         editor.mouseDown({Desktop::getInstance().getMainMouseSource(), {0.0f, 20.0f}, ModifierKeys::leftButtonModifier,
@@ -60,6 +66,7 @@ public:
             auto restarting = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], tune,
                                                 {{te::TimePosition::fromSeconds(2.0), te::TimeDuration::fromSeconds(1.0)}, {}}, "restarts");
             view.zoom.setRange({te::TimePosition::fromSeconds(2.0), te::TimeDuration::fromSeconds(1.0)});
+            editor.setClip(restarting.get());
             selection.selectOnly(restarting.get());
             settle();
             const auto pixelBelowLine = [&](PsgParamType row, int x) {
@@ -78,6 +85,7 @@ public:
                    "the retrigger row has them too");
             restarting->removeFromParent();
             editor.setCurrentParam(PsgParamType::VolumeA);
+            editor.setClip(clip.get());
             selection.selectOnly(clip.get());
             settle();
         }
@@ -99,6 +107,7 @@ public:
         steps.frames[49] = {{uZX::PsgRegType::VolumeA, 15}};
         clip = PsgClip::insertTo(*te::getAudioTracks(*edit)[0], steps,
                                  {{te::TimePosition(), te::TimeDuration::fromSeconds(1.0)}, {}}, "steps");
+        editor.setClip(clip.get());
         selection.selectOnly(clip.get());
         // The view starts after the drop to 0 at frame 1
         view.zoom.setRange({te::TimePosition::fromSeconds(0.1), te::TimePosition::fromSeconds(1.0)});

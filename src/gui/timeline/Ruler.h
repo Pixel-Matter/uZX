@@ -10,7 +10,10 @@ namespace MoTool {
 
 /** The time ruler. Its upper half seeks on a click and scrolls and zooms on a drag; its lower half
     is the loop strip, which shows the loop range and seeks on a click too. A drag on the strip sets the
-    range, and so does a double-click, to what is in view; a range made anew is looped at once. */
+    range, and so does a double-click, to what is in view; a range made anew is looped at once.
+
+    It shows, scrolls and zooms the time axis of its grid (TimelineGrid::getZoom), the arrangement's or
+    another view's. The playhead it moves and the loop range are the edit's, one for every view. */
 class RulerComponent : public Component,
                        private ZoomViewState::Listener,
                        private TimelineGrid::Listener,
@@ -33,7 +36,13 @@ public:
     /** The loop strip: the lower half, in this component's coordinates. */
     Rectangle<int> getLoopStripBounds() const { return getLocalBounds().withTop(loopStripTop()); }
 
-    /** The right-click menu: zoom, timecode format, Clear Loop, Follow and snap options. */
+    /** Whether a right-click shows the menu; on by default. Its zoom, Follow and snap items are the app's
+        commands, which act on the arrangement: a ruler of another view turns the menu off. */
+    void setMenuEnabled(bool enabled) { menuEnabled = enabled; }
+    bool isMenuEnabled() const { return menuEnabled; }
+
+    /** The right-click menu: zoom, timecode format, Clear Loop, Follow and snap options. Empty, and so not
+        shown, while the menu is off. */
     PopupMenu createMenu();
 
     /** What a drag in the loop strip changes: a new range, an edge, or the whole range. */
@@ -63,9 +72,11 @@ private:
     void clearLoop();
 
     te::Edit& edit;
-    EditViewState& editViewState;
+    EditViewState& editViewState;  // for the menu: Zoom to Selection only where clips can be selected
     TimelineGrid& grid;
+    ZoomViewState& zoom;  // the grid's
 
+    bool menuEnabled = true;
     bool isDragging = false;
     LoopDrag loopDrag = LoopDrag::none;
     te::TimeRange loopAtDragStart;

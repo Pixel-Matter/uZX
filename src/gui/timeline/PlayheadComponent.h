@@ -9,6 +9,8 @@ namespace MoTool {
 class TimelineGrid;
 
 //==============================================================================
+/** The playhead's line over a time view: at the transport's position on the time axis of the view's grid
+    (TimelineGrid::getZoom), the arrangement's or another view's. Dragged, it scrubs the tune. */
 class PlayheadComponent : public Component,
                           private ZoomViewState::Listener {
 public:
@@ -48,8 +50,9 @@ private:
     Component* getSiblingUnder(const MouseEvent&) const;
 
     te::Edit& edit;
-    EditViewState& editViewState;
+    EditViewState& editViewState;  // for the line's width
     TimelineGrid& grid;
+    ZoomViewState& zoom;  // the grid's
 
     int xPosition = 0;
     /** The button is down from the second press of a double-click, which has not grabbed the line. */

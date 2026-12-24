@@ -526,6 +526,8 @@ EditViewState::EditViewState(te::Edit& e, te::SelectionManager& s, bool detached
     vizScopesWidth.referTo(state, IDs::vizScopesWidth, nullptr, footerWidth);
     vizScopesShare.referTo(state, IDs::vizScopesShare, nullptr, 35);
     footersWidth.referTo(state, IDs::footersWidth, nullptr, footerWidth);
+    clipEditorClip.referTo(state, IDs::clipEditorClip, nullptr);
+    clipEditorHeight.referTo(state, IDs::clipEditorHeight, nullptr, 240);
 }
 
 void EditViewState::setPreservePsgTimingOnTempoChange(bool shouldPreserve) {

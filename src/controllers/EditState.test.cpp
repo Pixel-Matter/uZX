@@ -264,6 +264,74 @@ public:
 static TrackKeysWidthTest trackKeysWidthTest;
 
 //==============================================================================
+/** What Studio's clip editor keeps with the edit: the clip it has open, and its height. */
+class ClipEditorStateTest : public UnitTest
+{
+public:
+    ClipEditorStateTest() : UnitTest("ClipEditorState", "MoTool") {}
+
+    void runTest() override {
+        using namespace tracktion::literals;
+        auto& engine = *tracktion::Engine::getEngines()[0];
+        auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+        auto clip = tracktion::getAudioTracks(*edit)[0]->insertMIDIClip("opened", {1_tp, 2_td}, nullptr);
+        const auto clipID = clip->itemID;
+        tracktion::SelectionManager selectionManager(engine);
+        EditViewState view(*edit, selectionManager);
+        auto& undo = edit->getUndoManager();
+        undo.clearUndoHistory();
+        const auto openClip = [](const EditViewState& v) {
+            return tracktion::findClipForID(v.edit, v.clipEditorClip.get());
+        };
+
+        beginTest("A new edit has no clip open");
+        expect(view.clipEditorClip.get().isInvalid());
+        expect(openClip(view) == nullptr);
+        expect(view.clipEditorHeight.get() > 0);
+
+        beginTest("The open clip and the editor's height are not edits to undo");
+        view.clipEditorClip = clipID;
+        view.clipEditorHeight = 321;
+        expect(openClip(view) == clip.get());
+        expect(! undo.canUndo());
+
+        beginTest("Both are saved with the edit, and the id finds its clip in the edit opened from the file");
+        {
+            // A file holds every value as text
+            auto reopened = tracktion::Edit::createEdit({engine, ValueTree::fromXml(edit->state.toXmlString()),
+                                                         tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))});
+            EditViewState reopenedView(*reopened, selectionManager);
+            expectEquals(reopenedView.clipEditorHeight.get(), 321);
+            expect(reopenedView.clipEditorClip.get() == clipID);
+            auto* found = openClip(reopenedView);
+            expect(found != nullptr && found->getName() == "opened");
+        }
+
+        beginTest("The id finds no clip once its clip is deleted, and finds it again when that is undone");
+        tracktion::SafeSelectable<tracktion::Clip> deleted(*clip);
+        undo.beginNewTransaction();
+        clip->removeFromParent();
+        clip = nullptr;
+        expect(openClip(view) == nullptr);
+        expect(view.clipEditorClip.get() == clipID, "the id stays");
+        expect(deleted.get() == nullptr, "nothing else held the clip's object");
+        expect(undo.undo());
+        {
+            auto* restored = openClip(view);
+            expect(restored != nullptr && restored->getName() == "opened", "another object, made from the state");
+        }
+
+        beginTest("An invalid id closes the editor, and is no edit to undo either");
+        view.clipEditorClip = tracktion::EditItemID();
+        expect(openClip(view) == nullptr);
+        expect(! undo.canUndo());
+        expectEquals(view.clipEditorHeight.get(), 321, "the height stays for the next clip");
+    }
+};
+
+static ClipEditorStateTest clipEditorStateTest;
+
+//==============================================================================
 class ZoomViewStateTest : public UnitTest
 {
 public:

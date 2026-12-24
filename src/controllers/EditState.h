@@ -16,6 +16,8 @@ namespace IDs
     DECLARE_ID(vizScopesWidth)
     DECLARE_ID(vizScopesShare)
     DECLARE_ID(footersWidth)
+    DECLARE_ID(clipEditorClip)
+    DECLARE_ID(clipEditorHeight)
     DECLARE_ID(preservePsgTimingOnTempoChange)
     DECLARE_ID(snapPlayheadToGrid)
 
@@ -274,6 +276,10 @@ public:
     CachedValue<int> vizScopesWidth;  // written only in Viz mode
     CachedValue<int> vizScopesShare;  // in Viz mode, the percent of a row's height the scopes take under its notes
     CachedValue<int> footersWidth;  // the Player's track devices; written only outside Viz mode
+    /** The clip open in Studio's clip editor, which shows while tracktion::findClipForID finds the clip in
+        the edit. An invalid id, the default, or the id of a clip since deleted is a closed editor. */
+    CachedValue<tracktion::EditItemID> clipEditorClip;
+    CachedValue<int> clipEditorHeight;  // as the user wants it; a short window has room for less
     static constexpr int minVizScopesWidth = 120;
     static constexpr int minVizScopesShare = 15, maxVizScopesShare = 70;
     static constexpr int minHeadersWidth = 110, maxHeadersWidth = 300;

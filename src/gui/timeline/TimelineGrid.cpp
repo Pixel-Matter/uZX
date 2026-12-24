@@ -10,15 +10,20 @@ namespace MoTool {
 
 //==============================================================================
 TimelineGrid::TimelineGrid(EditViewState& evs)
+    : TimelineGrid(evs, evs.zoom)
+{}
+
+TimelineGrid::TimelineGrid(EditViewState& evs, ZoomViewState& z)
     : te::TempoSequence::Listener {evs.edit.tempoSequence}
     , editViewState(evs)
+    , zoom(z)
 {
-    editViewState.zoom.addListener(this);
+    zoom.addListener(this);
     editViewState.edit.state.addListener(this);
 }
 
 TimelineGrid::~TimelineGrid() {
-    editViewState.zoom.removeListener(this);
+    zoom.removeListener(this);
     editViewState.edit.state.removeListener(this);
 }
 
@@ -33,7 +38,7 @@ std::vector<MoLookAndFeel::TimelineGridTick> TimelineGrid::getTicks() {
 }
 
 te::TimePosition TimelineGrid::timeAtX(int x, bool onFrames) const {
-    const auto time = jmax(te::TimePosition(), editViewState.zoom.xToTime(x));
+    const auto time = jmax(te::TimePosition(), zoom.xToTime(x));
     if (!onFrames)
         return snapTimeToVisibleGrid(time);
     const auto fps = Helpers::getProjectFps(editViewState.edit);
@@ -68,15 +73,15 @@ void TimelineGrid::invalidateAndNotify() {
 }
 
 SnapLadder TimelineGrid::makeSnapLadder() const {
-    return Helpers::makeSnapLadder(editViewState.edit, editViewState.zoom.getRange().getStart());
+    return Helpers::makeSnapLadder(editViewState.edit, zoom.getRange().getStart());
 }
 
 int TimelineGrid::getVisibleSnapLevel(const SnapLadder& ladder) const {
     auto& edit = editViewState.edit;
-    const auto& tempo = edit.tempoSequence.getTempoAt(editViewState.zoom.getRange().getStart());
-    const bool triplets = edit.tempoSequence.isTripletsAtTime(editViewState.zoom.getRange().getStart());
+    const auto& tempo = edit.tempoSequence.getTempoAt(zoom.getRange().getStart());
+    const bool triplets = edit.tempoSequence.isTripletsAtTime(zoom.getRange().getStart());
 
-    return ladder.getBestLevel(editViewState.zoom.getTimePerPixel(), 12.0, tempo, triplets);
+    return ladder.getBestLevel(zoom.getTimePerPixel(), 12.0, tempo, triplets);
 }
 
 te::TimePosition TimelineGrid::snapTimeToVisibleGrid(te::TimePosition time) const {
@@ -99,9 +104,9 @@ std::vector<MoLookAndFeel::TimelineGridTick> TimelineGrid::makeTicks() {
 
     auto& edit = editViewState.edit;
     const auto& ts = edit.tempoSequence;
-    const auto range = editViewState.zoom.getRange();
+    const auto range = zoom.getRange();
     const auto& tempo = ts.getTempoAt(range.getStart());
-    const auto timePerPixel = editViewState.zoom.getTimePerPixel();
+    const auto timePerPixel = zoom.getTimePerPixel();
     const bool triplets = ts.isTripletsAtTime(range.getStart());
 
     const auto ladder = makeSnapLadder();
@@ -143,7 +148,7 @@ std::vector<MoLookAndFeel::TimelineGridTick> TimelineGrid::makeTicks() {
         if (matched >= mediumIndex)
             label = ladder.getLabel(displayLevels[matched], time, ts);
 
-        const auto x = roundToInt(editViewState.zoom.timeToX(time));
+        const auto x = roundToInt(zoom.timeToX(time));
         ticks.push_back({ x, visualOffset + matched, label });
 
         const auto next = ladder.getNextTick(fine, time, ts);

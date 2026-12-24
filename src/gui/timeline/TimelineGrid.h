@@ -19,9 +19,17 @@ public:
         virtual void gridChanged() = 0;
     };
 
-    TimelineGrid(EditViewState& evs);
+    /** The grid of the view's own time axis, the arrangement's: drawn and snapped by `evs.zoom`. */
+    explicit TimelineGrid(EditViewState& evs);
+    /** The grid of another time axis over the same edit, scrolled and zoomed by `z`, which outlives the
+        grid. Whether a playhead snaps to it is still the view's one setting. */
+    TimelineGrid(EditViewState& evs, ZoomViewState& z);
 
     ~TimelineGrid() override;
+
+    /** The zoom the grid is drawn by. What stands on a grid, such as its ruler and its playhead, places
+        time by this zoom, so a view's parts can't be on two axes. */
+    ZoomViewState& getZoom() const noexcept { return zoom; }
 
     std::vector<MoLookAndFeel::TimelineGridTick> getTicks();
     te::TimePosition snapTimeToVisibleGrid(te::TimePosition time) const;
@@ -53,7 +61,8 @@ private:
 
     std::atomic<bool> ticksCacheValid { false };
     std::vector<MoLookAndFeel::TimelineGridTick> ticksCache;
-    EditViewState& editViewState;
+    EditViewState& editViewState;  // the edit, and whether the playhead snaps
+    ZoomViewState& zoom;
     ListenerList<Listener> listeners;
 };
 

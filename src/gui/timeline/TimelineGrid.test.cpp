@@ -482,6 +482,69 @@ public:
             expectWithinAbsoluteError(framed(1.01, false), 1.0, 1e-9);
             expectEquals(framed(0.0, false), 0.0);
         }
+
+        beginTest("A grid on a second zoom places its ticks, snaps and tells the time at x by that zoom, not the view's");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);  // a beat each half second
+            Helpers::setProjectFps(*edit, 50.0);
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            const auto seconds = [](double s) { return te::TimePosition::fromSeconds(s); };
+            // The arrangement far away and zoomed out: a fifth of a second a pixel, from 100 s
+            view.zoom.setViewWidthPx(1000);
+            view.zoom.setRange({seconds(100.0), te::TimeDuration::fromSeconds(200.0)});
+            // The second view, as a clip editor's: 800 pixels over the two seconds from 4 s
+            ZoomViewState second {*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
+            second.setViewWidthPx(800);
+            second.setRange({seconds(4.0), te::TimeDuration::fromSeconds(2.0)});
+
+            TimelineGrid grid(view, second), arrangement(view);
+            expect(&grid.getZoom() == &second);
+            expect(&arrangement.getZoom() == &view.zoom, "the grid of a view alone is on the view's zoom");
+
+            const auto tickXs = [](TimelineGrid& g) {
+                std::vector<int> xs;
+                for (const auto& tick : g.getTicks())
+                    xs.push_back(tick.x);
+                return xs;
+            };
+            const auto hasTickAt = [&](TimelineGrid& g, int x) {
+                const auto xs = tickXs(g);
+                return std::find(xs.begin(), xs.end(), x) != xs.end();
+            };
+            // Its beats are 200 pixels apart, where the second zoom puts them
+            for (double beat : {4.0, 4.5, 5.0, 5.5})
+                expect(hasTickAt(grid, roundToInt(second.timeToX(seconds(beat)))), "a tick on the beat at " + String(beat));
+            expect(hasTickAt(grid, 0) && hasTickAt(grid, 200) && hasTickAt(grid, 400) && hasTickAt(grid, 600));
+            for (int x : tickXs(grid))
+                expect(x >= 0 && x <= 800, "a tick outside the second view, at " + String(x));
+
+            expectWithinAbsoluteError(grid.timeAtX(400, true).inSeconds(), 5.0, 1e-9);
+            expectWithinAbsoluteError(arrangement.timeAtX(400, true).inSeconds(), 180.0, 1e-9);
+            // Zoomed in, it snaps to lines closer than a beat; the arrangement's lines are seconds apart
+            const auto near5 = grid.snapTimeToVisibleGrid(seconds(5.01)).inSeconds();
+            expect(std::abs(near5 - 5.01) < 0.25, "snapped to " + String(near5));
+            expect(std::abs(arrangement.snapTimeToVisibleGrid(seconds(5.01)).inSeconds() - 5.01) > 0.5);
+            view.setSnapPlayheadToGrid(true);
+            expectEquals(grid.playheadTimeAtX(404, {}).inSeconds(), grid.snapTimeToVisibleGrid(second.xToTime(404)).inSeconds(),
+                         "the playhead snaps to the grid of the view it is moved in");
+
+            // The view's zoom moves: this grid stays, ticks and all
+            const auto before = tickXs(grid);
+            view.zoom.setRange({seconds(10.0), te::TimeDuration::fromSeconds(1.0)});
+            expect(tickXs(grid) == before, "the arrangement scrolled, and the second view's ticks moved");
+            expectWithinAbsoluteError(grid.timeAtX(400, true).inSeconds(), 5.0, 1e-9);
+
+            // Its own zoom moves: the ticks follow, and the arrangement's stay
+            const auto arrangementBefore = tickXs(arrangement);
+            second.setRange({seconds(4.013), te::TimeDuration::fromSeconds(2.0)});
+            expect(tickXs(grid) != before, "the grid did not hear its zoom");
+            for (double beat : {4.5, 5.0, 5.5, 6.0})
+                expect(hasTickAt(grid, roundToInt(second.timeToX(seconds(beat)))), "a tick on the beat at " + String(beat));
+            expect(! hasTickAt(grid, 0), "4.013 s is on no line");
+            expect(tickXs(arrangement) == arrangementBefore, "the second view scrolled, and the arrangement's ticks moved");
+        }
     }
 };
 

@@ -4,39 +4,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
-### Interface
-- The **About** window shows the Pixel Matter logo and the app's own
-
-### Transport and timeline
-- Fixed: turning **Loop** on or off, or opening a tune that loops, could crash the app
-- Fixed: a tempo, groove, time signature or position box closed while you typed in it during playback
-
-### Render Video
-- Fixed: Windows: the progress bar could stay at 0% for the whole render, and **Cancel** crashed the app
-- A tune opened from Finder or Explorer during a render opens once it has ended
-- Fixed: `Enter` in the dialog also worked the control clicked last, such as switching **Normalize audio**
-
-### Projects
-- Fixed: Linux: **Save As** cut a name such as `My song v1.2` to `My song v1`, and replaced that project without asking
-
-### Installing
-- Windows: an installer adds the Player to the Start menu and to **Open with** for every file type it opens; the `.zip` is still there
-- Linux: `install.sh` registers the same file types, so a double-click in the file manager opens a tune
-
-### Tuning window
-- Fixed: changing the temperament while a preview note sounded could crash the app
-
-### Documentation
-- Player: **Help → User Guide** opens the guide for your version in the browser, offline too
-- The [user guide](https://pixelmatter.org/uZX) is rewritten around tasks, with new pictures, and is on the site a page per chapter
-- The README and the guide say how μZX is pronounced, “musics”, so a search for muzx, muzix or musix can find it
-- The whole guide is also one PDF, linked from every page of the site
-- pixelmatter.org/uZX now keeps Google Analytics cookies, except in the EEA, the UK and Switzerland
-
-### Rendering
-- Fixed: tunes of the same name, rendered together from the command line, overwrote each other; the second is now `song (2)`
-
-## [player-v0.9.0-beta] - 2026-12-22
+## [player-v0.9.0-beta] - 2026-12-24
 
 ### Opening files
 - Player: **File → Open Demo** opens one of twelve tunes that come with it, by permission of their authors
@@ -56,13 +24,19 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Projects saved by this version can't be opened by older ones, which say so and ask for an update
 - A key can be in any scale: modes, harmonic and melodic minor, pentatonic, blues and more, also in **Tuning and Key…**
 - **File → Project Info...**: title, author, year, party and more, filled in from the tune and its file name, and written to rendered videos
+- Fixed: Linux: **Save As** cut a name such as `My song v1.2` to `My song v1`, and replaced that project without asking
 
 ### Transport and timeline
 - Hold `Cmd` to snap the playhead to single frames; with **Snap Playhead to Grid** off it always does
+- Fixed: turning **Loop** on or off, or opening a tune that loops, could crash the app
+- Fixed: a tempo, groove, time signature or position box closed while you typed in it during playback
 
 ### Rendering
 - Player: render files and folders from the command line, with `--render-wav` and `--render-video`; every Render Video setting has an option, and so do loops, zoom and Turbo Sound. See [Rendering from the Command Line](docs/user-guide.md#rendering-from-the-command-line)
 - Lines in a video keep their thickness at any size, where they faded away in 4K and 8K
+- Fixed: Windows: the Render Video progress bar could stay at 0% for the whole render, and **Cancel** crashed the app
+- A tune opened from Finder or Explorer during a render opens once it has ended
+- Fixed: `Enter` in the Render Video dialog also worked the control clicked last, such as switching **Normalize audio**
 
 ### Viz mode
 - Bolder scope traces; plain grid lines in place of shaded note lanes
@@ -75,6 +49,21 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Installing
 - macOS: the `.dmg` window shows where to drag the app and the **Open Anyway** steps; [Installation](docs/installation.md) has screenshots of them
+- Windows: an installer adds the Player to the Start menu and to **Open with** for every file type it opens; the `.zip` is still there
+- Linux: `install.sh` registers the same file types, so a double-click in the file manager opens a tune
+
+### Tuning window
+- Fixed: changing the temperament while a preview note sounded could crash the app
+
+### Interface
+- The **About** window shows the Pixel Matter logo and the app's own
+
+### Documentation
+- Player: **Help → User Guide** opens the guide for your version in the browser, offline too
+- The [user guide](https://pixelmatter.org/uZX) is rewritten around tasks, with new pictures, and is on the site a page per chapter
+- The README and the guide say how μZX is pronounced, “musics”, so a search for muzx, muzix or musix can find it
+- The whole guide is also one PDF, linked from every page of the site
+- pixelmatter.org/uZX now keeps Google Analytics cookies, except in the EEA, the UK and Switzerland
 
 ## [player-v0.8.1-alpha] - 2026-12-10
 

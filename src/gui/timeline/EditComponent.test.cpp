@@ -34,7 +34,7 @@ public:
         EditViewState editViewState(*edit, selectionManager);
         auto& zoom = editViewState.zoom;
         // as in the Player: tracks fit the height and never scroll vertically
-        EditComponent component(*edit, editViewState, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+        EditComponent component(*edit, editViewState, {.showEditingPanels = false, .autoFitTrackHeights = true});
         component.setSize(editViewState.getTrackHeaderWidth() + 1000, 300);
         zoom.setRange({0_tp, 2_td});
 
@@ -115,7 +115,7 @@ public:
 
         beginTest("Over scrollable tracks, wheel stays vertical and a sideways swipe scrolls the timeline");
         {
-            EditComponent studio(*edit, editViewState, {.showDetailsPanel = false});
+            EditComponent studio(*edit, editViewState, {.showEditingPanels = false});
             studio.setSize(editViewState.getTrackHeaderWidth() + 1000, 300);
             auto* studioTracks = findChild<Viewport>(studio);
 
@@ -138,7 +138,7 @@ private:
             EditViewState playerView(*edit, selectionManager);
             playerView.showHeaders = false;  // as the Player does
             playerView.showFooters = true;
-            EditComponent player(*edit, playerView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent player(*edit, playerView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             player.setSize(1000, 300);
             player.setSize(1000, 400);  // auto-fit resizes the tracks
             TestHelpers::flushMessageQueue();
@@ -163,13 +163,13 @@ private:
             EditViewState playerView(*edit, selectionManager);
             playerView.showHeaders = false;
             playerView.showFooters = true;
-            EditComponent player(*edit, playerView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent player(*edit, playerView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             player.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             auto* header = findDescendant<TrackHeaderComponent>(player);
             expect(header != nullptr && ! header->isVisible(), "its name and buttons stay out of the accessibility tree");
 
-            EditComponent studio(*edit, studioView, {.showDetailsPanel = false});
+            EditComponent studio(*edit, studioView, {.showEditingPanels = false});
             studio.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             int buttons = 0;
@@ -302,7 +302,7 @@ private:
         beginTest("Studio: the keys stand between the track header and the clips, and the timeline starts after them");
         {
             EditViewState view(*edit, selectionManager);
-            EditComponent studio(*edit, view, {.showDetailsPanel = false});
+            EditComponent studio(*edit, view, {.showEditingPanels = false});
             studio.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             view.zoom.setRange({0_tp, 2_td});
@@ -400,7 +400,7 @@ private:
             const int height = trackView.getHeight();
             trackView.setTrackHeight(56);
             EditViewState view(*edit, selectionManager);
-            EditComponent studio(*edit, view, {.showDetailsPanel = false});
+            EditComponent studio(*edit, view, {.showEditingPanels = false});
             studio.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             view.zoom.setRange({0_tp, 2_td});
@@ -428,7 +428,7 @@ private:
             const auto check = [&](int trackHeight, const std::function<void(EditComponent&, LaneDetail)>& test) {
                 trackView.setTrackHeight(trackHeight);
                 EditViewState view(*edit, selectionManager);
-                EditComponent studio(*edit, view, {.showDetailsPanel = false});
+                EditComponent studio(*edit, view, {.showEditingPanels = false});
                 studio.setSize(1000, 400);
                 TestHelpers::flushMessageQueue();
                 view.zoom.setRange({0_tp, 2_td});
@@ -457,7 +457,7 @@ private:
         {
             EditViewState view(*edit, selectionManager);
             view.showAsPlayer(false, {});
-            EditComponent player(*edit, view, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent player(*edit, view, {.showEditingPanels = false, .autoFitTrackHeights = true});
             for (const int height : {400, 573, 700}) {
                 player.setSize(1000, height);
                 TestHelpers::flushMessageQueue();
@@ -479,7 +479,7 @@ private:
         {
             EditViewState view(*edit, selectionManager);
             view.showAsPlayer(true, {.scopes = VizOptions::Scopes::sideBySide});
-            EditComponent viz(*edit, view, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent viz(*edit, view, {.showEditingPanels = false, .autoFitTrackHeights = true});
             viz.setSize(1000, 600);
             TestHelpers::flushMessageQueue();
             view.zoom.setRange({0_tp, 2_td});
@@ -503,7 +503,7 @@ private:
             auto* midi = edit->insertNewAudioTrack(te::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
             midi->insertMIDIClip({0_tp, 2_tp}, nullptr);
             EditViewState view(*edit, selectionManager);
-            EditComponent studio(*edit, view, {.showDetailsPanel = false});
+            EditComponent studio(*edit, view, {.showEditingPanels = false});
             studio.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             TrackRowComponent* midiRow = nullptr;
@@ -534,7 +534,7 @@ private:
         te::getAudioTracks(*edit)[0]->insertMIDIClip({0_tp, 10_tp}, nullptr);
         te::SelectionManager selectionManager(engine);
         EditViewState view(*edit, selectionManager);
-        EditComponent component(*edit, view, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+        EditComponent component(*edit, view, {.showEditingPanels = false, .autoFitTrackHeights = true});
         component.setSize(view.getTrackHeaderWidth() + 1000, 300);
         TestHelpers::flushMessageQueue();
         auto& transport = edit->getTransport();
@@ -623,7 +623,7 @@ private:
         te::SelectionManager selectionManager(engine);
         EditViewState vizView(*edit, selectionManager);
         vizView.showAsPlayer(true, {});
-        EditComponent viz(*edit, vizView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+        EditComponent viz(*edit, vizView, {.showEditingPanels = false, .autoFitTrackHeights = true});
         viz.setSize(1000, 400);
         TestHelpers::flushMessageQueue();
 
@@ -663,7 +663,7 @@ private:
         {
             EditViewState notesView(*edit, selectionManager);
             notesView.showAsPlayer(true, {VizOptions::Layout::notes});
-            EditComponent notes(*edit, notesView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent notes(*edit, notesView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             notes.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             auto* notesRow = findDescendant<TrackRowComponent>(notes);
@@ -677,7 +677,7 @@ private:
         {
             EditViewState scopesView(*edit, selectionManager);
             scopesView.showAsPlayer(true, {VizOptions::Layout::scopes});
-            EditComponent scopes(*edit, scopesView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent scopes(*edit, scopesView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             scopes.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             auto* scopesRow = findDescendant<TrackRowComponent>(scopes);
@@ -698,7 +698,7 @@ private:
             EditViewState bandView(*edit, selectionManager);
             bandView.showAsPlayer(true, {.scopes = VizOptions::Scopes::sideBySide});
             bandView.vizScopesShare = 40;
-            EditComponent band(*edit, bandView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent band(*edit, bandView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             band.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             auto* bandRow = findDescendant<TrackRowComponent>(band);
@@ -723,7 +723,7 @@ private:
         {
             EditViewState classicView(*edit, selectionManager);
             classicView.showAsPlayer(true, {VizOptions::Layout::scopes, VizOptions::Colours::classic});
-            EditComponent classic(*edit, classicView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent classic(*edit, classicView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             classic.setSize(1000, 400);
             TestHelpers::flushMessageQueue();
             auto* scope = findDescendant<uZX::WaveformDisplay>(classic);
@@ -755,7 +755,7 @@ private:
         EditViewState playerView(*edit, selectionManager);
         playerView.showHeaders = false;
         playerView.showFooters = true;
-        EditComponent player(*edit, playerView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+        EditComponent player(*edit, playerView, {.showEditingPanels = false, .autoFitTrackHeights = true});
         player.setSize(1000, 1000);
         TestHelpers::flushMessageQueue();
 
@@ -815,7 +815,7 @@ private:
         playerView.showHeaders = false;
         playerView.showFooters = true;
         playerView.showClipHeaders = false;
-        EditComponent player(*edit, playerView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+        EditComponent player(*edit, playerView, {.showEditingPanels = false, .autoFitTrackHeights = true});
         player.setSize(1000, 1000);
         TestHelpers::flushMessageQueue();
 
@@ -836,7 +836,7 @@ private:
             EditViewState emptyView(*empty, selectionManager);
             emptyView.showHeaders = false;
             emptyView.showClipHeaders = false;
-            EditComponent emptyPlayer(*empty, emptyView, {.showDetailsPanel = false, .autoFitTrackHeights = true});
+            EditComponent emptyPlayer(*empty, emptyView, {.showEditingPanels = false, .autoFitTrackHeights = true});
             emptyPlayer.setSize(1000, 600);
             TestHelpers::flushMessageQueue();
 

@@ -265,7 +265,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 
 | Need | Today |
 | --- | --- |
-| A place for the editor | `EditComponent` gives its bottom 300 px to `DetailsPanelComponent`, which has two tabs: **Clip Parameters** and **Track Devices**. The tracks get the rest. `EditComponentOptions::showDetailsPanel` hides the panel in the Player |
+| A place for the editor | `EditComponent` gives its bottom 300 px to `DetailsPanelComponent`, which has two tabs: **Clip Parameters** and **Track Devices**. The tracks get the rest. `EditComponentOptions::showEditingPanels` hides the panel in the Player |
 | Choosing what the panel shows | The selection: a selected PSG clip brings up Clip Parameters, a selected track Track Devices (`DetailsPanelComponent::updateTabVisibility`). No component takes a double-click on a clip |
 | The devices' track | `DetailsPanelComponent` gives `TrackDevicesPanel` the selected track. A selected clip changes nothing |
 | A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the last selected PSG clip as a stepped line, on the timeline's zoom and grid. Display only: a click selects the clip |

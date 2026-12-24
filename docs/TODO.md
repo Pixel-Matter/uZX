@@ -56,6 +56,28 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
   - an OBJECT library: every object is always linked, no platform flags
   - an explicit `registerDeviceUIs()` called at startup: nothing depends on the linker, at the price of one central list
 
+## Windows
+
+Found by hand on 2026-12-23 in Debug builds of `b8bfa3f`, on Windows 11 with a screen of about 1529 × 860 points.
+
+- [ ] Messages hide behind the main window: **Can't Open File** and the like (`MainController`) pile up there unseen, and **Export Successful** after a CSV export (`TuningPreview`) also blocks the main window until it is found. Give each the window it belongs to
+- [ ] The folder of the last CSV export is forgotten: its own settings file object is overwritten by the app's (35 in [refactoring.md](refactoring.md))
+- [ ] Viz mode only maximises the window: the title bar, the menu and the taskbar stay, though the user guide says it fills the screen
+- [ ] Tempo Inspector opens with its title bar above the top of a small screen: fit it to the display
+- [ ] File dialogs suggest the name of a folder that doesn't exist, such as “μZX Studio”: `PropertyStorage`'s default `Documents\<app name>` is never made
+- [ ] `taskkill` without `/F` leaves the Player running but dead; the close button and `Ctrl+Q` work. It probably closes JUCE's hidden message window too
+- [ ] Look into: after two fast `Ctrl+Z` in the Player, channel A once stayed muted; not reproduced, and one undo at a time works
+- [ ] Look into, not only on Windows: `uZXTuning` opens Studio's full window, titled “Unnamed” and with a generic icon
+
+## Tracktion fork
+
+Fixes in upstream [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) that `Pixel-Matter/tracktion_engine`, based on `9d622faa`, lacks. Pick them one at a time: updating the whole fork also moves JUCE to its development version. Whether uZX meets these bugs was not checked.
+
+- [ ] [#481](https://github.com/Tracktion/tracktion_engine/pull/481): a render could hang forever on an auto-tempo clip
+- [ ] [#550](https://github.com/Tracktion/tracktion_engine/pull/550): a crash when an edit is closed while it loads
+- [ ] [#493](https://github.com/Tracktion/tracktion_engine/pull/493): a clip's offset in beats was wrong in time signatures not in quarter notes
+- [ ] [#485](https://github.com/Tracktion/tracktion_engine/pull/485): a Release build with GCC 15 fails, and with it the fork's Linux Release CI jobs
+
 ## ChipInstrument plugin
 
 - [ ] UI

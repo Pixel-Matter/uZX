@@ -8,6 +8,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - The **About** window shows the Pixel Matter logo and the app's own
 
 ### Transport and timeline
+- Fixed: turning **Loop** on or off, or opening a tune that loops, could crash the app
 - Fixed: a tempo, groove, time signature or position box closed while you typed in it during playback
 
 ### Render Video

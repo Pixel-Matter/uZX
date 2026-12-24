@@ -92,6 +92,7 @@ void prepareOpenedEdit(te::Edit& edit) {
     migrateTimecodeDisplaySettings(edit);  // a new edit shows bars | beats | frames
     EditFileOps::convertOlderEditFormat(edit);
     EditFileOps::stampEditFormatVersion(edit);
+    EditViewState::forgetMissingOpenClip(edit);
 }
 
 void registerPlugins(te::Engine& engine) {

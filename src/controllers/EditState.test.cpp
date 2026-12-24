@@ -326,6 +326,38 @@ public:
         expect(openClip(view) == nullptr);
         expect(! undo.canUndo());
         expectEquals(view.clipEditorHeight.get(), 321, "the height stays for the next clip");
+
+        beginTest("An edit opened from a file forgets an open clip that is gone, and keeps one that is there");
+        {
+            const auto reopen = [&] {
+                auto reopened = tracktion::Edit::createEdit({engine, ValueTree::fromXml(edit->state.toXmlString()),
+                                                             tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))});
+                EditViewState::forgetMissingOpenClip(*reopened);
+                return reopened;
+            };
+            view.clipEditorClip = clipID;  // the clip the undo above brought back
+            {
+                auto reopened = reopen();
+                EditViewState reopenedView(*reopened, selectionManager);
+                expect(reopenedView.clipEditorClip.get() == clipID, "a clip that is there stays open");
+            }
+            tracktion::getAudioTracks(*edit)[0]->getClips().getFirst()->removeFromParent();
+            {
+                auto reopened = reopen();
+                EditViewState reopenedView(*reopened, selectionManager);
+                expect(reopenedView.clipEditorClip.get().isInvalid(), "no undo of the reopened edit brings the clip back");
+                // The engine numbers what is made next from the last id in the file: the deleted clip's is free
+                auto next = tracktion::getAudioTracks(*reopened)[0]->insertMIDIClip("next", {1_tp, 2_td}, nullptr);
+                expect(next != nullptr && openClip(reopenedView) == nullptr, "so the next clip is not taken for the open one");
+            }
+            expect(view.clipEditorClip.get() == clipID, "the edit the clip was deleted in keeps the id, for the undo");
+            view.clipEditorClip = tracktion::EditItemID();
+            undo.clearUndoHistory();
+
+            auto empty = tracktion::Edit::createSingleTrackEdit(engine);
+            EditViewState::forgetMissingOpenClip(*empty);  // nothing to forget, and no view settings yet
+            expect(! empty->state.getChildWithName(IDs::EDITVIEWSTATE).isValid(), "it adds nothing to the edit");
+        }
     }
 };
 

@@ -5,6 +5,7 @@
 #include <common/Utilities.h>  // from Tracktion, for FlaggedAsyncUpdater
 
 #include "PlayheadClock.h"
+#include "../models/PsgParameter.h"
 
 namespace MoTool {
 
@@ -276,8 +277,10 @@ public:
     CachedValue<int> vizScopesWidth;  // written only in Viz mode
     CachedValue<int> vizScopesShare;  // in Viz mode, the percent of a row's height the scopes take under its notes
     CachedValue<int> footersWidth;  // the Player's track devices; written only outside Viz mode
-    /** The clip open in Studio's clip editor, which shows while tracktion::findClipForID finds the clip in
-        the edit. An invalid id, the default, or the id of a clip since deleted is a closed editor. */
+    /** The clip open in Studio's clip editor. The editor shows while the id finds a clip it has an editor
+        for (ClipEditorPanel::canEdit): an invalid id, the default, is a closed editor, and so is the id of
+        any other clip. The id of a deleted clip stays, for the undo, until the edit is opened again
+        (forgetMissingOpenClip). */
     CachedValue<tracktion::EditItemID> clipEditorClip;
     CachedValue<int> clipEditorHeight;  // as the user wants it; a short window has room for less
     static constexpr int minVizScopesWidth = 120;
@@ -313,6 +316,15 @@ public:
     static constexpr int footerWidth = 264;  // the narrowest: an AY chip and a level meter, 8 apart and from each side
     /** The keys column's width: a piano key long enough for a note's name right of the black keys. */
     static constexpr int pianoKeysWidth = 40;
+
+    /** For an edit opened from a file: clears clipEditorClip when its id finds no clip. That clip was
+        deleted before the save and no undo brings it back, while the engine gives the ids after the last
+        one in the file to what is made next: a new clip with the id would open by itself. */
+    static void forgetMissingOpenClip(te::Edit&);
+
+    /** The parameter Studio's clip editor shows of a PSG clip, the row chosen in its list. Not saved: the
+        choice lasts while the edit is open, with the editor open or closed. */
+    PsgParamType clipEditorPsgParameter {PsgParamType::NoiseIsOnA};
 
     bool showHeaders = true;  // per app, not saved: the Player hides them
     bool showFooters = false;  // per app, not saved: the Player shows them

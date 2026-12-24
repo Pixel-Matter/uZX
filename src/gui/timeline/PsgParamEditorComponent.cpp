@@ -8,7 +8,8 @@ namespace MoTool {
 // PsgParamEditorWrapper implementation
 //==============================================================================
 PsgParamEditorWrapper::PsgParamEditorWrapper(EditViewState& evs, TimelineGrid& g)
-    : editor_(evs, g)
+    : editViewState_(evs)
+    , editor_(evs, g)
 {
     // Initialize parameter types - most commonly used parameters
     paramTypes_ = {
@@ -42,9 +43,11 @@ PsgParamEditorWrapper::PsgParamEditorWrapper(EditViewState& evs, TimelineGrid& g
     addAndMakeVisible(paramList_);
     addAndMakeVisible(editor_);
 
-    // Select default parameter (NoiseIsOnA = row 3)
-    paramList_.selectRow(3, false, false);
-    editor_.setCurrentParam(PsgParamType(paramTypes_[3]));
+    // The parameter chosen last: the view keeps it while no editor is there
+    const auto chosen = std::find(paramTypes_.begin(), paramTypes_.end(), evs.clipEditorPsgParameter.asEnum());
+    const int row = chosen != paramTypes_.end() ? static_cast<int>(chosen - paramTypes_.begin()) : 0;
+    paramList_.selectRow(row, false, false);
+    editor_.setCurrentParam(PsgParamType(paramTypes_[static_cast<size_t>(row)]));
 }
 
 PsgParamEditorWrapper::~PsgParamEditorWrapper() = default;
@@ -72,7 +75,9 @@ void PsgParamEditorWrapper::paintListBoxItem(int rowNumber, Graphics& g, int wid
 
 void PsgParamEditorWrapper::listBoxItemClicked(int row, const MouseEvent&) {
     if (row >= 0 && row < static_cast<int>(paramTypes_.size())) {
-        editor_.setCurrentParam(PsgParamType(paramTypes_[row]));
+        const PsgParamType param(paramTypes_[static_cast<size_t>(row)]);
+        editViewState_.clipEditorPsgParameter = param;
+        editor_.setCurrentParam(param);
     }
 }
 

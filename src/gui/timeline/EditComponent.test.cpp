@@ -9,6 +9,7 @@
 #include "PlayheadComponent.h"
 #include "PsgClipComponent.h"
 #include "PsgParamEditorComponent.h"
+#include "../../controllers/MainController.h"
 #include "../../util/Helpers.h"
 #include "../../util/TestHelpers.h"
 
@@ -683,11 +684,33 @@ private:
                 expect(dynamic_cast<Button*>(c) == nullptr, "a button: " + c->getName());
                 expect(dynamic_cast<Viewport*>(c) == nullptr && dynamic_cast<ListBox*>(c) == nullptr, "a list or viewport");
             }
+            // The parameter chosen in the list stays chosen while the editor is closed
+            const auto shownParameter = [&] {
+                auto* shown = findDescendant<PsgParamEditorComponent>(studio);
+                auto* list = findDescendant<ListBox>(studio);
+                expect(shown != nullptr && list != nullptr);
+                if (shown == nullptr || list == nullptr)
+                    return String("none");
+                return String(std::string(shown->getCurrentParam().getLabel())) + " in row "
+                       + String(list->getSelectedRow());
+            };
+            const auto wasShown = shownParameter();
+            if (auto* parameters = findDescendant<PsgParamEditorWrapper>(*panel)) {
+                expect(wasShown != "A: Volume in row 0", "the list starts on another row: " + wasShown);
+                findDescendant<ListBox>(*panel)->selectRow(0);
+                parameters->listBoxItemClicked(0, mouseEventFor(*parameters));
+            }
+            expectEquals(shownParameter(), String("A: Volume in row 0"));
+
             if (closeButton != nullptr)
                 closeButton->onClick();
             expect(isOpen({}));
             TestHelpers::flushMessageQueue();
             expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            doubleClick(studio, *body);
+            expect(findChild<ClipEditorPanel>(studio) != nullptr);
+            expectEquals(shownParameter(), String("A: Volume in row 0"), "the parameter chosen before the editor was closed");
+            closeEditor();
 
             beginTest("Dragging the divider resizes the clip editor, within the room the tracks and devices leave");
             doubleClick(studio, *body);
@@ -787,6 +810,31 @@ private:
             expect(panel != nullptr && panel->isVisible() && panel->getHeight() == 200);
             expect(findChild<ClipEditorDivider>(studio) != nullptr);
             closeEditor();
+        }
+
+        beginTest("A project saved after its open clip was deleted reopens with no clip open: the next new clip does not open by itself");
+        {
+            // The newest thing in the project: once it is gone, a project opened from the file gives its id
+            // to the next thing made
+            te::Clip::Ptr last = PsgClip::insertTo(*track, data, {{4_tp, 2_td}, {}}, "Last");
+            view.clipEditorClip = last->itemID;
+            last->removeFromParent();
+            last = nullptr;
+            auto reopened = te::Edit::createEdit({engine, ValueTree::fromXml(edit->state.toXmlString()),
+                                                  te::ProjectItemID::createNewID(te::ProjectID(0))});
+            closeEditor();
+            undo.clearUndoHistory();
+
+            prepareOpenedEdit(*reopened);
+            EditViewState reopenedView(*reopened, selectionManager);
+            expect(reopenedView.clipEditorClip.get().isInvalid(), "the clip that is gone is no longer the open one");
+            EditComponent studio(*reopened, reopenedView, {});
+            studio.setSize(1000, 800);
+            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            te::Clip::Ptr added = PsgClip::insertTo(*te::getAudioTracks(*reopened)[0], data, {{4_tp, 2_td}, {}}, "New");
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr, "a clip added to the reopened project stays closed");
+            expect(findDescendant<PsgClipComponent>(studio) != nullptr);
         }
 
         beginTest("Track Devices show the selected track, else the selected clip's track, else the track they showed last");

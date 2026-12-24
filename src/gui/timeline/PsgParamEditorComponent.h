@@ -80,7 +80,8 @@ private:
 };
 
 
-/** Wrapper component that adds parameter type selector in the left padding */
+/** Wrapper component that adds parameter type selector in the left padding. It starts on the parameter
+    chosen last in this view (EditViewState::clipEditorPsgParameter), and a click on a row is the next choice. */
 class PsgParamEditorWrapper : public Component,
                                private ListBoxModel {
 public:
@@ -100,6 +101,7 @@ public:
     void listBoxItemClicked(int row, const MouseEvent&) override;
 
 private:
+    EditViewState& editViewState_;  // keeps the chosen parameter (clipEditorPsgParameter)
     PsgParamEditorComponent editor_;
     ListBox paramList_;
     int listWidth_ = 0;

@@ -185,7 +185,8 @@ private:
 };
 
 void registerPlugins(te::Engine& engine);
-/** What an opened edit goes through before use: older formats converted, the format version stamped. */
+/** What an opened edit goes through before use: older formats converted, the format version stamped, and
+    a clip editor left open on a clip that is gone closed. */
 void prepareOpenedEdit(te::Edit& edit);
 
 }  // namespace MoTool

@@ -530,6 +530,13 @@ EditViewState::EditViewState(te::Edit& e, te::SelectionManager& s, bool detached
     clipEditorHeight.referTo(state, IDs::clipEditorHeight, nullptr, 240);
 }
 
+void EditViewState::forgetMissingOpenClip(te::Edit& e) {
+    auto settings = e.state.getChildWithName(IDs::EDITVIEWSTATE);
+    const auto id = te::EditItemID::fromProperty(settings, IDs::clipEditorClip);
+    if (id.isValid() && te::findClipForID(e, id) == nullptr)
+        settings.removeProperty(IDs::clipEditorClip, nullptr);
+}
+
 void EditViewState::setPreservePsgTimingOnTempoChange(bool shouldPreserve) {
     preservePsgTimingOnTempoChange = shouldPreserve;
 }

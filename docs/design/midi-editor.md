@@ -1,17 +1,20 @@
 # Chiptune MIDI editor
 
-> **Status: proposal, not implemented.** [Decided](#decided) lists what is settled. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. Today Studio shows a MIDI clip's notes and cannot create a clip or edit a note.
+> **Status: design, not implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. Today Studio shows a MIDI clip's notes and cannot create a clip or edit a note.
 
-How notes are written and edited in μZX Studio, and how a note names its instrument. It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md): the editor writes performance MIDI, the input of the chip instrument. Code it touches: `src/gui/timeline/`, `src/models/Behavior.h`, `src/plugins/uZX/instrument/`.
+How notes are written and edited in μZX Studio, where their editor sits in the window, and how a note names its instrument. It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md): the editor writes performance MIDI, the input of the chip instrument. Code it touches: `src/gui/timeline/`, `src/viewmodels/timeline/`, `src/controllers/EditState.*`, `src/models/`, `src/plugins/uZX/instrument/`.
 
 ## What makes it a chiptune editor
 
-- **A tune is instrument-heavy.** In 193 of the top-rated PT3 modules on zxart.ee a module uses 12 samples at the median, a channel uses 7, and 61% of notes switch their channel's sample. One instrument per track, as a DAW has it, would spread a three-channel tune over tens of tracks with a few notes each.
-- **The devices matter while notes are written.** A note's sound is its instrument's knobs, so the instrument has to stay on screen next to the notes. An editor in the bottom panel takes the place of the devices.
-- **A tune has few tracks.** The chip has three channels, so a track row can be tall. The Player already fills its window with a few rows of notes.
+- **A tune is instrument-heavy.** In 193 of the top-rated PT3 modules on zxart.ee a module uses 12 samples at the median and a channel uses 7. In them 61% of notes switch their channel's sample. One instrument per track, as a DAW has it, would spread a three-channel tune over tens of tracks with a few notes each.
+- **The devices matter while notes are written.** A note's sound is its instrument's knobs, so the instrument has to stay on screen next to the notes. An editor in a tab of the bottom panel takes the place of the devices.
+- **A tune has few tracks.** The chip has three channels, so the arrangement is a few rows. They leave height for an editor above the devices.
+- **A phrase runs over clips.** A tracker module is to open as one clip per order position ([module-import.md](module-import.md)), so a track is a row of short clips. An editor of one clip would stop at every pattern's end.
 - **The grid is the frame.** Notes sit on frames and groove rows, which the timeline's snap ladder already has.
 
 ## Decided
+
+A note's instrument:
 
 - An instrument is chosen **per note**, not per track.
 - A note's instrument is stored as its **colour**, which `tracktion::MidiNote` already has, saves and undoes. No new note property and no engine patch.
@@ -20,6 +23,24 @@ How notes are written and edited in μZX Studio, and how a note names its instru
 - The numbered palette a colour indexes is **per project**. It points into an instrument library that every instrument plugin shares: builtin folders, then the project's.
 - The library has a **browser panel** of its own. How it is organized (folders, tags, facets) is a separate design.
 - The scheme stays close to what other DAWs can produce (articulations, selector devices, note colours), since the plugins talk only MIDI and may ship as a pack.
+
+The editor's place in the window:
+
+- The editor is a **clip editor panel** between the track rows and Track Devices. It is the editor of any clip: the notes of a MIDI clip, the parameter curves of a PSG clip.
+- **Track Devices is always visible** at the bottom of the window: 300 px tall, without tabs.
+- The editor shows **the whole track on project time**: every clip of the track, the opened one highlighted.
+- The editor has **its own horizontal zoom and scroll**. The playhead is shared with the timeline.
+- The panel is **hidden until a clip is double-clicked**. Then it shares the height above the devices with the tracks, and a divider between them resizes it. Its height is saved with the project and is not undoable.
+- **Later work must not be blocked.** That work is lanes of values per note, MIDI controller lanes as stepped points, clip automation (`tracktion::AutomationCurveList`) and an instrument per note.
+
+Adopted as defaults for steps 1 and 2 of [Order of work](#order-of-work), until use proves one wrong:
+
+- A project reopens with the clip editor showing the clip it had open. The clip's id is saved beside the height, and is not undoable either.
+- The zoom commands, their keys and the ruler's menu act on the timeline only. The editor zooms by the wheel, by a pinch and on its own ruler.
+- In a window too short for three zones the devices keep their 300 px and the editor stays hidden. Its saved height is kept.
+- A double-click on an audio clip does nothing. Neither does one in the note editor outside every MIDI clip.
+- **Add → MIDI Clip** adds a clip to the selected track, or to the selected clip's track. It covers the loop range when one is set, else four bars from the start of the playhead's bar. It is trimmed at the next clip, and nothing is added where it would start inside a clip. It has no shortcut.
+- A new MIDI clip is in MPE mode, as [What a note holds](#what-a-note-holds) says. Plain clips replace that only if an MPE clip plays or auditions wrong through MIDI to PSG.
 
 ## What a note holds
 
@@ -39,9 +60,9 @@ Timbre, bend and pressure exist only in a clip in MPE mode (`MidiClip::setMPEMod
 
 ## The palette and the selector
 
-**The palette** is up to 128 numbered slots, stored in the project. A slot has a name, a display colour and a reference to a library instrument. **Slot 0 is the instrument plugin's own patch**: a clip that never sets a colour plays as a track with one instrument, which is what an imported MIDI file or a recorded take is.
+**The palette** is up to 128 numbered slots, stored in the project. A slot has a name, a display colour and a reference to a library instrument. **Slot 0 is the instrument plugin's own patch.** A clip that never sets a colour plays as a track with one instrument, as an imported MIDI file or a recorded take does.
 
-**The selector** is controller 102 with the slot's number as its value. The instrument latches it at note on: a note keeps the instrument it started with. `MoTool::Behavior` already overrides `createPlaybackMidiSequence` for PSG clips; for a MIDI clip it adds the selector before each note on of Tracktion's default sequence, on that note's channel. It is sent before every note, slot 0 included, because an MPE clip hands channels out in turn and a channel still holds the last note's selector.
+**The selector** is controller 102 with the slot's number as its value. The instrument latches it at note on: a note keeps the instrument it started with. `ExtEngineBehaviour` in `src/models/Behavior.h` already overrides `createPlaybackMidiSequence` for PSG clips. For a MIDI clip it will add the selector before each note on of Tracktion's default sequence, on that note's channel. It is sent before every note, slot 0 included, because an MPE clip hands channels out in turn and a channel still holds the last note's selector.
 
 The selector is part of the instrument's input only. The note wire after the instrument does not change: the instrument has already turned a slot into pitch, level and timbre.
 
@@ -49,62 +70,119 @@ Controller 102 is free in `MidiCCType`, `NoteCC` and `PsgCC`, and in the knob ta
 
 **From another DAW** the same input is a controller lane, or an articulation map that sends a controller per articulation. A selector on channel 1 of an MPE zone applies to the whole zone, so a host that cannot address member channels can still switch instruments.
 
-## Where the editor is
+## The clip editor panel
 
-| Option | For | Against |
+Under the transport bar, Studio's window is three zones.
+
+```
+┌ transport ───────────────────────────────────────────────────┐
+│         │ 1        2        3        4        5        6     │  tracks: the arrangement, with
+├─────────┼────────────────────────────────────────────────────┤  its ruler and time scroll bar
+│ Lead    │▒ Verse ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│▒ Chorus ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│
+│ R M S I │ ▬▬ ▬  ▬▬▬   ▬    ▬▬▬▬     │ ▬ ▬▬▬  ▬▬   ▬▬▬   ▬▬   │
+├─────────┼────────────────────────────────────────────────────┤
+│ Bass    │▒ Bass ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│
+│ R M S I │ ▬▬▬▬▬    ▬▬▬▬▬    ▬▬▬▬▬    ▬▬▬▬▬    ▬▬▬▬▬          │
+│         │████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│
+╞═════════╪════════════════════════════════════════════════════╡  divider: drag to resize
+│ × Chorus│ 3              4              5              6     │  clip editor: the track of the
+│      C5 │               │    ■■■■         ■■                 │  opened clip, with a ruler, zoom
+│         │ ■■■■    ■■    │          ■■■■       ■■■■■■         │  and time scroll bar of its own
+│      C4 │      ■■       │ ■■                          ■■■    │
+│ velocity│ ▌    ▌  ▌     │ ▌  ▌     ▌      ▌   ▌       ▌      │
+│         │░░░░░░░████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│
+├─────────┴────────────────────────────────────────────────────┤
+│ Track Devices   μZX Instrument  →  MIDI to PSG  →  AY chip   │  devices: always shown, 300 px
+└──────────────────────────────────────────────────────────────┘
+```
+
+Chorus on the Lead track is open. The editor is zoomed in on its start, with the end of Verse at its left.
+
+| Zone | Height | Holds |
 | --- | --- | --- |
-| **In the clip, on the timeline** (recommended) | The bottom panel keeps the devices. Notes line up with the other tracks and the ruler. Neighbouring clips are editable without opening anything | One horizontal zoom for arrangement and notes. The edited row needs most of the window's height |
-| The centre, in place of the arrangement | The whole window for notes, devices still below | The other tracks are gone while editing. A second view to build and to switch |
-| A tab of the bottom panel | Arrangement and notes at once, each at its own zoom. What most DAWs do | Hides the devices, which is the thing to avoid |
+| Tracks | What the other two leave | The arrangement as it is today: ruler, track rows, time scroll bar |
+| Clip editor | The user's, set by the divider | The track of the opened clip. Shown only while a clip is open |
+| Track Devices | 300 px | The devices of one track. Always shown, without tabs |
 
-Separate editors win in general DAWs for reasons that are weaker here. A session of sixty short tracks cannot give one of them four octaves of height; a tune of three or four tracks can. Clip gestures and note gestures collide in a clip body; here a clip already has a header that selects it, and later moves and trims it, so the body is free for notes. Two zoom levels are a real loss, and the zoom presets (`Cmd+1` to `Cmd+4`) with Previous Zoom (`X`) are the answer to it.
+The Player, Viz mode and video rendering have neither the clip editor nor this Track Devices panel, and keep their layout.
 
-**No edit mode.** A row tall enough to draw its note lanes is an editor; a shorter row shows its notes and is not edited. What can be edited is what can be seen, and nothing has to be entered or left. Double-clicking a short MIDI clip's body makes its row tall and fits the pitch range to the clip's notes.
+**Opening and closing.**
 
-```
-┌ transport ─────────────────────────────────────────────┬ Instruments ─┐
-│ ruler                                                  │ Palette      │
-├─────────┬──────────────────────────────────────────────┤  1 ■ Bass    │
-│ Lead    │▒▒ clip header ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒ ■1 ■2 ■5 │  2 ■ Lead    │
-│ R M S I │C5│    ■■■■       ■■                          │  5 ■ Snare   │
-│         │  │         ■■■■      ■■■■■■                  │ Library      │
-│         │C4│ ■■                         ■■■            │  ▸ Builtin   │
-│         ├──┴───────────────────────────────────────────┤  ▸ Project   │
-│         │ velocity  ▌   ▌    ▌  ▌     ▌                │              │
-├─────────┼──────────────────────────────────────────────┤              │
-│ Bass    │ ▬▬ ▬  ▬▬▬   ▬      a short row: notes shown  │              │
-├─────────┴──────────────────────────────────────────────┴──────────────┤
-│ Track Devices   μZX Instrument: 2 Lead  →  MIDI to PSG  →  AY chip    │
-└───────────────────────────────────────────────────────────────────────┘
-```
+- A double-click on a clip's body or header opens the clip.
+- Single clicks stay as they are: one in the body moves the playhead, one on the header selects the clip.
+- The close button beside the clip's name hides the panel.
+- Deleting the opened clip hides the panel, and undoing the deletion shows it again.
+
+**Height.**
+
+- Track Devices keeps its 300 px.
+- The tracks keep at least their ruler, their time scroll bar and one row at its smallest, 56 px.
+- The editor gets the height the user gave it, cut to what is left. Below its own minimum it is not shown.
+- Only a drag of the divider writes the saved height. A small window cuts the editor and leaves the saved height alone.
+
+**The whole track.** The panel shows every clip of the opened clip's track, each at its project time. What it draws follows the opened clip's type:
+
+| Opened clip | The panel shows | Its left column |
+| --- | --- | --- |
+| PSG | The parameter curves of every PSG clip on the track: today's **Clip Parameters** tab, still display only | The parameter list |
+| MIDI | The notes of every MIDI clip on the track, and the lanes under them: see [The editor](#the-editor) | The keys |
+| Audio | Nothing yet: the clip does not open | |
+
+- Each clip's extent is framed, the opened clip's lit. A clip of a type the view does not draw is a dim frame with its name.
+- In the PSG view a click inside another PSG clip's extent opens that clip.
+- In the note view every MIDI clip's notes can be edited at once. The opened clip is the one whose note was last clicked or added.
+
+**Its own time.**
+
+- The editor has its own ruler, grid, zoom and time scroll bar. Zooming or scrolling it leaves the timeline alone, and the reverse.
+- Its time axis starts where the timeline's does. The left column is as wide as the track headers and the keys column together.
+- The playhead is the transport's position, drawn in both views. A click on either ruler moves it.
+- **Follow** is one setting for both views.
+- A seek on the timeline while stopped does not scroll the editor.
+- A double-click that opens a clip fits the clip in the editor's width. Opening a neighbour from inside the editor keeps the zoom.
+- The wheel and a pinch over the editor act on the editor, as they act on the timeline over the tracks.
+
+**Track Devices** follows the work. It shows the selected track, else the selected clip's track, else the track of the selected notes. With none of these it keeps the track it showed last.
 
 ## The editor
 
-**Pitch axis.** One lane per MIDI key, all the same height, drawn as the Notes view of a PSG clip draws its lanes and as the row's column of piano keys draws its keys, and named by the tuning the track's MIDI to PSG plays: the project's, unless the plugin is set to its own preset. The row's pitch range is the track's `getMidiVisibleProportion()` and `getMidiVerticalOffset()`, which `MidiClipComponent` reads already and Tracktion saves. Dragging on the piano keys moves the range as dragging the ruler moves time: up and down scrolls, sideways zooms.
+What the panel shows for a MIDI clip.
 
-**Time axis.** The timeline's own: its zoom, its grid and its snap interval. A note's start and length snap to the grid the ruler shows.
+**Pitch axis.** One lane per MIDI key, 128 in all, every lane the same height. The lanes are drawn as the Notes view of a PSG clip draws its lanes, with the keys in the left column. A lane is named by its key, with C4 at key 60.
+
+- The axis is the editor's own, with a scroll of its own. Opening a clip centres its notes.
+- The track's `getMidiVisibleProportion()` and `getMidiVerticalOffset()` stay the arrangement's. `MidiClipComponent` draws by them, and `Helpers::rescaleAllMidiClipsToFit` overwrites them.
+- Lanes named by the tuning the track's MIDI to PSG plays come later. So do a zoom of the key height and folding to the keys in use.
+
+**Time axis.** The editor's own, as [The clip editor panel](#the-clip-editor-panel) says. A note's start and length snap to the grid the editor's ruler shows.
 
 **Notes.** A note is filled with its slot's colour. The clip header's legend, which a PSG clip uses for A B C E N, lists the slots the clip uses.
 
 | Gesture | Where | Action |
 | --- | --- | --- |
-| Click | A note | Select it; the devices panel shows its instrument. It sounds, through the track's devices |
-| Click | An empty lane | Move the playhead, as anywhere on the tracks |
-| Double-click | An empty lane | Add a note: the grid's length, the last velocity, the slot picked in the palette |
+| Click | A note | Select it; `Shift` adds it to the selection. It sounds, through the track's devices |
+| Click | An empty lane | Move the playhead, as anywhere on the tracks, and clear the selection |
+| Double-click | An empty lane, inside a MIDI clip | Add a note: the grid's length, the last velocity, the slot picked in the palette |
 | Double-click | A note | Delete it |
 | Drag | A note | Move it, with the rest of the selection; `Option` copies |
-| Drag | A note's end | Change its length |
+| Drag | A note's end | Change its length, with the rest of the selection |
 | Drag | An empty lane | Select the notes in the rectangle |
 | `Delete` | | Delete the selected notes |
 | Arrow keys | | Move the selection a grid step or a semitone; with `Shift`, a bar or an octave |
 | `Option`+click | A note | Pick its slot up: new notes get it |
 
-Every change is one undo step. Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until the pointer alone proves too slow.
+- **Every change is one undo step.** A drag is previewed, and written once when the button is released: every note write restarts playback.
+- **A selection moves as one.** A chord pushed past the top key stops together and keeps its shape. So does one pushed past key 0 or the clip's start.
+- **The arrow keys** move notes only while notes are selected. Otherwise the app's commands get them.
+- **Copying with `Option` and the slots** come after step 2 of [Order of work](#order-of-work).
 
-**Lanes under the notes**, inside the row and collapsible, as Viz mode puts scopes under the notes:
+Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until the pointer alone proves too slow.
 
-- **Per-note values**: velocity first, then timbre, then the bend and pressure curves.
-- **Automation**: a parameter of one of the track's devices, as a Tracktion automation curve on the track.
+**Lanes under the notes**, stacked in the panel on the editor's zoom and grid:
+
+- **Per-note values**: velocity first, a bar at each note's start; then timbre, then the bend and pressure curves.
+- **MIDI controllers**: a controller's events as stepped points.
+- **Clip automation**: a parameter of one of the track's devices, as a curve the clip holds (`tracktion::AutomationCurveList`).
 
 **The instruments panel** is a column at the right of the timeline: the project's palette on top, the library under it.
 
@@ -112,19 +190,95 @@ Every change is one undo step. Tools on the digit keys, which [ux.md](../ux.md) 
 - Drag a slot onto the selected notes: they change to it.
 - Drag a library instrument onto the palette: it takes the next free slot.
 
-**The bottom panel** shows the devices of the track whose note or MIDI clip is selected (`DetailsPanelComponent::updateTabVisibility` flips to them only for a selected track today). The instrument's device shows the slot of the selected note, so its knobs are edited with the notes in view.
+**The instrument's device** in Track Devices shows the slot of the selected note, so its knobs are edited with the notes in view.
+
+## Target shape
+
+What steps 1 and 2 of [Order of work](#order-of-work) add. None of it is in the code yet: [What the code has](#what-the-code-has) says what is. GUI code depends on view models, and view models on models and Tracktion.
+
+**State**, all in `EditViewState` (`src/controllers/EditState.h`). It is saved with the edit and kept out of undo, as today's view settings are.
+
+| State | Holds |
+| --- | --- |
+| `clipEditorClip` | The id of the opened clip. The panel shows while the id finds a clip |
+| `clipEditorHeight` | The height the user gave the panel |
+| A `CLIPEDITORZOOM` child of `EDITVIEWSTATE` | The editor's own `ZoomViewState`: its time range, and its `viewY` as the pitch scroll |
+
+The editor's zoom is not a new child of the edit's root: the order of the root's children takes part in undo.
+
+**Types.**
+
+| Type | In | Knows | Leaves to others |
+| --- | --- | --- | --- |
+| `computeEditStack()`, `EditStackLayout` | `src/gui/timeline/` | The height of each zone for a total height | Components |
+| `ClipEditorPanel`, `ClipEditorDivider` | `src/gui/timeline/` | The editor's zoom, grid, ruler, playhead, scroll bar and frame clock. It picks the content by the clip's type | Notes, PSG frames |
+| `MidiPitchAxis` | `src/viewmodels/timeline/` | The 128 lanes; a key's y and back | Tracks, clips |
+| `NoteEdits`, a set of functions | `src/models/` | Undoable note writes in clip beats, a group clamped as one | Selection, pixels, transactions |
+| `TrackNotes` | `src/viewmodels/timeline/` | A track's MIDI clips, their notes in project time, the note selection | Pixels |
+| `NoteAudition` | `src/viewmodels/timeline/` | The track and channel of the note that sounds | |
+| `NoteEditorComponent`, `VelocityLaneComponent` | `src/gui/timeline/` | Painting and gestures | The rules of an edit |
+
+`TimeScrollBar` moves out of `EditComponent` into a file of its own, for the panel to use too. `DetailsPanelComponent` is deleted.
+
+**Layout.**
+
+- `computeEditStack()` is the one place that knows the height rules of [The clip editor panel](#the-clip-editor-panel). It is a pure function, tested without a window.
+- `EditComponent` builds the editor and the devices panel only where `EditComponentOptions` asks for them. The Player, Viz mode and video then construct neither.
+- The panel, its zoom and its frame clock exist only while a clip is open.
+- One `EditComponent::mouseDoubleClick` opens clips. It hears every double-click under the tracks through the mouse listener it already has there.
+
+**The second time view** is a second `ZoomViewState`, not a second `EditViewState`.
+
+- `TimelineGrid` takes the zoom it draws. Its ruler and playhead read the grid's zoom, so no view can pair one zoom's grid with another's ruler.
+- An `EditViewState` cannot be second: its trees are fixed children of the edit's state, which two would share.
+- The editor's zoom does not jump to a stopped playhead outside its view. With the jump, every seek on the timeline would scroll the editor.
+- The panel copies the timeline's follow flag to its zoom.
+- The editor's ruler has no menu: the menu's commands act on the timeline.
+
+**Content.**
+
+- The panel finds the opened clip and its track, and gives both to the content. `PsgClip` is a `tracktion::MidiClip`, so it is tested for first.
+- One function draws the frame of each clip of the track. Each content then draws all the clips of its own type.
+- The PSG view is `PsgParamEditorWrapper`, moved. The panel tells it which clip is open and how wide its list is.
+- No interface for contents or lanes is written until a second implementation needs one. A lane is one more component in the stack.
+
+**Pitch.** Two concrete axes and no interface: the lane painters take the lanes and the key, which `TrackPitchAxis` and `MidiPitchAxis` both give.
+
+**Notes.**
+
+- `NoteEdits` holds the rules of an edit: add, move, resize, delete, set velocity. Each takes the clip, the notes, a delta and the `UndoManager`.
+- `tracktion::SelectedMidiEvents::moveEvents` is not used: it clamps each note alone, so a chord at the top key would lose its shape.
+- `TrackNotes` owns one `tracktion::SelectedMidiEvents` over the track's MIDI clips, and no other code touches it. The engine removes deleted notes from it, and it carries controller events for the later lanes.
+- `Delete` reaches the notes through a `SelectableClass` for `SelectedMidiEvents` in `src/models/Selectable.cpp`, as it reaches clips, tracks and plugins.
+
+`SelectedMidiEvents` holds raw pointers to clips and notes, so `TrackNotes` keeps three rules:
+
+- It holds a `MidiClip::Ptr` for every clip the selection knows, and builds a new selection when the track's clips change.
+- It selects only through the `SelectionManager`. The engine prunes only a selection that is in one.
+- No `MidiNote*` is kept across a turn of the message loop. A gesture holds the note's state tree and finds the note again.
+
+**Audition.** `NoteAudition` plays a note with `tracktion::AudioTrack::playGuideNote` and remembers its track and channel. It stops the note with `turnOffGuideNotes(channel)`: the overload without a channel reaches channel 1 only.
+
+**Add → MIDI Clip** is `Helpers::addMidiClip`, in one undo step, and it opens the new clip.
 
 ## What the code has
 
 | Need | Today |
 | --- | --- |
-| A MIDI clip's notes on the timeline | `MidiClipComponent`: paints them, takes no note gestures |
-| Note lanes, names, piano keys | A track row has one pitch axis, `TrackPitchAxis` (`src/viewmodels/timeline/`): its pitch range and its `NoteLane` list, made from the `PeriodGrid` of the row's PSG clips or of the project's tuning. The key is each clip's own. `src/gui/timeline/NoteLanes.*` draws it: `paintNoteLanes` the lanes under a clip's notes, a row each, shaded by `getLaneRow` for the clip's key as a piano pattern or by its scale, the tonic lightest, by the app's `NoteLanes` setting, and `paintNoteKeys` the keys beside them, named by pitch alone, as a piano's or as blocks by its `NoteKeys` setting (`getNoteLanes` and `getNoteKeys` in `src/controllers/EditState.h`), both for the `LaneView` that `makeLaneView` gives for the axis and a height, whose `LaneDetail` is one ladder for both: rows and keys from 3 px a semitone, below that octave lines. `PsgClipComponent` draws the lanes; `TrackKeysComponent`, a column of the row between its header and its body, draws the keys level with the clips' bodies. It takes no mouse yet: clicks go to the row, where a right click on the column opens `buildKeysColumnMenu` |
+| A place for the editor | `EditComponent` gives its bottom 300 px to `DetailsPanelComponent`, which has two tabs: **Clip Parameters** and **Track Devices**. The tracks get the rest. `EditComponentOptions::showDetailsPanel` hides the panel in the Player |
+| Choosing what the panel shows | The selection: a selected PSG clip brings up Clip Parameters, a selected track Track Devices (`DetailsPanelComponent::updateTabVisibility`). No component takes a double-click on a clip |
+| The devices' track | `DetailsPanelComponent` gives `TrackDevicesPanel` the selected track. A selected clip changes nothing |
+| A PSG clip's parameter curves | `PsgParamEditorWrapper`: a parameter list beside `PsgParamEditorComponent`. The component draws one parameter of the last selected PSG clip as a stepped line, on the timeline's zoom and grid. Display only: a click selects the clip |
+| A divider that saves its place | `VizScopesGap` in `TrackComponents.*`: its drag writes a clamped `CachedValue` of `EditViewState`, and `EditComponent` lays out again |
+| View state saved and kept out of undo | `EditViewState` and `ZoomViewState` in `src/controllers/EditState.h`: properties on the `EDITVIEWSTATE` and `ZOOMVIEWSTATE` children of the edit's state, referred to without an `UndoManager` |
+| A second time view | None. A `ZoomViewState` can stand on any tree, but `TimelineGrid`, `RulerComponent` and `PlayheadComponent` read `EditViewState::zoom`. Only `EditComponent`'s frame clock advances a zoom, and its time scroll bar is a class nested in it |
+| A MIDI clip's notes on the timeline | `MidiClipComponent`: paints them in the track's Tracktion MIDI range, takes no note gestures |
+| Note lanes, names, piano keys | A track row has one pitch axis, `TrackPitchAxis` (`src/viewmodels/timeline/`): its pitch range and its `NoteLane` list. It is made from the `PeriodGrid` of the row's PSG clips or of the project's tuning. A row without PSG clips has no lanes. `src/gui/timeline/NoteLanes.*` draws it. `paintNoteLanes` draws a row per lane under a clip's notes, shaded by `getLaneRow` for the clip's key as the app's `NoteLanes` setting says. `paintNoteKeys` draws the keys beside them, named by pitch alone, as its `NoteKeys` setting says. Both take the `TrackPitchAxis` and the `LaneView` that `makeLaneView` gives for a height. Its `LaneDetail` is one ladder for both: rows and keys from 3 px a semitone, below that octave lines. `PsgClipComponent` draws the lanes; `TrackKeysComponent`, a column between a row's header and its body, draws the keys |
 | A clip handle apart from its body | `ClipHeader`, with `getLegendWidth` and `paintLegend` for the slots |
-| A band under the notes of a row | `TrackRowComponent`'s scopes band in Viz mode |
-| Selected notes | `tracktion::SelectedMidiEvents` |
+| Selected notes | `tracktion::SelectedMidiEvents`, not used yet. `src/models/Selectable.cpp` has a `SelectableClass` for clips, tracks and plugins only |
+| Hearing a note | `tracktion::AudioTrack::playGuideNote`, not used yet. `ExtEngineBehaviour::shouldPlayMidiGuideNotes` already answers yes |
 | Creating a MIDI clip | `addMidiClip` in `MainCommands.h`, commented out |
-| Emitting the selector | `createPlaybackMidiSequence` in `src/models/Behavior.h` |
+| Emitting the selector | `ExtEngineBehaviour::createPlaybackMidiSequence` in `src/models/Behavior.h` |
 | An instrument per slot | Nothing: `ChipInstrumentPlugin` has one set of parameters |
 | Controller lanes of an MPE clip | A clip sends them on its own channel, 1, where the instrument reads them for channel 1's notes only |
 
@@ -132,19 +286,34 @@ Every change is one undo step. Tools on the digit keys, which [ux.md](../ux.md) 
 
 Refactor first, then change behaviour. Each step leaves something a user can do.
 
-1. **Notes in place**: insert a MIDI clip; a MIDI clip draws its lanes with `paintNoteLanes` and its row's `TrackKeysComponent` the keys, from an axis the row gives them; add, move, resize, delete and select notes; undo; a note sounds when clicked; the bottom panel keeps the devices.
-2. **Velocity lane.**
+1. **Notes in the clip editor**, in three parts. Each is worth having when it lands.
+    - **The panel.** Track Devices is always visible, without tabs. A double-click on a PSG clip opens its parameter curves between the tracks and the devices. A divider resizes the panel and a close button hides it. The height and the opened clip are saved with the project.
+    - **The editor's own time.** Its ruler, grid, zoom, time scroll bar and playhead, and every clip of the track on its axis. A click on a neighbouring PSG clip opens it.
+    - **Notes.** **Add → MIDI Clip** makes a clip, and a double-click on a MIDI clip opens its keys, lanes and notes. Notes are selected, added, deleted, moved, resized and nudged with the arrow keys, each change one undo step. A clicked note sounds through the track's devices.
+2. **Velocity lane**: a bar for each note under the notes. Dragging a bar changes that note's velocity, or the selection's.
 3. **Palette and selector**: the palette in the project, an instrument per slot in the instrument plugin, controller 102 from note colour, notes in their slot's colour, the palette half of the instruments panel.
 4. **Timbre lane**, and the instrument reading channel 1's controllers for its whole zone.
 5. **Library browser and automation lanes.**
 
-Steps 1 and 2 are worth having with the one-patch instrument that exists. Step 3 is where the instrument itself has to grow, and it decides whether the `.uzx` format version is bumped (see **Edit File Format Version** in `AGENTS.md`).
+Steps 1 and 2 are worth having with the one-patch instrument that exists. Neither bumps the `.uzx` format version: an older app ignores the editor's saved state, and already loads MIDI clips. Step 3 is where the instrument itself has to grow. It decides whether the version is bumped (see **Edit File Format Version** in `AGENTS.md`).
+
+Left out of steps 1 and 2, and blocked by neither:
+
+- Copying notes, moving a note to another clip, and changing a clip's length in the editor.
+- Tools, quantise and context menus.
+- Lanes named by the tuning, a zoom of the key height, and folding to the keys in use.
+- Zoom commands and keys for the editor, and the loop lines over its body.
+- Looped MIDI clips, which μZX never creates.
+- An editor for audio clips, and editing a PSG clip's parameters.
 
 ## Open questions
 
-- **Placement.** In the clip is this document's recommendation; the choice between it and a centre view has not been made.
-- **Row height while editing.** Whether the other rows shrink to their minimum by themselves when one is made tall, or the user sizes them.
-- **Ornaments.** A colour holds one number, and the instrument takes it. The cheapest answer is that a slot is an instrument with its ornament: the same PT3 modules use 27 sample and ornament pairs at the median and 53 at the ninetieth percentile, which fits 128 slots. The other answer is controller 103 with a store per note that does not exist.
+- **Audition while stopped.** Nobody has tried whether a guide note is heard through MIDI to PSG with the transport stopped. Which MIDI channel it should play on is open too.
+- **MPE mode for new clips.** Nothing in μZX calls `MidiClip::setMPEMode` yet, and steps 1 and 2 edit no value that needs it. If an MPE clip plays or auditions wrong through MIDI to PSG, new clips start plain and are converted later.
+- **The selection's raw pointers.** Tests have to delete notes and clips, and undo, under a live selection. If `TrackNotes`'s three rules do not hold there, a selection of clip and note-state pairs replaces `SelectedMidiEvents` inside `TrackNotes`.
+- **Notes outside the arrangement's range.** `MidiClipComponent` skips notes outside the track's MIDI range, which is fitted only when a project opens. A note added far from the others then does not show in the arrangement. Fitting again after a note write is the likely answer: `AudioTrack::setMidiVerticalPos` is not undoable.
+- **Sizes.** The editor's minimum height, the divider's thickness and the height of a key are not set.
+- **Ornaments.** A colour holds one number, and the instrument takes it. The cheapest answer is that a slot is an instrument with its ornament. The same PT3 modules use 27 sample and ornament pairs at the median and 53 at the ninetieth percentile, which fits 128 slots. The other answer is controller 103 with a store per note that does not exist.
 - **What an automation lane addresses** when a track plays many instruments. A plugin's parameters are a fixed list, so a knob of one slot's instrument is not one of them. A fixed set of macro knobs that each instrument maps is the likely shape.
 - **The timbre controllers on the instrument's input** (80 to 86, 2, 70). Once a slot's instrument sets tone, noise and envelope, they are either overrides or nothing.
 - **The selector's number.** 102 is a candidate, not final.

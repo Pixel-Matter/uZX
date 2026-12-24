@@ -70,13 +70,15 @@ A time ruler runs along the top of the timeline. The display format switches bet
 The clip editor shows one clip in detail, between the tracks and [Track Devices](#track-devices). It is there only while a clip is open.
 
 1. Double-click a PSG clip, on its header or in its body. The clip editor opens, with the clip's name at its top left.
-2. Click **×** left of the name to close it.
+2. Drag the strip above the editor, with a short line in its middle, to make the editor taller or shorter.
+3. Click **×** left of the name to close it.
 
 - Only PSG clips open: a double-click on any other clip does nothing.
 - The editor keeps its clip while you select other clips and tracks.
-- The open clip is saved with the project, which opens with the editor showing it.
+- The open clip and the editor's height are saved with the project, which opens with the editor as it was.
 - Deleting the open clip closes the editor, and **Undo** brings both back.
-- A window too short for the editor hides it; make the window taller to see it again.
+- The tracks keep their ruler, their scroll bar and one row, and Track Devices keep their height. The editor gets no more than the rest.
+- A window too short for the editor hides it, and a taller window shows it again at the height you gave it.
 
 ### PSG Parameter Editor
 
@@ -160,6 +162,7 @@ The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#key
 |---------|-------|--------|
 | Click | Clip header | Select the clip, leaving the playhead where it is |
 | Double-click | PSG clip, its header or its body | Open the clip in the clip editor |
+| Drag | The strip above the clip editor | Make the clip editor taller or shorter |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

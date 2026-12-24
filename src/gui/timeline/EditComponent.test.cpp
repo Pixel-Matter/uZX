@@ -544,13 +544,18 @@ private:
         setNoteKeys(engine, wereKeys);
     }
 
-    /** A left click as the system gives it to the window: where it lands is JUCE's to find. `pos` is in
-        `window`, which is on the desktop. A second one at the same place and `timeMs` is a double-click. */
-    static void clickThroughWindow(Component& window, Point<int> pos, int64 timeMs) {
+    /** The mouse at `pos` with `buttons` down, as the system tells the window: where it lands is JUCE's to
+        find. `pos` is in `window`, which is on the desktop. */
+    static void mouseThroughWindow(Component& window, Point<int> pos, ModifierKeys buttons, int64 timeMs) {
         if (auto* peer = window.getPeer())
-            for (const auto buttons : {ModifierKeys(ModifierKeys::leftButtonModifier), ModifierKeys()})
-                peer->handleMouseEvent(MouseInputSource::InputSourceType::mouse, pos.toFloat(), buttons,
-                                       MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, timeMs);
+            peer->handleMouseEvent(MouseInputSource::InputSourceType::mouse, pos.toFloat(), buttons,
+                                   MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, timeMs);
+    }
+
+    /** A left click through the window. A second one at the same place and `timeMs` is a double-click. */
+    static void clickThroughWindow(Component& window, Point<int> pos, int64 timeMs) {
+        mouseThroughWindow(window, pos, ModifierKeys::leftButtonModifier, timeMs);
+        mouseThroughWindow(window, pos, {}, timeMs);
     }
 
     void runClipEditorTests(te::Engine& engine) {
@@ -623,6 +628,11 @@ private:
             expect(devices->getBounds() == Rectangle<int>(0, 500, 1000, 300), "which keep their place");
             expectEquals(findChild<ScrollBar>(studio)->getBottom(), panel->getY() - dividerHeight,
                          "the tracks end above it, a divider apart");
+            auto* divider = findChild<ClipEditorDivider>(studio);
+            expect(divider != nullptr && divider->isVisible());
+            if (divider != nullptr)
+                expect(divider->getBounds() == Rectangle<int>(0, panel->getY() - dividerHeight, 1000, dividerHeight),
+                       "the divider lies on the panel's top edge: " + divider->getBounds().toString());
             expectEquals(findChild<PlayheadComponent>(studio)->getBottom(), findChild<ScrollBar>(studio)->getY(),
                          "and the timeline's playhead stays over them");
             auto* curves = findDescendant<PsgParamEditorComponent>(*panel);
@@ -640,7 +650,7 @@ private:
             expect(nameColumns > 10, "the clip's name is in the panel's header");
 
             closeEditor();
-            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            expect(findChild<ClipEditorPanel>(studio) == nullptr && findChild<ClipEditorDivider>(studio) == nullptr);
             expectEquals(findChild<ScrollBar>(studio)->getBottom(), 500, "closed, the tracks take its room back");
             doubleClick(studio, *header);
             expect(isOpen(psgID), "the header");
@@ -679,20 +689,66 @@ private:
             TestHelpers::flushMessageQueue();
             expect(findChild<ClipEditorPanel>(studio) == nullptr);
 
-            beginTest("A window too short for the clip editor hides it, and keeps what was open and how tall");
+            beginTest("Dragging the divider resizes the clip editor, within the room the tracks and devices leave");
             doubleClick(studio, *body);
-            const int wanted = view.clipEditorHeight.get();
-            studio.setSize(1000, 480);
             panel = findChild<ClipEditorPanel>(studio);
-            expect(panel != nullptr && ! panel->isVisible());
+            divider = findChild<ClipEditorDivider>(studio);
+            expect(panel != nullptr && divider != nullptr);
+            if (panel == nullptr || divider == nullptr)
+                return;
+            expect(! divider->getWantsKeyboardFocus() && ! panel->getWantsKeyboardFocus(),
+                   "neither the divider nor the panel takes the keyboard focus");
+            for (auto* c : KeyboardFocusTraverser().getAllComponents(&studio))
+                expect(c != divider && ! panel->isParentOf(c), "nothing of theirs is in the focus order");
+            // Grabbed in the middle of the strip, the pointer then at `y` in the view
+            const auto dragDividerTo = [&](int y) {
+                const Point<float> grabbed {500.0f, (float) dividerHeight / 2.0f};
+                const Point<float> now {500.0f, (float) (y - divider->getY())};
+                divider->mouseDrag(mouseEventFor(*divider, now, grabbed, ModifierKeys::leftButtonModifier));
+                TestHelpers::flushMessageQueue();
+            };
+            const int devicesTop = devices->getY();
+            expectEquals(devicesTop, 500);
+            dragDividerTo(200);  // the strip's bottom edge, the editor's top, is half a strip under the pointer
+            expectEquals(view.clipEditorHeight.get(), devicesTop - 200 - dividerHeight / 2);
+            expectEquals(panel->getHeight(), view.clipEditorHeight.get(), "the panel is as tall as asked");
+            expectEquals(panel->getBottom(), devicesTop, "and still stands on the devices");
+            expectEquals(divider->getBottom(), panel->getY(), "the divider went with its top edge");
+            expectEquals(findChild<ScrollBar>(studio)->getBottom(), divider->getY(), "and the tracks end at it");
+            dragDividerTo(203);
+            expectEquals(panel->getHeight(), devicesTop - 203 - dividerHeight / 2, "it follows the pointer");
+
+            dragDividerTo(0);
+            const int most = computeEditStack(800, true, true, 800).editor;
+            expectEquals(view.clipEditorHeight.get(), most, "no taller than the tracks' ruler, scroll bar and one row allow");
+            expectEquals(panel->getHeight(), most);
+            expectEquals(divider->getY(), EditStackLayout::minTracksHeight);
+            dragDividerTo(790);
+            expectEquals(view.clipEditorHeight.get(), EditStackLayout::minEditorHeight, "and no shorter than its minimum");
+            expectEquals(panel->getHeight(), EditStackLayout::minEditorHeight);
+            expect(devices->getBounds() == Rectangle<int>(0, 500, 1000, 300), "the devices never move");
+
+            const int wanted = 200;
+            dragDividerTo(devicesTop - wanted - dividerHeight / 2);
+            expectEquals(view.clipEditorHeight.get(), wanted);
+
+            beginTest("A window too short for the clip editor cuts it, then hides it, and keeps what was open and how tall");
+            studio.setSize(1000, 540);
+            const int room = computeEditStack(540, true, true, wanted).editor;
+            expect(room >= EditStackLayout::minEditorHeight && room < wanted);
+            expect(panel->isVisible() && panel->getHeight() == room, "cut to the room there is");
+            expectEquals(view.clipEditorHeight.get(), wanted, "the height asked for stays");
+            studio.setSize(1000, 480);
+            expect(! panel->isVisible() && ! divider->isVisible());
             expect(devices->getBounds() == Rectangle<int>(0, 180, 1000, 300), "the devices keep their height");
             expectEquals(findChild<ScrollBar>(studio)->getBottom(), 180, "and the tracks the rest");
             expect(isOpen(psgID));
             expectEquals(view.clipEditorHeight.get(), wanted);
             studio.setSize(1000, 800);
             expect(panel->isVisible() && panel->getHeight() == wanted, "taller again, it is back");
+            expect(divider->isVisible() && divider->getBottom() == panel->getY());
 
-            beginTest("Opening, closing and laying out the clip editor are no edits to undo");
+            beginTest("Opening, closing and resizing the clip editor are no edits to undo");
             expect(! undo.canUndo());
 
             beginTest("Deleting the open clip takes the clip editor away, and undo brings both back");
@@ -721,7 +777,9 @@ private:
             EditComponent studio(*edit, view, {});
             studio.setSize(1000, 800);
             auto* panel = findChild<ClipEditorPanel>(studio);
-            expect(panel != nullptr && panel->isVisible() && panel->getHeight() == view.clipEditorHeight.get());
+            expectEquals(view.clipEditorHeight.get(), 200, "the height the divider was dragged to");
+            expect(panel != nullptr && panel->isVisible() && panel->getHeight() == 200);
+            expect(findChild<ClipEditorDivider>(studio) != nullptr);
             closeEditor();
         }
 
@@ -758,7 +816,7 @@ private:
             EditComponent player(*edit, view, {.showEditingPanels = false, .autoFitTrackHeights = true});
             player.setSize(1000, 800);
             TestHelpers::flushMessageQueue();
-            expect(findChild<ClipEditorPanel>(player) == nullptr);
+            expect(findChild<ClipEditorPanel>(player) == nullptr && findChild<ClipEditorDivider>(player) == nullptr);
             expect(findChild<TrackDevicesPanel>(player) == nullptr);
             expectEquals(findChild<ScrollBar>(player)->getBottom(), 800, "the tracks take the whole height");
             closeEditor();
@@ -875,6 +933,29 @@ private:
         expect(isOpen(), "a double-click on the body, the second on the playhead");
         expect(playheadIsAt(sought));
         view.setSnapPlayheadToGrid(true);
+
+        // The divider above the open editor: pressed, moved and released, it resizes the editor
+        auto* divider = findChild<ClipEditorDivider>(studio);
+        auto* panel = findChild<ClipEditorPanel>(studio);
+        expect(divider != nullptr && panel != nullptr);
+        if (divider == nullptr || panel == nullptr)
+            return;
+        const int before = view.clipEditorHeight.get();
+        expectEquals(panel->getHeight(), before);
+        const auto grip = divider->getBounds().getCentre();
+        time += 5000;
+        mouseThroughWindow(studio, grip, ModifierKeys::leftButtonModifier, time);
+        expectEquals(view.clipEditorHeight.get(), before, "a press changes nothing");
+        mouseThroughWindow(studio, grip.translated(0, -20), ModifierKeys::leftButtonModifier, time + 100);
+        mouseThroughWindow(studio, grip.translated(0, -40), ModifierKeys::leftButtonModifier, time + 200);
+        TestHelpers::flushMessageQueue();
+        expectEquals(view.clipEditorHeight.get(), before + 40, "dragged up, the editor is taller");
+        expectEquals(panel->getHeight(), before + 40);
+        mouseThroughWindow(studio, grip.translated(0, -40), {}, time + 300);
+        TestHelpers::flushMessageQueue();
+        expectEquals(view.clipEditorHeight.get(), before + 40, "and stays so after the release");
+        view.clipEditorHeight = before;
+        TestHelpers::flushMessageQueue();
     }
 
     void runLoopLinesTests(te::Engine& engine) {

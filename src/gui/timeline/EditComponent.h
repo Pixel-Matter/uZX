@@ -10,6 +10,7 @@
 
 namespace MoTool {
 
+class ClipEditorDivider;
 class ClipEditorPanel;
 class PsgLegendComponent;
 class PsgSetInfoComponent;
@@ -59,7 +60,8 @@ private:
 
     /** Opens the clip whose body or header `c` is, or is part of, if the clip editor can edit it. */
     void openClipOf(Component* c);
-    /** Builds the clip editor for the open clip, or removes it when none is open. True if it came or went. */
+    /** Builds the clip editor and its divider for the open clip, or removes them when none is open. True if
+        they came or went. */
     bool updateClipEditor();
     /** Track Devices follow the selection: the selected track, else the selected clip's. With neither they
         keep the track they showed last. */
@@ -87,9 +89,10 @@ private:
     RulerComponent ruler {edit, editViewState, grid};
     TracksContainerComponent tracksContainer {edit, editViewState, grid};
     ZoomableViewport trackViewport {editViewState};
-    // Only with options.showEditingPanels; the clip editor only while a clip is open
+    // Only with options.showEditingPanels; the clip editor and the divider above it only while a clip is open
     std::unique_ptr<TrackDevicesPanel> devicesPanel;
     std::unique_ptr<ClipEditorPanel> clipEditor;
+    std::unique_ptr<ClipEditorDivider> clipEditorDivider;
 
     /** Drags hold the view like ruler drags; wheel and pinch act as on the ruler. */
     class TimeScrollBar : public ScrollBar {

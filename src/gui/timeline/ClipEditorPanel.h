@@ -45,4 +45,23 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClipEditorPanel)
 };
 
+//==============================================================================
+/** The strip between the tracks and the clip editor: drag it to give the editor more or less of the height
+    above Track Devices. The owner of the three zones lays it on the editor's top edge.
+
+    A drag writes EditViewState::clipEditorHeight, cut to what the owner's height has room for
+    (computeEditStack); the owner hears the change and lays out again. */
+class ClipEditorDivider : public Component {
+public:
+    explicit ClipEditorDivider(EditViewState&);
+
+    void paint(Graphics& g) override;
+    void mouseDrag(const MouseEvent& e) override;
+
+private:
+    EditViewState& editViewState;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClipEditorDivider)
+};
+
 }  // namespace MoTool

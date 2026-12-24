@@ -21,6 +21,7 @@ public:
     void mouseDrag(const MouseEvent&) override;
     void mouseDown(const MouseEvent&) override;
     void mouseUp(const MouseEvent&) override;
+    void mouseDoubleClick(const MouseEvent&) override;
     void mouseWheelMove(const MouseEvent&, const MouseWheelDetails&) override;
     void mouseMagnify(const MouseEvent&, float scale) override;
 
@@ -30,6 +31,10 @@ public:
 
     /** Areas the line stays out of, in this component's coordinates: Viz mode's scopes under the notes. */
     std::function<Array<Rectangle<int>>()> getCoveredAreas;
+
+    /** A double-click on the line, for what is under it: the first click of a double-click on a clip or a
+        track moves the line under the pointer, and the line takes the second. */
+    std::function<void(const MouseEvent&)> onDoubleClick;
 
 private:
     void viewRangeChanged() override;

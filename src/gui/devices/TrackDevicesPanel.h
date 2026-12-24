@@ -50,6 +50,8 @@ public:
 
     /** Shows the devices of `track` right away. */
     void setCurrentTrack(tracktion::Track* track);
+    /** The track whose devices are shown: nullptr before one is set, and once it is deleted. */
+    tracktion::Track* getCurrentTrack() const { return currentTrack.get(); }
     /** Height the devices need, padding included. */
     int getMinimumHeight() const;
     /** Space around the devices; by default 8 above and below. */

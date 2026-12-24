@@ -1,10 +1,12 @@
 #include <JuceHeader.h>
 
 #include "EditComponent.h"
+#include "ClipEditorPanel.h"
 #include "EditStackLayout.h"
 #include "TrackComponents.h"
 #include "PlayheadComponent.h"
 #include "PsgClipComponent.h"
+#include "../devices/TrackDevicesPanel.h"
 #include "../../controllers/App.h"
 #include "../../controllers/MainCommands.h"
 #include "../../models/EditUtilities.h"
@@ -70,8 +72,19 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
     addAndMakeVisible(timeScrollBar);
     ruler.setVisible(! editViewState.vizMode);
     timeScrollBar.setVisible(! editViewState.vizMode);
-    if (options.showEditingPanels)
-        addAndMakeVisible(detailsPanel);
+    if (options.showEditingPanels) {
+        devicesPanel = std::make_unique<TrackDevicesPanel>(editViewState);
+        addAndMakeVisible(*devicesPanel);
+        editViewState.selectionManager.addChangeListener(this);
+        showDevicesOfSelection();
+        // The first click of a double-click on a clip's body moves the playhead there, and its line takes
+        // the second: the clip is what is under the line
+        playhead.onDoubleClick = [this](const MouseEvent& e) {
+            if (e.mods.isLeftButtonDown())
+                openClipOf(trackViewport.getComponentAt(e.getEventRelativeTo(&trackViewport).getPosition()));
+        };
+        updateClipEditor();  // a project opens with the clip it was saved with
+    }
     if (! editViewState.showClipHeaders && editViewState.showsNotes()) {
         legend = std::make_unique<PsgLegendComponent>();
         addAndMakeVisible(*legend);
@@ -100,14 +113,59 @@ void EditComponent::updateEmptyHint() {
 }
 
 EditComponent::~EditComponent() {
+    editViewState.selectionManager.removeChangeListener(this);
     tracksContainer.removeMouseListener(this);
     edit.engine.getPropertyStorage().getPropertiesFile().removeChangeListener(this);
     edit.state.removeListener(this);
     editViewState.zoom.removeListener(this);
 }
 
-void EditComponent::changeListenerCallback(ChangeBroadcaster*) {
-    markAndUpdate(updateSizes);
+void EditComponent::changeListenerCallback(ChangeBroadcaster* source) {
+    if (source == &editViewState.selectionManager)
+        showDevicesOfSelection();
+    else
+        markAndUpdate(updateSizes);  // the app's settings: View > Keys
+}
+
+void EditComponent::showDevicesOfSelection() {
+    auto& selection = editViewState.selectionManager;
+    te::Track* track = selection.getFirstItemOfType<te::Track>();
+    if (track == nullptr)
+        if (auto* clip = selection.getFirstItemOfType<te::Clip>())
+            track = clip->getTrack();
+    if (track != nullptr)
+        devicesPanel->setCurrentTrack(track);
+}
+
+bool EditComponent::updateClipEditor() {
+    const auto id = editViewState.clipEditorClip.get();
+    auto* clip = id.isValid() ? te::findClipForID(edit, id) : nullptr;
+    const bool wasOpen = clipEditor != nullptr;
+    if (clip == nullptr || ! ClipEditorPanel::canEdit(*clip)) {
+        clipEditor.reset();
+    } else {
+        if (clipEditor == nullptr) {
+            clipEditor = std::make_unique<ClipEditorPanel>(editViewState, grid);
+            addAndMakeVisible(*clipEditor);
+        }
+        clipEditor->setClip(*clip);  // again for the same id: undoing a deletion makes another object of the clip
+    }
+    return wasOpen != (clipEditor != nullptr);
+}
+
+void EditComponent::openClipOf(Component* c) {
+    for (; c != nullptr && c != this; c = c->getParentComponent()) {
+        te::Clip* clip = nullptr;
+        if (auto* body = dynamic_cast<ClipComponent*>(c))
+            clip = &body->getClip();
+        else if (auto* header = dynamic_cast<ClipHeader*>(c))
+            clip = &header->getClip();
+        if (clip == nullptr)
+            continue;
+        if (ClipEditorPanel::canEdit(*clip))
+            editViewState.clipEditorClip = clip->itemID;
+        return;
+    }
 }
 
 void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Identifier& i) {
@@ -116,6 +174,8 @@ void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Ide
             markAndUpdate(updateSizes);
         } else if (i == IDs::vizScopesShare) {
             tracksContainer.resized();  // the rows keep their size, and share it anew
+        } else if (i == IDs::clipEditorClip) {
+            markAndUpdate(updateOpenClip);
         }
     } else if (v.hasType(IDs::VIEWSTATE) && i == IDs::paintMode) {
         markAndUpdate(updateSizes);  // a track showing notes, or no longer: the keys' column comes or goes
@@ -129,6 +189,7 @@ void EditComponent::valueTreeChildAdded(ValueTree&, ValueTree& c) {
         markAndUpdate(updateScrollRange);
         markAndUpdate(updateEmpty);
         markAndUpdate(updateSizes);  // the first PSG clip brings the keys' column
+        markAndUpdate(updateOpenClip);  // undoing the open clip's deletion brings it back
     }
 }
 
@@ -137,6 +198,7 @@ void EditComponent::valueTreeChildRemoved(ValueTree&, ValueTree& c, int) {
         markAndUpdate(updateScrollRange);
         markAndUpdate(updateEmpty);
         markAndUpdate(updateSizes);
+        markAndUpdate(updateOpenClip);  // the open clip, or its track, may be the one deleted
     }
 }
 
@@ -156,6 +218,8 @@ void EditComponent::scrollBarMoved(ScrollBar*, double newRangeStart) {
 }
 
 void EditComponent::handleAsyncUpdate() {
+    if (compareAndReset(updateOpenClip) && options.showEditingPanels && updateClipEditor())
+        updateSizes = true;
     if (compareAndReset(updateSizes)) {
         resized();
         tracksContainer.resized();  // its size may be the same, and the timeline's left edge in it not
@@ -178,10 +242,15 @@ void EditComponent::resized() {
     const auto scrollbarWidth = getLookAndFeel().getDefaultScrollbarWidth();
     auto r = getLocalBounds();
 
-    const auto stack = computeEditStack(getHeight(), options.showEditingPanels, false, 0);
-    if (options.showEditingPanels) {
-        detailsPanel.setBounds(r.removeFromBottom(stack.devices));
-        detailsPanel.resized();  // for internal components
+    const auto stack = computeEditStack(getHeight(), options.showEditingPanels, clipEditor != nullptr,
+                                        editViewState.clipEditorHeight);
+    if (devicesPanel != nullptr)
+        devicesPanel->setBounds(r.removeFromBottom(stack.devices));
+    if (clipEditor != nullptr) {
+        clipEditor->setVisible(stack.editor > 0);  // a window too short has no room for it
+        clipEditor->setBounds(r.removeFromBottom(stack.editor));
+        clipEditor->setLeftColumnWidth(timelineLeft);
+        r.removeFromBottom(stack.divider);
     }
     auto scrollBarArea = r.removeFromBottom(editViewState.vizMode ? 0 : scrollbarWidth);
     const int tracksHeight = r.getHeight() - rulerHeight;
@@ -235,6 +304,11 @@ void EditComponent::mouseUp(const MouseEvent&) {
     if (middleDragging)  // whatever buttons are reported now, or following stays off
         editViewState.zoom.endDrag();
     middleDragging = false;
+}
+
+void EditComponent::mouseDoubleClick(const MouseEvent& e) {
+    if (options.showEditingPanels && e.mods.isLeftButtonDown())
+        openClipOf(e.eventComponent);
 }
 
 void EditComponent::TimeScrollBar::mouseDown(const MouseEvent& e) {

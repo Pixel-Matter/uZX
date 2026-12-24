@@ -76,6 +76,10 @@ class GuideIllustrationsTest(unittest.TestCase):
         self.assertEqual(driver.call_args_list[0].args, ("app", "focus", "--pid", 123, "--foreground"))
         driver.assert_called_with("click", "--pid", 123, "--window-id", 7, "--snapshot", "exact-window",
                                   "--at", "5,10", "--foreground")
+        with patch.object(guide, "peek") as driver:
+            guide.click_at(123, 7, scene, 5, 10, double=True)
+        driver.assert_called_with("click", "--pid", 123, "--window-id", 7, "--snapshot", "exact-window",
+                                  "--at", "5,10", "--foreground", "--double")
 
     def test_startup_preferences_are_restored_exactly_on_failure(self):
         original = b'<PROPERTIES>\n<VALUE name="recentEdits" val="/existing.uzx"/>\n</PROPERTIES>\n'

@@ -1,6 +1,8 @@
 #include <JuceHeader.h>
 
 #include "EditComponent.h"
+#include "ClipEditorPanel.h"
+#include "EditStackLayout.h"
 #include "../devices/TrackDevicesPanel.h"
 #include "../devices/LevelMeterUI.h"
 #include "../../plugins/uZX/aychip/AYPluginEditor.h"
@@ -26,6 +28,7 @@ public:
         runVizModeTests(engine);
         runLoopLinesTests(engine);
         runTrackKeysTests(engine);
+        runClipEditorTests(engine);
 
         auto edit = te::Edit::createSingleTrackEdit(engine);
         te::getAudioTracks(*edit)[0]->insertMIDIClip({0_tp, 10_tp}, nullptr);
@@ -376,11 +379,14 @@ private:
             expectEquals(row->body.getX(), left);
         }
 
-        beginTest("Studio's clip parameter editor starts at the timeline's left edge, and follows it");
+        beginTest("Studio's clip editor starts its time axis at the timeline's left edge, and follows it");
         {
             EditViewState view(*edit, selectionManager);
             EditComponent studio(*edit, view, {});
             studio.setSize(1000, 800);
+            TestHelpers::flushMessageQueue();
+            expect(findDescendant<PsgParamEditorComponent>(studio) == nullptr, "no clip is open yet");
+            view.clipEditorClip = track->getClips().getFirst()->itemID;
             TestHelpers::flushMessageQueue();
             auto* editor = findDescendant<PsgParamEditorComponent>(studio);
             expect(editor != nullptr);
@@ -388,19 +394,19 @@ private:
                 return;
             const auto editorX = [&] { return studio.getLocalArea(editor, editor->getLocalBounds()).getX(); };
             expectEquals(editorX(), view.getTrackHeaderWidth() + keysWidth);
+            expectEquals(editor->getWidth(), view.zoom.getViewWidthPx(), "as wide as the timeline");
             setNoteKeys(engine, NoteKeys::hidden);
             TestHelpers::flushMessageQueue();
             expectEquals(editorX(), view.getTrackHeaderWidth());
+            expectEquals(editor->getWidth(), view.zoom.getViewWidthPx());
             setNoteKeys(engine, NoteKeys::piano);
 
-            expect(! editor->hasClip());
-            selectionManager.selectOnly(track->getClips().getFirst());
-            selectionManager.dispatchPendingMessages();
-            expect(editor->hasClip(), "it shows the selected PSG clip");
+            expect(editor->hasClip(), "it shows the open clip");
             selectionManager.selectOnly(track);
             selectionManager.dispatchPendingMessages();
             expect(editor->hasClip(), "and keeps it while a track is selected");
             selectionManager.deselectAll();
+            view.clipEditorClip = te::EditItemID();  // it is the edit's, as the other views here are
         }
 
         beginTest("A row too short for keys: the clip's octave lines go on across the column");
@@ -536,6 +542,339 @@ private:
 
         setNoteLanes(engine, wereLanes);
         setNoteKeys(engine, wereKeys);
+    }
+
+    /** A left click as the system gives it to the window: where it lands is JUCE's to find. `pos` is in
+        `window`, which is on the desktop. A second one at the same place and `timeMs` is a double-click. */
+    static void clickThroughWindow(Component& window, Point<int> pos, int64 timeMs) {
+        if (auto* peer = window.getPeer())
+            for (const auto buttons : {ModifierKeys(ModifierKeys::leftButtonModifier), ModifierKeys()})
+                peer->handleMouseEvent(MouseInputSource::InputSourceType::mouse, pos.toFloat(), buttons,
+                                       MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, timeMs);
+    }
+
+    void runClipEditorTests(te::Engine& engine) {
+        // A PSG clip on the first track; on the second an audio clip, which the clip editor has nothing for
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        auto* track = te::getAudioTracks(*edit)[0];
+        const uZX::PsgRegsFrame tone {{uZX::PsgRegType::Mixer, 0x3e}, {uZX::PsgRegType::TonePeriodFineA, 0xfc},
+                                      {uZX::PsgRegType::VolumeA, 15}};
+        uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(100, tone), {50.0, 1}};
+        te::Clip::Ptr psg = PsgClip::insertTo(*track, data, {{0_tp, 2_td}, {}}, "Lead 1");
+        const auto psgID = psg->itemID;
+        auto* audioTrack = edit->insertNewAudioTrack(te::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
+        te::Clip::Ptr audio = audioTrack->insertWaveClip("Audio", File(), {{0_tp, 2_td}, {}}, false);
+        te::SelectionManager selectionManager(engine);
+        TestHelpers::flushMessageQueue();
+        auto& undo = edit->getUndoManager();
+        undo.clearUndoHistory();
+
+        EditViewState view(*edit, selectionManager);
+        const auto isOpen = [&](te::EditItemID id) { return view.clipEditorClip.get() == id; };
+        const auto closeEditor = [&] {
+            view.clipEditorClip = te::EditItemID();
+            TestHelpers::flushMessageQueue();
+        };
+        // What JUCE tells a listener of the tracks after two clicks on `on`
+        const auto doubleClick = [&](Component& listener, Component& on, ModifierKeys buttons = ModifierKeys::leftButtonModifier) {
+            listener.mouseDoubleClick(mouseEventFor(on, {10.0f, 5.0f}, {10.0f, 5.0f}, buttons));
+            TestHelpers::flushMessageQueue();
+        };
+        const int dividerHeight = EditStackLayout::dividerHeight;
+
+        beginTest("Studio: Track Devices keep the bottom 300 px, and there is no clip editor until a clip is opened");
+        {
+            EditComponent studio(*edit, view, {});
+            studio.setSize(1000, 800);
+            TestHelpers::flushMessageQueue();
+            view.zoom.setRange({0_tp, 8_td});
+            TestHelpers::flushMessageQueue();
+            auto* devices = findChild<TrackDevicesPanel>(studio);
+            expect(devices != nullptr && devices->isVisible());
+            if (devices == nullptr)
+                return;
+            expect(devices->getBounds() == Rectangle<int>(0, 500, 1000, 300), devices->getBounds().toString());
+            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            expectEquals(findChild<ScrollBar>(studio)->getBottom(), 500, "the tracks reach the devices");
+
+            auto* body = findDescendant<PsgClipComponent>(studio);
+            auto* header = findDescendant<PsgClipHeader>(studio);
+            auto* audioBody = findDescendant<AudioClipComponent>(studio);
+            expect(body != nullptr && header != nullptr && audioBody != nullptr);
+            if (body == nullptr || header == nullptr || audioBody == nullptr)
+                return;
+
+            beginTest("A double-click on a PSG clip's body or header opens the clip between the tracks and the devices");
+            doubleClick(studio, *audioBody);
+            expect(isOpen({}), "an audio clip has no editor, and does not open");
+            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            doubleClick(studio, *body, ModifierKeys::rightButtonModifier);
+            expect(isOpen({}), "the right button opens the clip's menu, twice too");
+
+            doubleClick(studio, *body);
+            expect(isOpen(psgID), "the body");
+            auto* panel = findChild<ClipEditorPanel>(studio);
+            expect(panel != nullptr && panel->isVisible());
+            if (panel == nullptr)
+                return;
+            expectEquals(panel->getHeight(), view.clipEditorHeight.get());
+            expectEquals(panel->getBottom(), devices->getY(), "it stands on the devices");
+            expectEquals(panel->getWidth(), 1000);
+            expect(devices->getBounds() == Rectangle<int>(0, 500, 1000, 300), "which keep their place");
+            expectEquals(findChild<ScrollBar>(studio)->getBottom(), panel->getY() - dividerHeight,
+                         "the tracks end above it, a divider apart");
+            expectEquals(findChild<PlayheadComponent>(studio)->getBottom(), findChild<ScrollBar>(studio)->getY(),
+                         "and the timeline's playhead stays over them");
+            auto* curves = findDescendant<PsgParamEditorComponent>(*panel);
+            expect(curves != nullptr && curves->hasClip(), "the clip's parameter curves");
+
+            // Its header says which clip
+            const auto image = studio.createComponentSnapshot(studio.getLocalBounds(), true, 1.0f);
+            int nameColumns = 0;
+            for (int x = 30; x < 120; ++x) {
+                bool text = false;
+                for (int y = panel->getY(); y < panel->getY() + ClipEditorPanel::headerHeight; ++y)
+                    text = text || image.getPixelAt(x, y) != image.getPixelAt(500, y);
+                nameColumns += text ? 1 : 0;
+            }
+            expect(nameColumns > 10, "the clip's name is in the panel's header");
+
+            closeEditor();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            expectEquals(findChild<ScrollBar>(studio)->getBottom(), 500, "closed, the tracks take its room back");
+            doubleClick(studio, *header);
+            expect(isOpen(psgID), "the header");
+            expect(findChild<ClipEditorPanel>(studio) != nullptr);
+
+            beginTest("The second click of a double-click often lands on the playhead the first one moved: the clip under it opens");
+            closeEditor();
+            auto* playhead = findChild<PlayheadComponent>(studio);
+            const auto onBody = playhead->getLocalPoint(body, Point<int>(10, 5)).toFloat();
+            playhead->mouseDoubleClick(mouseEventFor(*playhead, onBody, onBody, ModifierKeys::leftButtonModifier));
+            expect(isOpen(psgID), "over the clip's body");
+            closeEditor();
+            const auto onRuler = Point<float>(onBody.x, 5.0f);
+            playhead->mouseDoubleClick(mouseEventFor(*playhead, onRuler, onRuler, ModifierKeys::leftButtonModifier));
+            expect(isOpen({}), "over the ruler there is no clip");
+
+            beginTest("Real clicks through the window: single clicks seek and select as before, the second one opens the clip");
+            runWindowClickTests(studio, view, *psg);
+            closeEditor();
+
+            beginTest("The clip editor's close button closes it, and takes no keyboard focus");
+            doubleClick(studio, *body);
+            panel = findChild<ClipEditorPanel>(studio);
+            expect(panel != nullptr);
+            if (panel == nullptr)
+                return;
+            auto* closeButton = findChild<Button>(*panel);
+            expect(closeButton != nullptr && closeButton->isVisible() && ! closeButton->getBounds().isEmpty());
+            for (auto* c : KeyboardFocusTraverser().getAllComponents(&studio)) {
+                expect(dynamic_cast<Button*>(c) == nullptr, "a button: " + c->getName());
+                expect(dynamic_cast<Viewport*>(c) == nullptr && dynamic_cast<ListBox*>(c) == nullptr, "a list or viewport");
+            }
+            if (closeButton != nullptr)
+                closeButton->onClick();
+            expect(isOpen({}));
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+
+            beginTest("A window too short for the clip editor hides it, and keeps what was open and how tall");
+            doubleClick(studio, *body);
+            const int wanted = view.clipEditorHeight.get();
+            studio.setSize(1000, 480);
+            panel = findChild<ClipEditorPanel>(studio);
+            expect(panel != nullptr && ! panel->isVisible());
+            expect(devices->getBounds() == Rectangle<int>(0, 180, 1000, 300), "the devices keep their height");
+            expectEquals(findChild<ScrollBar>(studio)->getBottom(), 180, "and the tracks the rest");
+            expect(isOpen(psgID));
+            expectEquals(view.clipEditorHeight.get(), wanted);
+            studio.setSize(1000, 800);
+            expect(panel->isVisible() && panel->getHeight() == wanted, "taller again, it is back");
+
+            beginTest("Opening, closing and laying out the clip editor are no edits to undo");
+            expect(! undo.canUndo());
+
+            beginTest("Deleting the open clip takes the clip editor away, and undo brings both back");
+            body = nullptr;  // the row builds its clips' components again
+            header = nullptr;
+            psg->removeFromParent();
+            psg = nullptr;
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr);
+            expect(isOpen(psgID), "the id stays, for the undo");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            panel = findChild<ClipEditorPanel>(studio);
+            expect(panel != nullptr && panel->isVisible());
+            if (panel != nullptr) {
+                curves = findDescendant<PsgParamEditorComponent>(*panel);
+                expect(curves != nullptr && curves->hasClip(), "showing the clip, another object now");
+            }
+            psg = track->getClips().getFirst();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("A project saved with a clip open shows the clip editor from the start");
+        {
+            expect(isOpen(psgID));
+            EditComponent studio(*edit, view, {});
+            studio.setSize(1000, 800);
+            auto* panel = findChild<ClipEditorPanel>(studio);
+            expect(panel != nullptr && panel->isVisible() && panel->getHeight() == view.clipEditorHeight.get());
+            closeEditor();
+        }
+
+        beginTest("Track Devices show the selected track, else the selected clip's track, else the track they showed last");
+        {
+            selectionManager.selectOnly(audioTrack);
+            EditComponent studio(*edit, view, {});
+            studio.setSize(1000, 800);
+            auto* devices = findChild<TrackDevicesPanel>(studio);
+            expect(devices != nullptr);
+            if (devices == nullptr)
+                return;
+            const auto showsAfter = [&](te::Track* expected, const std::function<void()>& select) {
+                select();
+                selectionManager.dispatchPendingMessages();
+                return devices->getCurrentTrack() == expected;
+            };
+            expect(devices->getCurrentTrack() == audioTrack, "the track selected when the view was made");
+            expect(showsAfter(track, [&] { selectionManager.selectOnly(psg.get()); }), "a selected clip's track");
+            expect(showsAfter(audioTrack, [&] { selectionManager.selectOnly(audio.get()); }), "another clip's");
+            expect(showsAfter(track, [&] { selectionManager.selectOnly(track); }), "a selected track");
+            expect(showsAfter(track, [&] { selectionManager.deselectAll(); }), "nothing selected: as before");
+            te::Plugin::Ptr plugin = audioTrack->pluginList[0];
+            expect(plugin != nullptr);
+            expect(showsAfter(track, [&] { selectionManager.selectOnly(plugin.get()); }),
+                   "neither a track nor a clip: as before");
+            selectionManager.deselectAll();
+            selectionManager.dispatchPendingMessages();
+        }
+
+        beginTest("Without editing panels (the Player, Viz mode, a video): no devices panel, no clip editor, and a double-click opens nothing");
+        {
+            view.clipEditorClip = psgID;  // as a project saved by Studio has it
+            EditComponent player(*edit, view, {.showEditingPanels = false, .autoFitTrackHeights = true});
+            player.setSize(1000, 800);
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(player) == nullptr);
+            expect(findChild<TrackDevicesPanel>(player) == nullptr);
+            expectEquals(findChild<ScrollBar>(player)->getBottom(), 800, "the tracks take the whole height");
+            closeEditor();
+            auto* body = findDescendant<PsgClipComponent>(player);
+            auto* playhead = findChild<PlayheadComponent>(player);
+            expect(body != nullptr && playhead != nullptr);
+            if (body == nullptr || playhead == nullptr)
+                return;
+            doubleClick(player, *body);
+            expect(isOpen({}));
+            const auto onBody = playhead->getLocalPoint(body, Point<int>(10, 5)).toFloat();
+            playhead->mouseDoubleClick(mouseEventFor(*playhead, onBody, onBody, ModifierKeys::leftButtonModifier));
+            expect(isOpen({}));
+            expect(findChild<ClipEditorPanel>(player) == nullptr);
+        }
+        expect(! undo.canUndo());
+    }
+
+    /** Clicks that JUCE itself routes, from a window on the desktop: where there is a display, and the window
+        gets them. `studio` shows `openable`, a PSG clip at 0 s, which the clip editor can open. */
+    void runWindowClickTests(EditComponent& studio, EditViewState& view, te::Clip& openable) {
+        if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) {
+            logMessage("no display: skipping");
+            return;
+        }
+        auto& transport = view.edit.getTransport();
+        auto& selection = view.selectionManager;
+        auto* clip = &openable;
+        const auto isOpen = [&] { return view.clipEditorClip.get() == openable.itemID; };
+        const auto closeEditor = [&] {
+            view.clipEditorClip = te::EditItemID();
+            TestHelpers::flushMessageQueue();
+        };
+        // Clicks seconds apart, so that two pairs at one place are not a triple click
+        int64 time = Time::currentTimeMillis();
+        const auto click = [&](Point<int> pos, bool again = false) {
+            time += again ? 0 : 5000;
+            clickThroughWindow(studio, pos, time);
+        };
+        const auto inStudio = [&](Component& c, Point<int> pos) { return studio.getLocalPoint(&c, pos); };
+        const auto playheadX = [&] {
+            return findChild<RulerComponent>(studio)->getX() + roundToInt(view.zoom.timeToX(transport.getPosition()));
+        };
+        const auto playheadIsAt = [&](te::TimePosition time_) {
+            return std::abs((transport.getPosition() - time_).inSeconds()) < 1.0e-6;
+        };
+
+        selection.deselectAll();
+        transport.setPosition(3_tp);  // away from the clip
+        studio.addToDesktop(0);
+        studio.setTopLeftPosition(60, 80);  // clear of a menu bar
+        studio.setVisible(true);
+        const ScopeGuard offDesktop {[&] {
+            studio.removeFromDesktop();
+            studio.setVisible(false);
+            studio.setTopLeftPosition(0, 0);
+        }};
+        auto* header = findDescendant<PsgClipHeader>(studio);
+        auto* body = findDescendant<PsgClipComponent>(studio);
+        expect(header != nullptr && body != nullptr);
+        if (header == nullptr || body == nullptr)
+            return;
+
+        // The header: a click selects the clip and leaves the playhead; a second opens the clip
+        const auto onHeader = inStudio(*header, {30, 9});
+        click(onHeader);
+        if (! selection.isSelected(clip)) {
+            logMessage("the window got no click (it is behind another?): skipping");
+            return;
+        }
+        expect(! isOpen(), "one click opens nothing");
+        expect(playheadIsAt(3_tp), "a click on the header leaves the playhead");
+        click(onHeader, true);
+        TestHelpers::flushMessageQueue();
+        expect(isOpen(), "a double-click on the header");
+        expect(selection.isSelected(clip) && playheadIsAt(3_tp));
+        closeEditor();
+        selection.deselectAll();
+
+        // The body, snapping to a grid line the pointer is not on: both clicks are the clip's
+        view.setSnapPlayheadToGrid(true);
+        TimelineGrid grid(view);
+        const int bodyLeft = body->getX();  // in its track, where x is the timeline's
+        const auto distanceToLine = [&](int x) {
+            return std::abs(roundToInt(view.zoom.timeToX(grid.playheadTimeAtX(bodyLeft + x, {}))) - (bodyLeft + x));
+        };
+        int x = 8;
+        while (x < body->getWidth() - 8 && distanceToLine(x) < 6)
+            ++x;
+        expect(distanceToLine(x) >= 6, "the grid has a gap to click in");
+        auto onBody = inStudio(*body, {x, 20});
+        const auto snapped = grid.playheadTimeAtX(bodyLeft + x, {});
+        click(onBody);
+        expect(playheadIsAt(snapped), "a click on the body moves the playhead, to the grid");
+        expect(! isOpen() && ! selection.isSelected(clip), "and neither opens nor selects");
+        click(onBody, true);
+        TestHelpers::flushMessageQueue();
+        expect(isOpen(), "a double-click on the body");
+        expect(playheadIsAt(snapped) && ! selection.isSelected(clip));
+        closeEditor();
+
+        // The body without snapping: the first click brings the playhead under the pointer, and the second
+        // click is the playhead's
+        view.setSnapPlayheadToGrid(false);
+        transport.setPosition(3_tp);
+        onBody.x += 30;
+        click(onBody);
+        expect(std::abs(playheadX() - onBody.x) <= 3, "the playhead is under the pointer");
+        expect(studio.getComponentAt(onBody) == findChild<PlayheadComponent>(studio), "and takes the next click");
+        const auto sought = transport.getPosition();
+        expect(! isOpen());
+        click(onBody, true);
+        TestHelpers::flushMessageQueue();
+        expect(isOpen(), "a double-click on the body, the second on the playhead");
+        expect(playheadIsAt(sought));
+        view.setSnapPlayheadToGrid(true);
     }
 
     void runLoopLinesTests(te::Engine& engine) {

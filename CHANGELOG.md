@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Studio
+- Double-click a PSG clip to open it in the new clip editor under the tracks; **Track Devices** are always shown below it
+
 ### Notes view
 - Fixed: a triangle envelope was drawn, and named in the frame hover, an octave higher than it sounds
 

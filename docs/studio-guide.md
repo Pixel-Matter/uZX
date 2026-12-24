@@ -7,9 +7,9 @@
 ## Layout
 
 <!-- guide-figure:studio-layout -->
-![Studio layout with a selected PSG clip](images/user-guide/studio-layout.png)
+![Studio layout with a PSG clip open in the clip editor](images/user-guide/studio-layout.png)
 
-Track headers are on the left, clips above, and the selected clip's parameter editor below.
+The tracks are at the top, the clip editor with the open clip under them, and the track's devices at the bottom.
 <!-- /guide-figure:studio-layout -->
 
 ## Transport Bar
@@ -18,7 +18,7 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 | Control | Description |
 |---------|-------------|
-| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see **Track Devices / Plugins** below). A PSG clip keeps the tuning detected or picked for it (see [Tuning table and key](detection.md#tuning-table-and-key)). The change can be undone |
+| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on with A4 at 440 Hz, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A MIDI to PSG with **Project tuning** on plays it (see [Track Devices](#track-devices)). A PSG clip keeps the tuning detected or picked for it (see [Tuning table and key](detection.md#tuning-table-and-key)). The change can be undone |
 | Project key | The project's key, the box right of the tuning: `C major` in a new project. Click it to pick the key's tonic, one of the twelve notes in the menu's first column, or its scale, in the second: **Major**, **Minor**, the other five modes, and under them the other scales in submenus by family (minor variations, modes of the harmonic and melodic minor, pentatonic, blues, symmetrical, exotic and bebop). A click changes one of the two and keeps the other, so `D minor` becomes `D Dorian` with one click on **Dorian**. A just intonation or the Pythagorean tuning is built on the key's tonic, so the tonic changes how they sound; equal temperament and the tracker tables sound the same in every key. The scale changes no sound: it says which rows **Scale** note lanes shade. The change can be undone |
 | Record | Arm recording |
 | Automation Read | The first of the two square buttons right of the position, a line: lit while on, when parameters follow their automation curves during playback |
@@ -52,7 +52,7 @@ Clips appear in the track body as coloured blocks. PSG clips show the chip's not
 
 Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key, for example `PT #1  E minor`; a clip with no audible notes shows neither. A `?` after the label means the detection was a close call. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers. When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
 
-Click a clip's header to select it; a click in its body only moves the playhead. The Details Panel updates to show clip-specific editors.
+Click a clip's header to select it; a click in its body only moves the playhead. Double-click a PSG clip to open it in the [Clip Editor](#clip-editor).
 
 ### Ruler
 
@@ -65,17 +65,25 @@ A time ruler runs along the top of the timeline. The display format switches bet
 - Drag the resizable edge on the track header area to resize the header column.
 - Drag the bottom edge of a track row to resize track height.
 
-## Details Panel
+## Clip Editor
 
-The panel below the timeline is tabbed. Available tabs depend on what is selected.
+The clip editor shows one clip in detail, between the tracks and [Track Devices](#track-devices). It is there only while a clip is open.
+
+1. Double-click a PSG clip, on its header or in its body. The clip editor opens, with the clip's name at its top left.
+2. Click **×** left of the name to close it.
+
+- Only PSG clips open: a double-click on any other clip does nothing.
+- The editor keeps its clip while you select other clips and tracks.
+- The open clip is saved with the project, which opens with the editor showing it.
+- Deleting the open clip closes the editor, and **Undo** brings both back.
+- A window too short for the editor hides it; make the window taller to see it again.
 
 ### PSG Parameter Editor
 
-When a PSG clip is selected, the parameter editor appears. It shows an automation curve for a chosen PSG parameter over time.
+A PSG clip opens as a curve of one of its parameters over time. The curve is for reading: it can't be edited.
 
-- **Parameter list**: left sidebar lists available parameters (Tone Period A/B/C, Noise Period, Envelope Period, Volume, etc.). Click to switch.
-- **Curve area**: shows the value of the parameter across the clip duration. Click to add points; drag points to edit.
-- The curve aligns with the timeline grid.
+- **Parameter list**: the column at the left lists the clip's parameters, such as **A: Volume**, **A: Tone Period** and **Envelope: Shape**. Click one to show it.
+- **Curve area**: the parameter's value across the clip, on the timeline's grid and zoom. A click on the curve selects the clip.
 - On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
 
 <!-- guide-figure:studio-psg-editor -->
@@ -84,9 +92,12 @@ When a PSG clip is selected, the parameter editor appears. It shows an automatio
 Choose a register parameter in the list to inspect its values against the timeline grid.
 <!-- /guide-figure:studio-psg-editor -->
 
-### Track Devices / Plugins
+## Track Devices
 
-When a track is selected, the Devices panel shows the plugin chain on that track (e.g., the AY chip instrument plugin). Click **+** between device slots to insert a new plugin.
+The panel at the bottom of the window shows the devices of one track: its plugin chain, such as the AY chip. Click **+** between device slots to insert a new plugin.
+
+- Select a track to see its devices. Selecting a clip shows the devices of the clip's track.
+- With neither selected, the panel keeps the track it showed last.
 
 **MIDI to PSG** turns MIDI notes into notes for the first AY chip after it on the track, at that chip's clock: set the clock in the AY chip, never in MIDI to PSG. With **Project tuning** on, as in a new MIDI to PSG, it plays in the project's tuning and key, set by the two boxes at the left end of Studio's transport bar, and follows them when they change. Turn it off to play the plugin's own **Tuning preset** instead; the preset can't be picked while Project tuning is on. In a project saved by an earlier version, Project tuning is off, so the project sounds as it was saved. Equal temperament and the just intonations are computed for the chip's clock, so they stay in tune on any clock. A tracker table plays its own periods, made for one clock; when the chip runs at another, the panel shows how far every note sounds off, such as `⚠ Pentagon @ ZX Spectrum +23¢`. Set the chip's clock to the table's to play the table as written.
 
@@ -118,7 +129,7 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 <!-- guide-figure:studio-devices -->
 ![Studio track device chain](images/user-guide/studio-devices.png)
 
-Selecting the track reveals its devices, including the AY chip emulator.
+Track Devices show the selected track's devices, including the AY chip emulator.
 <!-- /guide-figure:studio-devices -->
 
 ## AY Chip
@@ -148,6 +159,7 @@ The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#key
 | Gesture | Where | Action |
 |---------|-------|--------|
 | Click | Clip header | Select the clip, leaving the playhead where it is |
+| Double-click | PSG clip, its header or its body | Open the clip in the clip editor |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

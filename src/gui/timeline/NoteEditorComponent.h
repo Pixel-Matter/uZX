@@ -29,13 +29,25 @@ namespace MoTool {
     no note. A wheel turned sideways, or with Shift or Cmd, and a pinch are left to the panel, which scrolls
     and zooms time with them.
 
-    The left button in the notes' area, but for the menu's click, selects notes and seeks. A press is one
-    DragGesture, and what it does is decided where the button goes down:
+    The left button in the notes' area, but for the menu's click, selects notes, moves and resizes them, and
+    seeks. A press is one DragGesture, and what it does is decided where the button goes down:
 
     - On a note: the note is selected alone. With Cmd it is added to the selected notes or taken out of
       them, and with Shift added and never taken out. A note that was selected already keeps the others
       selected with it through the press, and is selected alone when the press ends as a click. Its clip
       becomes the open one (ClipEditor::show), which leaves the notes selected.
+    - On a note, dragged, without Shift or Cmd: the selected notes move. In time by what
+      TimelineGrid::snapDragged makes of the pressed note's start and the pointer's travel, and in keys by
+      the lanes from the pressed note's to the one the pointer is in. While it is dragged the notes are drawn
+      where the release would put them (TrackNotes::getNotesMovedBy), all of them no further than the group
+      can go, and nothing is written. Let go, they are moved in one undo step, by one NoteEdits::moveNotes()
+      of the track's clips and the selected notes. A drag the group can't follow writes nothing and is no
+      step.
+    - On a note's end, dragged: the selected notes get longer or shorter, by what snapDragged makes of the
+      pressed note's own end, also where its clip hides it. None gets shorter than the grid's step where the
+      pressed note starts. Drawn and written as a move is, by TrackNotes::getNotesResizedBy and one
+      NoteEdits::resizeNotes(). The end is the last pixels of a note (isOnEndOf), where the cursor is the
+      one for resizing.
     - On an empty lane, let go as a click: the playhead moves there, as by a click on the tracks
       (TimelineGrid::playheadTimeAtX), and no note is selected any more. At the release and not at the press,
       so a press that becomes a drag in playback does not jump the tune. With Shift or Cmd the selected
@@ -47,12 +59,19 @@ namespace MoTool {
       leaves the selection as it was.
 
     Shift and Cmd are read where the button goes down. From the press to its end the view is held: playback
-    does not scroll the time axis under the pointer (ZoomViewState::beginDrag).
+    does not scroll the time axis under the pointer (ZoomViewState::beginDrag). A press that is given up, by
+    Esc or as DragGesture says, leaves the notes and the selection as they were.
 
     A double-click on a note deletes it, as Delete deletes it once it is selected alone. Delete itself is the
-    app's command, which finds the selected notes in the SelectionManager. The editor takes the keyboard
-    focus when it is pressed and uses one key, Esc while a button is down: every other key goes on to the
-    app's commands. */
+    app's command, which finds the selected notes in the SelectionManager. A double-click on an empty lane
+    adds a note to the MIDI clip that is there, in one undo step: from the grid's line at or before the
+    pointer, or with Cmd from the frame nearest it, the grid's step long, on the lane's key, with
+    NoteEdits::defaultVelocity. The note is selected alone, and its clip becomes the open one. Where no clip
+    takes it (NoteEdits::canAddNote) nothing is written. The first click of the two moved the playhead, whose
+    line may then have the second: the panel gives that double-click on from the line.
+
+    The editor takes the keyboard focus when it is pressed and uses one key, Esc while a button is down: every
+    other key goes on to the app's commands. */
 class NoteEditorComponent : public Component,
                             private ZoomViewState::Listener,
                             private TimelineGrid::Listener,
@@ -83,6 +102,7 @@ public:
     void paint(Graphics& g) override;
     void resized() override;
     void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
+    void mouseMove(const MouseEvent& e) override;
     void mouseDown(const MouseEvent& e) override;
     void mouseDrag(const MouseEvent& e) override;
     void mouseUp(const MouseEvent& e) override;
@@ -121,9 +141,34 @@ private:
     {
         nothing,
         lane,
-        note
+        note,
+        noteEnd
     };
     bool isDraggingRectangle() const { return pressedOn == PressedOn::lane && press.isDragging(); }
+    /** Whether the press took hold of a note and has become a drag: of the selected notes, or of their ends. */
+    bool isDraggingNotes() const { return grabbedNote.isValid() && press.isDragging(); }
+    /** Whether a point on a note is on its end, where a drag changes its length: the last pixels of the note
+        as it lies here, and no more than its right half. */
+    bool isOnEndOf(const TrackNotes::Note& note, Point<float> position) const;
+    /** The cursor over a point of the editor: the one for a note's end there, and else the usual one. */
+    MouseCursor getCursorAt(Point<float> position, const ModifierKeys& mods) const;
+    /** The row of the note the press took hold of, as it is in the edit now. None when no note was grabbed,
+        and when the note went while the button was down. */
+    std::optional<TrackNotes::Note> getGrabbedNote() const;
+    /** How far along the time axis the pointer is from where the button went down. */
+    tracktion::TimeDuration getDraggedTime() const;
+    /** What the press on a note asks the selected notes to move by, with the pointer where it is: the
+        `wanted` of NoteEdits::moveNotes(). None when no note was grabbed. */
+    NoteEdits::NoteMove getDraggedMove() const;
+    /** What the press on a note's end asks of the selected notes' lengths: the `wanted` and the `shortest`
+        of NoteEdits::resizeNotes(). */
+    struct NoteResize
+    {
+        tracktion::BeatDuration wanted, shortest;
+    };
+    NoteResize getDraggedResize() const;
+    /** Adds a note where a lane was double-clicked, if a clip is there that takes one. */
+    void addNoteAt(Point<float> position, const ModifierKeys& mods);
     /** The rectangle of the press on a lane, from where it went down to the pointer. */
     Rectangle<float> getDraggedRectangle() const;
     /** What a rectangle of the notes' area holds, as TrackNotes takes it: the time it spans on the zoom, and

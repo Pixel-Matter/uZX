@@ -1302,6 +1302,78 @@ private:
         TestHelpers::flushMessageQueue();
         expectEquals((int) notes->getNotes().size(), 1, "one undo step");
         expect(! undo.canUndo());
+
+        // A double-click on an empty lane adds a note. Its first click moves the playhead: off the grid the
+        // line is under the pointer then and takes the second click, which it leaves to the lane; on the grid
+        // the line may stand beside the pointer
+        for (const bool onGrid : {false, true}) {
+            const String where = onGrid ? ", the playhead on the grid" : ", the playhead's line under the pointer";
+            view.setSnapPlayheadToGrid(onGrid);
+            transport.setPosition(middle);
+            click(lane);
+            expect(onGrid || studio.getComponentAt(lane) == line);
+            transport.play(false);
+            click(lane, true);
+            expect(transport.isPlaying() && ! transport.isUserDragging(), "the second click scrubs nothing" + where);
+            transport.stop(false, false);
+            TestHelpers::flushMessageQueue();
+            expectEquals((int) notes->getNotes().size(), 2, "a double-click on an empty lane adds a note" + where);
+            expectEquals(undo.getUndoDescription(), String("Add Note"));
+            expectEquals((int) notes->getSelectedNotes().size(), 1, "which is selected alone");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expectEquals((int) notes->getNotes().size(), 1, "one undo step");
+            expect(! undo.canUndo());
+        }
+        view.setSnapPlayheadToGrid(true);
+        transport.setPosition(middle);
+
+        // The cursor over the note's end is the one for resizing. A drag from the note moves it and one from
+        // its end changes its length, when the button is let go; Esc gives either up
+        const auto row = [&] { return notes->getNotes().front(); };
+        const auto grab = inStudio(bounds.getTopLeft().translated(4.0f, 6.0f));
+        const auto onEnd = inStudio(bounds.getTopRight().translated(-3.0f, 6.0f));
+        expect(bounds.getWidth() > 60.0f && studio.getComponentAt(grab) == &noteEditor && studio.getComponentAt(onEnd) == &noteEditor);
+        time += 5000;
+        mouseThroughWindow(studio, onEnd, {}, time);
+        expect(noteEditor.getMouseCursor() == MouseCursor::LeftRightResizeCursor, "over a note's end the cursor is the one for resizing");
+        mouseThroughWindow(studio, grab, {}, time + 50);
+        expect(noteEditor.getMouseCursor() == MouseCursor::NormalCursor, "and over the rest of the note the usual one");
+
+        const int key = row().key;
+        const double length = row().beats.getLength().inBeats();
+        const auto twoLanesUp = grab.translated(0, -2 * MidiPitchAxis::keyHeight);
+        const auto longer = onEnd.translated(50, 0);
+        // Pressed and dragged, with the button still down
+        const auto dragThroughWindow = [&](Point<int> pressAt, Point<int> dragTo) {
+            time += 5000;
+            mouseThroughWindow(studio, pressAt, ModifierKeys::leftButtonModifier, time);
+            mouseThroughWindow(studio, dragTo, ModifierKeys::leftButtonModifier, time + 100);
+        };
+        dragThroughWindow(grab, twoLanesUp);
+        expect(row().key == key && ! undo.canUndo(), "dragged, nothing is written");
+        if (focused) {
+            peer->handleKeyPress(KeyPress(KeyPress::escapeKey));
+            expect(keys.got.isEmpty(), "Esc with a note dragged is the editor's");
+            mouseThroughWindow(studio, twoLanesUp, {}, time + 200);
+            expect(row().key == key && ! undo.canUndo(), "and the drag it gave up moves nothing");
+            dragThroughWindow(grab, twoLanesUp);
+        }
+        mouseThroughWindow(studio, twoLanesUp, {}, time + 200);
+        expectEquals(row().key, key + 2, "let go, the note is on the key of the lane it was dragged to");
+        expectEquals(undo.getUndoDescription(), String("Move Notes"));
+        expect(undo.undo());
+        expect(row().key == key && ! undo.canUndo(), "one undo step");
+
+        dragThroughWindow(onEnd, longer);
+        expect(row().beats.getLength().inBeats() < length + 1.0e-9 && ! undo.canUndo(), "an end dragged writes nothing either");
+        mouseThroughWindow(studio, longer, {}, time + 200);
+        expectGreaterThan(row().beats.getLength().inBeats(), length + 1.0e-9, "let go, the note is longer");
+        expect(row().key == key, "on its key");
+        expectEquals(undo.getUndoDescription(), String("Resize Notes"));
+        expect(undo.undo());
+        expect(row().beats.getLength().inBeats() < length + 1.0e-9 && ! undo.canUndo(), "one undo step");
+        TestHelpers::flushMessageQueue();
     }
 
     /** Clicks that JUCE itself routes, from a window on the desktop: where there is a display, and the window

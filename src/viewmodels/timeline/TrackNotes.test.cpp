@@ -317,6 +317,103 @@ public:
             expectSelected(notes, made, "every note");
         }
 
+        beginTest("A rectangle can add its notes to the selected ones");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const Trees made {song.put(*first, 60, 1.0, 1.0),    // beats 5 to 6
+                              song.put(*first, 64, 2.0, 2.0),    // beats 6 to 8
+                              song.put(*first, 72, 2.0, 1.0),    // beats 6 to 7, high
+                              song.put(*second, 62, 0.0, 1.0),   // beats 16 to 17
+                              song.put(*second, 65, 2.0, 1.0)};  // beats 18 to 19
+            TrackNotes notes(*song.track, song.selection);
+
+            notes.selectInRect(song.time(5.0, 5.5), 60, 60);
+            expectSelected(notes, {made[0]}, "one");
+            notes.selectInRect(song.time(16.0, 20.0), 0, 127, true);
+            expectSelected(notes, {made[0], made[3], made[4]}, "added to, in another clip");
+            notes.selectInRect(song.time(5.0, 6.5), 0, 127, true);
+            expectSelected(notes, made, "a note that was selected already stays so");
+            expectEquals(song.numSelectedInManager(), 5, "and is there once");
+            notes.selectInRect(song.time(40.0, 50.0), 0, 127, true);
+            expectSelected(notes, made, "an empty rectangle adds nothing, and takes nothing out");
+            notes.selectInRect(song.time(6.5, 7.0), 72, 72);
+            expectSelected(notes, {made[2]}, "without adding, the rectangle's notes alone again");
+
+            notes.deselectAll();
+            notes.selectInRect(song.time(18.0, 19.0), 0, 127, true);
+            expectSelected(notes, {made[4]}, "added to no selection: the rectangle's");
+            // The notes that were selected before something else was are not selected any more
+            song.selection.selectOnly(*first);
+            notes.selectInRect(song.time(5.0, 5.5), 0, 127, true);
+            expectSelected(notes, {made[0]}, "a clip was selected: there is nothing to add to");
+            expect(! song.selection.isSelected(*first), "and the notes take its place");
+        }
+
+        beginTest("The rows a rectangle would select are told before it selects, and nothing is selected by asking");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            first->setOffset(first->getPosition().getStart() - song.time(2.0));  // the clip is its own beats 2 to 10
+            const Trees made {song.put(*first, 60, 3.0, 1.0),     // beats 5 to 6
+                              song.put(*first, 64, 4.0, 2.0),     // beats 6 to 8
+                              song.put(*first, 72, 4.0, 1.0),     // beats 6 to 7, high
+                              song.put(*first, 61, 9.5, 2.0),     // beats 11.5 to 13.5, cut at the clip's end, 12
+                              song.put(*second, 62, 0.0, 1.0),    // beats 16 to 17
+                              song.put(*second, 65, 2.0, 1.0)};   // beats 18 to 19
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            const auto selectedIn = [](const std::vector<TrackNotes::Note>& rows) {
+                Trees selected;
+                for (const auto& row : rows)
+                    if (row.selected)
+                        selected.push_back(row.state);
+                return selected;
+            };
+
+            notes.selectOnly(made[0]);
+            auto shown = notes.getNotesSelectedInRect(song.time(6.5, 16.5), 60, 64, false);
+            expect(selectedIn(shown) == Trees {made[1], made[3], made[4]}, "in two clips, the high note left out");
+            expectSelected(notes, {made[0]}, "the selection is as it was");
+            expectEquals(song.numSelectedInManager(), 1);
+            {
+                // Rows as getNotes() gives them, but for what is selected
+                auto now = notes.getNotes();
+                expectEquals((int) shown.size(), (int) now.size());
+                for (auto& row : now)
+                    row.selected = row.state == made[1] || row.state == made[3] || row.state == made[4];
+                expectSameRows(shown, now, "a rectangle's rows");
+                for (size_t i = 0; i < shown.size() && i < now.size(); ++i)
+                    expect(shown[i].state == now[i].state, "in the order of now");
+            }
+            shown = notes.getNotesSelectedInRect(song.time(6.5, 16.5), 60, 64, true);
+            expect(selectedIn(shown) == Trees {made[0], made[1], made[3], made[4]}, "with those selected already");
+            shown = notes.getNotesSelectedInRect(song.time(40.0, 50.0), 0, 127, false);
+            expect(selectedIn(shown).empty(), "an empty rectangle would leave none selected");
+            shown = notes.getNotesSelectedInRect(song.time(40.0, 50.0), 0, 127, true);
+            expect(selectedIn(shown) == Trees {made[0]}, "or the ones of before");
+            shown = notes.getNotesSelectedInRect(song.time(12.0, 13.0), 0, 127, false);
+            expect(selectedIn(shown).empty(), "a note's part outside its clip is in no rectangle");
+            expectSelected(notes, {made[0]}, "still");
+            expect(! song.undo.canUndo(), "and nothing is written");
+
+            // What is told is what selectInRect then selects
+            const std::pair<double, double> times[] {{0.0, 100.0}, {5.5, 6.0}, {6.0, 7.0}, {11.0, 12.0}, {12.0, 16.0},
+                                                    {16.5, 18.5}, {7.0, 7.0}};
+            const std::pair<int, int> keys[] {{0, 127}, {60, 64}, {61, 62}, {65, 127}, {64, 60}};
+            for (const auto& [from, to] : times)
+                for (const auto& [lowest, highest] : keys)
+                    for (const bool add : {false, true}) {
+                        const auto told = selectedIn(notes.getNotesSelectedInRect(song.time(from, to), lowest, highest, add));
+                        notes.selectInRect(song.time(from, to), lowest, highest, add);
+                        expect(notes.getSelectedNotes() == told,
+                               "beats " + String(from) + " to " + String(to) + ", keys " + String(lowest) + " to "
+                                   + String(highest) + (add ? ", added" : ""));
+                    }
+        }
+
         beginTest("Selecting something else leaves no note selected");
         {
             Song song(engine);

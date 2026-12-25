@@ -20,6 +20,12 @@ tracktion::TimeRange getSoundingTime(const tracktion::MidiClip& clip, tracktion:
     return clip.edit.tempoSequence.toTime(beats).getIntersectionWith(clip.getEditTimeRange());
 }
 
+/** Whether a note that sounds over `sounding` on `key` is in a rectangle of time and keys: one that
+    sounds there at all, however little of it. */
+bool isInRect(tracktion::TimeRange sounding, int key, tracktion::TimeRange time, int lowestKey, int highestKey) {
+    return ! sounding.isEmpty() && sounding.intersects(time) && key >= lowestKey && key <= highestKey;
+}
+
 }  // namespace
 
 TrackNotes::TrackNotes(tracktion::AudioTrack& track, tracktion::SelectionManager& selectionManager)
@@ -184,16 +190,27 @@ void TrackNotes::toggle(const juce::ValueTree& state) {
         select(notes);
 }
 
-void TrackNotes::selectInRect(tracktion::TimeRange time, int lowestKey, int highestKey) {
+void TrackNotes::selectInRect(tracktion::TimeRange time, int lowestKey, int highestKey, bool addToSelected) {
     update();
+    // Those selected already are found among the clips' notes again, as toggle() finds them: the selection
+    // is given whole, and none of its own pointers is kept
+    const auto selected = addToSelected ? getSelectedPointers() : std::vector<const tracktion::MidiNote*>();
     juce::Array<tracktion::MidiNote*> notes;
     forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
         const auto sounding = getSoundingTime(clip, getProjectBeats(clip, note));
-        if (! sounding.isEmpty() && sounding.intersects(time)
-            && note.getNoteNumber() >= lowestKey && note.getNoteNumber() <= highestKey)
+        if (isInRect(sounding, note.getNoteNumber(), time, lowestKey, highestKey)
+            || std::ranges::binary_search(selected, &note))
             notes.add(&note);
     });
     select(notes);
+}
+
+std::vector<TrackNotes::Note> TrackNotes::getNotesSelectedInRect(tracktion::TimeRange time, int lowestKey,
+                                                                 int highestKey, bool addToSelected) {
+    auto notes = getNotes();
+    for (auto& row : notes)
+        row.selected = (addToSelected && row.selected) || isInRect(row.time, row.key, time, lowestKey, highestKey);
+    return notes;
 }
 
 void TrackNotes::deselectAll() {

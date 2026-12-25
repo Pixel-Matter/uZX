@@ -554,6 +554,79 @@ public:
             notes.deselectAll();
         }
 
+        beginTest("A note is pressed on the pixels it is drawn on");
+        {
+            // A view that has E4 from 109.4 to 159.4 px: it is drawn on the pixels 109 to 158. Selected, it has
+            // an edge of the light colour around the accent one
+            zoom.setRange({tracktion::TimePosition::fromSeconds(0.012), tracktion::TimePosition::fromSeconds(8.012)});
+            const auto cursorAt = [&](Point<float> point) {
+                editor.mouseMove(mouseEventFor(editor, point, point, ModifierKeys()));
+                return editor.getMouseCursor();
+            };
+            click(onE4);
+            const auto image = snapshotOf(editor);
+            const auto isOfNote = [&](int x) { return image.getPixelAt(x, 96) == light || isSelectedColour(image.getPixelAt(x, 96)); };
+            expect(isOfNote(109) && isOfNote(110) && isOfNote(158), "drawn from 109 to 158");
+            expect(! isOfNote(108) && ! isOfNote(159), "and no further");
+            expect(editor.hasNoteAt({109.0f, 96.0f}) && editor.hasNoteAt({158.9f, 96.0f}), "pressed on its first pixel and its last");
+            expect(! editor.hasNoteAt({108.9f, 96.0f}) && ! editor.hasNoteAt({159.0f, 96.0f}), "and on none beside them");
+            expect(cursorAt({158.0f, 96.0f}) == MouseCursor::LeftRightResizeCursor, "its last pixel is its end's");
+
+            // A note that follows it end to end is drawn from 159: that pixel is its own, and not the first's end
+            const auto next = put(*verse, 64, 4.0, 1.0);
+            TestHelpers::flushMessageQueue();
+            click({159.0f, 96.0f});
+            expect(selected() == Trees {next}, "the first pixel of the note that follows");
+            expect(cursorAt({159.0f, 96.0f}) == MouseCursor::NormalCursor, "where a drag moves it");
+            click({158.0f, 96.0f});
+            expect(selected() == Trees {e4});
+
+            // A note narrower than a pixel is drawn on one, and is pressed and moved there
+            const auto brief = put(*verse, 62, 6.0, 0.002);  // 3 s in: 209.4 px, and a twentieth of a pixel long
+            TestHelpers::flushMessageQueue();
+            expect(snapshotOf(editor).getPixelAt(209, 120) == light && snapshotOf(editor).getPixelAt(210, 120) != light);
+            expect(editor.hasNoteAt({209.0f, 120.0f}) && ! editor.hasNoteAt({208.0f, 120.0f}) && ! editor.hasNoteAt({210.0f, 120.0f}));
+            click({209.0f, 120.0f});
+            expect(selected() == Trees {brief});
+            expect(cursorAt({209.0f, 120.0f}) == MouseCursor::NormalCursor, "its left half moves it");
+            expect(cursorAt({209.6f, 120.0f}) == MouseCursor::LeftRightResizeCursor, "and its right half is its end");
+
+            // One two pixels wide, from 234.4 px, is drawn on 234 and 235: the first moves it, the second is its end
+            const auto narrow = put(*verse, 62, 7.0, 0.08);
+            TestHelpers::flushMessageQueue();
+            expect(cursorAt({234.0f, 120.0f}) == MouseCursor::NormalCursor
+                   && cursorAt({235.0f, 120.0f}) == MouseCursor::LeftRightResizeCursor);
+            expect(! editor.hasNoteAt({236.0f, 120.0f}));
+
+            // Of two notes that sound together on a key, the one drawn last is on top
+            const auto later = put(*verse, 60, 0.5, 1.0);  // from 0.25 s, 71.9 px: half a beat into C4
+            TestHelpers::flushMessageQueue();
+            click({75.0f, 144.0f});
+            expect(selected() == Trees {later}, "where both are");
+            click({66.0f, 144.0f});
+            expect(selected() == Trees {c4}, "where the first is alone");
+
+            for (const auto& added : {next, brief, narrow, later})
+                verse->getSequence().removeNote(*verse->getSequence().getNoteFor(added), nullptr);
+            zoom.setRange({0_tp, 8_tp});
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            expectEquals((int) notes.getNotes().size(), 3);
+            expectEquals(seconds(), 1.0);
+
+            // A pointer between two pixels is in the one it has passed: there a click on a lane seeks, and a
+            // rectangle's edge ends
+            click({253.6f, 200.0f}, withCmd);
+            expectWithinAbsoluteError(seconds(), 3.86, 1.0e-9, "the frame of the pixel 253");
+            rectangle({95.0f, 85.0f}, {110.6f, 110.0f});
+            expect(selected().empty(), "a rectangle to E4's first pixel, 110, does not have it yet");
+            rectangle({95.0f, 85.0f}, {111.0f, 110.0f});
+            expect(selected() == Trees {e4});
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            expect(! undo.canUndo());
+        }
+
         beginTest("Cmd+click adds a note to the selected ones or takes it out; Shift+click adds and never takes out");
         {
             click(onC4);

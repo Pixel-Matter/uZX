@@ -160,7 +160,6 @@ public:
             TrackNotes notes(*song.track, song.selection);
             expect(notes.getClips().empty());
             expect(notes.getNotes().empty());
-            expect(! notes.noteAt(song.time(1.0), 60).has_value());
             notes.selectOnly(Tree());
             notes.toggle(Tree());
             notes.selectInRect(song.time(0.0, 100.0), 0, 127);
@@ -195,39 +194,10 @@ public:
                 expectTime(rows[2].time, song.time(11.5, 12.0), "cut at the clip's end");
                 expectBeats(rows[2].beats, 11.5, 13.5, "the whole note, to past its clip");
             }
-            expect(! notes.noteAt(song.time(3.75), 61).has_value(), "no note before its clip");
-            expect(notes.noteAt(song.time(4.25), 61).has_value());
 
             // A rectangle selects what is shown
             notes.selectInRect(song.time(0.0, 100.0), 0, 127);
             expectEquals((int) notes.getSelectedNotes().size(), 3);
-        }
-
-        beginTest("noteAt finds the note on a key at a time, and the one drawn last when two are there");
-        {
-            Song song(engine);
-            auto clip = song.addClip(4.0, 8.0);
-            const auto lower = song.put(*clip, 60, 1.0, 2.0);  // beats 5 to 7 of the project
-            const auto upper = song.put(*clip, 60, 2.0, 2.0);  // beats 6 to 8
-            const auto other = song.put(*clip, 72, 1.0, 1.0);
-            TrackNotes notes(*song.track, song.selection);
-
-            const auto found = [&](double beat, int key) {
-                const auto note = notes.noteAt(song.time(beat), key);
-                return note.has_value() ? note->state : Tree();
-            };
-            expect(found(5.0, 60) == lower, "a note has its start");
-            expect(found(5.5, 60) == lower);
-            expect(found(6.5, 60) == upper, "the later row is on top");
-            expect(found(7.5, 60) == upper);
-            expect(! found(8.0, 60).isValid(), "a note does not have its end");
-            expect(! found(4.5, 60).isValid(), "before the notes");
-            expect(! found(5.5, 61).isValid(), "another key");
-            expect(found(5.5, 72) == other);
-            expect(! found(20.0, 60).isValid(), "outside every clip");
-
-            const auto note = notes.noteAt(song.time(5.5), 60);
-            expect(note.has_value() && note->clip == clip && note->key == 60 && ! note->selected);
         }
 
         beginTest("Selected notes are in the SelectionManager, alone");
@@ -245,8 +215,6 @@ public:
             expectSelected(notes, {made[1]}, "one note");
             expectEquals(song.selection.getNumObjectsSelected(), 1, "the clip is not selected any more");
             expectEquals(song.numSelectedInManager(), 1);
-            const auto row = notes.noteAt(song.time(6.5), 64);
-            expect(row.has_value() && row->selected, "noteAt says so too");
 
             notes.selectOnly(made[2]);
             expectSelected(notes, {made[2]}, "another, alone");

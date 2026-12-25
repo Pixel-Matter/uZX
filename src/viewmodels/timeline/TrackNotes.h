@@ -72,9 +72,6 @@ public:
     /** The same for NoteEdits::resizeNotes() of the selected notes. */
     std::vector<Note> getNotesResizedBy(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
 
-    /** The note on `key` that sounds at a time, the last of getNotes() when several do: the one drawn on top. */
-    std::optional<Note> noteAt(tracktion::TimePosition, int key);
-
     //==============================================================================
     /** Selects one note, and nothing else in the SelectionManager. Nothing happens for a tree that is no note
         of the track's clips. */

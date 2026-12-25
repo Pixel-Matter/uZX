@@ -143,15 +143,6 @@ std::vector<TrackNotes::Note> TrackNotes::getNotesResizedBy(tracktion::BeatDurat
     return makeNotes([&](Note& row) { row.beats = {row.beats.getStart(), row.beats.getLength() + change}; });
 }
 
-std::optional<TrackNotes::Note> TrackNotes::noteAt(tracktion::TimePosition time, int key) {
-    const auto notes = getNotes();
-    const auto found = std::find_if(notes.rbegin(), notes.rend(),
-                                    [&](const Note& note) { return note.key == key && note.time.contains(time); });
-    if (found == notes.rend())
-        return std::nullopt;
-    return *found;
-}
-
 std::vector<juce::ValueTree> TrackNotes::getSelectedNotes() {
     update();
     const auto selected = getSelectedPointers();

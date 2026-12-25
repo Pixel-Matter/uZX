@@ -139,6 +139,48 @@ public:
                    "a tick is enough");
         }
 
+        beginTest("Whether a note would be added is told beforehand, and asking writes nothing");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            song.setOffset(2.0);  // the clip is its own beats 2 to 10
+            song.ready();
+            const double tick = NoteEdits::shortestNote.inBeats();
+            struct Asked
+            {
+                double start, length;
+                bool added;
+                String what;
+            };
+            const Asked all[] {
+                {4.0, 1.0, true, "inside the clip"},
+                {9.5, 2.0, true, "a part before the clip's end"},
+                {1.5, 1.0, true, "a part after its start"},
+                {4.0, tick, true, "a tick"},
+                {10.0, 1.0, false, "past the end"},
+                {0.5, 1.5, false, "before the start"},
+                {4.0, 0.0, false, "no length"},
+                {10.0 - tick / 2, 1.0, false, "less than a tick inside"},
+                {std::numeric_limits<double>::quiet_NaN(), 1.0, false, "a start that is no number"},
+                {4.0, std::numeric_limits<double>::infinity(), false, "a length that is no number"},
+            };
+            for (const auto& each : all) {
+                expect(NoteEdits::canAddNote(clip, at(each.start), beats(each.length)) == each.added, each.what);
+                expect(! song.undo.canUndo() && clip.getSequence().getNumNotes() == 0, each.what + ": asking wrote something");
+                song.undo.beginNewTransaction();
+                expect(NoteEdits::addNote(clip, 60, at(each.start), beats(each.length), 100, song.undo).isValid() == each.added,
+                       each.what + ": and so it is");
+                if (each.added)
+                    expect(song.undo.undo());
+                song.ready();
+            }
+
+            clip.setLoopRangeBeats({at(2.0), at(6.0)});
+            song.ready();
+            expect(! NoteEdits::canAddNote(clip, at(4.0), beats(1.0)), "none to a looped clip");
+            expect(! song.undo.canUndo());
+        }
+
         beginTest("A chord moved past the highest or the lowest key stops together");
         {
             Song song(engine);

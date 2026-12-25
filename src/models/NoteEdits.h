@@ -52,6 +52,9 @@ using Clips = std::vector<tracktion::MidiClip::Ptr>;
 inline constexpr int lowestKey = 0, highestKey = 127;
 inline constexpr int lowestVelocity = 1, highestVelocity = 127;
 
+/** The velocity of a note that nothing gives one: what a note is added with where none was chosen. */
+inline constexpr int defaultVelocity = 100;
+
 /** The engine's shortest note, a tick: none is added or left shorter. */
 inline constexpr auto shortestNote = tracktion::BeatDuration::fromBeats(1.0 / tracktion::Edit::ticksPerQuarterNote);
 
@@ -69,6 +72,10 @@ bool canPlaceNotes(const tracktion::MidiClip&);
     canPlaceNotes() refuses. */
 juce::ValueTree addNote(tracktion::MidiClip&, int key, tracktion::BeatPosition start,
                         tracktion::BeatDuration length, int velocity, juce::UndoManager&);
+
+/** Whether addNote() adds a note from `start` for `length` to the clip, on any key: for a caller to ask
+    before it begins the undo step of one. */
+bool canAddNote(const tracktion::MidiClip&, tracktion::BeatPosition start, tracktion::BeatDuration length);
 
 /** How far a group of notes moves: later by `beats`, higher by `keys`. */
 struct NoteMove

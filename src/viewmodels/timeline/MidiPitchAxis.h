@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "../../models/NoteEdits.h"
 #include "TrackPitchAxis.h"
 
 namespace MoTool {
@@ -23,7 +24,7 @@ namespace MoTool {
 class MidiPitchAxis
 {
 public:
-    static constexpr int numKeys = 128;
+    static constexpr int numKeys = NoteEdits::highestKey - NoteEdits::lowestKey + 1;
     static constexpr int middleC = 60;
     /** The height of a lane, in px: one size for every view. */
     static constexpr int keyHeight = 12;

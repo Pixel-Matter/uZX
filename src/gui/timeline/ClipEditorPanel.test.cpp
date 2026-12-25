@@ -100,9 +100,14 @@ public:
         beginTest("One place opens a clip: it writes the clip's id and selects the clip, if the panel can edit it");
         {
             te::Clip::Ptr notes = track->insertMIDIClip("Notes", {3_tp, 1_td}, nullptr);
-            expect(ClipEditor::canEdit(*verse) && ! ClipEditor::canEdit(*notes));
-            expect(! ClipEditor::open(view, *notes), "no editor for a MIDI clip yet");
-            expect(view.clipEditorClip.get().isInvalid() && ! selection.isSelected(notes.get()), "which changes nothing");
+            te::Clip::Ptr audio = track->insertWaveClip("Audio", File(), {{4_tp, 1_td}, {}}, false);
+            expect(ClipEditor::canEdit(*verse) && ClipEditor::canEdit(*notes) && ! ClipEditor::canEdit(*audio),
+                   "a PSG clip and a MIDI clip, not an audio clip");
+            expect(! ClipEditor::open(view, *audio), "no editor for an audio clip");
+            expect(view.clipEditorClip.get().isInvalid() && ! selection.isSelected(audio.get()), "which changes nothing");
+            audio->removeFromParent();
+            expect(ClipEditor::open(view, *notes));
+            expect(view.clipEditorClip.get() == notes->itemID && selection.isSelected(notes.get()));
             expect(ClipEditor::open(view, *verse));
             expect(view.clipEditorClip.get() == verse->itemID && selection.isSelected(verse.get()));
             view.disableClipSelection = true;  // as in the Player
@@ -811,7 +816,7 @@ public:
                 return hit;
             };
             expect(view.clipEditorClip.get() == chorus->itemID);
-            expect(! clickAt(4.0, 30, left), "a MIDI clip takes no click here: there is no editor for it yet");
+            expect(! clickAt(4.0, 30, left), "a MIDI clip takes no click here: the curves open the clips that have curves");
             expect(! clickAt(2.5, 30, left), "nor does the gap between clips");
             expect(view.clipEditorClip.get() == chorus->itemID);
             expect(clickAt(1.5, 30, ModifierKeys(ModifierKeys::rightButtonModifier)), "Verse's extent takes the click");
@@ -934,6 +939,183 @@ public:
             undo.undo();
             TestHelpers::flushMessageQueue();
             undo.clearUndoHistory();
+        }
+        beginTest("A MIDI clip opens to its notes and a PSG clip to its curves: the panel has the content for the open clip's type");
+        {
+            // Bridge, the track's MIDI clip from 3 to 5 s, gets notes. Two beats a second: C3 from 3 to 4 s and
+            // G3 from 4 to 4.5 s
+            auto* bridgeNotes = dynamic_cast<te::MidiClip*>(bridge.get());
+            expect(bridgeNotes != nullptr && bridge->getEditTimeRange() == te::TimeRange(3_tp, 5_tp));
+            if (bridgeNotes == nullptr)
+                return;
+            const auto addNote = [&](int key, double beat, double length) {
+                return bridgeNotes->getSequence().addNote(key, te::BeatPosition::fromBeats(beat),
+                                                          te::BeatDuration::fromBeats(length), 100, 0, nullptr)->state;
+            };
+            const auto c3 = addNote(48, 0.0, 2.0);
+            addNote(55, 2.0, 1.0);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            expect(! savedView(view).hasProperty(IDs::viewY), "the PSG clips opened so far gave the edit no pitch scroll");
+
+            auto* notesPanel = doubleClick(*bridge);
+            expect(notesPanel != nullptr && view.clipEditorClip.get() == bridge->itemID);
+            if (notesPanel == nullptr)
+                return;
+            auto* noteEditor = findChild<NoteEditorComponent>(*notesPanel);
+            expect(noteEditor != nullptr, "the notes");
+            expect(findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr && findDescendant<ListBox>(*notesPanel) == nullptr,
+                   "and no curves, nor their list");
+            if (noteEditor == nullptr)
+                return;
+            auto* notesRuler = findChild<RulerComponent>(*notesPanel);
+            auto* notesLine = findChild<PlayheadComponent>(*notesPanel);
+            auto* notesBar = findChild<TimeScrollBar>(*notesPanel);
+            auto& notesZoom = notesPanel->getZoom();
+            const int left0 = view.getTimelineLeft();
+            expect(noteEditor->getBounds() == Rectangle<int>(0, notesRuler->getBottom(), 1000, notesBar->getY() - notesRuler->getBottom()),
+                   "between the header and the scroll bar, the left column with it: " + noteEditor->getBounds().toString());
+            expect(notesPanel->getIndexOfChildComponent(notesLine) == notesPanel->getNumChildComponents() - 1,
+                   "under the playhead's line");
+            const auto noteBounds = [&](NoteEditorComponent& in) {
+                for (const auto& note : in.getTrackNotes()->getNotes())
+                    if (note.state == c3)
+                        return in.getNoteBounds(note);
+                return Rectangle<float>();
+            };
+            expectWithinAbsoluteError(noteBounds(*noteEditor).getX(), (float) left0 + notesZoom.timeToX(3_tp), 0.01f,
+                                      "a note is at its time on the editor's ruler: the keys take the left column");
+            expectWithinAbsoluteError(noteBounds(*noteEditor).getRight(), (float) left0 + notesZoom.timeToX(4_tp), 0.01f);
+            expectWithinAbsoluteError(notesZoom.timeToX(3_tp), (float) margin, 0.01f, "the double-click shows the clip whole");
+            const double centred = MidiPitchAxis::centredOn(noteEditor->getHeight(), 48, 55).getBottomKey();
+            expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-9, "and its notes are in the middle of the keys");
+            expectWithinAbsoluteError((double) savedView(view)[IDs::viewY], centred, 1.0e-9, "which the edit keeps");
+
+            beginTest("Over a MIDI clip's notes a wheel up or down scrolls the keys; sideways, Shift, Cmd and a pinch are time's");
+            edit->resetChangedStatus();
+            const Point<float> onNotes {(float) left0 + 300.0f, 40.0f}, onKeys {10.0f, 40.0f};
+            const auto turn = [&](Component& over, Point<float> point, float deltaX, float deltaY, ModifierKeys mods = {}) {
+                over.mouseWheelMove(mouseEventFor(over, point, point, mods), wheel(deltaX, deltaY));
+            };
+            const auto fitBridge = [&] { notesPanel->fitClip(); };
+            const double fittedStart = notesZoom.getStart().inSeconds(), fittedScale = notesZoom.getTimePerPixel().inSeconds();
+            const auto timeStays = [&] {
+                return std::abs(notesZoom.getStart().inSeconds() - fittedStart) < 1.0e-9
+                    && std::abs(notesZoom.getTimePerPixel().inSeconds() - fittedScale) < 1.0e-12;
+            };
+            turn(*noteEditor, onNotes, 0.0f, 0.12f);
+            expectWithinAbsoluteError(notesZoom.getViewY(), centred + 2.0, 1.0e-6, "up: two lanes towards the higher keys");
+            expect(timeStays(), "and time stays");
+            turn(*noteEditor, onKeys, 0.0f, -0.06f);
+            expectWithinAbsoluteError(notesZoom.getViewY(), centred + 1.0, 1.0e-6, "over the keys too");
+            const auto onLine = notesLine->getLocalPoint(noteEditor, onNotes);
+            turn(*notesLine, onLine, 0.0f, -0.06f);
+            expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-6, "and over the playhead's line, where it crosses the notes");
+            expect(timeStays());
+            expect(timelineStays());
+
+            turn(*noteEditor, onNotes, -0.5f, 0.0f);
+            expectGreaterThan(notesZoom.getStart().inSeconds(), fittedStart, "sideways scrolls time");
+            fitBridge();
+            turn(*noteEditor, onNotes, 0.0f, -0.5f, ModifierKeys::shiftModifier);
+            expectGreaterThan(notesZoom.getStart().inSeconds(), fittedStart, "and so does Shift");
+            fitBridge();
+            const auto under = notesZoom.xToTime(300).inSeconds();
+            turn(*noteEditor, onNotes, 0.0f, 0.1f, cmd);
+            expectLessThan(notesZoom.getTimePerPixel().inSeconds(), fittedScale, "with Cmd it zooms in");
+            expectWithinAbsoluteError(notesZoom.xToTime(300).inSeconds(), under, 1.0e-6, "around the pointer");
+            fitBridge();
+            noteEditor->mouseMagnify(mouseEventFor(*noteEditor, onNotes, onNotes), 2.0f);
+            expectWithinAbsoluteError(notesZoom.getTimePerPixel().inSeconds(), fittedScale / 2.0, 1.0e-12, "a pinch zooms");
+            expectWithinAbsoluteError(notesZoom.xToTime(300).inSeconds(), under, 1.0e-6);
+            fitBridge();
+            expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-6, "none of them scrolls the keys");
+
+            // Over the keys, what is time's moves nothing: there is no time under the pointer there
+            turn(*noteEditor, onKeys, -0.5f, 0.0f);
+            turn(*noteEditor, onKeys, 0.0f, 0.1f, cmd);
+            noteEditor->mouseMagnify(mouseEventFor(*noteEditor, onKeys, onKeys), 2.0f);
+            expect(timeStays(), "over the keys they move nothing");
+            expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-6);
+            expect(timelineStays());
+
+            beginTest("The pitch scroll is saved with the edit, is no edit to undo, and comes back with the editor");
+            turn(*noteEditor, onNotes, 0.0f, 0.18f);
+            const double scrolled = notesZoom.getViewY();
+            expectWithinAbsoluteError(scrolled, centred + 3.0, 1.0e-6);
+            expectWithinAbsoluteError((double) savedView(view)[IDs::viewY], scrolled, 1.0e-9, "kept under CLIPEDITORZOOM");
+            expect(! undo.canUndo());
+            TestHelpers::flushMessageQueue();
+            expect(! edit->hasChangedSinceSaved(), "nor a change to save by itself");
+            close();
+            expectWithinAbsoluteError((double) savedView(view)[IDs::viewY], scrolled, 1.0e-9, "closed, it stays in the edit");
+            notesPanel = openByID(*bridge);
+            expect(notesPanel != nullptr);
+            if (notesPanel == nullptr)
+                return;
+            noteEditor = findChild<NoteEditorComponent>(*notesPanel);
+            expect(noteEditor != nullptr);
+            if (noteEditor == nullptr)
+                return;
+            expectWithinAbsoluteError(noteEditor->getPitchAxis().getBottomKey(), scrolled, 1.0e-9,
+                                      "open again, the keys are where they were");
+            {
+                auto reopened = te::Edit::createEdit({engine, ValueTree::fromXml(edit->state.toXmlString()),
+                                                      te::ProjectItemID::createNewID(te::ProjectID(0))});
+                prepareOpenedEdit(*reopened);
+                EditViewState reopenedView(*reopened, selection);
+                EditComponent reopenedStudio(*reopened, reopenedView, {});
+                reopenedStudio.setSize(1000, 800);
+                TestHelpers::flushMessageQueue();
+                auto* reopenedPanel = findChild<ClipEditorPanel>(reopenedStudio);
+                auto* reopenedNotes = reopenedPanel != nullptr ? findChild<NoteEditorComponent>(*reopenedPanel) : nullptr;
+                expect(reopenedNotes != nullptr, "the project opens with the MIDI clip it was saved with, and its notes");
+                if (reopenedNotes != nullptr)
+                    expectWithinAbsoluteError(reopenedNotes->getPitchAxis().getBottomKey(), scrolled, 1.0e-9,
+                                              "at the pitch scroll it was saved with");
+                expect(! reopened->getUndoManager().canUndo());
+            }
+
+            beginTest("The panel swaps its content when a clip of the other type is opened, and keeps its view");
+            const auto start = notesPanel->getZoom().getStart();
+            const auto scale = notesPanel->getZoom().getTimePerPixel();
+            expect(openByID(*chorus) == notesPanel, "a PSG clip, in the same panel");
+            auto* swapped = findDescendant<PsgParamEditorComponent>(*notesPanel);
+            expect(swapped != nullptr && swapped->hasClip(), "which shows the clip's curves");
+            expect(findChild<NoteEditorComponent>(*notesPanel) == nullptr, "and no notes");
+            expect(findDescendant<ListBox>(*notesPanel) != nullptr, "the parameters' list is back in the left column");
+            if (swapped != nullptr) {
+                expectEquals(notesPanel->getLocalArea(swapped, swapped->getLocalBounds()).getX(), view.getTimelineLeft(),
+                             "the curves start at the timeline's left edge");
+                expect(swapped->getHeight() > 0 && swapped->getWidth() == 1000 - view.getTimelineLeft());
+            }
+            expect(notesPanel->getIndexOfChildComponent(findChild<PlayheadComponent>(*notesPanel))
+                       == notesPanel->getNumChildComponents() - 1,
+                   "the playhead's line is over the new content");
+            expect(openByID(*bridge) == notesPanel);
+            noteEditor = findChild<NoteEditorComponent>(*notesPanel);
+            expect(noteEditor != nullptr && findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr, "and back");
+            if (noteEditor == nullptr)
+                return;
+            expect(noteEditor->getHeight() > 0 && noteEditor->getWidth() == 1000, "the new content has its place at once");
+            expectWithinAbsoluteError(noteEditor->getPitchAxis().getBottomKey(), scrolled, 1.0e-9, "at the same keys");
+            expect(notesPanel->getZoom().getStart() == start && notesPanel->getZoom().getTimePerPixel() == scale,
+                   "and the same time");
+
+            beginTest("The keys' column keeps to the timeline's left edge");
+            {
+                const auto wereKeys = getNoteKeys(engine);
+                setNoteKeys(engine, wereKeys == NoteKeys::hidden ? NoteKeys::piano : NoteKeys::hidden);
+                TestHelpers::flushMessageQueue();
+                const int newLeft = view.getTimelineLeft();
+                expect(newLeft != left0);
+                expectWithinAbsoluteError(noteBounds(*noteEditor).getX(), (float) newLeft + notesPanel->getZoom().timeToX(3_tp), 0.01f,
+                                          "the notes start where the ruler does");
+                setNoteKeys(engine, wereKeys);
+                TestHelpers::flushMessageQueue();
+            }
+
+            openByID(*chorus);
         }
         close();
         expect(! undo.canUndo());

@@ -27,7 +27,6 @@ ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
 
     addAndMakeVisible(closeButton);
     addAndMakeVisible(ruler);
-    addAndMakeVisible(psgParameters);
     addAndMakeVisible(timeScrollBar);
     addAndMakeVisible(playhead);
 }
@@ -40,9 +39,46 @@ void ClipEditorPanel::setClip(tracktion::Clip& clip) {
     jassert(ClipEditor::canEdit(clip));
     openClip = &clip;
     clipName = clip.getName();
-    psgParameters.setClip(dynamic_cast<PsgClip*>(&clip));
+    showContentFor(clip);
     applyPendingFit();
     repaint();
+}
+
+void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
+    // A PSG clip is a tracktion::MidiClip too: it is asked for first
+    auto* psg = dynamic_cast<PsgClip*>(&clip);
+    auto* midi = psg == nullptr ? dynamic_cast<tracktion::MidiClip*>(&clip) : nullptr;
+    if (psg == nullptr)
+        psgParameters.reset();
+    if (midi == nullptr)
+        noteEditor.reset();
+
+    if (psg != nullptr) {
+        if (psgParameters == nullptr) {
+            psgParameters = std::make_unique<PsgParamEditorWrapper>(editViewState, grid);
+            psgParameters->setListWidth(leftColumnWidth);
+            addContent(*psgParameters);
+        }
+        psgParameters->setClip(psg);
+    } else if (midi != nullptr) {
+        if (noteEditor == nullptr) {
+            noteEditor = std::make_unique<NoteEditorComponent>(editViewState, grid);
+            noteEditor->setKeysWidth(leftColumnWidth);
+            addContent(*noteEditor);
+        }
+        noteEditor->setClip(midi);
+    }
+}
+
+void ClipEditorPanel::addContent(Component& content) {
+    addAndMakeVisible(content);  // under the playhead's line, which stays on top
+    resized();
+}
+
+Component* ClipEditorPanel::getContent() const {
+    if (psgParameters != nullptr)
+        return psgParameters.get();
+    return noteEditor.get();
 }
 
 void ClipEditorPanel::fitClip() {
@@ -83,7 +119,10 @@ void ClipEditorPanel::setLeftColumnWidth(int width) {
     if (leftColumnWidth == width)
         return;
     leftColumnWidth = width;
-    psgParameters.setListWidth(width);
+    if (psgParameters != nullptr)
+        psgParameters->setListWidth(width);
+    if (noteEditor != nullptr)
+        noteEditor->setKeysWidth(width);
     resized();
     repaint();
 }
@@ -108,7 +147,8 @@ void ClipEditorPanel::resized() {
 
     closeButton.setBounds(header.withWidth(headerHeight).reduced(Space::inset));
     ruler.setBounds(getTimeAxisArea(header));
-    psgParameters.setBounds(r);
+    if (auto* content = getContent())
+        content->setBounds(r);
     timeScrollBar.setBounds(getTimeAxisArea(scrollBarRow));
     // The line runs down the ruler and the content, and is grabbed anywhere but on the loop strip
     playhead.setBounds(getTimeAxisArea(header.getUnion(r)));
@@ -119,7 +159,7 @@ void ClipEditorPanel::resized() {
 }
 
 void ClipEditorPanel::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
-    if (e.x >= leftColumnWidth)  // the left column's list scrolls by itself, and nothing else
+    if (e.x >= leftColumnWidth)  // the left column's list or keys scroll by themselves, and nothing else
         ruler.mouseWheelMove(e.getEventRelativeTo(&ruler), wheel);
 }
 

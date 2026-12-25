@@ -105,6 +105,14 @@ double ZoomViewState::getViewY() const {
     return viewY;
 }
 
+void ZoomViewState::setViewY(double y) {
+    viewY = y;
+}
+
+bool ZoomViewState::hasViewY() const {
+    return state.hasProperty(IDs::viewY);
+}
+
 te::TimeDuration ZoomViewState::getViewSpan() const {
     return viewTimePerPixel.get() * getViewWidthPx();
 }

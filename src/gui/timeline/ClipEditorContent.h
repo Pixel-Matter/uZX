@@ -12,7 +12,8 @@ namespace MoTool {
     component of the editor, so a content does not depend on the panel that holds it. */
 namespace ClipEditor {
 
-/** Whether the clip editor has a content for the clip. A clip it can't edit is not opened. */
+/** Whether the clip editor has a content for the clip: a PSG clip's parameters, or a MIDI clip's notes. A
+    clip it can't edit is not opened. */
 bool canEdit(const tracktion::Clip&);
 
 /** Whether a click or a double-click with these buttons opens the clip it is on: the left one, unless it

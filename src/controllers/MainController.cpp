@@ -12,6 +12,7 @@
 #include "../gui/common/Utilities.h"
 #include "../gui/main/AboutDialog.h"
 #include "../gui/main/UpdateDialog.h"
+#include "../gui/timeline/ClipEditorContent.h"
 #include "../gui/timeline/NoteLanes.h"
 #include "../gui/timeline/PsgClipComponent.h"
 #include "../gui/timeline/TimelineGrid.h"
@@ -880,10 +881,15 @@ bool AppController::perform(const InvocationInfo& info) {
                 Helpers::addAndSelectAudioTrack(*edit, selectionManager_);
             break;
 
-        case MainAppCommands::addMidiClip:
-            if (auto* edit = MoToolApp::getArrangerController().getEdit())
-                Helpers::addMidiClip(*edit, selectionManager_);
+        case MainAppCommands::addMidiClip: {
+            // The new clip is there to get notes: it opens in the clip editor
+            auto& arranger = MoToolApp::getArrangerController();
+            auto* view = arranger.getEditViewState();
+            if (auto* edit = arranger.getEdit(); edit != nullptr && view != nullptr)
+                if (auto clip = Helpers::addMidiClip(*edit, selectionManager_))
+                    ClipEditor::open(*view, *clip);
             break;
+        }
 
         // Track commands
         case MainAppCommands::trackRenderToAudio:

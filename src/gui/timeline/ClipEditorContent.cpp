@@ -2,12 +2,12 @@
 
 #include "ClipComponents.h"
 #include "../common/LookAndFeel.h"
-#include "../../models/PsgClip.h"
 
 namespace MoTool::ClipEditor {
 
 bool canEdit(const tracktion::Clip& clip) {
-    return dynamic_cast<const PsgClip*>(&clip) != nullptr;
+    // A PSG clip is one too: the panel tells the two apart, and has a content for each
+    return dynamic_cast<const tracktion::MidiClip*>(&clip) != nullptr;
 }
 
 bool opensClip(const ModifierKeys& mods) {

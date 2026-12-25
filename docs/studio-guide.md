@@ -52,14 +52,14 @@ Clips appear in the track body as coloured blocks. PSG clips show the chip's not
 
 Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key, for example `PT #1  E minor`; a clip with no audible notes shows neither. A `?` after the label means the detection was a close call. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers. When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
 
-Click a clip's header to select it; a click in its body only moves the playhead. Double-click a PSG clip to select it and open it in the [Clip Editor](#clip-editor).
+Click a clip's header to select it; a click in its body only moves the playhead. Double-click a PSG clip or a MIDI clip to select it and open it in the [Clip Editor](#clip-editor).
 
 ### Add a MIDI Clip
 
 A MIDI clip holds notes, which its track's devices play on an AY chip.
 
 1. Click an empty part of a track, in the bar where the clip should start. The track is selected, and the playhead moves there.
-2. Choose **Add → MIDI Clip**. An empty clip named `MIDI` appears, four bars long from the start of that bar, and is selected.
+2. Choose **Add → MIDI Clip**. An empty clip named `MIDI` appears, four bars long from the start of that bar. It is selected, and opens in the [Clip Editor](#clip-editor).
 
 - With a clip selected instead of a track, the new clip goes on that clip's track.
 - With a loop range over a part of the project, the clip covers that range instead, also while looping is off. Right-click the ruler and choose **Clear Loop** to get four bars at the playhead again (see [Loop a Section](user-guide.md#loop-a-section)).
@@ -71,7 +71,8 @@ A MIDI clip holds notes, which its track's devices play on an AY chip.
 - It is unavailable too on a track that holds a PSG clip: the devices that play one of the two silence the other. Add the MIDI clip to another track.
 - It is unavailable on a track with an audio clip and no AY chip, where the chip would silence the audio clip.
 - It is unavailable on a track with no room for the devices it lacks.
-- A MIDI clip plays the notes it holds. The clip editor doesn't open it, so its notes can't be edited.
+- A clip editor that was used in the project before keeps the part of the tune it showed. Double-click the new clip to see all of it there.
+- A MIDI clip plays the notes it holds. The clip editor shows them and can't change them: see [Note Editor](#note-editor).
 
 ### Ruler
 
@@ -89,11 +90,11 @@ A time ruler runs along the top of the timeline. The display format switches bet
 
 The clip editor shows one clip in detail, among the other clips of its track. It lies between the tracks and [Track Devices](#track-devices), and is there only while a clip is open.
 
-1. Double-click a PSG clip, on its header or in its body. The clip is selected, and the clip editor opens with the clip's name at its top left and the whole clip in view.
+1. Double-click a PSG clip or a MIDI clip, on its header or in its body. The clip is selected, and the clip editor opens with the clip's name at its top left and the whole clip in view.
 2. Drag the strip above the editor, with a short line in its middle, to make the editor taller or shorter.
 3. Click **×** left of the name to close it.
 
-- Only PSG clips open: a double-click on any other clip does nothing.
+- A PSG clip opens as its [parameters](#psg-parameter-editor), and a MIDI clip as its [notes](#note-editor). A double-click on an audio clip does nothing.
 - A double-click in a clip's body also moves the playhead there, as a single click does. A tune that is playing plays on.
 - The editor keeps its clip while you select other clips and tracks.
 - The open clip, the editor's height and the part of the tune it shows are saved with the project. The project opens with the editor as it was saved. Opening, resizing, scrolling or zooming the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
@@ -105,10 +106,11 @@ The clip editor shows one clip in detail, among the other clips of its track. It
 
 The editor has a ruler, a playhead line and a scroll bar of its own. It can show another part of the tune than the tracks, at another zoom.
 
-1. Point at the editor's ruler, its curve area or its scroll bar.
+1. Point at the editor's ruler, its curve or note area, or its scroll bar.
 2. Turn the wheel or swipe to scroll. Hold `Cmd` and turn the wheel, or pinch, to zoom around the pointer.
 3. Double-click the clip in the tracks to see the whole clip again.
 
+- Over a MIDI clip's notes, a wheel turned up or down scrolls the keys instead. Swipe sideways there, or hold `Shift`, to scroll the tune.
 - A drag on the upper half of the editor's ruler scrolls and zooms the editor, as on the timeline. Its scroll bar scrolls it.
 - Neither view moves the other. The zoom keys and **View → Zoom** act on the timeline.
 - Both views show one playhead and one loop. Click the editor's ruler to move the playhead, drag its playhead line to scrub, and set the loop on the ruler's lower half.
@@ -182,6 +184,19 @@ The AY chip works as in the Player (see [AY Chip and Level Meter](user-guide.md#
 
 Each channel also has a **Timers on A/B/C enable** parameter, which you can automate to turn the channel's timer effects off. The channel's volume and pitch then play as the tune's frames have them, and the stopwatch in its scope dims.
 
+### Note Editor
+
+A MIDI clip opens as its notes over time, each in the lane of its key. The notes are for reading: they can't be edited.
+
+- **Keys**: the column at the left is a piano's keys, one for each lane, with the white keys named. Middle C is `C4`.
+- The keys and the lanes are a piano's whatever **View → Keys** and **View → Note Lanes** are set to.
+- **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key.
+- **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
+- A clip of another kind has its name in its band.
+- Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
+- The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
+- Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
+
 ## Keyboard and Mouse
 
 The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#keyboard-and-mouse) work in Studio too, except stepping with `Left` / `Right` and `Option+Left` / `Option+Right`, and Viz mode with `F`, `V` and `S`, which only the Player has. Studio adds these.
@@ -205,12 +220,14 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Gesture | Where | Action |
 |---------|-------|--------|
 | Click | Clip header | Select the clip, leaving the playhead where it is |
-| Double-click | PSG clip, its header or its body | Select the clip and open it in the clip editor, with the whole clip in view |
+| Double-click | PSG clip or MIDI clip, its header or its body | Select the clip and open it in the clip editor, with the whole clip in view |
 | Drag | The strip above the clip editor | Make the clip editor taller or shorter |
 | Wheel or swipe | Clip editor's ruler, curve area or scroll bar | Scroll the clip editor sideways |
-| `Cmd`+wheel, or pinch | Clip editor's ruler, curve area or scroll bar | Zoom the clip editor around the pointer |
+| Wheel | Clip editor's keys or note area | Scroll the keys up or down |
+| Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |
+| `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
-| Drag the playhead line | Upper half of the clip editor's ruler, or its curve area | Pause and scrub |
+| Drag the playhead line | Upper half of the clip editor's ruler, or its curve or note area | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |

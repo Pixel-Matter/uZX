@@ -181,10 +181,11 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     } else if (pressMods.isShiftDown()) {
         if (! note->selected)
             notes->toggle(note->state);
-    } else if (note->selected) {
-        clickedSelectedNote = note->state;  // the others stay selected with it, unless this is a click
     } else {
-        notes->selectOnly(note->state);
+        // A selected note keeps the others selected with it, unless this is a click
+        grabbedNote = note->state;
+        if (! note->selected)
+            notes->selectOnly(grabbedNote);
     }
 }
 
@@ -199,15 +200,15 @@ void NoteEditorComponent::mouseUp(const MouseEvent& e) {
 
 void NoteEditorComponent::pressEnded(DragGesture::End how) {
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
-    const auto clicked = std::exchange(clickedSelectedNote, ValueTree());
+    const auto grabbed = std::exchange(grabbedNote, ValueTree());
     zoom.endDrag();
     repaint();  // a rectangle goes
     if (notes == nullptr || how == DragGesture::End::cancel)
         return;  // given up: the selection is as it was
 
     if (on == PressedOn::note) {
-        if (how == DragGesture::End::click && clicked.isValid())
-            notes->selectOnly(clicked);
+        if (how == DragGesture::End::click && grabbed.isValid())
+            notes->selectOnly(grabbed);
     } else if (on == PressedOn::lane && how == DragGesture::End::commit) {
         const auto range = getNoteRange(getDraggedRectangle());
         notes->selectInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
@@ -264,6 +265,16 @@ Rectangle<float> NoteEditorComponent::getNoteBounds(const TrackNotes::Note& note
                                                 left + zoom.timeToX(note.time.getEnd()), 0.0f)
         .withY(getPitchAxis().yOfKey(note.key))
         .withHeight(static_cast<float>(MidiPitchAxis::keyHeight));
+}
+
+std::vector<TrackNotes::Note> NoteEditorComponent::getShownNotes() const {
+    if (notes == nullptr)
+        return {};
+    if (isDraggingRectangle()) {
+        const auto range = getNoteRange(getDraggedRectangle());
+        return notes->getNotesSelectedInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
+    }
+    return notes->getNotes();
 }
 
 void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, bool isInOpenClip) const {
@@ -326,18 +337,10 @@ void NoteEditorComponent::paint(Graphics& g) {
         return std::ranges::any_of(noteClips, [&](const auto& held) { return held.get() == &clip; });
     };
     ClipEditor::paintTrackClipFrames(g, area, zoom, *track, open, hasNotesHere);
-    if (! isDraggingRectangle()) {
-        for (const auto& note : notes->getNotes())
-            paintNote(g, note, note.clip.get() == open);
-        return;
-    }
-    // A rectangle is dragged: the notes are drawn as its release would leave them selected
-    const auto rectangle = getDraggedRectangle();
-    const auto range = getNoteRange(rectangle);
-    for (const auto& note : notes->getNotesSelectedInRect(range.time, range.lowestKey, range.highestKey,
-                                                           addsToSelection(pressMods)))
+    for (const auto& note : getShownNotes())
         paintNote(g, note, note.clip.get() == open);
-    paintSelectionRectangle(g, rectangle);
+    if (isDraggingRectangle())
+        paintSelectionRectangle(g, getDraggedRectangle());
 }
 
 }  // namespace MoTool

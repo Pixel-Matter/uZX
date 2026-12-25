@@ -145,10 +145,10 @@ bool EditComponent::updateClipEditor() {
             addAndMakeVisible(*clipEditorDivider);
         }
         clipEditor->setClip(*clip);  // again for the same id: undoing a deletion makes another object of the clip
-        if (fitOpenClip)
+        if (editViewState.clipEditorFitRequested)
             clipEditor->fitClip();
     }
-    fitOpenClip = false;
+    editViewState.clipEditorFitRequested = false;
     return wasOpen != (clipEditor != nullptr);
 }
 
@@ -161,11 +161,7 @@ void EditComponent::openClipOf(Component* c) {
             clip = &header->getClip();
         if (clip == nullptr)
             continue;
-        if (ClipEditor::open(editViewState, *clip)) {
-            // The editor shows all of the clip it was asked for, the clip it already has too
-            fitOpenClip = true;
-            markAndUpdate(updateOpenClip);
-        }
+        ClipEditor::openFitted(editViewState, *clip);  // all of it in the editor's view, the clip it already has too
         return;
     }
 }

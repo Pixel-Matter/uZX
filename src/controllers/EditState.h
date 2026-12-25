@@ -352,6 +352,9 @@ public:
     /** The parameter Studio's clip editor shows of a PSG clip, the row chosen in its list. Not saved: the
         choice lasts while the edit is open, with the editor open or closed. */
     PsgParamType clipEditorPsgParameter {PsgParamType::NoiseIsOnA};
+    /** Whether the clip editor is to show all of its open clip, once: ClipEditor::openFitted() asks, and the
+        view's owner fits the editor at its next update and clears this. Not saved. */
+    bool clipEditorFitRequested = false;
 
     bool showHeaders = true;  // per app, not saved: the Player hides them
     bool showFooters = false;  // per app, not saved: the Player shows them

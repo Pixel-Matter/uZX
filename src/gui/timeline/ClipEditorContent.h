@@ -30,6 +30,15 @@ bool show(EditViewState& view, tracktion::Clip& clip);
     clip is opened from outside the editor. False, and nothing changes, for a clip that can't be edited. */
 bool open(EditViewState& view, tracktion::Clip& clip);
 
+/** open(), and asks for all of the clip to be in the editor's view (EditViewState::clipEditorFitRequested):
+    how a clip is opened from the tracks, and one that was just made. The view's owner hears of the id
+    again, also when the clip is the open one already, and fits the editor at that update. */
+bool openFitted(EditViewState& view, tracktion::Clip& clip);
+
+/** Add > MIDI Clip: Helpers::addMidiClip() for the view's edit and selection, and the new clip opened with
+    all of it in the editor's view, where it is to get its notes. Null where no clip is added. */
+tracktion::MidiClip::Ptr addMidiClip(EditViewState& view);
+
 /** Marks the extent of every clip of `track` on the time axis of `zoom`, which starts at the left edge of
     `area`: a band and its two edges in the clip's colour, lit for `openClip` and dim for the others. A clip
     that `isDrawn` says the caller draws nothing in is named in its band.

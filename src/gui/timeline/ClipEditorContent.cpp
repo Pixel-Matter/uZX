@@ -2,6 +2,7 @@
 
 #include "ClipComponents.h"
 #include "../common/LookAndFeel.h"
+#include "../../util/Helpers.h"
 
 namespace MoTool::ClipEditor {
 
@@ -27,6 +28,21 @@ bool open(EditViewState& view, tracktion::Clip& clip) {
     if (! view.disableClipSelection)
         view.selectionManager.selectOnly(clip);
     return true;
+}
+
+bool openFitted(EditViewState& view, tracktion::Clip& clip) {
+    if (! open(view, clip))
+        return false;
+    view.clipEditorFitRequested = true;
+    view.state.sendPropertyChangeMessage(IDs::clipEditorClip);  // the open clip asked for again is heard of too
+    return true;
+}
+
+tracktion::MidiClip::Ptr addMidiClip(EditViewState& view) {
+    auto clip = Helpers::addMidiClip(view.edit, view.selectionManager);
+    if (clip != nullptr)
+        openFitted(view, *clip);
+    return clip;
 }
 
 void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState& zoom,

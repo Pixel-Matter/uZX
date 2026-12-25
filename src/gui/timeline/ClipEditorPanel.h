@@ -14,8 +14,20 @@
 namespace MoTool {
 
 //==============================================================================
+/** Marks the extent of every clip of `track` on the time axis of `zoom`, which starts at the left edge of
+    `area`: a band and its two edges in the clip's colour, lit for `openClip` and dim for the others. A clip
+    that `isDrawn` says the caller draws nothing in is named in its band.
+
+    The clip editor's contents draw this under what they show of the track, so a clip they cannot show is
+    still there, at its time. */
+void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState& zoom,
+                          const tracktion::ClipTrack& track, const tracktion::Clip* openClip,
+                          const std::function<bool(const tracktion::Clip&)>& isDrawn);
+
+//==============================================================================
 /** Studio's clip editor, between the tracks and Track Devices: a header with a close button and the open
-    clip's name, and under it the editor for the clip's type, a PSG clip's parameter curves.
+    clip's name, and under it the editor for the clip's type, a PSG clip's parameter curves. The editor shows
+    the open clip's whole track: every clip at its time in the project (paintTrackClipFrames).
 
     It is a time view of its own over the edit. Its zoom is saved with the edit, apart from the arrangement's
     (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the

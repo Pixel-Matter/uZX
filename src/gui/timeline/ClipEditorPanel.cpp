@@ -1,9 +1,46 @@
 #include "ClipEditorPanel.h"
 
+#include "ClipComponents.h"
 #include "EditStackLayout.h"
 #include "../../models/PsgClip.h"
 
 namespace MoTool {
+
+void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState& zoom,
+                          const tracktion::ClipTrack& track, const tracktion::Clip* openClip,
+                          const std::function<bool(const tracktion::Clip&)>& isDrawn) {
+    const auto paintFrame = [&](const tracktion::Clip& clip) {
+        const bool isOpen = &clip == openClip;
+        const auto extent = clip.getEditTimeRange();
+        const float start = (float) area.getX() + zoom.timeToX(extent.getStart());
+        const float end = (float) area.getX() + zoom.timeToX(extent.getEnd());
+        const auto band = Rectangle<float>::leftTopRightBottom(start, (float) area.getY(), end, (float) area.getBottom())
+                              .getIntersection(area.toFloat());
+        if (band.isEmpty())
+            return;
+
+        // The colour of the clip's header in the tracks
+        const auto colour = ClipHeader::getFill(clip.getColour(), isOpen);
+        g.setColour(colour.withAlpha(isOpen ? 0.12f : 0.05f));
+        g.fillRect(band);
+        g.setColour(colour.withAlpha(isOpen ? 1.0f : 0.4f));
+        for (const float edge : {std::floor(start), std::ceil(end) - 1.0f})
+            if (edge >= (float) area.getX() && edge < (float) area.getRight())
+                g.fillRect(edge, band.getY(), 1.0f, band.getHeight());
+
+        if (! isDrawn(clip)) {
+            g.setColour(Colors::Theme::textSecondary);
+            g.setFont(Fonts::ui(Fonts::caption));
+            g.drawText(clip.getName(), band.reduced((float) Space::inset, 0.0f), Justification::centredLeft, true);
+        }
+    };
+
+    for (const auto* clip : track.getClips())
+        if (clip != openClip)
+            paintFrame(*clip);
+    if (openClip != nullptr && openClip->getClipTrack() == &track)
+        paintFrame(*openClip);  // last, over a clip that overlaps it
+}
 
 ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
     : editViewState(evs)

@@ -25,14 +25,15 @@ ClipComponent* findBodyOf(Component& parent, const te::Clip& clip) {
     return nullptr;
 }
 
-/** A hundred frames at 50 a second: channel A's volume is 15 in the first second and 8 in the second, and
-    every frame sets B's, so each stays in the clip. */
+/** A hundred frames at 50 a second: channel A's volume is 15 in the first second, 8 in the second and 4 in
+    the last frame, and every frame sets B's, so each stays in the clip. */
 uZX::PsgData makeTune() {
     uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(100), {50.0, 1}};
     for (size_t i = 0; i < data.frames.size(); ++i)
         data.frames[i] = {{uZX::PsgRegType::VolumeB, static_cast<uint8_t>(i % 16)}};
     data.frames[0] = {{uZX::PsgRegType::VolumeA, 15}, {uZX::PsgRegType::VolumeB, 0}};
     data.frames[50] = {{uZX::PsgRegType::VolumeA, 8}, {uZX::PsgRegType::VolumeB, 2}};
+    data.frames[99] = {{uZX::PsgRegType::VolumeA, 4}, {uZX::PsgRegType::VolumeB, 3}};
     return data;
 }
 
@@ -41,9 +42,9 @@ int volumeY(int volume, int height) {
     return roundToInt(1.0f + (1.0f - (float) volume / 15.0f) * (float) (height - 2));
 }
 
-/** Whether `curves` draws channel A's volume through (x, y), a pixel up or down: what differs there from
-    the same view of channel C's volume, which no frame sets, so its line is at the bottom or nowhere. */
-bool drawsVolumeAt(PsgParamEditorComponent& curves, int x, int y) {
+/** How much lighter `curves` is at (x, y), a pixel up or down, for the line of channel A's volume: against
+    the same view of channel C's volume, which no frame sets, so it has no line. 0 where no line is drawn. */
+float volumeLineContrast(PsgParamEditorComponent& curves, int x, int y) {
     const auto was = curves.getCurrentParam();
     const auto snapshot = [&](PsgParamType param) {
         curves.setCurrentParam(param);
@@ -51,10 +52,15 @@ bool drawsVolumeAt(PsgParamEditorComponent& curves, int x, int y) {
     };
     const auto volume = snapshot(PsgParamType::VolumeA), reference = snapshot(PsgParamType::VolumeC);
     curves.setCurrentParam(was);
+    float contrast = 0.0f;
     for (int row = y - 1; row <= y + 1; ++row)
-        if (volume.getPixelAt(x, row) != reference.getPixelAt(x, row))
-            return true;
-    return false;
+        contrast = jmax(contrast, volume.getPixelAt(x, row).getBrightness() - reference.getPixelAt(x, row).getBrightness());
+    return contrast;
+}
+
+/** Whether `curves` draws channel A's volume through (x, y), a pixel up or down. */
+bool drawsVolumeAt(PsgParamEditorComponent& curves, int x, int y) {
+    return volumeLineContrast(curves, x, y) > 0.0f;
 }
 
 }  // namespace
@@ -634,6 +640,170 @@ public:
             expectEquals(findChild<TimeScrollBar>(*panel)->getX(), newLeft);
             setNoteKeys(engine, wereKeys);
             TestHelpers::flushMessageQueue();
+        }
+        beginTest("The editor shows the open clip's whole track: the line of every PSG clip, the open clip's lit");
+        te::Clip::Ptr bridge = track->insertMIDIClip("Bridge", {3_tp, 2_td}, nullptr);
+        TestHelpers::flushMessageQueue();
+        undo.clearUndoHistory();
+        panel = doubleClick(*chorus);
+        expect(panel != nullptr);
+        if (panel == nullptr)
+            return;
+        auto* trackCurves = findDescendant<PsgParamEditorComponent>(*panel);
+        const auto& trackZoom = panel->getZoom();
+        const int trackWidth = trackCurves->getWidth(), trackHeight = trackCurves->getHeight();
+        // Ten seconds across the editor: Verse to 2 s, Bridge from 3 to 5 s, Chorus from 6 to 8 s
+        {
+            auto saved = savedView(view);
+            saved.setProperty(IDs::viewStartTime, 0.0, nullptr);
+            saved.setProperty(IDs::viewTimePerPixel, 10.0 / trackWidth, nullptr);
+            TestHelpers::flushMessageQueue();
+        }
+        const auto xAt = [&](double seconds) { return roundToInt(trackZoom.timeToX(te::TimePosition::fromSeconds(seconds))); };
+        const int loudRow = volumeY(15, trackHeight), softRow = volumeY(8, trackHeight);
+        trackCurves->setCurrentParam(PsgParamType::VolumeA);
+        {
+            expect(drawsVolumeAt(*trackCurves, xAt(6.5), loudRow) && drawsVolumeAt(*trackCurves, xAt(7.5), softRow),
+                   "Chorus, the open clip, at its time in the project");
+            expect(drawsVolumeAt(*trackCurves, xAt(1.5), softRow) && ! drawsVolumeAt(*trackCurves, xAt(1.5), loudRow),
+                   "Verse, at its own");
+            for (const double between : {2.5, 4.0, 5.5, 9.0})
+                expect(! drawsVolumeAt(*trackCurves, xAt(between), softRow) && ! drawsVolumeAt(*trackCurves, xAt(between), loudRow),
+                       "no line outside the PSG clips, at " + String(between) + " s");
+            const float lit = volumeLineContrast(*trackCurves, xAt(7.5), softRow);
+            const float dim = volumeLineContrast(*trackCurves, xAt(1.5), softRow);
+            expect(dim > 0.02f && lit > 1.5f * dim, "the open clip's line is lit, the other's dim: " + String(lit) + ", " + String(dim));
+        }
+
+        beginTest("Each clip of the track has its extent marked: the open one lit, one that has no line named");
+        {
+            const auto isPsg = [](const te::Clip& clip) { return dynamic_cast<const PsgClip*>(&clip) != nullptr; };
+            Image frames(Image::ARGB, trackWidth, 40, true);
+            {
+                Graphics g(frames);
+                paintTrackClipFrames(g, frames.getBounds(), trackZoom, *track, chorus.get(), isPsg);
+            }
+            const auto alphaAt = [&](double seconds, int y) { return (int) frames.getPixelAt(xAt(seconds), y).getAlpha(); };
+            // Whether anything is drawn in the band of the clip that starts at `start`, 2 s long, but its fill
+            const auto isNamed = [&](double start) {
+                const auto fill = frames.getPixelAt(xAt(start) + 2, 2);
+                for (int y = 0; y < frames.getHeight(); ++y)
+                    for (int x = xAt(start) + 2; x < xAt(start + 2.0) - 2; ++x)
+                        if (frames.getPixelAt(x, y) != fill)
+                            return true;
+                return false;
+            };
+            expect(alphaAt(1.0, 2) > 0 && alphaAt(4.0, 2) > 0 && alphaAt(7.0, 2) > 0, "a band over each of the three clips");
+            expectEquals(alphaAt(2.5, 2), 0, "nothing between them");
+            expectEquals(alphaAt(5.5, 2), 0);
+            expectEquals(alphaAt(9.0, 2), 0, "nor after the last");
+            expect(alphaAt(7.0, 2) > alphaAt(1.0, 2), "the open clip's band is the lit one");
+            for (const double start : {0.0, 3.0, 6.0}) {
+                const int first = xAt(start), last = xAt(start + 2.0) - 1;
+                expect(frames.getPixelAt(first, 2).getAlpha() > frames.getPixelAt(first + 2, 2).getAlpha(), "an edge where a clip starts");
+                expect(frames.getPixelAt(last, 2).getAlpha() > frames.getPixelAt(last - 2, 2).getAlpha(), "and where it ends");
+            }
+            expect(isNamed(3.0), "Bridge, a MIDI clip the PSG view draws nothing in, has its name");
+            expect(! isNamed(0.0) && ! isNamed(6.0), "the PSG clips have their lines instead");
+
+            // The PSG view draws them under its lines: the same clips, with and without Bridge's band
+            const auto inView = [&] { return trackCurves->createComponentSnapshot(trackCurves->getLocalBounds(), true, 1.0f); };
+            const auto withBridge = inView();
+            bridge->setStart(8_tp, false, true);
+            const auto withoutBridge = inView();
+            undo.undo();
+            undo.clearUndoHistory();
+            expect(withBridge.getPixelAt(xAt(4.0), 30) != withoutBridge.getPixelAt(xAt(4.0), 30), "Bridge's band in the view");
+            expect(withBridge.getPixelAt(xAt(2.5), 30) == withoutBridge.getPixelAt(xAt(2.5), 30), "and none beside it");
+        }
+
+        beginTest("A click in another PSG clip's extent opens that clip, and the editor's view stays");
+        {
+            const auto start = trackZoom.getStart();
+            const auto scale = trackZoom.getTimePerPixel();
+            const auto position = transport.getPosition();
+            const auto clickAt = [&](double seconds, int y, ModifierKeys buttons) {
+                const Point<float> point {(float) xAt(seconds), (float) y};
+                const bool hit = trackCurves->hitTest(xAt(seconds), y);
+                if (hit)
+                    trackCurves->mouseDown(mouseEventFor(*trackCurves, point, point, buttons));
+                TestHelpers::flushMessageQueue();
+                return hit;
+            };
+            expect(view.clipEditorClip.get() == chorus->itemID);
+            expect(! clickAt(4.0, 30, left), "a MIDI clip takes no click here: there is no editor for it yet");
+            expect(! clickAt(2.5, 30, left), "nor does the gap between clips");
+            expect(view.clipEditorClip.get() == chorus->itemID);
+            expect(clickAt(1.5, 30, ModifierKeys(ModifierKeys::rightButtonModifier)), "Verse's extent takes the click");
+            expect(view.clipEditorClip.get() == chorus->itemID, "the menu's click opens nothing");
+
+            expect(clickAt(1.5, 30, left), "anywhere in Verse's extent, not only on its line");
+            expect(view.clipEditorClip.get() == verse->itemID, "Verse is the open clip");
+            expect(selection.isSelected(verse.get()) && ! selection.isSelected(chorus.get()), "and the selected one");
+            expect(findChild<ClipEditorPanel>(studio) == panel, "in the same editor");
+            expect(trackZoom.getStart() == start && trackZoom.getTimePerPixel() == scale, "which shows what it showed");
+            expect(transport.getPosition() == position, "the playhead stays");
+            expect(timelineStays());
+            const float lit = volumeLineContrast(*trackCurves, xAt(1.5), softRow);
+            const float dim = volumeLineContrast(*trackCurves, xAt(7.5), softRow);
+            expect(dim > 0.02f && lit > 1.5f * dim, "Verse's line is the lit one now: " + String(lit) + ", " + String(dim));
+
+            // The open clip: only its line takes a click, which selects it
+            selection.deselectAll();
+            expect(! clickAt(1.5, softRow + 20, left), "beside the open clip's line nothing is clicked");
+            expect(clickAt(1.5, softRow, left), "on its line");
+            expect(selection.isSelected(verse.get()) && view.clipEditorClip.get() == verse->itemID, "the clip is selected");
+            expect(! trackCurves->hitTest(xAt(2.5), softRow), "the line ends with the clip");
+
+            expect(clickAt(6.5, 30, left));
+            expect(view.clipEditorClip.get() == chorus->itemID && selection.isSelected(chorus.get()), "and back to Chorus");
+            expect(trackZoom.getStart() == start && trackZoom.getTimePerPixel() == scale);
+            expect(! undo.canUndo(), "opening a clip is no edit");
+        }
+
+        beginTest("A line is drawn within its clip's extent, and again when a clip of the track changes");
+        {
+            // Buffered: what the view painted last is shown until it asks to be painted again
+            auto* wrapper = trackCurves->getParentComponent();
+            trackCurves->setBufferedToImage(true);
+            const auto shown = [&] {
+                return wrapper->createComponentSnapshot(wrapper->getLocalBounds(), false, 1.0f)
+                           .getClippedImage(trackCurves->getBounds());
+            };
+            const auto lineAt = [&](const Image& image, double seconds, int row) {
+                const auto base = image.getPixelAt(xAt(seconds), row + 10);
+                for (int y = row - 1; y <= row + 1; ++y)
+                    if (image.getPixelAt(xAt(seconds), y).getBrightness() > base.getBrightness() + 0.1f)
+                        return true;
+                return false;
+            };
+            expect(lineAt(shown(), 7.5, softRow), "Chorus's second half");
+
+            // Cut to its first second, Chorus keeps the frames of the second, which are not played
+            undo.beginNewTransaction();
+            chorus->setLength(1_td, true);
+            expect(! lineAt(shown(), 7.5, softRow), "nothing is drawn past the clip's end");
+            expect(lineAt(shown(), 6.5, loudRow), "its first half stays");
+            expect(! trackCurves->hitTest(xAt(7.5), softRow), "and nothing is clicked there");
+            undo.undo();
+            expect(lineAt(shown(), 7.5, softRow), "whole again");
+
+            // Verse, not the open clip, moved a second later
+            undo.beginNewTransaction();
+            verse->setStart(1_tp, false, true);
+            expect(lineAt(shown(), 2.5, softRow) && ! lineAt(shown(), 1.5, softRow), "a moved clip's line moves with it");
+            undo.undo();
+            expect(lineAt(shown(), 1.5, softRow) && ! lineAt(shown(), 2.5, softRow));
+
+            // A clip that goes, and comes back
+            undo.beginNewTransaction();
+            verse->removeFromParent();
+            expect(! lineAt(shown(), 1.5, softRow), "a deleted clip's line goes");
+            undo.undo();
+            TestHelpers::flushMessageQueue();
+            expect(lineAt(shown(), 1.5, softRow), "and comes back with the clip");
+            trackCurves->setBufferedToImage(false);
+            undo.clearUndoHistory();
         }
         close();
         expect(! undo.canUndo());

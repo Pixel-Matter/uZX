@@ -1,4 +1,5 @@
 #include "PsgParamEditorComponent.h"
+#include "ClipEditorPanel.h"
 #include "../common/LookAndFeel.h"
 
 namespace MoTool {
@@ -182,16 +183,67 @@ PsgParamEditorComponent::PsgParamEditorComponent(EditViewState& evs, TimelineGri
 {
     zoom.addListener(this);
     grid.addListener(this);
+    trackState.addListener(this);
 }
 
 PsgParamEditorComponent::~PsgParamEditorComponent() {
+    trackState.removeListener(this);
     zoom.removeListener(this);
     grid.removeListener(this);
 }
 
 void PsgParamEditorComponent::setClip(PsgClip* clip) {
     currentClip = clip;
+    const auto* track = clip != nullptr ? clip->getClipTrack() : nullptr;
+    trackState = track != nullptr ? track->state : ValueTree();  // the listener goes with it
     repaint();
+}
+
+namespace {
+
+/** Whether `tree` is a clip's state or lies in one. */
+bool isInClip(ValueTree tree) {
+    for (; tree.isValid(); tree = tree.getParent())
+        if (te::Clip::isClipState(tree))
+            return true;
+    return false;
+}
+
+}  // namespace
+
+void PsgParamEditorComponent::valueTreePropertyChanged(ValueTree& tree, const Identifier&) {
+    if (isInClip(tree))
+        repaint();
+}
+
+void PsgParamEditorComponent::valueTreeChildAdded(ValueTree&, ValueTree& child) {
+    if (isInClip(child))
+        repaint();
+}
+
+void PsgParamEditorComponent::valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) {
+    if (isInClip(child) || isInClip(parent))
+        repaint();
+}
+
+void PsgParamEditorComponent::valueTreeChildOrderChanged(ValueTree& parent, int, int) {
+    if (parent == trackState || isInClip(parent))
+        repaint();
+}
+
+PsgClip* PsgParamEditorComponent::getClipToOpenAt(int x) const {
+    const auto* open = currentClip.get();
+    const auto* track = open != nullptr ? open->getClipTrack() : nullptr;
+    if (track == nullptr || x < 0 || x >= getWidth())
+        return nullptr;
+    const auto time = zoom.xToTime(x);
+    if (open->getEditTimeRange().contains(time))
+        return nullptr;
+    PsgClip* found = nullptr;
+    for (auto* clip : track->getClips())
+        if (auto* psg = dynamic_cast<PsgClip*>(clip); psg != nullptr && psg->getEditTimeRange().contains(time))
+            found = psg;  // of two that overlap, the later in the track, which the tracks draw on top
+    return found;
 }
 
 void PsgParamEditorComponent::setCurrentParam(PsgParamType param) {
@@ -200,6 +252,12 @@ void PsgParamEditorComponent::setCurrentParam(PsgParamType param) {
 }
 
 void PsgParamEditorComponent::mouseDown(const MouseEvent& e) {
+    // A neighbour of the open clip is opened where it lies: the editor's view stays as it is
+    if (auto* other = getClipToOpenAt(e.x)) {
+        if (ClipEditorPanel::opensClip(e.mods))
+            ClipEditorPanel::open(editViewState, *other);
+        return;
+    }
     if (auto* clip = currentClip.get())
         editViewState.selectionManager.select(clip, e.mods.isShiftDown());
 }
@@ -229,19 +287,22 @@ void PsgParamEditorComponent::paintGrid(Graphics& g) {
 }
 
 void PsgParamEditorComponent::paint(Graphics& g) {
-    auto* clip = currentClip.get();
-    const auto view = zoom.getRange();
-    if (clip == nullptr || view.isEmpty())
-        return;
-
-    const PsgParamList params(*clip, currentParam);
-    const int numPoints = params.size();
-    if (numPoints == 0)
+    auto* open = currentClip.get();
+    if (open == nullptr || zoom.getRange().isEmpty())
         return;
 
     paintGrid(g);
 
-    // The clip is the open one, lit whatever is selected: its parameter's name, a full line and its points
+    // The open clip's track: where each of its clips lies, and the lines of the other PSG clips, dim
+    if (const auto* track = open->getClipTrack()) {
+        paintTrackClipFrames(g, getLocalBounds(), zoom, *track, open,
+                             [](const te::Clip& clip) { return dynamic_cast<const PsgClip*>(&clip) != nullptr; });
+        for (auto* clip : track->getClips())
+            if (auto* psg = dynamic_cast<PsgClip*>(clip); psg != nullptr && psg != open)
+                paintCurve(g, *psg, false);
+    }
+
+    // The parameter's name, and the open clip lit whatever is selected: a full line and its points
     {
         const String text(std::string(currentParam.getLabel()));
         g.setFont(Fonts::ui(Fonts::caption));
@@ -251,15 +312,31 @@ void PsgParamEditorComponent::paint(Graphics& g) {
         g.setColour(Colors::Theme::dark);
         g.drawText(text, 12, 0, tw + 6, 16, Justification::left, true);
     }
+    paintCurve(g, *open, true);
+}
 
-    const int start = jmax(0, params.findPrevActiveIndex(params.findIndex(view.getStart())));
-    const auto clipBounds = g.getClipBounds();
-    {
+void PsgParamEditorComponent::paintCurve(Graphics& g, const PsgClip& clip, bool isOpen) {
+    const auto view = zoom.getRange();
+    const auto extent = clip.getEditTimeRange();
+    const PsgParamList params(clip, currentParam);
+    const int numPoints = params.size();
+    if (numPoints == 0 || ! view.intersects(extent))
+        return;
+
+    const float left = jmax(0.0f, timeToX(extent.getStart()));
+    const float right = jmin((float) getWidth(), timeToX(extent.getEnd()));
+    const auto colour = isOpen ? Colors::Theme::light : Colors::Theme::light.withAlpha(dimAlpha);
+    const int start = jmax(0, params.findPrevActiveIndex(params.findIndex(jmax(view.getStart(), extent.getStart()))));
+    // Within the clip's extent only: a trimmed clip keeps the frames outside it, where another clip may lie
+    if (const Graphics::ScopedSaveState saved(g);
+        g.reduceClipRegion(Rectangle<float>::leftTopRightBottom(left, 0.0f, right, (float) getHeight())
+                               .getSmallestIntegerContainer())) {
+        const auto clipBounds = g.getClipBounds();
+
         const int preStart = params.findPrevActiveIndex(start - 1);
-        const auto startX = std::max(0.0f, timeToX({}));
         auto lastY = valueToY(params.getValue(preStart));
         Path curvePath;
-        curvePath.startNewSubPath(startX, lastY);
+        curvePath.startNewSubPath(left, lastY);
         curvePath.preallocateSpace((numPoints - start) * 2 + 2);
 
         auto p1 = getPosition(params, start);
@@ -280,37 +357,41 @@ void PsgParamEditorComponent::paint(Graphics& g) {
                 break;
         }
 
-        g.setColour(Colors::Theme::light);
+        g.setColour(colour);
         g.strokePath(curvePath, PathStrokeType(1.0f));
-    }
 
-    // Where the envelope restarts, on the envelope's rows: a tick down the row at any zoom, since a
-    // restart with the same shape leaves the line flat
-    if (currentParam == PsgParamType::EnvelopeShape || currentParam == PsgParamType::EnvelopePeriod
-        || currentParam == PsgParamType::RetriggerEnvelope) {
-        const PsgParamList restarts(*clip, PsgParamType::RetriggerEnvelope);
-        g.setColour(Colors::Theme::light.withAlpha(0.4f));
-        for (int i = jmax(0, restarts.findIndex(view.getStart()) - 1); i < restarts.size(); ++i) {
-            if (! restarts.isActive(i) || restarts.getValue(i) <= 0.0f)
-                continue;
-            const auto x = timeToX(restarts.getTime(i));
-            if (x > clipBounds.getRight())
-                break;
-            g.fillRect(std::floor(x), 0.0f, 1.0f, static_cast<float>(getHeight()));
+        // Where the envelope restarts, on the envelope's rows: a tick down the row at any zoom, since a
+        // restart with the same shape leaves the line flat
+        if (currentParam == PsgParamType::EnvelopeShape || currentParam == PsgParamType::EnvelopePeriod
+            || currentParam == PsgParamType::RetriggerEnvelope) {
+            const PsgParamList restarts(clip, PsgParamType::RetriggerEnvelope);
+            g.setColour(colour.withMultipliedAlpha(0.4f));
+            for (int i = jmax(0, restarts.findIndex(view.getStart()) - 1); i < restarts.size(); ++i) {
+                if (! restarts.isActive(i) || restarts.getValue(i) <= 0.0f)
+                    continue;
+                const auto x = timeToX(restarts.getTime(i));
+                if (x > clipBounds.getRight())
+                    break;
+                g.fillRect(std::floor(x), 0.0f, 1.0f, static_cast<float>(getHeight()));
+            }
         }
     }
 
-    // Points only when frames are far enough apart: under 1/200 s per pixel
-    if (zoom.getTimePerPixel().inSeconds() > 1 / 50.0f / 4.0f)
+    // Points for the open clip only, and only when frames are far enough apart: under 1/200 s per pixel
+    if (! isOpen || zoom.getTimePerPixel().inSeconds() > 1 / 50.0f / 4.0f)
         return;
 
+    // Whole, also at the clip's edges, for the frames the clip plays
     RectangleList<float> rects, fills;
     rects.ensureStorageAllocated(numPoints - start);
     fills.ensureStorageAllocated(numPoints - start);
+    const auto clipBounds = g.getClipBounds();
 
     for (int i = start; i < numPoints; ++i) {
-        if (!params.isActive(i))
+        if (! params.isActive(i) || params.getTime(i) < extent.getStart())
             continue;
+        if (params.getTime(i) >= extent.getEnd())
+            break;
         auto pos = getPosition(params, i);
         auto r = Rectangle<float>(pos.x - pointRadius, pos.y - pointRadius, pointRadius * 2, pointRadius * 2).reduced(2);
 
@@ -331,6 +412,10 @@ bool PsgParamEditorComponent::hitTest(int x, int y) {
     auto* clip = currentClip.get();
     if (clip == nullptr)
         return false;
+    if (getClipToOpenAt(x) != nullptr)
+        return true;  // anywhere in the extent of a clip to open
+    if (! clip->getEditTimeRange().contains(xToTime((float) x)))
+        return false;  // the open clip's line ends with the clip
 
     const PsgParamList params(*clip, currentParam);
     auto py1 = valueToY(params.getValueAt(xToTime(x - 3.0f)));

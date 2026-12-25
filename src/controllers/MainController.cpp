@@ -1183,6 +1183,7 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
     releaseEditDependents();
     editViewState_.reset();
     playWholeEdit_.reset();
+    endEditedNotes_.reset();
 
     if (edit_ != nullptr)
         edit_->getTempDirectory(false).deleteRecursively();
@@ -1195,6 +1196,7 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
     edit_->getTransport().ensureContextAllocated();
     edit_->ensureNumberOfAudioTracks(1);
     playWholeEdit_ = std::make_unique<PlayWholeEdit>(*edit_);
+    endEditedNotes_ = std::make_unique<EndEditedNotes>(*edit_);
     // As opened, converted or not: only what the user changes from here makes a file worth writing
     edit_->resetChangedStatus();
     EditFileOps::autoSaveEdit(*edit_);

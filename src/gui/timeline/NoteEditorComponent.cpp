@@ -385,13 +385,10 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
     // The clip under the pointer, the one drawn on top where two lie over each other
     const int x = getAxisX(position.x);
     const auto time = zoom.xToTime(x);
-    const auto clips = notes->getClips();
-    const auto under = std::ranges::find_if(clips.rbegin(), clips.rend(), [&](const auto& clip) {
-        return clip != nullptr && clip->getEditTimeRange().contains(time);
-    });
-    if (under == clips.rend())
+    const auto under = notes->getClipAt(time);
+    if (under == nullptr)
         return;
-    auto& clip = **under;
+    auto& clip = *under;
 
     // From the grid's line at or before the pointer, the grid's step long. With Cmd from the frame nearest
     // the pointer, off the grid, as the playhead goes there with Cmd

@@ -153,6 +153,30 @@ public:
             }
         }
 
+        beginTest("The clip at a time is the last of the track's MIDI clips there, the one whose notes are on top");
+        {
+            Song song(engine);
+            auto under = song.addClip(4.0, 8.0);
+            auto over = song.addClip(8.0, 8.0);  // over the second half of the first
+            song.addPsgClip(24.0, 4.0);
+            TrackNotes notes(*song.track, song.selection);
+            expectEquals((int) notes.getClips().size(), 2);
+            expect(notes.getClips()[0] == under && notes.getClips()[1] == over);
+            const auto at = [&](double beat) { return notes.getClipAt(song.time(beat)); };
+            expect(at(4.0) == under && at(7.9) == under, "one clip there: that one");
+            expect(at(8.0) == over && at(11.9) == over, "two: the later in the track's order");
+            expect(at(12.0) == over && at(15.9) == over, "past the end of the first");
+            expect(at(3.9) == nullptr && at(16.0) == nullptr, "none before the first, nor at the end of the last");
+            expect(at(25.0) == nullptr, "a PSG clip is none of them");
+
+            // The engine sorts a track's clips by their starts: the clip moved to start later is the last now
+            under->setStart(song.time(10.0), false, true);
+            TestHelpers::flushMessageQueue();
+            expect(notes.getClips().size() == 2 && notes.getClips()[1] == under);
+            expect(at(8.0) == over && at(9.9) == over, "before it");
+            expect(at(10.0) == under && at(15.9) == under && at(17.9) == under, "the clip that starts later, where both are");
+        }
+
         beginTest("A track without a MIDI clip has no notes, and nothing to select");
         {
             Song song(engine);

@@ -156,7 +156,8 @@ private:
         the notes' left edge. */
     int getAxisX(float x) const;
 
-    /** The note at a point of the editor, the one drawn on top where several are. */
+    /** The note at a point of the editor: the one whose drawn pixels hold it (getDrawnBounds), in the lane of
+        its key, and the one drawn on top where several are. */
     std::optional<TrackNotes::Note> noteAt(Point<float> position) const;
     /** What the press that is down is on, and so what its end does. */
     enum class PressedOn
@@ -170,7 +171,7 @@ private:
     /** Whether the press took hold of a note and has become a drag: of the selected notes, or of their ends. */
     bool isDraggingNotes() const { return grabbedNote.isValid() && press.isDragging(); }
     /** Whether a point on a note is on its end, where a drag changes its length: the last pixels of the note
-        as it lies here, and no more than its right half. */
+        as it is drawn, and no more than its right half. */
     bool isOnEndOf(const TrackNotes::Note& note, Point<float> position) const;
     /** The cursor over a point of the editor: the one for a note's end there, and else the usual one. */
     MouseCursor getCursorAt(Point<float> position, const ModifierKeys& mods) const;

@@ -153,7 +153,13 @@ std::optional<TrackNotes::Note> NoteEditorComponent::noteAt(Point<float> positio
     const auto key = getPitchAxis().keyAtY(position.y);
     if (! key)
         return std::nullopt;
-    return notes->noteAt(zoom.xToTime(getAxisX(position.x)), *key);
+    // By the pixels it is drawn on, in its lane: the last drawn of those that are, which is on top
+    const auto all = notes->getNotes();
+    const auto found = std::find_if(all.rbegin(), all.rend(), [&](const TrackNotes::Note& note) {
+        const auto drawn = getDrawnBounds(note);
+        return note.key == *key && position.x >= drawn.getX() && position.x < drawn.getRight();
+    });
+    return found != all.rend() ? std::optional(*found) : std::nullopt;
 }
 
 int NoteEditorComponent::getAxisX(float x) const {
@@ -167,7 +173,7 @@ Rectangle<float> NoteEditorComponent::getDraggedRectangle() const {
 NoteEditorComponent::NoteRange NoteEditorComponent::getNoteRange(Rectangle<float> rectangle) const {
     const auto area = getLanesArea();
     const auto axis = getPitchAxis();
-    const auto timeAt = [&](float x) { return zoom.xToTime(roundToInt(x) - area.getX()); };
+    const auto timeAt = [&](float x) { return zoom.xToTime(getAxisX(x)); };
     // A lane has its top edge and not its bottom one: a rectangle down to the area's bottom edge ends in the
     // last lane that shows, and not in the one under it
     const float bottom = jmin(rectangle.getBottom(), static_cast<float>(area.getBottom() - 1));
@@ -177,7 +183,7 @@ NoteEditorComponent::NoteRange NoteEditorComponent::getNoteRange(Rectangle<float
 }
 
 bool NoteEditorComponent::isOnEndOf(const TrackNotes::Note& note, Point<float> position) const {
-    const auto bounds = getNoteBounds(note);
+    const auto bounds = getDrawnBounds(note);
     return position.x >= bounds.getRight() - jmin(endZone, bounds.getWidth() / 2.0f);
 }
 
@@ -327,7 +333,7 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
     } else if (on == PressedOn::lane) {
         // A click on an empty lane, as one on the tracks. Here at the release: at the press it would jump
         // the tune under a rectangle that is dragged in playback
-        const int x = roundToInt(press.getPressPosition().x) - getNotesArea().getX();
+        const int x = getAxisX(press.getPressPosition().x);
         editViewState.edit.getTransport().setPosition(grid.playheadTimeAtX(x, pressMods));
         if (! addsToSelection(pressMods))
             notes->deselectAll();

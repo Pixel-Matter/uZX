@@ -2,6 +2,9 @@
 
 #include "NoteEdits.h"
 
+#include <algorithm>
+#include <vector>
+
 using namespace tracktion;
 
 // Theese are classes for selectable objects
@@ -59,22 +62,37 @@ class PluginSelectableClass : public SelectableClass {
 DECLARE_SELECTABLE_CLASS(Plugin)
 
 
-/** The selected notes of a note editor: TrackNotes puts them in the SelectionManager. */
-class SelectedMidiEventsSelectableClass : public SelectableClass {
+/** The selected notes of a note editor: TrackNotes puts them in the SelectionManager, and holds their clips. */
+class SelectedMidiEventsSelectableClass : public SelectableClass
+{
 public:
     void deleteSelected(const DeleteSelectedParams& params) override {
         for (auto* elem : params.items) {
             if (auto* events = dynamic_cast<SelectedMidiEvents*>(elem)) {
-                // Copied first: a note that goes leaves the selection, and the last one takes it out of its manager
+                // The selection's note pointers are looked up among the notes its clips have now, and not read:
+                // the engine can free a note without a word to a selection (see TrackNotes)
+                const auto& selectedNotes = events->getSelectedNotes();
+                std::vector<const MidiNote*> selected(selectedNotes.begin(), selectedNotes.end());
+                std::ranges::sort(selected);
+
+                // The trees are copied first: a note that goes leaves the selection, and the last one takes it
+                // out of its manager
+                NoteEdits::Clips clips;
                 std::vector<juce::ValueTree> notes;
-                for (auto* note : events->getSelectedNotes())
-                    notes.push_back(note->state);
-                const auto clips = events->getClips();
+                for (auto* clip : events->getClips()) {
+                    if (! clip->hasValidSequence())
+                        continue;
+                    clips.push_back(clip);
+                    for (const auto* note : clip->getSequence().getNotes())
+                        if (std::ranges::binary_search(selected, note))
+                            notes.push_back(note->state);
+                }
+                if (notes.empty())
+                    continue;  // no step for nothing
 
                 auto& undo = events->getEdit().getUndoManager();
                 undo.beginNewTransaction("Delete Notes");
-                for (auto* clip : clips)
-                    NoteEdits::deleteNotes(*clip, notes, undo);
+                NoteEdits::deleteNotes(clips, notes, undo);
             }
         }
     }

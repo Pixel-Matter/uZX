@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "../../models/NoteEdits.h"
+
 #include <functional>
 #include <memory>
 #include <optional>
@@ -11,22 +13,26 @@ namespace MoTool {
 
 //==============================================================================
 /**
-    The notes of one track, for the note editor: the track's MIDI clips, their notes in the project's time, and
-    which of them are selected. A PSG clip is not one of them.
+    The notes of one track, for the note editor: the track's MIDI clips, their notes in the project's beats and
+    time, and which of them are selected. A PSG clip is not one of them.
 
     A note is named by its state tree, as NoteEdits names it. No tracktion::MidiNote* leaves this class.
 
     The selection is one tracktion::SelectedMidiEvents over the track's MIDI clips, which only this class
-    touches. The engine keeps raw pointers in one, to its clips and to its notes, so these rules hold here:
+    changes. The engine keeps raw pointers in one, to its clips and to its notes, so these rules hold here:
 
     - Every clip the selection knows is held here by a MidiClip::Ptr, and the selection goes before a clip
       does. It is made anew when the track's MIDI clips change, with no note selected.
     - Notes are selected through the SelectionManager alone. The engine takes a deleted note out of a
       selection that is in a manager, and out of no other; a selection that leaves its manager empties itself.
-    - A clip that loses its sequence frees its notes without a word to the selection, as when the making of a
-      clip is undone. The selection goes at once then, before Delete can read it, and when a MIDI clip joins
-      or leaves the track, and when the track leaves the project.
-    - The selection's own pointers are compared here with the clips' notes, and never read.
+    - A clip that leaves the track frees its notes without a word to the selection: when the making of a clip
+      is undone, the clip goes first and its sequence after it, unheard. So the selection goes at once when a
+      MIDI clip joins or leaves the track, before Delete can read it, and when the track leaves the project.
+      It goes too when a clip on the track loses its sequence, which nothing in μZX does.
+    - The selection's own pointers are compared with the clips' notes, and never read: here, and where Delete
+      reads the selection, in the SelectableClass of src/models/Selectable.cpp.
+
+    A clip's quantisation, which μZX never sets, is not applied: a row is the stored note, as NoteEdits edits it.
 
     Lives on the message thread, no longer than the edit and the SelectionManager.
 */
@@ -43,16 +49,28 @@ public:
         juce::ValueTree state;       // names the note to NoteEdits and to the selection here
         int key = 0;
         int velocity = 0;
-        tracktion::TimeRange time;   // in the project's time: the part of the note inside its clip
+        tracktion::BeatRange beats;  // the whole note in the project's beats, also what of it is outside its clip
+        tracktion::TimeRange time;   // the part of it inside its clip, in the project's time: what is drawn
         bool selected = false;
     };
 
-    /** The track's MIDI clips, in the track's order. None while the track is out of the project. */
-    std::vector<tracktion::MidiClip::Ptr> getClips();
+    /** The track's MIDI clips, in the track's order: the clips of a NoteEdits call. None while the track is out
+        of the project. */
+    NoteEdits::Clips getClips();
 
     /** The notes of every clip, clip by clip in getClips()'s order and by start in a clip: the order to draw
-        them in. A note wholly outside its clip is not one. Of a looped clip, the notes of its first pass. */
+        them in. A note wholly outside its clip is not one. Of a looped clip, the notes of its first pass.
+
+        A note that its clip cuts has a longer `beats` than `time`: its hidden end is where its length is
+        changed from. A gesture takes its delta from `beats`, in the project's beats, which is NoteEdits' own. */
     std::vector<Note> getNotes();
+
+    /** getNotes() as NoteEdits::moveNotes() of the selected notes by `wanted` would leave it, in the order of
+        now: what a drag shows until it is let go. Nothing is written. */
+    std::vector<Note> getNotesMovedBy(NoteEdits::NoteMove wanted);
+
+    /** The same for NoteEdits::resizeNotes() of the selected notes. */
+    std::vector<Note> getNotesResizedBy(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
 
     /** The note on `key` that sounds at a time, the last of getNotes() when several do: the one drawn on top. */
     std::optional<Note> noteAt(tracktion::TimePosition, int key);
@@ -66,17 +84,19 @@ public:
     void toggle(const juce::ValueTree& note);
 
     /** Selects the notes of getNotes() that sound in a range of time on the keys from `lowestKey` to
-        `highestKey`: those alone, or with `addToSelection` those too. */
-    void selectInRect(tracktion::TimeRange, int lowestKey, int highestKey, bool addToSelection = false);
+        `highestKey`, and no others. */
+    void selectInRect(tracktion::TimeRange, int lowestKey, int highestKey);
 
     /** Selects no note. Whatever else the SelectionManager holds stays. */
     void deselectAll();
 
-    /** The selected notes of every clip, in getNotes()'s order and with those outside their clips: what a
-        NoteEdits call takes, clip after clip of getClips(). */
+    /** The selected notes of every clip, in getNotes()'s order and with those outside their clips: the notes
+        of a NoteEdits call, with getClips(). */
     std::vector<juce::ValueTree> getSelectedNotes();
 
-    /** Called on the message thread, some time after the clips, a note or the selection changed. */
+    /** Called on the message thread, some time after the clips, a note or the selection changed, and after a
+        change of the project's tempos, which moves the rows in time: the engine tells each MIDI clip's tree
+        of one (MidiClip::pitchTempoTrackChanged). So it follows whatever changes what getNotes() gives. */
     std::function<void()> onChange;
 
 private:
@@ -90,18 +110,20 @@ private:
 
     bool isInMidiClip(juce::ValueTree) const;
     void childrenChanged(const juce::ValueTree& parent, const juce::ValueTree& child);
-    std::vector<tracktion::MidiClip::Ptr> findClips() const;
+    NoteEdits::Clips findClips() const;
     void update();
     std::vector<const tracktion::MidiNote*> getSelectedPointers() const;
     void select(const juce::Array<tracktion::MidiNote*>&);
 
     template <typename Visit>
     void forEachNote(Visit&&) const;
+    template <typename Change>
+    std::vector<Note> makeNotes(Change&& changeSelected);
 
     tracktion::AudioTrack::Ptr track_;
     juce::ValueTree trackState_;
     tracktion::SelectionManager& selectionManager_;
-    std::vector<tracktion::MidiClip::Ptr> clips_;
+    NoteEdits::Clips clips_;
     std::unique_ptr<tracktion::SelectedMidiEvents> selection_;  // declared after the clips: it goes first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackNotes)

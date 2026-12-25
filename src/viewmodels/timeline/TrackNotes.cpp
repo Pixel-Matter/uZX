@@ -6,10 +6,18 @@ namespace MoTool {
 
 namespace {
 
-/** The part of a note inside its clip, in the project's time: what sounds of it, and what the editor shows.
-    Of a looped clip's note, its first pass. */
-tracktion::TimeRange getSoundingTime(const tracktion::MidiClip& clip, const tracktion::MidiNote& note) {
-    return note.getEditTimeRange(clip).getIntersectionWith(clip.getEditTimeRange());
+/** Where a note stands in the project's beats, whole: as MidiNote::getEditTimeRange() places it, less the
+    clip's quantisation. Of a looped clip's note, its first pass. */
+tracktion::BeatRange getProjectBeats(const tracktion::MidiClip& clip, const tracktion::MidiNote& note) {
+    const auto start = note.getStartBeat() - toDuration(clip.getLoopStartBeats())
+                       + toDuration(clip.getContentStartBeat());
+    return {start, start + note.getLengthBeats()};
+}
+
+/** The part of those beats inside the clip, in the project's time: what sounds of the note, and what the
+    editor shows. */
+tracktion::TimeRange getSoundingTime(const tracktion::MidiClip& clip, tracktion::BeatRange beats) {
+    return clip.edit.tempoSequence.toTime(beats).getIntersectionWith(clip.getEditTimeRange());
 }
 
 }  // namespace
@@ -28,8 +36,8 @@ TrackNotes::~TrackNotes() {
 //==============================================================================
 /** The clips and the selection */
 
-std::vector<tracktion::MidiClip::Ptr> TrackNotes::findClips() const {
-    std::vector<tracktion::MidiClip::Ptr> found;
+NoteEdits::Clips TrackNotes::findClips() const {
+    NoteEdits::Clips found;
     if (trackState_.getRoot() != track_->edit.state)
         return found;  // the track was deleted, and is kept by what holds it
 
@@ -60,7 +68,7 @@ void TrackNotes::update() {
             || selectionManager_.isSelected(selection_.get()));
 }
 
-std::vector<tracktion::MidiClip::Ptr> TrackNotes::getClips() {
+NoteEdits::Clips TrackNotes::getClips() {
     update();
     return clips_;
 }
@@ -93,16 +101,40 @@ void TrackNotes::select(const juce::Array<tracktion::MidiNote*>& notes) {
 //==============================================================================
 /** Notes */
 
-std::vector<TrackNotes::Note> TrackNotes::getNotes() {
+/** The rows, each selected one as `changeSelected` leaves its key and its beats. */
+template <typename Change>
+std::vector<TrackNotes::Note> TrackNotes::makeNotes(Change&& changeSelected) {
     update();
     const auto selected = getSelectedPointers();
     std::vector<Note> notes;
     forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
-        if (const auto time = getSoundingTime(clip, note); ! time.isEmpty())
-            notes.push_back({&clip, note.state, note.getNoteNumber(), note.getVelocity(), time,
-                             std::ranges::binary_search(selected, &note)});
+        Note row {&clip, note.state, note.getNoteNumber(), note.getVelocity(), getProjectBeats(clip, note), {},
+                  std::ranges::binary_search(selected, &note)};
+        if (row.selected)
+            changeSelected(row);
+        row.time = getSoundingTime(clip, row.beats);
+        if (! row.time.isEmpty())
+            notes.push_back(std::move(row));
     });
     return notes;
+}
+
+std::vector<TrackNotes::Note> TrackNotes::getNotes() {
+    return makeNotes([](Note&) {});
+}
+
+std::vector<TrackNotes::Note> TrackNotes::getNotesMovedBy(NoteEdits::NoteMove wanted) {
+    const auto move = NoteEdits::limitMove(getClips(), getSelectedNotes(), wanted);
+    return makeNotes([&](Note& row) {
+        row.beats = row.beats + move.beats;
+        row.key += move.keys;
+    });
+}
+
+std::vector<TrackNotes::Note> TrackNotes::getNotesResizedBy(tracktion::BeatDuration wanted,
+                                                            tracktion::BeatDuration shortest) {
+    const auto change = NoteEdits::limitResize(getClips(), getSelectedNotes(), wanted, shortest);
+    return makeNotes([&](Note& row) { row.beats = {row.beats.getStart(), row.beats.getLength() + change}; });
 }
 
 std::optional<TrackNotes::Note> TrackNotes::noteAt(tracktion::TimePosition time, int key) {
@@ -152,15 +184,13 @@ void TrackNotes::toggle(const juce::ValueTree& state) {
         select(notes);
 }
 
-void TrackNotes::selectInRect(tracktion::TimeRange time, int lowestKey, int highestKey, bool addToSelection) {
+void TrackNotes::selectInRect(tracktion::TimeRange time, int lowestKey, int highestKey) {
     update();
-    const auto selected = getSelectedPointers();
     juce::Array<tracktion::MidiNote*> notes;
     forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
-        const auto sounding = getSoundingTime(clip, note);
-        const bool inRect = ! sounding.isEmpty() && sounding.intersects(time)
-                            && note.getNoteNumber() >= lowestKey && note.getNoteNumber() <= highestKey;
-        if (inRect || (addToSelection && std::ranges::binary_search(selected, &note)))
+        const auto sounding = getSoundingTime(clip, getProjectBeats(clip, note));
+        if (! sounding.isEmpty() && sounding.intersects(time)
+            && note.getNoteNumber() >= lowestKey && note.getNoteNumber() <= highestKey)
             notes.add(&note);
     });
     select(notes);
@@ -183,8 +213,9 @@ bool TrackNotes::isInMidiClip(juce::ValueTree tree) const {
 void TrackNotes::childrenChanged(const juce::ValueTree& parent, const juce::ValueTree& child) {
     const bool isClip = parent == trackState_ && child.hasType(tracktion::IDs::MIDICLIP);
     const bool inClip = isInMidiClip(parent);
-    // The selection goes now, and not when it is next used: its clips are not the track's any more, or a
-    // sequence took its notes with it. The clips stay held until then, as other listeners may yet read them
+    // The selection goes now, and not when it is next used: its clips are not the track's any more, and one
+    // that left frees its notes unheard. A sequence taken from a clip on the track would take its notes with
+    // it too. The clips stay held until the next use, as other listeners may yet read them
     if (isClip || (inClip && child.hasType(tracktion::IDs::SEQUENCE)))
         selection_.reset();
     if (isClip || inClip)
@@ -207,6 +238,8 @@ void TrackNotes::valueTreeChildOrderChanged(juce::ValueTree& parent, int, int ne
 }
 
 void TrackNotes::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier&) {
+    // Of a clip's own properties too. The engine sends one for each MIDI clip when a tempo or a time signature
+    // changed, which moves the rows in time
     if (isInMidiClip(tree))
         triggerAsyncUpdate();
 }

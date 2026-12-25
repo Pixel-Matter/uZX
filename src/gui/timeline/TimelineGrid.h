@@ -45,6 +45,16 @@ public:
         next frame, after it or before it; never before 0. A time on a line or frame steps off it. */
     te::TimePosition stepOnVisibleGrid(te::TimePosition time, bool forward) const;
     te::TimePosition stepByFrame(te::TimePosition time, bool forward) const;
+    /** The visible grid's step that holds `time`: from the grid's line at or before it to the next line. A
+        time on a line, or a float's noise before it, is in the step that starts there; one before 0 is in
+        the first. The steps of a grid differ in length where its lines do, as in a beat of uneven groups. */
+    te::TimeRange getVisibleGridStepAt(te::TimePosition time) const;
+    /** Where a time lands that is dragged along the axis: `grabbed`, such as the start of what the pointer
+        took hold of, when the pointer has gone `travel` further. It lands on the visible grid's line nearest
+        to where the pointer takes it, and its own place counts as a line: what is off the grid stays there
+        until the pointer takes it nearer to a line, so a drag across the axis moves nothing along it. What
+        is dragged with it goes by the difference, and so keeps its shape. */
+    te::TimePosition snapDragged(te::TimePosition grabbed, te::TimeDuration travel) const;
 
     void addListener(Listener* l);
     void removeListener(Listener* l);

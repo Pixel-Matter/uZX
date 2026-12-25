@@ -175,8 +175,9 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 4. Let the button go. Those notes are selected, and no others.
 
 - `Cmd`+click on a selected note takes it out of the selection, and the note does not sound. `Shift`+click adds a note and never takes one out.
-- Hold `Shift` or `Cmd` while you drag a rectangle to add its notes to the selected ones.
+- Hold `Shift` or `Cmd` as you press, then drag the rectangle, to add its notes to the selected ones.
 - A rectangle selects notes in every MIDI clip of the track. The playhead stays where it is.
+- A rectangle ends at the edges of the note area. The editor does not scroll while you drag.
 - Press `Esc` before you let the button go to give the rectangle up. The selection stays as it was.
 - Click an empty part of a lane to select no note. With `Shift` or `Cmd` held, the selected notes stay.
 - A click on a note of another MIDI clip of the track makes that clip the open one. Its name is at the editor's top left, and its notes are the bright ones.
@@ -193,6 +194,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A note that starts between grid lines stays there in a drag straight up or down.
 - The selected notes move as one, and a note stays inside its clip. They all stop where one of them reaches its clip's start or end, or the highest or lowest key.
 - Notes selected in several clips move together, each inside its own clip.
+- The editor does not scroll while you drag. Turn the wheel during the drag to bring other keys under the pointer.
 - Press `Esc` before you let the button go to leave the notes where they were.
 - **Undo** puts back the notes of one drag.
 - With `Cmd` or `Shift` held, a press changes the selection, and a drag moves nothing.
@@ -210,7 +212,7 @@ The arrow keys move the selected notes too, after a click or a rectangle in the 
 - The editor scrolls after notes that a key takes out of view, by as little as shows all the selected notes again.
 - It stays where it is when the selected notes span more keys, or more time, than it shows.
 - While the editor [follows](user-guide.md#follow-the-playhead) the playhead, it scrolls its keys after the notes and leaves the time to the playhead.
-- While a mouse button is down, the arrow keys move nothing.
+- While you hold a press in the note area, the arrow keys move nothing.
 
 ### Resize Notes
 
@@ -234,7 +236,7 @@ The arrow keys move the selected notes too, after a click or a rectangle in the 
 
 - Double-click a note to delete that note alone.
 - **Undo** brings back the notes of one `Delete` or one double-click.
-- With no note selected, `Delete` deletes the selected clip, track or device.
+- With no note selected, `Delete` deletes the selected clip, track or device. A clip you opened stays selected until you select a note.
 
 ## Track Devices
 

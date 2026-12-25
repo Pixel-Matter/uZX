@@ -7,6 +7,7 @@
 #include "PlayheadComponent.h"
 #include "LoopLinesComponent.h"
 #include "TimelineGrid.h"
+#include "TimeScrollBar.h"
 
 namespace MoTool {
 
@@ -31,8 +32,6 @@ struct EditComponentOptions {
 class EditComponent final : public Component,
                       private FlaggedAsyncUpdater,  // for marking and updating asynchronously
                       private ValueTree::Listener,
-                      private ZoomViewState::Listener,
-                      private ScrollBar::Listener,
                       private ChangeListener
                     {
 public:
@@ -43,9 +42,6 @@ private:
     void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
     void valueTreeChildAdded(ValueTree&, ValueTree&) override;
     void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override;
-    void viewRangeChanged() override;
-    void updateScrollBar();
-    void scrollBarMoved(ScrollBar*, double newRangeStart) override;
     void changeListenerCallback(ChangeBroadcaster*) override;
 
     void handleAsyncUpdate() override;
@@ -95,20 +91,7 @@ private:
     std::unique_ptr<ClipEditorPanel> clipEditor;
     std::unique_ptr<ClipEditorDivider> clipEditorDivider;
 
-    /** Drags hold the view like ruler drags; wheel and pinch act as on the ruler. */
-    class TimeScrollBar : public ScrollBar {
-    public:
-        TimeScrollBar(ZoomViewState& z, RulerComponent& r) : ScrollBar(false), zoom(z), ruler(r) {}
-        void mouseDown(const MouseEvent& e) override;
-        void mouseUp(const MouseEvent& e) override;
-        void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
-        void mouseMagnify(const MouseEvent& e, float scale) override;
-    private:
-        ZoomViewState& zoom;
-        RulerComponent& ruler;
-    };
-
-    TimeScrollBar timeScrollBar {editViewState.zoom, ruler};
+    TimeScrollBar timeScrollBar {edit, editViewState.zoom, ruler};
 
     // Without clip headers (the Player): the legend once over the tracks
     std::unique_ptr<PsgLegendComponent> legend;
@@ -116,7 +99,7 @@ private:
     std::unique_ptr<Label> emptyHint;
     void updateEmptyHint();
 
-    bool updateSizes = false, updateScrollRange = false, updateEmpty = false, updateOpenClip = false;
+    bool updateSizes = false, updateEmpty = false, updateOpenClip = false;
     bool middleDragging = false;
 
     // The display's frame clock: the playhead, the view and everything drawn from them move once per frame

@@ -43,8 +43,7 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
     , edit(e)
     , editViewState(evs)
 {
-    edit.state.addListener(this);  // view state, and clips for the scroll range
-    editViewState.zoom.addListener(this);
+    edit.state.addListener(this);  // view state, and clips and tracks coming and going
     // View > Keys shows or hides the column of keys the timeline starts after
     edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
 
@@ -73,8 +72,6 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
     addAndMakeVisible(trackViewport);
     addChildComponent(loopLines);  // over the tracks; the legend and the playhead go over it
     loopLines.setVisible(! editViewState.vizMode);
-    timeScrollBar.setAutoHide(false);
-    timeScrollBar.addListener(this);
     addAndMakeVisible(timeScrollBar);
     ruler.setVisible(! editViewState.vizMode);
     timeScrollBar.setVisible(! editViewState.vizMode);
@@ -123,7 +120,6 @@ EditComponent::~EditComponent() {
     tracksContainer.removeMouseListener(this);
     edit.engine.getPropertyStorage().getPropertiesFile().removeChangeListener(this);
     edit.state.removeListener(this);
-    editViewState.zoom.removeListener(this);
 }
 
 void EditComponent::changeListenerCallback(ChangeBroadcaster* source) {
@@ -193,14 +189,11 @@ void EditComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce::Ide
         }
     } else if (v.hasType(IDs::VIEWSTATE) && i == IDs::paintMode) {
         markAndUpdate(updateSizes);  // a track showing notes, or no longer: the keys' column comes or goes
-    } else if (te::Clip::isClipState(v) && (i == te::IDs::start || i == te::IDs::length)) {
-        markAndUpdate(updateScrollRange);
     }
 }
 
 void EditComponent::valueTreeChildAdded(ValueTree&, ValueTree& c) {
     if (te::Clip::isClipState(c) || te::TrackList::isTrack(c)) {
-        markAndUpdate(updateScrollRange);
         markAndUpdate(updateEmpty);
         markAndUpdate(updateSizes);  // the first PSG clip brings the keys' column
         markAndUpdate(updateOpenClip);  // undoing the open clip's deletion brings it back
@@ -209,26 +202,10 @@ void EditComponent::valueTreeChildAdded(ValueTree&, ValueTree& c) {
 
 void EditComponent::valueTreeChildRemoved(ValueTree&, ValueTree& c, int) {
     if (te::Clip::isClipState(c) || te::TrackList::isTrack(c)) {
-        markAndUpdate(updateScrollRange);
         markAndUpdate(updateEmpty);
         markAndUpdate(updateSizes);
         markAndUpdate(updateOpenClip);  // the open clip, or its track, may be the one deleted
     }
-}
-
-void EditComponent::viewRangeChanged() {
-    updateScrollBar();
-}
-
-void EditComponent::updateScrollBar() {
-    const auto view = editViewState.zoom.getRange();
-    const auto end = jmax(te::toPosition(edit.getLength()), view.getEnd());
-    timeScrollBar.setRangeLimits(0.0, end.inSeconds(), dontSendNotification);
-    timeScrollBar.setCurrentRange(view.getStart().inSeconds(), view.getLength().inSeconds(), dontSendNotification);
-}
-
-void EditComponent::scrollBarMoved(ScrollBar*, double newRangeStart) {
-    editViewState.zoom.setStart(te::TimePosition::fromSeconds(newRangeStart));
 }
 
 void EditComponent::handleAsyncUpdate() {
@@ -238,8 +215,6 @@ void EditComponent::handleAsyncUpdate() {
         resized();
         tracksContainer.resized();  // its size may be the same, and the timeline's left edge in it not
     }
-    if (compareAndReset(updateScrollRange))
-        updateScrollBar();
     if (compareAndReset(updateEmpty))
         updateEmptyHint();
 }
@@ -250,7 +225,6 @@ void EditComponent::paint(Graphics& g) {
 }
 
 void EditComponent::resized() {
-    // also get called on updated zoom
     const int rulerHeight = editViewState.vizMode ? 0 : 24;
     const auto timelineLeft = editViewState.getTimelineLeft();
     const auto scrollbarWidth = getLookAndFeel().getDefaultScrollbarWidth();
@@ -324,25 +298,6 @@ void EditComponent::mouseUp(const MouseEvent&) {
 void EditComponent::mouseDoubleClick(const MouseEvent& e) {
     if (options.showEditingPanels && opensClip(e.mods))
         openClipOf(e.eventComponent);
-}
-
-void EditComponent::TimeScrollBar::mouseDown(const MouseEvent& e) {
-    zoom.beginDrag();
-    zoom.suspendFollow();  // grabbing the scrollbar takes the view by hand
-    ScrollBar::mouseDown(e);
-}
-
-void EditComponent::TimeScrollBar::mouseUp(const MouseEvent& e) {
-    ScrollBar::mouseUp(e);
-    zoom.endDrag();
-}
-
-void EditComponent::TimeScrollBar::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
-    ruler.mouseWheelMove(e.getEventRelativeTo(&ruler), wheel);  // same x as the ruler above
-}
-
-void EditComponent::TimeScrollBar::mouseMagnify(const MouseEvent& e, float scale) {
-    ruler.mouseMagnify(e.getEventRelativeTo(&ruler), scale);
 }
 
 void EditComponent::ZoomableViewport::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {

@@ -39,6 +39,19 @@ bool ClipEditorPanel::canEdit(const tracktion::Clip& clip) {
     return dynamic_cast<const PsgClip*>(&clip) != nullptr;
 }
 
+bool ClipEditorPanel::opensClip(const ModifierKeys& mods) {
+    return mods.isLeftButtonDown() && ! mods.isPopupMenu();
+}
+
+bool ClipEditorPanel::open(EditViewState& view, tracktion::Clip& clip) {
+    if (! canEdit(clip))
+        return false;
+    view.clipEditorClip = clip.itemID;
+    if (! view.disableClipSelection)
+        view.selectionManager.selectOnly(clip);
+    return true;
+}
+
 void ClipEditorPanel::setClip(tracktion::Clip& clip) {
     jassert(canEdit(clip));
     openClip = &clip;

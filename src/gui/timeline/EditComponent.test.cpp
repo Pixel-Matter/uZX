@@ -1008,6 +1008,84 @@ private:
             }
         }
         expect(! undo.canUndo());
+
+        beginTest("A double-click on a MIDI clip opens the clip editor on its notes, and on a PSG clip swaps them for its curves");
+        {
+            auto* midiTrack = edit->insertNewAudioTrack(te::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
+            te::MidiClip::Ptr midi = midiTrack->insertMIDIClip("Notes", {0_tp, 2_tp}, nullptr);
+            midi->getSequence().addNote(60, te::BeatPosition(), te::BeatDuration::fromBeats(1.0), 100, 0, nullptr);
+            selectionManager.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            closeEditor();
+            {
+                EditComponent studio(*edit, view, {});
+                studio.setSize(1000, 800);
+                TestHelpers::flushMessageQueue();
+                auto* midiBody = bodyOf(studio, *midi);
+                auto* psgBody = bodyOf(studio, *psg);
+                expect(midiBody != nullptr && psgBody != nullptr);
+                if (midiBody == nullptr || psgBody == nullptr)
+                    return;
+                doubleClick(studio, *midiBody, ModifierKeys::rightButtonModifier);
+                expect(isOpen({}), "not by the menu's click");
+                doubleClick(studio, *midiBody);
+                expect(isOpen(midi->itemID), "the MIDI clip is the open one");
+                expect(selectionManager.isSelected(midi.get()) && selectionManager.getNumObjectsSelected() == 1,
+                       "and the selected one");
+                auto* panel = findChild<ClipEditorPanel>(studio);
+                expect(panel != nullptr && panel->isVisible());
+                if (panel == nullptr)
+                    return;
+                auto* noteEditor = findDescendant<NoteEditorComponent>(*panel);
+                expect(noteEditor != nullptr && noteEditor->isVisible() && noteEditor->getHeight() > 0, "showing notes");
+                expect(findDescendant<PsgParamEditorComponent>(*panel) == nullptr, "and no PSG parameters");
+                if (noteEditor != nullptr) {
+                    expect(noteEditor->getTrackNotes() != nullptr);
+                    if (auto* notes = noteEditor->getTrackNotes())
+                        expectEquals((int) notes->getNotes().size(), 1, "the clip's note");
+                }
+
+                doubleClick(studio, *psgBody);
+                expect(isOpen(psgID) && findChild<ClipEditorPanel>(studio) == panel, "a PSG clip, in the same panel");
+                auto* curves = findDescendant<PsgParamEditorComponent>(*panel);
+                expect(curves != nullptr && curves->hasClip(), "which shows its parameters");
+                expect(findDescendant<NoteEditorComponent>(*panel) == nullptr, "and no notes");
+                closeEditor();
+                expect(! undo.canUndo(), "none of it is an edit to undo");
+            }
+            {
+                // The Player draws a MIDI clip of a project made in Studio, and opens none
+                EditComponent player(*edit, view, {.showEditingPanels = false, .autoFitTrackHeights = true});
+                player.setSize(1000, 800);
+                TestHelpers::flushMessageQueue();
+                selectionManager.deselectAll();
+                auto* midiBody = bodyOf(player, *midi);
+                expect(midiBody != nullptr);
+                if (midiBody == nullptr)
+                    return;
+                doubleClick(player, *midiBody);
+                expect(isOpen({}), "without editing panels a double-click on a MIDI clip opens nothing");
+                expect(findChild<ClipEditorPanel>(player) == nullptr && findDescendant<NoteEditorComponent>(player) == nullptr);
+                expect(selectionManager.getNumObjectsSelected() == 0, "and selects nothing");
+                view.clipEditorClip = midi->itemID;  // as a project saved by Studio with the clip open
+                TestHelpers::flushMessageQueue();
+                expect(findChild<ClipEditorPanel>(player) == nullptr, "nor does the id of an open MIDI clip show an editor");
+                closeEditor();
+            }
+            expect(! undo.canUndo());
+        }
+    }
+
+    /** The body of `clip` among the track rows under `parent`, or nullptr. */
+    static ClipComponent* bodyOf(Component& parent, const te::Clip& clip) {
+        for (auto* child : parent.getChildren()) {
+            if (auto* body = dynamic_cast<ClipComponent*>(child); body != nullptr && &body->getClip() == &clip)
+                return body;
+            if (auto* body = bodyOf(*child, clip))
+                return body;
+        }
+        return nullptr;
     }
 
     /** Clicks that JUCE itself routes, from a window on the desktop: where there is a display, and the window

@@ -117,6 +117,7 @@ set(GUI_SOURCES
     gui/timeline/TempoInspector.cpp
     gui/timeline/TuningPickerComponent.cpp
     gui/timeline/PsgParamEditorComponent.cpp
+    gui/timeline/NoteEditorComponent.cpp
     gui/timeline/Ruler.cpp
     gui/timeline/TimeScrollBar.cpp
     gui/timeline/ClipEditorContent.cpp
@@ -216,6 +217,7 @@ set(TEST_SOURCES
     gui/timeline/PsgClipComponent.test.cpp
     gui/timeline/TempoInspector.test.cpp
     gui/timeline/PsgParamEditorComponent.test.cpp
+    gui/timeline/NoteEditorComponent.test.cpp
     gui/timeline/PsgClipTestHelpers.h
     gui/timeline/ComponentTestHelpers.h
     gui/timeline/PsgVisualGuide.test.cpp

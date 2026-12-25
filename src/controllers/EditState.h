@@ -114,7 +114,15 @@ public:
 
     te::TimeDuration getTimePerPixel() const;
     float durationToPixels(te::TimeDuration duration) const;
+
+    /** Where the view stands on its other axis, in the unit of what it is the view of. The arrangement's is
+        the y of its first track row in px, which nothing sets. The clip editor's is the pitch scroll of its
+        notes: the key at their bottom edge (MidiPitchAxis). 0 until set. Saved with the edit as the range
+        is, and no edit to undo. Setting it tells no listener: whoever scrolls draws what it set. */
     double getViewY() const;
+    void setViewY(double y);
+    /** Whether one was set, or saved with the edit: a view's tree made new has none. */
+    bool hasViewY() const;
 
     /** Where the playhead is drawn and the view follows while playing: the transport position,
         minus the audio device's output latency while playing, so it matches what is heard.
@@ -298,8 +306,9 @@ public:
     CachedValue<int> clipEditorHeight;  // as the user wants it; a short window has room for less
     /** Where the clip editor's own time view is kept, for the ZoomViewState the editor builds on it: a
         CLIPEDITORZOOM child of this view's settings, saved with the edit and not undoable, as the
-        arrangement's ZOOMVIEWSTATE is. Made when first asked for, so an edit that never had a clip editor,
-        as one only ever opened in the Player, has none. */
+        arrangement's ZOOMVIEWSTATE is. The pitch scroll of a MIDI clip's notes is kept there too
+        (ZoomViewState::getViewY). Made when first asked for, so an edit that never had a clip editor, as
+        one only ever opened in the Player, has none. */
     ValueTree getClipEditorZoomState();
     static constexpr int minVizScopesWidth = 120;
     static constexpr int minVizScopesShare = 15, maxVizScopesShare = 70;

@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include "NoteEditorComponent.h"
 #include "PlayheadComponent.h"
 #include "PsgParamEditorComponent.h"
 #include "Ruler.h"
@@ -15,8 +16,14 @@ namespace MoTool {
 
 //==============================================================================
 /** Studio's clip editor, between the tracks and Track Devices: a header with a close button and the open
-    clip's name, and under it the editor for the clip's type, a PSG clip's parameter curves. The editor shows
-    the open clip's whole track: every clip at its time in the project (ClipEditor::paintTrackClipFrames).
+    clip's name, and under it the content for the clip's type: a PSG clip's parameter curves
+    (PsgParamEditorWrapper), or a MIDI clip's notes (NoteEditorComponent). One content at a time, made when a
+    clip of its type is shown and gone when one of the other type is. A content shows the open clip's whole
+    track: every clip at its time in the project (ClipEditor::paintTrackClipFrames).
+
+    What the panel gives a content: the view and the editor's grid, and so its zoom, when it is made; the
+    open clip; the width of the left column, which the content fills with what stands beside its time axis;
+    and the room between the header and the time scroll bar.
 
     It is a time view of its own over the edit. Its zoom is saved with the edit, apart from the arrangement's
     (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the
@@ -72,6 +79,12 @@ private:
     void copyFollow();
     void applyPendingFit();
     Rectangle<int> getTimeAxisArea(Rectangle<int> row) const { return row.withTrimmedLeft(leftColumnWidth); }
+    /** Makes the content for the type of `clip` the one shown, and gives it the clip. */
+    void showContentFor(tracktion::Clip& clip);
+    /** Puts a content made just now in its place, under the playhead's line. */
+    void addContent(Component& content);
+    /** The content shown, or nullptr before a clip is set. */
+    Component* getContent() const;
 
     EditViewState& editViewState;
     ZoomViewState zoom;  // the editor's own time axis
@@ -87,7 +100,9 @@ private:
     RulerComponent ruler {editViewState.edit, editViewState, grid};
     PlayheadComponent playhead {editViewState.edit, editViewState, grid};
     TimeScrollBar timeScrollBar {editViewState.edit, ruler};
-    PsgParamEditorWrapper psgParameters {editViewState, grid};
+    // The content: one of the two, for the open clip's type
+    std::unique_ptr<PsgParamEditorWrapper> psgParameters;
+    std::unique_ptr<NoteEditorComponent> noteEditor;
 
     // The display's frame clock for this view: in playback its playhead and its scrolling move once per frame
     VBlankAttachment frameClock {this, [this](double timestampSec) { zoom.advanceFrame(timestampSec); }};

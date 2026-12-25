@@ -501,6 +501,38 @@ public:
             expect(! edit->getUndoManager().canUndo());
         }
 
+        beginTest("Where a view stands on its other axis is saved with it, is no edit, and tells no listener");
+        {
+            ValueTree fresh(IDs::ZOOMVIEWSTATE);
+            ZoomViewState made {*edit, fresh};
+            expect(! made.hasViewY(), "a tree made new holds none");
+            expectEquals(made.getViewY(), 0.0);
+            struct RangeCounter : ZoomViewState::Listener {
+                void viewRangeChanged() override { ++count; }
+                int count = 0;
+            } heard;
+            made.addListener(&heard);
+            TestHelpers::flushMessageQueue();
+            edit->resetChangedStatus();
+            made.setViewY(48.5);
+            expect(made.hasViewY());
+            expectEquals(made.getViewY(), 48.5);
+            expectEquals((double) fresh[IDs::viewY], 48.5, "in the view's tree");
+            made.setViewY(0.0);
+            expect(made.hasViewY() && fresh.hasProperty(IDs::viewY), "set to what a new view has, it is still set");
+            made.setViewY(48.5);
+            TestHelpers::flushMessageQueue();
+            expectEquals(heard.count, 0, "the time range did not change");
+            expect(! made.hasSavedView(), "nor is it a scale to keep");
+            expect(! edit->getUndoManager().canUndo());
+            expect(! edit->hasChangedSinceSaved(), "like the range: no change to save by itself");
+            made.removeListener(&heard);
+
+            ZoomViewState loaded {*edit, ValueTree::fromXml(fresh.toXmlString())};
+            expect(loaded.hasViewY(), "read back from a saved tree");
+            expectEquals(loaded.getViewY(), 48.5);
+        }
+
         beginTest("Zooming past the limits stops at them");
         zoom.setRange({0_tp, ZoomViewState::MaxTimePerPixel * 500.0});
         zoom.zoomAroundX(-1.0, 0);  // 32x out

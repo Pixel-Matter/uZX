@@ -483,6 +483,72 @@ public:
             expectEquals(framed(0.0, false), 0.0);
         }
 
+        beginTest("The grid's step at a time runs from the line at or before it to the next line");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);
+            Helpers::setProjectFps(*edit, 50.0);
+            Helpers::setGridSubdivisionPattern(*edit, {6, 6, 6, 7});
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            view.zoom.setViewWidthPx(1000);
+            TimelineGrid grid(view);
+            const auto expectStep = [&](double at, double from, double to) {
+                const auto step = grid.getVisibleGridStepAt(te::TimePosition::fromSeconds(at));
+                expectWithinAbsoluteError(step.getStart().inSeconds(), from, 1e-9, "the step at " + String(at) + " starts");
+                expectWithinAbsoluteError(step.getEnd().inSeconds(), to, 1e-9, "the step at " + String(at) + " ends");
+            };
+
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::beats);  // a grid line each half second
+            expectStep(1.2, 1.0, 1.5);
+            expectStep(1.49, 1.0, 1.5);
+            expectStep(1.0, 1.0, 1.5);  // a time on a line is in the step that starts there
+            expectStep(1.0 - 1e-9, 1.0, 1.5);  // and so is a float's noise before it
+            expectStep(0.0, 0.0, 0.5);
+            expectStep(-3.0, 0.0, 0.5);  // no time is before 0
+
+            // A beat's rows of 6, 6, 6 and 7 frames: the steps are as long as the rows
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::rows);
+            expectStep(0.13, 0.12, 0.24);
+            expectStep(0.4, 0.36, 0.5);
+            expectStep(0.5, 0.5, 0.62);
+        }
+
+        beginTest("A dragged time lands on the grid's line nearest to where the pointer takes it, or stays in its own place");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);
+            Helpers::setProjectFps(*edit, 50.0);
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            view.zoom.setViewWidthPx(1000);
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::beats);  // a grid line each half second
+            TimelineGrid grid(view);
+            const auto dragged = [&](double grabbed, double travel) {
+                return grid.snapDragged(te::TimePosition::fromSeconds(grabbed), te::TimeDuration::fromSeconds(travel)).inSeconds();
+            };
+
+            // Grabbed on a line
+            expectEquals(dragged(1.0, 0.0), 1.0);
+            expectEquals(dragged(1.0, 0.2), 1.0, "less than half a step: it stays on its line");
+            expectWithinAbsoluteError(dragged(1.0, 0.3), 1.5, 1e-9, "more: the next line");
+            expectWithinAbsoluteError(dragged(1.0, 1.1), 2.0, 1e-9);
+            expectWithinAbsoluteError(dragged(1.0, -0.3), 0.5, 1e-9, "and back");
+            expectEquals(dragged(1.0, -5.0), 0.0, "never before 0");
+
+            // Grabbed off the grid, a fifth of a step after a line: its own place is one more line
+            expectEquals(dragged(1.1, 0.0), 1.1, "not dragged along the axis, it stays off the grid");
+            expectEquals(dragged(1.1, 0.04), 1.1, "nearer to its own place than to the line");
+            expectEquals(dragged(1.1, -0.04), 1.1);
+            expectWithinAbsoluteError(dragged(1.1, -0.08), 1.0, 1e-9, "nearer to the line before it");
+            expectWithinAbsoluteError(dragged(1.1, 0.3), 1.5, 1e-9, "and to the one after");
+            expectWithinAbsoluteError(dragged(1.1, 0.5), 1.5, 1e-9, "a step further it is on the grid, not a step from its place");
+            // Before 0, as the hidden start of what a clip cuts: it stays there, and comes no nearer than 0
+            expectEquals(dragged(-1.0, 0.0), -1.0);
+            expectEquals(dragged(-1.0, 0.2), -1.0);
+            expectEquals(dragged(-1.0, 0.7), 0.0);
+        }
+
         beginTest("A grid on a second zoom places its ticks, snaps and tells the time at x by that zoom, not the view's");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);
@@ -526,6 +592,14 @@ public:
             const auto near5 = grid.snapTimeToVisibleGrid(seconds(5.01)).inSeconds();
             expect(std::abs(near5 - 5.01) < 0.25, "snapped to " + String(near5));
             expect(std::abs(arrangement.snapTimeToVisibleGrid(seconds(5.01)).inSeconds() - 5.01) > 0.5);
+            expect(grid.getVisibleGridStepAt(seconds(5.01)).getLength().inSeconds() < 0.25
+                       && arrangement.getVisibleGridStepAt(seconds(5.01)).getLength().inSeconds() > 0.5,
+                   "its steps are its own lines apart");
+            const auto quarter = te::TimeDuration::fromSeconds(0.26);
+            expect(std::abs(grid.snapDragged(seconds(5.0), quarter).inSeconds() - 5.26) < 0.25,
+                   "and a dragged time lands on its own lines");
+            expectEquals(arrangement.snapDragged(seconds(5.0), quarter).inSeconds(), 5.0,
+                         "which on the arrangement's are too far for it to leave its place");
             view.setSnapPlayheadToGrid(true);
             expectEquals(grid.playheadTimeAtX(404, {}).inSeconds(), grid.snapTimeToVisibleGrid(second.xToTime(404)).inSeconds(),
                          "the playhead snaps to the grid of the view it is moved in");

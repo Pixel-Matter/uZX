@@ -64,6 +64,22 @@ te::TimePosition TimelineGrid::stepByFrame(te::TimePosition time, bool forward) 
     return te::TimePosition::fromSeconds(jmax(0.0, frame) / fps);
 }
 
+te::TimeRange TimelineGrid::getVisibleGridStepAt(te::TimePosition time) const {
+    const auto ladder = makeSnapLadder();
+    const int level = getVisibleSnapLevel(ladder);
+    const auto& tempos = editViewState.edit.tempoSequence;
+    const auto onOrAfterLine = jmax(te::TimePosition(), time) + te::TimeDuration::fromSeconds(onStepTolerance);
+    const auto start = ladder.roundDown(level, onOrAfterLine, tempos);
+    return {start, ladder.getNextTick(level, start, tempos)};
+}
+
+te::TimePosition TimelineGrid::snapDragged(te::TimePosition grabbed, te::TimeDuration travel) const {
+    const auto taken = grabbed + travel;
+    const auto onLine = snapTimeToVisibleGrid(jmax(te::TimePosition(), taken));
+    // Its own place is as far from where the pointer takes it as the pointer went
+    return std::abs((onLine - taken).inSeconds()) < std::abs(travel.inSeconds()) ? onLine : grabbed;
+}
+
 void TimelineGrid::addListener(Listener* l) { listeners.add(l); }
 void TimelineGrid::removeListener(Listener* l) { listeners.remove(l); }
 

@@ -533,6 +533,10 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             result.setActive(edit != nullptr && Helpers::canRenderSelectedTrackToPsg(selectionManager_));
             break;
 
+        case MainAppCommands::addMidiClip:
+            result.setActive(edit != nullptr && Helpers::canAddMidiClip(*edit, selectionManager_));
+            break;
+
         case MainAppCommands::fileOpenRecent1:
         case MainAppCommands::fileOpenRecent2:
         case MainAppCommands::fileOpenRecent3:
@@ -874,6 +878,11 @@ bool AppController::perform(const InvocationInfo& info) {
         case MainAppCommands::addAudioTrack:
             if (auto* edit = MoToolApp::getArrangerController().getEdit())
                 Helpers::addAndSelectAudioTrack(*edit, selectionManager_);
+            break;
+
+        case MainAppCommands::addMidiClip:
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                Helpers::addMidiClip(*edit, selectionManager_);
             break;
 
         // Track commands

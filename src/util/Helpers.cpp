@@ -13,7 +13,9 @@
 #include <atomic>
 #include <list>
 #include <optional>
+#include "../controllers/PlayWholeEdit.h"
 #include "../plugins/uZX/aychip/AYPlugin.h"
+#include "../plugins/uZX/instrument/ChipInstrumentPlugin.h"
 #include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 #include "../gui/common/Utilities.h"
 #include "../util/FileOps.h"
@@ -131,6 +133,14 @@ std::optional<uZX::TrackerModule> readTuneOrShowError(const File& file, te::UIBe
     return tune;
 }
 
+/** Keeps the edit's undo transaction open until the messages queued by now have run. Tracktion sorts a track's
+    children after a clip is added, later and as an undoable change, and starts a new transaction 350 ms after
+    the last change: on a slow machine the sort would be an undo step of its own, and the first undo after the
+    clip is added would undo only that. */
+void keepUndoTransactionForQueuedMessages(te::Edit& edit) {
+    juce::MessageManager::callAsync([inhibitor = te::Edit::UndoTransactionInhibitor(edit)] {});
+}
+
 }  // namespace
 
 bool isTuneFile(const File& file) {
@@ -141,12 +151,131 @@ String getTuneFileWildcard() {
     return "*." + uZX::getTuneExtensions().joinIntoString(";*.");
 }
 
-uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track) {
+uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track, int index) {
     if (auto* chip = track.pluginList.findFirstPluginOfType<uZX::AYChipPlugin>())
         return *chip;
     auto plugin = track.edit.getPluginCache().createNewPlugin(uZX::AYChipPlugin::xmlTypeName, {});
-    track.pluginList.insertPlugin(plugin, 0, nullptr);
+    track.pluginList.insertPlugin(plugin, index, nullptr);
     return *dynamic_cast<uZX::AYChipPlugin*>(plugin.get());
+}
+
+/** Whether a MIDI clip's devices would be added to a track that holds a PSG clip, which they would silence. */
+static bool midiDevicesWouldSilencePsgClips(tracktion::AudioTrack& track) {
+    return track.pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>() == nullptr
+           && ! tracktion::getClipsOfType<PsgClip>(track).isEmpty();
+}
+
+bool ensureMidiDevicesOnTrack(tracktion::AudioTrack& track) {
+    if (midiDevicesWouldSilencePsgClips(track))
+        return false;
+    auto& plugins = track.pluginList;
+    if (plugins.findFirstPluginOfType<uZX::NotesToPsgPlugin>() != nullptr)
+        return true;
+
+    auto* instrument = plugins.findFirstPluginOfType<uZX::ChipInstrumentPlugin>();
+    const bool hasChip = plugins.findFirstPluginOfType<uZX::AYChipPlugin>() != nullptr;
+    const int wanted = plugins.size() + 1 + (hasChip ? 0 : 1) + (instrument != nullptr ? 0 : 1);
+    if (wanted > track.edit.engine.getEngineBehaviour().getEditLimits().maxPluginsOnTrack)
+        return false;
+
+    // μZX Instrument → MIDI to PSG → AY chip: a new chip goes after the track's instrument, and each other
+    // device in front of the next
+    const auto insertBefore = [&](const char* type, const tracktion::Plugin& next) {
+        auto plugin = track.edit.getPluginCache().createNewPlugin(type, {});
+        plugins.insertPlugin(plugin, plugins.indexOf(&next), nullptr);
+        return plugin;
+    };
+    auto& chip = ensureAYPluginOnTrack(track, instrument != nullptr ? plugins.indexOf(instrument) + 1 : 0);
+    const auto converter = insertBefore(uZX::NotesToPsgPlugin::xmlTypeName, chip);
+    if (instrument == nullptr)
+        insertBefore(uZX::ChipInstrumentPlugin::xmlTypeName, *converter);
+    return true;
+}
+
+namespace {
+
+// Within a microsecond, as PlayWholeEdit takes times: a saved edit reads them back from text
+constexpr auto timeTolerance = tracktion::TimeDuration::fromSeconds(1.0e-6);
+
+/** Four bars, from the start of the bar `time` is in. */
+tracktion::TimeRange fourBarsAt(const tracktion::TempoSequence& tempo, tracktion::TimePosition time) {
+    // The time of a bar's start may read back as a hair before the bar
+    const int bar = tempo.toBarsAndBeats(time + timeTolerance).bars;
+    return {tempo.toTime(tracktion::tempo::BarsAndBeats {bar, {}, 0}),
+            tempo.toTime(tracktion::tempo::BarsAndBeats {bar + 4, {}, 0})};
+}
+
+/** Where addMidiClip puts its clip, or why it adds none. */
+struct MidiClipPlace
+{
+    tracktion::AudioTrack* track = nullptr;
+    tracktion::TimeRange range;
+    String refusal;  // what to tell the user, when there is no place
+};
+
+MidiClipPlace findMidiClipPlace(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager) {
+    auto* track = selectionManager.getFirstItemOfType<tracktion::AudioTrack>();
+    if (track == nullptr)
+        if (auto* clip = selectionManager.getFirstItemOfType<tracktion::Clip>())
+            track = dynamic_cast<tracktion::AudioTrack*>(clip->getTrack());
+    if (track == nullptr || ! tracktion::containsTrack(edit, *track))
+        return {nullptr, {}, "Select a track, or a clip on it, to add a MIDI clip."};
+
+    if (midiDevicesWouldSilencePsgClips(*track))
+        return {nullptr, {}, "A MIDI clip plays through MIDI to PSG, which would silence this track's PSG clips. "
+                             "Add it to another track."};
+
+    // A loop range that is the whole edit is the one an edit has until another is set
+    auto& transport = edit.getTransport();
+    const auto loop = transport.getLoopRange();
+    const bool loopSet = loop.getLength() > timeTolerance
+                         && ! PlayWholeEdit::isWholeEdit(loop, PlayWholeEdit::getEnd(edit));
+    auto range = loopSet ? loop : fourBarsAt(edit.tempoSequence, transport.getPosition());
+
+    // A clip that ends where this one starts is not in its way, also when its end reads a hair later
+    const auto start = range.getStart() + timeTolerance;
+    for (const auto* other : track->getClips()) {
+        const auto taken = other->getEditTimeRange();
+        if (taken.contains(start))
+            return {nullptr, {}, "There is a clip where the MIDI clip would start."};
+        if (taken.getStart() > start)
+            range = range.withEnd(std::min(range.getEnd(), taken.getStart()));
+    }
+    return {track, range, {}};
+}
+
+}  // namespace
+
+bool canAddMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager) {
+    return findMidiClipPlace(edit, selectionManager).track != nullptr;
+}
+
+tracktion::MidiClip::Ptr addMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager) {
+    auto& ui = edit.engine.getUIBehaviour();
+    const auto place = findMidiClipPlace(edit, selectionManager);
+    if (place.track == nullptr) {
+        ui.showWarningMessage(place.refusal);
+        return {};
+    }
+
+    auto& undo = edit.getUndoManager();
+    undo.beginNewTransaction("Add MIDI Clip");
+    tracktion::MidiClip::Ptr clip;
+    if (ensureMidiDevicesOnTrack(*place.track))
+        clip = place.track->insertMIDIClip("MIDI", place.range, &selectionManager);  // says so itself if it can't
+    else
+        ui.showWarningMessage("This track has no room for the devices a MIDI clip plays through.");
+    if (clip == nullptr) {
+        // Nothing of the step stays: not the devices, nor its name for the next change
+        if (! undo.undoCurrentTransactionOnly())
+            undo.beginNewTransaction();
+        return {};
+    }
+
+    // Each note on a channel of its own, so the notes of a chord can differ in bend, pressure and timbre
+    clip->setMPEMode(true);
+    keepUndoTransactionForQueuedMessages(edit);
+    return clip;
 }
 
 Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::TimePosition start,
@@ -464,14 +593,6 @@ bool renderTrackToFile(te::AudioTrack& track, const te::Renderer::Parameters& pa
     }
 
     return true;
-}
-
-/** Keeps the edit's undo transaction open until the messages queued by now have run. Tracktion sorts a track's
-    children after a clip is added, later and as an undoable change, and starts a new transaction 350 ms after
-    the last change: on a slow machine the sort would be an undo step of its own, and the first undo after a
-    render would undo only that. */
-void keepUndoTransactionForQueuedMessages(te::Edit& edit) {
-    juce::MessageManager::callAsync([inhibitor = te::Edit::UndoTransactionInhibitor(edit)] {});
 }
 
 }  // namespace

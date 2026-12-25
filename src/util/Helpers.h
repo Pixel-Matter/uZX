@@ -52,7 +52,8 @@ bool canAddMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectio
 /** Adds an empty MIDI clip, in MPE mode, to the selected track or the selected clip's track, selects it and
     returns it. The clip covers the loop range when the edit has one other than the whole of it, else four bars
     from the start of the playhead's bar, and ends where the track's next clip starts if that is sooner. The
-    track gets the devices of ensureMidiDevicesOnTrack, in the same undo step. Where canAddMidiClip is false,
+    track gets the devices of ensureMidiDevicesOnTrack, and the clip its track's colour (getTrackColour), in
+    the same undo step. Where canAddMidiClip is false,
     or the track takes no more clips, nothing is changed, the user is told why, and null is returned. */
 tracktion::MidiClip::Ptr addMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager);
 

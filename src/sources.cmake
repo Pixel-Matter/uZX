@@ -174,6 +174,7 @@ set(TEST_SOURCES
     models/Behavior.test.cpp
     models/PsgCC.test.cpp
     models/TimerCC.test.cpp
+    models/TrackColour.test.cpp
     models/ClipTimers.test.cpp
     models/PsgParameter.test.cpp
     models/PsgList.test.cpp

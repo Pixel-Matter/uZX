@@ -152,6 +152,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
 - A note sounds while you hold the button on it, through the devices of its track (see [Track Devices](#track-devices)). It sounds while the tune is stopped too, and playback goes on beside it.
 - Click an empty part of a lane to move the playhead there, as a click on the tracks does. It moves when you let the button go.
+- During playback with [Follow](user-guide.md#follow-the-playhead) on, a press in the note area suspends following in the editor, as scrolling it does. The notes then stay under the pointer, also after a click on a lane moves the playhead.
 - Where the playhead line crosses a note, a click is the note's. Drag the line above or below the note, or in the ruler, to scrub.
 - In playback, a change to a clip's notes ends the notes of that clip that sound. Each plays again from its next start.
 
@@ -209,7 +210,7 @@ The arrow keys move the selected notes too, after a click or a rectangle in the 
 - After `Up` or `Down`, the first of the selected notes sounds at its new key for a moment.
 - The editor scrolls after notes that a key takes out of view, by as little as shows all the selected notes again.
 - It stays where it is when the selected notes span more keys, or more time, than it shows.
-- During playback with [Follow](user-guide.md#follow-the-playhead) on, it scrolls its keys after the notes and leaves the time to the playhead.
+- While the editor [follows](user-guide.md#follow-the-playhead) the playhead, it scrolls its keys after the notes and leaves the time to the playhead.
 - While a mouse button is down, the arrow keys move nothing.
 
 ### Resize Notes

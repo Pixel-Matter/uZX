@@ -60,8 +60,10 @@ namespace MoTool {
       leaves the selection as it was.
 
     Shift and Cmd are read where the button goes down. From the press to its end the view is held: playback
-    does not scroll the time axis under the pointer (ZoomViewState::beginDrag). A press that is given up, by
-    Esc or as DragGesture says, leaves the notes and the selection as they were.
+    does not scroll the time axis under the pointer (ZoomViewState::beginDrag). After a press in playback it
+    stays where it is, as a view scrolled by hand does (ZoomViewState::suspendFollow), also after the seek of
+    a click on a lane: the second click of a double-click finds what the first did. A press that is given up,
+    by Esc or as DragGesture says, leaves the notes where they were and the selection as the press made it.
 
     A double-click on a note deletes it, as Delete deletes it once it is selected alone. Delete itself is the
     app's command, which finds the selected notes in the SelectionManager. A double-click on an empty lane

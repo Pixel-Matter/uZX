@@ -369,8 +369,11 @@ public:
     // Timeline specific drawing methods
     void drawTimelineCursor(Graphics& g, float position, int height);
 
-    void drawTimelineGrid(Graphics& g, const Rectangle<int>& bounds,
-                          const std::vector<TimelineGridTick>& ticks, int lineWidth = 1) const;
+    /** The lines of a time grid down `bounds`, each `lineWidth` whole pixels wide and in the colour of its
+        tick's level; a tick's x is from the left of `bounds`. Static: it draws the same whatever look is set,
+        so a painter needs no app to ask for one. */
+    static void drawTimelineGrid(Graphics& g, const Rectangle<int>& bounds,
+                                 const std::vector<TimelineGridTick>& ticks, int lineWidth = 1);
 
 };
 

@@ -4,7 +4,6 @@
 #include "../../plugins/uZX/aychip/AYPluginEditor.h"
 
 #include "../common/LookAndFeel.h"
-#include "../../controllers/App.h"
 
 namespace te = tracktion;
 using namespace std::literals;
@@ -264,7 +263,7 @@ void TrackBodyComponent::paint(Graphics& g) {
     g.fillAll(getLaneColour(editViewState, editViewState.selectionManager.isSelected(track.get())));
 
     auto ticks = grid.getTicks();
-    MoToolApp::getApp().getLookAndFeel().drawTimelineGrid(g, getLocalBounds(), ticks, editViewState.getLineWidth());
+    MoLookAndFeel::drawTimelineGrid(g, getLocalBounds(), ticks, editViewState.getLineWidth());
 }
 
 void TrackBodyComponent::paintOverChildren(Graphics& g) {
@@ -861,7 +860,7 @@ void TracksContainerComponent::paint(Graphics& g) {
     for (auto band : getScopesBands())
         g.excludeClipRegion(band);
     auto ticks = grid.getTicks();
-    MoToolApp::getApp().getLookAndFeel().drawTimelineGrid(g, gridRect, ticks);
+    MoLookAndFeel::drawTimelineGrid(g, gridRect, ticks);
 }
 
 void TracksContainerComponent::valueTreeChildAdded(juce::ValueTree&, juce::ValueTree& c) {

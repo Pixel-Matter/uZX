@@ -70,8 +70,14 @@ namespace MoTool {
     takes it (NoteEdits::canAddNote) nothing is written. The first click of the two moved the playhead, whose
     line may then have the second: the panel gives that double-click on from the line.
 
-    The editor takes the keyboard focus when it is pressed and uses one key, Esc while a button is down: every
-    other key goes on to the app's commands. */
+    The editor takes the keyboard focus when it is pressed. Esc while a button is down gives the press up.
+    While notes are selected the arrow keys move them, by the steps of getArrowNudge() where the first of them
+    starts: Left and Right a step of the grid, with Shift a bar; Up and Down a key, with Shift an octave. Each
+    press of a key is one undo step, by one NoteEdits::moveNotes() as a drag's, and so is each repeat of a key
+    held down. The group goes as far as it can, and a press it can't follow writes nothing. The view then
+    scrolls the least that shows the selected notes again, along the axis they went; not where they are more
+    than it holds, nor in time while it follows the playhead. With a button down the arrows do nothing. Every
+    other key goes on to the app's commands, and so do the arrows while no note is selected. */
 class NoteEditorComponent : public Component,
                             private ZoomViewState::Listener,
                             private TimelineGrid::Listener,
@@ -185,6 +191,17 @@ private:
     };
     NoteRange getNoteRange(Rectangle<float> rectangle) const;
     void pressEnded(DragGesture::End how);
+
+    /** What the selected notes span, as they are drawn: from the first's start to the last's end in time, and
+        their lowest and highest keys. None when no note that shows is selected. */
+    std::optional<NoteRange> getSelectedRange() const;
+    /** Moves the selected notes as an arrow key says (getArrowNudge), in one undo step, and scrolls the view
+        after them. False for any other key, and when no note is selected: the key is not the editor's. */
+    bool nudgeSelectedNotes(const KeyPress& key);
+    /** Scrolls the keys, or the time axis, the least that shows a range of them; not at all when the range
+        is more than the view holds. */
+    void showKeys(int lowestKey, int highestKey);
+    void showTime(tracktion::TimeRange time);
 
     EditViewState& editViewState;
     TimelineGrid& grid;

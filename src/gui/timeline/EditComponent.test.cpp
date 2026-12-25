@@ -1246,13 +1246,31 @@ private:
         } else {
             expect(focused, "the press gave the note editor the keyboard focus");
             const Array<KeyPress> sent {KeyPress(KeyPress::spaceKey), KeyPress(KeyPress::deleteKey),
-                                        KeyPress(KeyPress::backspaceKey), KeyPress(KeyPress::leftKey),
+                                        KeyPress(KeyPress::backspaceKey),
+                                        KeyPress(KeyPress::leftKey, ModifierKeys::commandModifier, 0),
                                         KeyPress('z', ModifierKeys::commandModifier, 0), KeyPress(KeyPress::escapeKey)};
             for (const auto& key : sent)
                 peer->handleKeyPress(key);
             expect(keys.got == sent, "with the focus on the notes, the commands' keys go on to the window: "
                                          + String(keys.got.size()) + " of " + String(sent.size()));
             expectEquals((int) notes->getSelectedNotes().size(), 1, "and change nothing here");
+            keys.got.clear();
+
+            // An arrow key is the editor's while a note is selected, and moves it; with none selected it goes on
+            // to the window too
+            const int keyBefore = notes->getNotes().front().key;
+            peer->handleKeyPress(KeyPress(KeyPress::upKey));
+            expect(keys.got.isEmpty(), "an arrow with a note selected is the editor's");
+            expectEquals(notes->getNotes().front().key, keyBefore + 1, "and moves the note");
+            expectEquals(undo.getUndoDescription(), String("Move Notes"));
+            expect(undo.undo() && ! undo.canUndo(), "one undo step");
+            notes->deselectAll();
+            const Array<KeyPress> arrows {KeyPress(KeyPress::upKey), KeyPress(KeyPress::leftKey),
+                                          KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)};
+            for (const auto& key : arrows)
+                peer->handleKeyPress(key);
+            expect(keys.got == arrows, "with no note selected the arrows go on to the window");
+            expectEquals(notes->getNotes().front().key, keyBefore);
             keys.got.clear();
         }
 

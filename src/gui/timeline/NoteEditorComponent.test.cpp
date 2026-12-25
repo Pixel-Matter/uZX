@@ -744,9 +744,9 @@ public:
             TestHelpers::flushMessageQueue();
             const auto before = snapshotOf(editor);
             press(from);
-            for (const int code : {KeyPress::spaceKey, KeyPress::deleteKey, KeyPress::backspaceKey, KeyPress::leftKey,
-                                   KeyPress::upKey, KeyPress::returnKey})
-                expect(! editor.keyPressed(KeyPress(code)), "every other key goes on to the app's commands");
+            for (const int code : {KeyPress::spaceKey, KeyPress::deleteKey, KeyPress::backspaceKey, KeyPress::homeKey,
+                                   KeyPress::tabKey, KeyPress::returnKey})
+                expect(! editor.keyPressed(KeyPress(code)), "every other key but the arrows goes on to the app's commands");
             drag(from, to);
             expect(differIn(before, snapshotOf(editor), editor.getLocalBounds()));
             expect(editor.keyPressed(esc), "with a button down the key is taken");
@@ -1420,6 +1420,247 @@ public:
                 }
             }), "an editor destroyed mid-drag");
             expect(startOf(e4) < 2.1 && lengthOf(e4) < 2.1 && startOf(c4) < 0.1);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
+        // The arrow keys, as the editor gets them while it has the keyboard focus
+        const int shiftKey = ModifierKeys::shiftModifier;
+        const auto arrow = [&](int keyCode, int mods = 0) { return editor.keyPressed(KeyPress(keyCode, ModifierKeys(mods), 0)); };
+        const auto undoAll = [&](int steps) {
+            for (int i = 0; i < steps; ++i)
+                expect(undo.undo(), "step " + String(i + 1) + " of " + String(steps));
+            return ! undo.canUndo();
+        };
+
+        beginTest("The arrow keys move the selected notes: Left and Right a step of the grid, Up and Down a key");
+        {
+            click(onC4);
+            click(onE4, withCmd);
+            TestHelpers::flushMessageQueue();
+            expect(arrow(KeyPress::rightKey), "the key is the editor's");
+            expectEquals(startOf(c4), 1.0, "every selected note is a step of the grid on: a beat here");
+            expectEquals(startOf(e4), 3.0);
+            expectEquals(lengthOf(e4), 2.0, "as long as it was");
+            expect(keyOf(e4) == 64 && keyOf(c4) == 60, "and on its key");
+            expectEquals(startOf(g4), 13.0, "and no other note");
+            expectEquals(undo.getUndoDescription(), String("Move Notes"));
+            expect(selected() == Trees {c4, e4}, "they stay selected");
+            expect(snapshotOf(editor).getPixelAt(170, 96) == primary, "and are drawn where they are now");
+
+            // Each press is a step to undo, also with no pause between two: as the repeats of a key held down
+            expect(arrow(KeyPress::leftKey));
+            expectEquals(startOf(e4), 2.0, "a step back");
+            expectEquals(startOf(c4), 0.0);
+            expect(arrow(KeyPress::rightKey) && arrow(KeyPress::rightKey));
+            expectEquals(startOf(e4), 4.0, "two steps on");
+            expect(undo.undo());
+            expectEquals(startOf(e4), 3.0, "one undo takes back one press");
+            expect(undo.undo());
+            expectEquals(startOf(e4), 2.0);
+            expect(undo.undo());
+            expectEquals(startOf(e4), 3.0, "and the next the press before it");
+            expect(undo.undo());
+            expectEquals(startOf(e4), 2.0);
+            expectEquals(startOf(c4), 0.0);
+            expect(! undo.canUndo(), "four presses were four steps");
+            expect(undo.redo());
+            expectEquals(startOf(e4), 3.0, "and a press is done again by one");
+            expect(undoAll(1));
+
+            expect(arrow(KeyPress::upKey));
+            expect(keyOf(e4) == 65 && keyOf(c4) == 61, "a key up");
+            expect(startOf(e4) < 2.1 && startOf(c4) < 0.1 && lengthOf(e4) > 1.9, "where they were in time");
+            expectEquals(undo.getUndoDescription(), String("Move Notes"));
+            expect(arrow(KeyPress::downKey) && arrow(KeyPress::downKey));
+            expect(keyOf(e4) == 63 && keyOf(c4) == 59, "and two down");
+            expect(keyOf(g4) == 67);
+            expect(undoAll(3), "a step each");
+            expect(keyOf(e4) == 64 && keyOf(c4) == 60);
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("With Shift the arrow keys move the selected notes a bar, or an octave");
+        {
+            click(onC4);
+            expect(arrow(KeyPress::rightKey, shiftKey));
+            expectEquals(startOf(c4), 4.0, "a bar on: four beats");
+            expect(arrow(KeyPress::leftKey, shiftKey));
+            expectEquals(startOf(c4), 0.0, "and back");
+            expect(arrow(KeyPress::upKey, shiftKey));
+            expectEquals(keyOf(c4), 72, "an octave up");
+            expectEquals(startOf(c4), 0.0);
+            expect(arrow(KeyPress::downKey, shiftKey) && arrow(KeyPress::downKey, shiftKey));
+            expectEquals(keyOf(c4), 48, "and two down");
+            expectEquals(keyOf(e4), 64, "a note that is not selected stays");
+            expect(undoAll(5), "a step each");
+            expect(keyOf(c4) == 60 && startOf(c4) < 0.1);
+            zoom.setViewY(52.5);  // the keys went after the note: see below
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("The selected notes go as one as far as they can, and a press they can't follow is the editor's and writes nothing");
+        {
+            click(onC4);
+            click(onE4, withCmd);
+            // C4 is on its clip's start: neither goes back
+            expect(beginsNoStep([&] { expect(arrow(KeyPress::leftKey), "taken all the same"); }), "no step to undo");
+            expect(beginsNoStep([&] { expect(arrow(KeyPress::leftKey, shiftKey)); }));
+            expect(startOf(c4) < 0.1 && startOf(e4) > 1.9 && startOf(e4) < 2.1);
+
+            // The clip is eight beats long and E4 ends on its fourth. A beat on, then a bar is asked for and
+            // three beats of it are left
+            expect(arrow(KeyPress::rightKey) && arrow(KeyPress::rightKey, shiftKey));
+            expectEquals(startOf(e4), 6.0, "E4 stops at its clip's end");
+            expectEquals(startOf(c4), 4.0, "and C4 goes as far as E4, not the bar");
+            expect(beginsNoStep([&] { expect(arrow(KeyPress::rightKey)); }), "at the end no further");
+            expect(undoAll(2));
+
+            // The highest key: five octaves up E4 is on 124 and has three keys to go
+            for (int octave = 0; octave < 5; ++octave)
+                expect(arrow(KeyPress::upKey, shiftKey));
+            expect(keyOf(e4) == 124 && keyOf(c4) == 120);
+            expect(arrow(KeyPress::upKey, shiftKey));
+            expectEquals(keyOf(e4), 127, "E4 stops on the highest key");
+            expectEquals(keyOf(c4), 123, "and the chord keeps its shape");
+            expect(beginsNoStep([&] { expect(arrow(KeyPress::upKey)); }), "on the highest key no further");
+            expect(undoAll(6));
+            expect(keyOf(e4) == 64 && keyOf(c4) == 60);
+            zoom.setViewY(52.5);  // the keys went after the notes: see below
+
+            // Notes of two clips are one group too: G4 has a beat to its clip's start
+            click(onE4);
+            click(onG4, withCmd);
+            expect(arrow(KeyPress::leftKey) && arrow(KeyPress::leftKey));
+            expectEquals(startOf(g4), 12.0, "G4 a beat back, on its clip's start");
+            expectEquals(startOf(e4), 1.0, "and E4 no further than G4");
+            expect(undoAll(1), "one step for the notes of both clips, and none for the press that moved nothing");
+            expect(ClipEditor::show(view, *verse));
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("With no note selected the arrow keys are not the editor's, nor is an arrow with Cmd or Alt; with a button down they do nothing");
+        {
+            const int arrows[] = {KeyPress::leftKey, KeyPress::rightKey, KeyPress::upKey, KeyPress::downKey};
+            expect(selected().empty());
+            for (const int code : arrows)
+                expect(! arrow(code) && ! arrow(code, shiftKey), "no note is selected: the key goes on to the app's commands");
+            selection.selectOnly(*verse);
+            expect(! arrow(KeyPress::rightKey) && ! arrow(KeyPress::upKey), "a clip selected is no note");
+            selection.deselectAll();
+
+            click(onE4);
+            expect(beginsNoStep([&] {
+                for (const int code : arrows) {
+                    expect(! arrow(code, ModifierKeys::commandModifier), "with Cmd an arrow is a command's");
+                    expect(! arrow(code, ModifierKeys::altModifier) && ! arrow(code, ModifierKeys::altModifier | shiftKey));
+                }
+                expect(! arrow(KeyPress::homeKey) && ! arrow(KeyPress::pageUpKey) && ! arrow('a'), "other keys too");
+            }), "and none of them moves a note");
+            expect(startOf(e4) > 1.9 && startOf(e4) < 2.1 && keyOf(e4) == 64);
+
+            // A button down has the notes: an arrow is the editor's then, and does nothing
+            expect(beginsNoStep([&] {
+                press(onE4);
+                expect(arrow(KeyPress::rightKey) && arrow(KeyPress::upKey, shiftKey), "taken");
+                drag(onE4, onE4 + aBeatOn);
+                expect(arrow(KeyPress::rightKey));
+                expect(editor.keyPressed(esc));
+                release(onE4, onE4 + aBeatOn);
+            }), "with a button down");
+            expect(startOf(e4) > 1.9 && startOf(e4) < 2.1 && keyOf(e4) == 64);
+            notes.deselectAll();
+        }
+
+        beginTest("The view goes after notes that an arrow key takes out of it, by the least that shows them");
+        {
+            zoom.setJumpsToStoppedPlayhead(false);  // as the panel's zoom: the stopped playhead does not scroll it
+            // The keys: 52.5 to 72.5 show, twenty lanes. E4 is on 64
+            click(onE4);
+            for (int semitone = 0; semitone < 7; ++semitone)
+                expect(arrow(KeyPress::upKey));
+            expectEquals(keyOf(e4), 71);
+            expectEquals(zoom.getViewY(), 52.5, "in the view still: the keys stay");
+            const auto unscrolled = snapshotOf(editor);
+            expect(arrow(KeyPress::upKey));
+            expectEquals(zoom.getViewY(), 53.0, "half a lane out at the top: the keys go half a lane");
+            expectEquals(editor.getNoteBounds(noteOf(notes, e4)).getY(), 0.0f, "the note's lane is the top one");
+            expect(differIn(unscrolled, snapshotOf(editor), Rectangle<int>(0, 0, keysWidth, height)), "and the keys are drawn there");
+            expect(arrow(KeyPress::downKey, shiftKey));
+            expectEquals(zoom.getViewY(), 53.0, "an octave down is in the view");
+            expect(arrow(KeyPress::downKey, shiftKey));
+            expectEquals(keyOf(e4), 48);
+            expectEquals(zoom.getViewY(), 48.0, "and one more is under it: the note's lane is the bottom one");
+            expectEquals(editor.getNoteBounds(noteOf(notes, e4)).getBottom(), static_cast<float>(height));
+            expect(arrow(KeyPress::rightKey));
+            expectEquals(zoom.getViewY(), 48.0, "a move in time leaves the keys");
+            expect(undoAll(11));
+            expectEquals(zoom.getViewY(), 48.0, "an undo scrolls nothing");
+
+            // Notes over more keys than the view holds: the view stays where it is
+            zoom.setViewY(52.5);
+            const auto high = put(*verse, 90, 5.0, 1.0);
+            TestHelpers::flushMessageQueue();
+            click(onC4);
+            notes.toggle(high);
+            expect(selected() == Trees {c4, high});
+            expect(arrow(KeyPress::upKey, shiftKey));
+            expect(keyOf(c4) == 72 && keyOf(high) == 102);
+            expectEquals(zoom.getViewY(), 52.5, "thirty-one keys in a view of twenty");
+            expect(undoAll(1));
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(high), nullptr);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+
+            // Time: the first two seconds show, 200 px a second, and E4 ends on the view's right edge
+            zoom.setRange({0_tp, 2_tp});
+            const auto startOfView = [&] { return zoom.getRange().getStart().inSeconds(); };
+            const double step = grid.getGridStepFrom(1_tp, true).inSeconds();
+            expect(step > 0.01 && step < 0.5, "a step of the grid at this zoom: " + String(step));
+            click({300.0f, 96.0f});
+            expect(selected() == Trees {e4});
+            expect(arrow(KeyPress::rightKey));
+            expectWithinAbsoluteError(startOf(e4), 2.0 + step * 2.0, 1.0e-9, "a step of this zoom's grid on");
+            expectWithinAbsoluteError(startOfView(), step, 1.0e-9, "its end is a step out: the view goes a step");
+            expect(arrow(KeyPress::leftKey) && arrow(KeyPress::leftKey));
+            expectWithinAbsoluteError(startOfView(), step, 1.0e-9, "back inside the view: the view stays");
+            expect(arrow(KeyPress::upKey));
+            expectWithinAbsoluteError(startOfView(), step, 1.0e-9, "a move in keys leaves the time axis");
+            expect(arrow(KeyPress::leftKey, shiftKey));
+            expectWithinAbsoluteError(startOf(e4), 0.0, 1.0e-9, "a bar back is asked for: to its clip's start");
+            expectWithinAbsoluteError(startOfView(), 0.0, 1.0e-9, "its start is out on the left: the view goes there");
+            expect(arrow(KeyPress::rightKey, shiftKey));
+            expectWithinAbsoluteError(startOfView(), 1.0, 1.0e-9, "a bar on, from 2 to 3 s: the view ends where the note does");
+            expect(undoAll(6));
+
+            // A note longer than the view: the view stays
+            zoom.setRange({0_tp, tracktion::TimePosition::fromSeconds(0.5)});
+            expect(arrow(KeyPress::rightKey, shiftKey));
+            expectEquals(startOf(e4), 6.0);
+            expectEquals(startOfView(), 0.0, "a second of note in half a second of view");
+            expect(undoAll(1));
+
+            // A view that follows the playhead is the playhead's: the keys go after the notes, and the time does not
+            zoom.setRange({0_tp, 2_tp});
+            transport.setPosition(0_tp);
+            transport.play(false);
+            expect(zoom.isFollowingPlayhead());
+            const double followed = startOfView();
+            expect(arrow(KeyPress::rightKey));
+            expectGreaterThan(startOf(e4), 2.0);
+            expectEquals(startOfView(), followed, "in playback with Follow on the time axis is left to the playhead");
+            transport.stop(false, false);
+            TestHelpers::flushMessageQueue();
+            expect(undoAll(1));
+
+            zoom.setRange({0_tp, 8_tp});
+            zoom.setViewY(52.5);
+            zoom.setJumpsToStoppedPlayhead(true);
+            transport.setPosition(1_tp);
             notes.deselectAll();
             TestHelpers::flushMessageQueue();
             undo.clearUndoHistory();

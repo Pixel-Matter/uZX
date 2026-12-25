@@ -197,6 +197,19 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - With `Cmd` or `Shift` held, a press changes the selection, and a drag moves nothing.
 - A selection with a note of a looped clip can't be moved.
 
+The arrow keys move the selected notes too, after a click or a rectangle in the note area has selected them.
+
+1. Press `Left` or `Right` to move the notes one step of the grid, or `Up` or `Down` to move them one key.
+2. Hold `Shift` and press `Left` or `Right` to move them a bar, or `Up` or `Down` to move them an octave.
+
+- A note between grid lines keeps its place between them.
+- The notes move as one here too, and stop together. A step with less room than it asks for takes them as far as they can go.
+- Each press is one step for **Undo**. So is each repeat of a key that is held down.
+- The editor scrolls after notes that a key takes out of view, by as little as shows all the selected notes again.
+- It stays where it is when the selected notes span more keys, or more time, than it shows.
+- During playback with [Follow](user-guide.md#follow-the-playhead) on, it scrolls its keys after the notes and leaves the time to the playhead.
+- While a mouse button is down, the arrow keys move nothing.
+
 ### Resize Notes
 
 1. Point at the right end of a note. The cursor turns into a double arrow.
@@ -282,6 +295,10 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Cmd+I` | Import PSG files, TAYM files or tracker modules: one goes on the selected track, several on new tracks |
 | `Cmd+N` | New project |
 | `Delete` or `Backspace` | Delete the selected notes, clip, track, or device |
+| `Left` / `Right` | Move the notes selected in the clip editor one grid step earlier / later |
+| `Up` / `Down` | Move the notes selected in the clip editor one key up / down |
+| `Shift+Left` / `Shift+Right` | Move them one bar earlier / later |
+| `Shift+Up` / `Shift+Down` | Move them one octave up / down |
 | `Cmd+T` | Add track |
 | `Cmd+,` | **Audio Settings...**, with the MIDI ports |
 | `Esc` | Also closes the Plugins window. While a rectangle, notes or a note's end are dragged in the clip editor, gives the drag up |

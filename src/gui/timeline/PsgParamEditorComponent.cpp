@@ -1,5 +1,5 @@
 #include "PsgParamEditorComponent.h"
-#include "ClipEditorPanel.h"
+#include "ClipEditorContent.h"
 #include "../common/LookAndFeel.h"
 
 namespace MoTool {
@@ -258,8 +258,8 @@ void PsgParamEditorComponent::setCurrentParam(PsgParamType param) {
 void PsgParamEditorComponent::mouseDown(const MouseEvent& e) {
     // A neighbour of the open clip is opened where it lies: the editor's view stays as it is
     if (auto* other = getClipToOpenAt(e.x)) {
-        if (ClipEditorPanel::opensClip(e.mods))
-            ClipEditorPanel::open(editViewState, *other);
+        if (ClipEditor::opensClip(e.mods))
+            ClipEditor::open(editViewState, *other);
         return;
     }
     if (auto* clip = currentClip.get())
@@ -295,8 +295,8 @@ void PsgParamEditorComponent::paint(Graphics& g) {
 
     // The open clip's track: where each of its clips lies, and the lines of the other PSG clips, dim
     if (const auto* track = open->getClipTrack()) {
-        paintTrackClipFrames(g, getLocalBounds(), zoom, *track, open,
-                             [](const te::Clip& clip) { return dynamic_cast<const PsgClip*>(&clip) != nullptr; });
+        const auto hasLine = [](const te::Clip& clip) { return dynamic_cast<const PsgClip*>(&clip) != nullptr; };
+        ClipEditor::paintTrackClipFrames(g, getLocalBounds(), zoom, *track, open, hasLine);
         for (auto* clip : track->getClips())
             if (auto* psg = dynamic_cast<PsgClip*>(clip); psg != nullptr && psg != open)
                 paintCurve(g, *psg, false);

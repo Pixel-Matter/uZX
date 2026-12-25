@@ -14,20 +14,9 @@
 namespace MoTool {
 
 //==============================================================================
-/** Marks the extent of every clip of `track` on the time axis of `zoom`, which starts at the left edge of
-    `area`: a band and its two edges in the clip's colour, lit for `openClip` and dim for the others. A clip
-    that `isDrawn` says the caller draws nothing in is named in its band.
-
-    The clip editor's contents draw this under what they show of the track, so a clip they cannot show is
-    still there, at its time. */
-void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState& zoom,
-                          const tracktion::ClipTrack& track, const tracktion::Clip* openClip,
-                          const std::function<bool(const tracktion::Clip&)>& isDrawn);
-
-//==============================================================================
 /** Studio's clip editor, between the tracks and Track Devices: a header with a close button and the open
     clip's name, and under it the editor for the clip's type, a PSG clip's parameter curves. The editor shows
-    the open clip's whole track: every clip at its time in the project (paintTrackClipFrames).
+    the open clip's whole track: every clip at its time in the project (ClipEditor::paintTrackClipFrames).
 
     It is a time view of its own over the edit. Its zoom is saved with the edit, apart from the arrangement's
     (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the
@@ -38,8 +27,9 @@ void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState&
     All of it comes and goes with the panel: with no clip open the edit has one zoom, one grid and one frame
     clock.
 
-    Its owner builds it while a clip is open (EditViewState::clipEditorClip) and tells it which. The close
-    button only clears that id: the owner hears of it and takes the panel away. */
+    Its owner builds it while a clip is open (EditViewState::clipEditorClip) and tells it which: a clip is
+    opened by ClipEditor::open, not here. The close button only clears that id: the owner hears of it and
+    takes the panel away. */
 class ClipEditorPanel : public Component,
                         private ZoomViewState::Listener  // of the arrangement's zoom, for Follow
 {
@@ -47,17 +37,7 @@ public:
     explicit ClipEditorPanel(EditViewState&);
     ~ClipEditorPanel() override;
 
-    /** Whether the panel has an editor for the clip. A clip it can't edit is not opened. */
-    static bool canEdit(const tracktion::Clip&);
-    /** Whether a click or a double-click with these buttons opens the clip it is on: the left one, unless it
-        is the menu's click, which is the right button and, on a Mac, the left one with Ctrl. */
-    static bool opensClip(const ModifierKeys& mods);
-    /** Makes `clip` the view's open clip, if the panel canEdit() it, and selects it, as a click on its header
-        does, so Track Devices show its track. The one place that opens a clip: the view's owner hears of the
-        id and builds the panel. False, and nothing changes, for a clip that can't be edited. */
-    static bool open(EditViewState& view, tracktion::Clip& clip);
-
-    /** Shows `clip`, one that canEdit(). Set it again after an undo brings a deleted clip back: the clip is
+    /** Shows `clip`, one that ClipEditor::canEdit(). Set it again after an undo brings a deleted clip back: the clip is
         another object then. The view stays where it is. */
     void setClip(tracktion::Clip& clip);
 

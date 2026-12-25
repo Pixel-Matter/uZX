@@ -115,6 +115,7 @@ set(GUI_SOURCES
     gui/timeline/PsgParamEditorComponent.cpp
     gui/timeline/Ruler.cpp
     gui/timeline/TimeScrollBar.cpp
+    gui/timeline/ClipEditorContent.cpp
     gui/timeline/ClipEditorPanel.cpp
 
     gui/devices/PluginTree.cpp

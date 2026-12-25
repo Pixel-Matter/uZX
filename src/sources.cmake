@@ -201,6 +201,7 @@ set(TEST_SOURCES
     gui/timeline/TimeScrollBar.test.cpp
     gui/timeline/ClipComponents.test.cpp
     gui/timeline/EditStackLayout.test.cpp
+    gui/timeline/ClipEditorPanel.test.cpp
     gui/timeline/EditComponent.test.cpp
     gui/main/Documents.test.cpp
     gui/timeline/PsgClipComponent.test.cpp

@@ -646,14 +646,16 @@ private:
             auto* curves = findDescendant<PsgParamEditorComponent>(*panel);
             expect(curves != nullptr && curves->hasClip(), "the clip's parameter curves");
 
-            // Its header says which clip: the columns of pixels its name's text is drawn in, right of the button
+            // Its header says which clip: the columns of pixels its name's text is drawn in, between the close
+            // button and the editor's ruler, which starts where the timeline does
             const auto nameInHeader = [&] {
                 const auto image = studio.createComponentSnapshot(studio.getLocalBounds(), true, 1.0f);
+                const int nameEnd = view.getTimelineLeft() - 2;  // in the margin the name leaves before the ruler
                 String columns;
-                for (int x = 30; x < 330; ++x) {
+                for (int x = 30; x < nameEnd; ++x) {
                     bool text = false;
                     for (int y = panel->getY(); y < panel->getY() + ClipEditorPanel::headerHeight; ++y)
-                        text = text || image.getPixelAt(x, y) != image.getPixelAt(500, y);
+                        text = text || image.getPixelAt(x, y) != image.getPixelAt(nameEnd, y);
                     columns += text ? "#" : ".";
                 }
                 return columns;
@@ -671,7 +673,8 @@ private:
             expect(reopen());
             if (panel == nullptr)
                 return;
-            expect(textWidth(nameInHeader()) > 2 * textWidth(name), "it is the open clip's name: a longer one takes more of the header");
+            expect(textWidth(nameInHeader()) > textWidth(name) + 20,
+                   "it is the open clip's name: a longer one takes more of the header, up to the ruler");
             psg->setName("Lead 1");
             expect(reopen());
             if (panel == nullptr)

@@ -62,6 +62,7 @@ A time ruler runs along the top of the timeline. The display format switches bet
 
 - **Wheel** over the tracks: scroll tracks vertically when they don't fit
 - Horizontal scroll and zoom work as in the Player; see [Keyboard and Mouse](user-guide.md#keyboard-and-mouse).
+- The clip editor scrolls and zooms apart from the timeline; see [Scroll and Zoom the Editor](#scroll-and-zoom-the-editor).
 - Drag the resizable edge on the track header area to resize the header column.
 - Drag the bottom edge of a track row to resize track height.
 
@@ -69,30 +70,46 @@ A time ruler runs along the top of the timeline. The display format switches bet
 
 The clip editor shows one clip in detail, between the tracks and [Track Devices](#track-devices). It is there only while a clip is open.
 
-1. Double-click a PSG clip, on its header or in its body. The clip is selected, and the clip editor opens with the clip's name at its top left.
+1. Double-click a PSG clip, on its header or in its body. The clip is selected, and the clip editor opens with the clip's name at its top left and the whole clip in view.
 2. Drag the strip above the editor, with a short line in its middle, to make the editor taller or shorter.
 3. Click **×** left of the name to close it.
 
 - Only PSG clips open: a double-click on any other clip does nothing.
 - A double-click in a clip's body also moves the playhead there, as a single click does. A tune that is playing plays on.
 - The editor keeps its clip while you select other clips and tracks.
-- The open clip and the editor's height are saved with the project, which opens with the editor as it was saved. Opening or resizing the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
+- The open clip, the editor's height and the part of the tune it shows are saved with the project, which opens with the editor as it was saved. Opening, resizing, scrolling or zooming the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
 - Deleting the open clip closes the editor, and **Undo** brings both back.
 - The tracks keep their ruler, their scroll bar and one row, and Track Devices keep their height. The editor gets no more than the rest.
 - A window too short for the editor hides it, and a taller window shows it again at the height you gave it.
+
+### Scroll and Zoom the Editor
+
+The editor has a ruler, a playhead line and a scroll bar of its own. It can show another part of the tune than the tracks, at another zoom.
+
+1. Point at the editor's ruler, its curve area or its scroll bar.
+2. Turn the wheel or swipe to scroll. Hold `Cmd` and turn the wheel, or pinch, to zoom around the pointer.
+3. Double-click the clip in the tracks to see the whole clip again.
+
+- A drag on the upper half of the editor's ruler scrolls and zooms the editor, and its scroll bar scrolls it, as the timeline's do.
+- Neither view moves the other. The zoom keys and **View → Zoom** act on the timeline.
+- Both views show one playhead and one loop. Click the editor's ruler to move the playhead, drag its playhead line to scrub, and set the loop on the ruler's lower half.
+- The editor's ruler has no right-click menu.
+- [Follow](user-guide.md#follow-the-playhead) is one setting for both views. Scrolling one view during playback suspends following in that view alone.
+- The **Follow** button dims for the timeline only. A suspended editor follows again when playback starts, stops, loops back or jumps, or when you let the timeline follow again.
+- While the tune is stopped, a playhead moved out of view brings the timeline to it. The editor stays where it is.
 
 ### PSG Parameter Editor
 
 A PSG clip opens as a curve of one of its parameters over time. The curve is for reading: it can't be edited.
 
 - **Parameter list**: the column at the left lists the clip's parameters, such as **A: Volume**, **A: Tone Period** and **Envelope: Shape**. Click one to show it, for this clip and the ones you open after it.
-- **Curve area**: the parameter's value across the clip, on the timeline's grid and zoom, with the parameter's name in its top left corner. A click on the curve selects the clip.
+- **Curve area**: the parameter's value across the clip, on the editor's ruler and grid, with the parameter's name in its top left corner. A click on the curve selects the clip.
 - On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
 
 <!-- guide-figure:studio-psg-editor -->
 ![PSG parameter editor](images/user-guide/studio-psg-editor.png)
 
-Choose a register parameter in the list to inspect its values against the timeline grid.
+Choose a register parameter in the list to inspect its values against the editor's grid.
 <!-- /guide-figure:studio-psg-editor -->
 
 ## Track Devices
@@ -147,6 +164,8 @@ The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#key
 
 ### Keyboard
 
+The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
+
 | Key | Action |
 |-----|--------|
 | `Z` | Zoom to Selection |
@@ -162,8 +181,12 @@ The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#key
 | Gesture | Where | Action |
 |---------|-------|--------|
 | Click | Clip header | Select the clip, leaving the playhead where it is |
-| Double-click | PSG clip, its header or its body | Select the clip and open it in the clip editor |
+| Double-click | PSG clip, its header or its body | Select the clip and open it in the clip editor, with the whole clip in view |
 | Drag | The strip above the clip editor | Make the clip editor taller or shorter |
+| Wheel or swipe | Clip editor's ruler, curve area or scroll bar | Scroll the clip editor sideways |
+| `Cmd`+wheel, or pinch | Clip editor's ruler, curve area or scroll bar | Zoom the clip editor around the pointer |
+| Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
+| Drag the playhead line | Clip editor's ruler or curve area | Pause and scrub |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

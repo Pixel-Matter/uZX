@@ -33,8 +33,9 @@ private:
 };
 
 
-/** Shows one parameter of a PSG clip as a stepped line, the same whatever is selected. Display only: a
-    click selects the clip. */
+/** Shows one parameter of a PSG clip as a stepped line, the same whatever is selected, on the time axis of
+    the grid it is given (TimelineGrid::getZoom), as wide as that zoom's view. Display only: a click selects
+    the clip. */
 class PsgParamEditorComponent: public Component,
                                private ZoomViewState::Listener,
                                private TimelineGrid::Listener
@@ -66,8 +67,9 @@ private:
 
     static constexpr float pointRadius = 5.0f;
 
-    EditViewState& editViewState;
+    EditViewState& editViewState;  // for the selection
     TimelineGrid& grid;
+    ZoomViewState& zoom;  // the grid's
     // Frames are read through the clip at each use, so a deleted clip leaves nothing dangling
     tracktion::SafeSelectable<PsgClip> currentClip;
     PsgParamType currentParam;

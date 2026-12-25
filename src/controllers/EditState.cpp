@@ -530,6 +530,10 @@ EditViewState::EditViewState(te::Edit& e, te::SelectionManager& s, bool detached
     clipEditorHeight.referTo(state, IDs::clipEditorHeight, nullptr, 240);
 }
 
+ValueTree EditViewState::getClipEditorZoomState() {
+    return state.getOrCreateChildWithName(IDs::CLIPEDITORZOOM, nullptr);
+}
+
 void EditViewState::forgetMissingOpenClip(te::Edit& e) {
     auto settings = e.state.getChildWithName(IDs::EDITVIEWSTATE);
     const auto id = te::EditItemID::fromProperty(settings, IDs::clipEditorClip);

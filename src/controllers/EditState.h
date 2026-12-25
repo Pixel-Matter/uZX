@@ -23,6 +23,7 @@ namespace IDs
     DECLARE_ID(snapPlayheadToGrid)
 
     DECLARE_ID(ZOOMVIEWSTATE)
+    DECLARE_ID(CLIPEDITORZOOM)
     DECLARE_ID(viewStartTime)
     DECLARE_ID(viewTimePerPixel)
     DECLARE_ID(viewY)
@@ -57,7 +58,8 @@ public:
         virtual void followChanged() {}
     };
 
-    /** Scrolls and zooms by `state`, the edit's ZOOMVIEWSTATE or a copy of it. */
+    /** Scrolls and zooms by `state`: the edit's ZOOMVIEWSTATE or a copy of it, or the tree of another time
+        view of the edit, such as EditViewState::getClipEditorZoomState(). */
     ZoomViewState(te::Edit& e, ValueTree state);
     ~ZoomViewState() override;
 
@@ -289,6 +291,11 @@ public:
         (forgetMissingOpenClip). */
     CachedValue<tracktion::EditItemID> clipEditorClip;
     CachedValue<int> clipEditorHeight;  // as the user wants it; a short window has room for less
+    /** Where the clip editor's own time view is kept, for the ZoomViewState the editor builds on it: a
+        CLIPEDITORZOOM child of this view's settings, saved with the edit and not undoable, as the
+        arrangement's ZOOMVIEWSTATE is. Made when first asked for, so an edit that never had a clip editor,
+        as one only ever opened in the Player, has none. */
+    ValueTree getClipEditorZoomState();
     static constexpr int minVizScopesWidth = 120;
     static constexpr int minVizScopesShare = 15, maxVizScopesShare = 70;
     static constexpr int minHeadersWidth = 110, maxHeadersWidth = 300;

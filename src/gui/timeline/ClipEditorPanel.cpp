@@ -5,16 +5,34 @@
 
 namespace MoTool {
 
-ClipEditorPanel::ClipEditorPanel(EditViewState& evs, TimelineGrid& g)
+ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
     : editViewState(evs)
-    , psgParameters(evs, g)
+    , zoom(evs.edit, evs.getClipEditorZoomState())
 {
+    // A seek made in the arrangement while nothing plays leaves this view where it is
+    zoom.setJumpsToStoppedPlayhead(false);
+    // An edit that never had a clip editor has no view saved for it: the first clip it shows is fitted
+    fitPending = ! evs.getClipEditorZoomState().hasProperty(IDs::viewTimePerPixel);
+    copyFollow();
+    arrangementHeld = editViewState.zoom.isFollowSuspended();
+    editViewState.zoom.addListener(this);
+
     closeButton.setTooltip("Close the clip editor");
     closeButton.setColour(TextButton::textColourOffId, Colors::Theme::textSecondary);
     // Its owner hears the change and takes the panel away, after this click has returned
     closeButton.onClick = [this] { editViewState.clipEditorClip = tracktion::EditItemID(); };
+    ruler.setMenuEnabled(false);  // its commands act on the arrangement
+    playhead.setAlwaysOnTop(true);
+
     addAndMakeVisible(closeButton);
+    addAndMakeVisible(ruler);
     addAndMakeVisible(psgParameters);
+    addAndMakeVisible(timeScrollBar);
+    addAndMakeVisible(playhead);
+}
+
+ClipEditorPanel::~ClipEditorPanel() {
+    editViewState.zoom.removeListener(this);
 }
 
 bool ClipEditorPanel::canEdit(const tracktion::Clip& clip) {
@@ -23,19 +41,61 @@ bool ClipEditorPanel::canEdit(const tracktion::Clip& clip) {
 
 void ClipEditorPanel::setClip(tracktion::Clip& clip) {
     jassert(canEdit(clip));
+    openClip = &clip;
     clipName = clip.getName();
     psgParameters.setClip(dynamic_cast<PsgClip*>(&clip));
+    applyPendingFit();
     repaint();
 }
 
+void ClipEditorPanel::fitClip() {
+    fitPending = true;
+    applyPendingFit();
+}
+
+void ClipEditorPanel::applyPendingFit() {
+    const auto* clip = openClip.get();
+    const int width = ruler.getWidth();
+    if (! fitPending || clip == nullptr || width <= 2 * fitMargin)
+        return;
+    fitPending = false;
+    const auto extent = clip->getEditTimeRange();
+    const auto timePerPixel = jlimit(ZoomViewState::MinTimePerPixel, ZoomViewState::MaxTimePerPixel,
+                                     extent.getLength() / (double) (width - 2 * fitMargin));
+    zoom.setRange({jmax(te::TimePosition(), extent.getStart() - timePerPixel * (double) fitMargin),
+                   timePerPixel * (double) zoom.getViewWidthPx()});
+}
+
+void ClipEditorPanel::followChanged() {
+    copyFollow();
+    // The Follow command lets an arrangement scrolled by hand follow again: this view with it
+    const bool held = editViewState.zoom.isFollowSuspended();
+    if (arrangementHeld && ! held)
+        zoom.resumeFollow();
+    arrangementHeld = held;
+}
+
+void ClipEditorPanel::copyFollow() {
+    // Only when it differs: setting Follow also lets a view scrolled by hand follow again, and the
+    // arrangement tells of its own holds here too
+    if (const bool follows = editViewState.zoom.followsPlayback(); zoom.followsPlayback() != follows)
+        zoom.setFollowsPlayback(follows);
+}
+
 void ClipEditorPanel::setLeftColumnWidth(int width) {
+    if (leftColumnWidth == width)
+        return;
+    leftColumnWidth = width;
     psgParameters.setListWidth(width);
+    resized();
+    repaint();
 }
 
 void ClipEditorPanel::paint(Graphics& g) {
     g.fillAll(Colors::Theme::background);
 
-    auto header = getLocalBounds().removeFromTop(headerHeight);
+    // The header's left part, over the left column: the ruler has the rest
+    const auto header = getLocalBounds().removeFromTop(headerHeight).withWidth(leftColumnWidth);
     g.setColour(Colors::Theme::backgroundAlt);
     g.fillRect(header);
     g.setColour(Colors::Theme::textPrimary);
@@ -46,9 +106,29 @@ void ClipEditorPanel::paint(Graphics& g) {
 
 void ClipEditorPanel::resized() {
     auto r = getLocalBounds();
-    auto header = r.removeFromTop(headerHeight);
-    closeButton.setBounds(header.removeFromLeft(headerHeight).reduced(Space::inset));
+    const auto header = r.removeFromTop(headerHeight);
+    const auto scrollBarRow = r.removeFromBottom(getLookAndFeel().getDefaultScrollbarWidth());
+
+    closeButton.setBounds(header.withWidth(headerHeight).reduced(Space::inset));
+    ruler.setBounds(getTimeAxisArea(header));
     psgParameters.setBounds(r);
+    timeScrollBar.setBounds(getTimeAxisArea(scrollBarRow));
+    // The line runs down the ruler and the content, and is grabbed anywhere but on the loop strip
+    playhead.setBounds(getTimeAxisArea(header.getUnion(r)));
+    playhead.noGrabArea = playhead.getLocalArea(&ruler, ruler.getLoopStripBounds());
+
+    zoom.setViewWidthPx(ruler.getWidth());
+    applyPendingFit();
+}
+
+void ClipEditorPanel::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
+    if (e.x >= leftColumnWidth)  // the left column's list scrolls by itself, and nothing else
+        ruler.mouseWheelMove(e.getEventRelativeTo(&ruler), wheel);
+}
+
+void ClipEditorPanel::mouseMagnify(const MouseEvent& e, float scale) {
+    if (e.x >= leftColumnWidth)
+        ruler.mouseMagnify(e.getEventRelativeTo(&ruler), scale);
 }
 
 //==============================================================================

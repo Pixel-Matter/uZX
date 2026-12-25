@@ -805,6 +805,23 @@ public:
             trackCurves->setBufferedToImage(false);
             undo.clearUndoHistory();
         }
+
+        beginTest("The open clip deleted under a pressed playhead line: the transport is let go with the editor");
+        {
+            auto* heldLine = findChild<PlayheadComponent>(*panel);
+            transport.setPosition(7_tp);
+            const float x = trackZoom.timeToX(7_tp);
+            heldLine->mouseDown(mouseEventFor(*heldLine, {x, 60.0f}, {x, 60.0f}, left));
+            expect(transport.isUserDragging(), "pressed, the line scrubs");
+            undo.beginNewTransaction();
+            chorus->removeFromParent();  // as Delete does, which a held button does not stop
+            TestHelpers::flushMessageQueue();
+            expect(findChild<ClipEditorPanel>(studio) == nullptr, "the editor goes with its clip");
+            expect(! transport.isUserDragging(), "and its line's scrub ends");
+            undo.undo();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
         close();
         expect(! undo.canUndo());
     }

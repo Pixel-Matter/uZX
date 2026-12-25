@@ -88,6 +88,22 @@ public:
         playhead.mouseUp(mouseEventFor(playhead, {200.0f, 50.0f}, {200.0f, 50.0f}, {}, 2));
         transport.setPosition(26_tp);
         expect(second.getRange().contains(26_tp), "released, it follows a stopped playhead again");
+
+        beginTest("A line taken away while it is pressed ends its scrub and lets its view go");
+        {
+            // As the clip editor's line when the open clip is deleted under it: no release comes
+            auto held = std::make_unique<PlayheadComponent>(*edit, view, grid);
+            held->setBounds(0, 0, 800, 100);
+            second.setRange({2_tp, 6_tp});
+            transport.setPosition(3_tp);
+            transport.play(false);
+            held->mouseDown(mouseEventFor(*held, {200.0f, 50.0f}, {200.0f, 50.0f}, left));
+            expect(! transport.isPlaying() && transport.isUserDragging(), "pressed, it scrubs");
+            held.reset();
+            expect(! transport.isUserDragging(), "the transport is not left dragged");
+            transport.setPosition(27_tp);
+            expect(second.getRange().contains(27_tp), "nor its view held");
+        }
     }
 };
 

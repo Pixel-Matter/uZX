@@ -179,8 +179,9 @@ tracktion::Track* getTrackOfSelection(tracktion::SelectionManager& selectionMana
     - An AY chip hears no audio, and what it plays replaces what the track's audio clips play. So does
       another instrument that stands after the chip.
 
-    So a track holds PSG clips or MIDI clips, not both, and no command here puts a device in front of a clip
-    it would silence. These functions are the one place that says so. */
+    So Add > MIDI Clip takes no track that holds a PSG clip, Import PSG none with the devices of MIDI clips,
+    and neither puts a chip on a track with audio clips: no command here puts a device in front of a clip it
+    would silence. These functions are the one place that says so. */
 namespace {
 
 template <typename Type>

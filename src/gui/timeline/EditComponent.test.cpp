@@ -2,6 +2,7 @@
 
 #include "EditComponent.h"
 #include "ClipEditorPanel.h"
+#include "ComponentTestHelpers.h"
 #include "EditStackLayout.h"
 #include "../devices/TrackDevicesPanel.h"
 #include "../devices/LevelMeterUI.h"
@@ -543,20 +544,6 @@ private:
 
         setNoteLanes(engine, wereLanes);
         setNoteKeys(engine, wereKeys);
-    }
-
-    /** The mouse at `pos` with `buttons` down, as the system tells the window: where it lands is JUCE's to
-        find. `pos` is in `window`, which is on the desktop. */
-    static void mouseThroughWindow(Component& window, Point<int> pos, ModifierKeys buttons, int64 timeMs) {
-        if (auto* peer = window.getPeer())
-            peer->handleMouseEvent(MouseInputSource::InputSourceType::mouse, pos.toFloat(), buttons,
-                                   MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation, timeMs);
-    }
-
-    /** A left click through the window. A second one at the same place and `timeMs` is a double-click. */
-    static void clickThroughWindow(Component& window, Point<int> pos, int64 timeMs) {
-        mouseThroughWindow(window, pos, ModifierKeys::leftButtonModifier, timeMs);
-        mouseThroughWindow(window, pos, {}, timeMs);
     }
 
     void runClipEditorTests(te::Engine& engine) {
@@ -1489,50 +1476,6 @@ private:
             expect(! emptyHint->isVisible(), "the hint goes once a tune is open");
             expect(legend->isVisible(), "and the legend comes");
         }
-    }
-
-    template <typename T>
-    static T* findDescendant(Component& parent) {
-        for (auto* child : parent.getChildren()) {
-            if (auto* c = dynamic_cast<T*>(child))
-                return c;
-            if (auto* c = findDescendant<T>(*child))
-                return c;
-        }
-        return nullptr;
-    }
-
-    template <typename T>
-    static int countDescendants(Component& parent) {
-        int count = 0;
-        for (auto* child : parent.getChildren())
-            count += (dynamic_cast<T*>(child) != nullptr ? 1 : 0) + countDescendants<T>(*child);
-        return count;
-    }
-
-    template <typename T>
-    static T* findChild(Component& parent) {
-        for (auto* child : parent.getChildren())
-            if (auto* c = dynamic_cast<T*>(child))
-                return c;
-        return nullptr;
-    }
-
-    /** `clicks` is 2 for the second press of a double-click, and for all that follows it up to the release. */
-    static MouseEvent mouseEventFor(Component& c, Point<float> pos = {10.0f, 10.0f},
-                                    Point<float> downPos = {10.0f, 10.0f}, ModifierKeys mods = {}, int clicks = 1) {
-        const auto now = Time::getCurrentTime();
-        return {Desktop::getInstance().getMainMouseSource(), pos, mods,
-                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
-                MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY,
-                &c, &c, now, downPos, now, clicks, pos != downPos};
-    }
-
-    static MouseWheelDetails wheel(float deltaX, float deltaY) {
-        MouseWheelDetails w {};
-        w.deltaX = deltaX;
-        w.deltaY = deltaY;
-        return w;
     }
 };
 

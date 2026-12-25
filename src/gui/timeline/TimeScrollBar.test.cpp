@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "TimeScrollBar.h"
+#include "ComponentTestHelpers.h"
 #include "Ruler.h"
 #include "TimelineGrid.h"
 #include "../../util/TestHelpers.h"
@@ -76,41 +77,25 @@ public:
         expectEquals(bar.getMaximumRangeLimit(), 10.0);
 
         beginTest("Wheel and pinch over it act as on its view's ruler");
+        const Point<float> onBar {400.0f, 6.0f};
         const auto arrangementScale = view.zoom.getTimePerPixel();
-        bar.mouseWheelMove(mouseAt(bar, {400.0f, 6.0f}, {}), wheel(-0.5f));
+        bar.mouseWheelMove(mouseEventFor(bar, onBar, onBar), wheel(0.0f, -0.5f));
         expectGreaterThan(second.getStart().inSeconds(), 4.0, "the wheel scrolls the view");
         expectGreaterThan(bar.getCurrentRangeStart(), 4.0, "and the bar with it");
         second.setRange({4_tp, 6_tp});
-        bar.mouseMagnify(mouseAt(bar, {400.0f, 6.0f}, {}), 2.0f);
+        bar.mouseMagnify(mouseEventFor(bar, onBar, onBar), 2.0f);
         expectWithinAbsoluteError(second.getViewSpan().inSeconds(), 1.0, 1e-9, "a pinch zooms the view");
         expectWithinAbsoluteError(second.xToTime(400).inSeconds(), 5.0, 1e-6, "around the pointer, which is at the ruler's x");
         expect(view.zoom.getStart() == 2_tp && view.zoom.getTimePerPixel() == arrangementScale, "the arrangement stays");
 
         beginTest("A press on it holds its view: while stopped the view stays when the playhead is moved out of it");
         second.setRange({4_tp, 6_tp});  // the thumb is over pixels 320 to 480
-        const ModifierKeys left {ModifierKeys::leftButtonModifier};
-        bar.mouseDown(mouseAt(bar, {400.0f, 6.0f}, left));
+        bar.mouseDown(mouseEventFor(bar, onBar, onBar, ModifierKeys::leftButtonModifier));
         transport.setPosition(9_tp);
         expect(second.getStart() == 4_tp, "held");
-        bar.mouseUp(mouseAt(bar, {400.0f, 6.0f}, {}));
+        bar.mouseUp(mouseEventFor(bar, onBar, onBar));
         transport.setPosition(8_tp);
         expect(second.getRange().contains(8_tp), "released, it goes to a stopped playhead again");
-    }
-
-private:
-    /** An event at `pos` of a press at the same place. */
-    static MouseEvent mouseAt(Component& c, Point<float> pos, ModifierKeys mods) {
-        const auto now = Time::getCurrentTime();
-        return {Desktop::getInstance().getMainMouseSource(), pos, mods,
-                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
-                MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY,
-                &c, &c, now, pos, now, 1, false};
-    }
-
-    static MouseWheelDetails wheel(float deltaY) {
-        MouseWheelDetails w {};
-        w.deltaY = deltaY;
-        return w;
     }
 };
 

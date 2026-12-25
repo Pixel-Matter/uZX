@@ -207,6 +207,7 @@ set(TEST_SOURCES
     gui/timeline/TempoInspector.test.cpp
     gui/timeline/PsgParamEditorComponent.test.cpp
     gui/timeline/PsgClipTestHelpers.h
+    gui/timeline/ComponentTestHelpers.h
     gui/timeline/PsgVisualGuide.test.cpp
     gui/timeline/PsgPaintingBenchmark.test.cpp
     gui/video/VideoRenderJob.test.cpp

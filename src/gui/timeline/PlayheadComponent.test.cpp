@@ -104,6 +104,32 @@ public:
             transport.setPosition(27_tp);
             expect(second.getRange().contains(27_tp), "nor its view held");
         }
+
+        beginTest("The line leaves a press to what its owner says lies under it, and is grabbed beside that");
+        {
+            second.setRange({2_tp, 6_tp});
+            transport.setPosition(3_tp);
+            expect(lineIsAt(200));
+            // Something across the view from y 40 to 60, as a note under the clip editor's line
+            const Rectangle<int> under {0, 40, 800, 20};
+            int asked = 0;
+            playhead.givesWayAt = [&](Point<int> position) {
+                ++asked;
+                return under.contains(position);
+            };
+            expect(! playhead.hitTest(200, 50) && ! playhead.hitTest(197, 40) && ! playhead.hitTest(203, 59),
+                   "not grabbed there, as far to its sides as it is grabbed");
+            expect(playhead.hitTest(200, 39) && playhead.hitTest(197, 60) && playhead.hitTest(203, 90),
+                   "grabbed above it and below");
+            expectEquals(asked, 6);
+            expect(! playhead.hitTest(204, 50) && ! playhead.hitTest(100, 50));
+            expectEquals(asked, 6, "away from the line nothing is asked");
+            playhead.noGrabArea = {0, 0, 800, 20};
+            expect(! playhead.hitTest(200, 10) && playhead.hitTest(200, 30), "the area it is never grabbed in stays");
+            playhead.noGrabArea = {};
+            playhead.givesWayAt = nullptr;
+            expect(playhead.hitTest(200, 50), "with nothing said, it is grabbed all the way down");
+        }
     }
 };
 

@@ -31,6 +31,11 @@ public:
         where presses set the loop range, also on a loop edge the line is on. */
     Rectangle<int> noGrabArea;
 
+    /** Whether a press at a point of this component is for what lies under the line, which the line then
+        leaves it to: it can't be grabbed there, as in noGrabArea. The clip editor's notes are pressed under
+        the line as anywhere. */
+    std::function<bool(Point<int>)> givesWayAt;
+
     /** Areas the line stays out of, in this component's coordinates: Viz mode's scopes under the notes. */
     std::function<Array<Rectangle<int>>()> getCoveredAreas;
 

@@ -7,6 +7,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Studio
 - Double-click a PSG clip to open it in the new clip editor under the tracks, among its track's clips, with its own ruler and zoom
 - Track Devices are always shown at the bottom of the window, and show a selected clip's track too
+- **Add → MIDI Clip** adds an empty MIDI clip to the selected track, and the devices that play it if the track has none
 - Fixed: a PSG parameter's curve stopped at its last change, and a parameter set only once had none
 
 ## [player-v0.9.0-beta] - 2026-12-24

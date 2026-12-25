@@ -27,8 +27,28 @@ bool isTuneFile(const File& file);
 /** The same extensions as a file chooser wildcard: "*.psg;*.taym;*.pt3;...". */
 String getTuneFileWildcard();
 
-/** The track's AY chip, added first if the track has none. */
-uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track);
+/** The track's AY chip, added if the track has none: as its first device, or as the one at `index`. */
+uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track, int index = 0);
+
+/** Gives the track the devices a MIDI clip sounds through, where it has no MIDI to PSG: μZX Instrument and MIDI
+    to PSG in front of its first AY chip, which is added after them when the track has none (see
+    ensureAYPluginOnTrack). An instrument the track has stays where it is and no other is added: a new chip
+    then goes right after it. A track with MIDI to PSG has a chain of its own, and is left as it is. Each device
+    is added undoably. False, with nothing added, for a track that holds a PSG clip and has no MIDI to PSG: a PSG
+    clip plays as MIDI controllers to the chip, which neither device passes on. False as well for a track with
+    no room for the devices. */
+bool ensureMidiDevicesOnTrack(tracktion::AudioTrack& track);
+
+/** True if addMidiClip has a place for a clip: a track or a clip is selected, the clip would not start inside
+    another, and its devices would not silence a PSG clip of the track (see ensureMidiDevicesOnTrack). */
+bool canAddMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager);
+
+/** Adds an empty MIDI clip, in MPE mode, to the selected track or the selected clip's track, selects it and
+    returns it. The clip covers the loop range when the edit has one other than the whole of it, else four bars
+    from the start of the playhead's bar, and ends where the track's next clip starts. The track gets the devices
+    of ensureMidiDevicesOnTrack, in the same undo step. Where canAddMidiClip is false, or the track takes no
+    more clips or devices, nothing is changed, the user is told why, and null is returned. */
+tracktion::MidiClip::Ptr addMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager);
 
 /** Adds each PSG file or tracker module at `start` on a new track named after it, the first one
     on `firstTrack` instead when given; skips unreadable files with an error. A module adds a track

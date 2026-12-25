@@ -38,6 +38,33 @@ public:
                 expectEquals(r->commandFor(follow), (int) MainAppCommands::transportFollow);
             }
         }
+
+        beginTest("Add > MIDI Clip is Studio's alone, after Audio Track in its Add menu, and has no key");
+        {
+            expect(MainAppCommands::isSupported(MainAppCommands::addMidiClip, false));
+            expect(! MainAppCommands::isSupported(MainAppCommands::addMidiClip, true));
+
+            Registration player{true}, studio{false};
+            expect(studio.manager.getCommandForID(MainAppCommands::addMidiClip) != nullptr);
+            expect(player.manager.getCommandForID(MainAppCommands::addMidiClip) == nullptr);
+            for (auto* r : {&player, &studio}) {
+                auto& keys = *r->manager.getKeyMappings();
+                expectEquals(keys.getKeyPressesAssignedToCommand(MainAppCommands::addMidiClip).size(), 0);
+            }
+
+            // A menu holds the commands that are registered
+            const auto itemsOf = [](const PopupMenu& menu) {
+                StringArray items;
+                for (PopupMenu::MenuItemIterator item(menu); item.next();)
+                    items.add(item.getItem().text);
+                return items.joinIntoString(", ");
+            };
+            const auto addMenuOf = [&](Registration& app) {
+                return itemsOf(MainAppCommands::createMenu(&app.manager, "Add"));
+            };
+            expectEquals(addMenuOf(studio), String("Audio Track, MIDI Clip"));
+            expectEquals(addMenuOf(player), String());
+        }
     }
 
 private:

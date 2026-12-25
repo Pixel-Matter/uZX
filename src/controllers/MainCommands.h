@@ -56,7 +56,7 @@ public:
         // Add Menu
         addAudioTrack        = 300,
         // addAutomationTrack,
-        // addMidiClip,
+        addMidiClip,
 
         // Track menu
         trackRenderToAudio   = 400,
@@ -109,6 +109,7 @@ public:
             transportStepBack, transportStepForward, transportFrameBack, transportFrameForward,
             addAudioTrack,
             // addAutomationTrack,
+            addMidiClip,
             trackRenderToAudio, trackRenderToPsg,
             viewZoomToProject, viewZoomToSelection, viewZoomIn, viewZoomOut,
             viewSnapPlayheadToGrid, viewVizMode, viewExitVizMode,
@@ -151,7 +152,8 @@ public:
             // the Player can't add tracks or chips back (Open replaces the tune, so it has no Import), records nothing, and hosts no plugins
             case fileNew: case fileImportPsg: case fileImportAudio: case editDelete:
             case transportRecord: case transportRecordStop: case transportPreservePsgTiming:
-            case addAudioTrack: case trackRenderToAudio: case trackRenderToPsg: case viewZoomToSelection:
+            case addAudioTrack: case addMidiClip:
+            case trackRenderToAudio: case trackRenderToPsg: case viewZoomToSelection:
             case settingsPlugins:
                 return ! isPlayer;
 
@@ -218,6 +220,7 @@ public:
         } else if (menuName == "Add") {
             menu.addCommandItem(manager, MainAppCommands::addAudioTrack);
             // menu.addCommandItem(manager, AppCommands::addAutomationTrack);
+            menu.addCommandItem(manager, MainAppCommands::addMidiClip);
         } else if (menuName == "Track") {
             menu.addCommandItem(manager, MainAppCommands::trackRenderToAudio);
             menu.addCommandItem(manager, MainAppCommands::trackRenderToPsg);
@@ -435,6 +438,10 @@ public:
             // case addAutomationTrack:
             //     result.setInfo("Automation Track", "Add a new automation track", "Add", 0);
             //     break;
+
+            case addMidiClip:
+                result.setInfo("MIDI Clip", "Add an empty MIDI clip to the selected track", "Add", 0);
+                break;
 
             // Track commands
             case trackRenderToAudio:

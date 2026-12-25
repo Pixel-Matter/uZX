@@ -48,11 +48,27 @@ The timeline contains **tracks** stacked vertically. Each track has a **header**
 
 ### Clips
 
-Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [Read the Notes](user-guide.md#read-the-notes).
+Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [Read the Notes](user-guide.md#read-the-notes). A MIDI clip shows its notes; **Add → MIDI Clip** makes one (see [Add a MIDI Clip](#add-a-midi-clip)).
 
 Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key, for example `PT #1  E minor`; a clip with no audible notes shows neither. A `?` after the label means the detection was a close call. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers. When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
 
 Click a clip's header to select it; a click in its body only moves the playhead. Double-click a PSG clip to select it and open it in the [Clip Editor](#clip-editor).
+
+### Add a MIDI Clip
+
+A MIDI clip holds notes, which its track's devices play on an AY chip.
+
+1. Click an empty part of a track, in the bar where the clip should start. The track is selected, and the playhead moves there.
+2. Choose **Add → MIDI Clip**. An empty clip named `MIDI` appears, four bars long from the start of that bar, and is selected.
+
+- With a clip selected instead of a track, the new clip goes on that clip's track.
+- With a loop range over a part of the project, the clip covers that range instead, also while looping is off. Right-click the ruler and choose **Clear Loop** to get four bars at the playhead again (see [Loop a Section](user-guide.md#loop-a-section)).
+- The clip ends where the track's next clip starts.
+- A track without **MIDI to PSG** gets the devices it lacks to play the clip: **μZX Instrument**, **MIDI to PSG** and an AY chip. A track with MIDI to PSG keeps its devices as they are (see [Track Devices](#track-devices)).
+- **Undo** removes the clip and the devices added with it.
+- **MIDI Clip** is unavailable with no track or clip selected, and where the clip would start inside another clip.
+- It is unavailable too on a track that holds a PSG clip and has no MIDI to PSG: those devices would silence the PSG clip. Add the MIDI clip to another track.
+- A MIDI clip plays the notes it holds. The clip editor doesn't open it, so its notes can't be edited.
 
 ### Ruler
 

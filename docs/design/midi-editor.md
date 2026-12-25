@@ -1,6 +1,6 @@
 # Chiptune MIDI editor
 
-> **Status: design, partly implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. The panel is in the code, with a time view of its own, and opens PSG clips among the clips of their track: see [What the code has](#what-the-code-has). Today Studio shows a MIDI clip's notes and cannot create a clip or edit a note.
+> **Status: design, partly implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. The panel is in the code, with a time view of its own, and opens PSG clips among the clips of their track: see [What the code has](#what-the-code-has). Today Studio creates a MIDI clip, shows and plays its notes, and cannot edit a note.
 
 How notes are written and edited in μZX Studio, where their editor sits in the window, and how a note names its instrument. It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md): the editor writes performance MIDI, the input of the chip instrument. Code it touches: `src/gui/timeline/`, `src/viewmodels/timeline/`, `src/controllers/EditState.*`, `src/models/`, `src/plugins/uZX/instrument/`.
 
@@ -39,8 +39,10 @@ Adopted as defaults for steps 1 and 2 of [Order of work](#order-of-work), until 
 - The zoom commands, their keys and the ruler's menu act on the timeline only. The editor zooms by the wheel, by a pinch and on its own ruler.
 - In a window too short for three zones the devices keep their 300 px and the editor stays hidden. Its saved height is kept.
 - A double-click on an audio clip does nothing. Neither does one in the note editor outside every MIDI clip.
-- **Add → MIDI Clip** adds a clip to the selected track, or to the selected clip's track. It covers the loop range when one is set, else four bars from the start of the playhead's bar. It is trimmed at the next clip, and nothing is added where it would start inside a clip. It has no shortcut.
-- A new MIDI clip is in MPE mode, as [What a note holds](#what-a-note-holds) says. Plain clips replace that only if an MPE clip plays or auditions wrong through MIDI to PSG.
+- **Add → MIDI Clip** adds a clip to the selected track, or to the selected clip's track. It covers the loop range when one is set, else four bars from the start of the playhead's bar. A loop range over the whole project is the one a project has until another is set, and counts as none. The clip is trimmed at the next clip, and nothing is added where it would start inside a clip. It has no shortcut.
+- The command leaves a track that plays the clip. A track with MIDI to PSG keeps its devices. Any other gets, in the clip's undo step, what it lacks of μZX Instrument → MIDI to PSG → AY chip: the first two in front of its first chip, and a chip after them when it has none.
+- A track that holds a PSG clip and has no MIDI to PSG takes no MIDI clip: the menu item is off there. A PSG clip plays as MIDI controllers to the chip, and neither device passes them on. Measured in offline playback: with either device in front of the chip, the PSG clip's registers stay at zero.
+- A new MIDI clip is in MPE mode, as [What a note holds](#what-a-note-holds) says. Measured in offline playback: the notes of an MPE clip and of a plain one give the same chip registers, with and without μZX Instrument in front of MIDI to PSG.
 
 ## What a note holds
 
@@ -56,7 +58,7 @@ Everything is already in `tracktion::MidiNote` and `tracktion::MidiList`.
 | Level along the note | Pressure, as above | Channel pressure |
 | Mute | Mute | Not played |
 
-Timbre, bend and pressure exist only in a clip in MPE mode (`MidiClip::setMPEMode`), where each note plays on a channel of its own from 2 up. The editor creates every clip in MPE mode, so two notes of a chord can differ in all three.
+Timbre, bend and pressure exist only in a clip in MPE mode (`MidiClip::setMPEMode`), where each note plays on a channel of its own from 2 up. **Add → MIDI Clip** creates every clip in MPE mode, so two notes of a chord can differ in all three.
 
 ## The palette and the selector
 
@@ -258,7 +260,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 
 **Audition.** `NoteAudition` plays a note with `tracktion::AudioTrack::playGuideNote` and remembers its track and channel. It stops the note with `turnOffGuideNotes(channel)`: the overload without a channel reaches channel 1 only.
 
-**Add → MIDI Clip** is `Helpers::addMidiClip`, in one undo step, and it opens the new clip.
+**Add → MIDI Clip** is `Helpers::addMidiClip`: the clip and the devices that `Helpers::ensureMidiDevicesOnTrack` adds are one undo step. It selects the new clip, and opens it once the editor shows MIDI clips.
 
 ## What the code has
 
@@ -279,7 +281,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | A clip handle apart from its body | `ClipHeader`, with `getLegendWidth` and `paintLegend` for the slots |
 | Selected notes | `tracktion::SelectedMidiEvents`, not used yet. `src/models/Selectable.cpp` has a `SelectableClass` for clips, tracks and plugins only |
 | Hearing a note | `tracktion::AudioTrack::playGuideNote`, not used yet. `ExtEngineBehaviour::shouldPlayMidiGuideNotes` already answers yes |
-| Creating a MIDI clip | `addMidiClip` in `MainCommands.h`, commented out |
+| Creating a MIDI clip | `MainAppCommands::addMidiClip`, in Studio's Add menu, calls `Helpers::addMidiClip` (`src/util/Helpers.*`), and `Helpers::canAddMidiClip` is the menu item's state. `Helpers::ensureMidiDevicesOnTrack` is the one place that says which devices play a MIDI clip and where they go on a track. The new clip is selected and not opened |
 | Emitting the selector | `ExtEngineBehaviour::createPlaybackMidiSequence` in `src/models/Behavior.h` |
 | An instrument per slot | Nothing: `ChipInstrumentPlugin` has one set of parameters |
 | Controller lanes of an MPE clip | A clip sends them on its own channel, 1, where the instrument reads them for channel 1's notes only |
@@ -291,7 +293,7 @@ Refactor first, then change behaviour. Each step leaves something a user can do.
 1. **Notes in the clip editor**, in three parts. Each is worth having when it lands.
     - **The panel**, which is in the code. Track Devices is always visible, without tabs. A double-click on a PSG clip opens its parameter curves between the tracks and the devices. A divider resizes the panel and a close button hides it. The height and the opened clip are saved with the project.
     - **The editor's own time**, which is in the code. Its ruler, grid, zoom, time scroll bar and playhead, and every clip of the track on its axis. A click on a neighbouring PSG clip opens it.
-    - **Notes.** **Add → MIDI Clip** makes a clip, and a double-click on a MIDI clip opens its keys, lanes and notes. Notes are selected, added, deleted, moved, resized and nudged with the arrow keys, each change one undo step. A clicked note sounds through the track's devices.
+    - **Notes.** **Add → MIDI Clip** makes a clip, which is in the code. A double-click on a MIDI clip opens its keys, lanes and notes. Notes are selected, added, deleted, moved, resized and nudged with the arrow keys, each change one undo step. A clicked note sounds through the track's devices.
 2. **Velocity lane**: a bar for each note under the notes. Dragging a bar changes that note's velocity, or the selection's.
 3. **Palette and selector**: the palette in the project, an instrument per slot in the instrument plugin, controller 102 from note colour, notes in their slot's colour, the palette half of the instruments panel.
 4. **Timbre lane**, and the instrument reading channel 1's controllers for its whole zone.
@@ -311,7 +313,6 @@ Left out of steps 1 and 2, and blocked by neither:
 ## Open questions
 
 - **Audition while stopped.** Nobody has tried whether a guide note is heard through MIDI to PSG with the transport stopped. Which MIDI channel it should play on is open too.
-- **MPE mode for new clips.** Nothing in μZX calls `MidiClip::setMPEMode` yet, and steps 1 and 2 edit no value that needs it. If an MPE clip plays or auditions wrong through MIDI to PSG, new clips start plain and are converted later.
 - **The selection's raw pointers.** Tests have to delete notes and clips, and undo, under a live selection. If `TrackNotes`'s three rules do not hold there, a selection of clip and note-state pairs replaces `SelectedMidiEvents` inside `TrackNotes`.
 - **Notes outside the arrangement's range.** `MidiClipComponent` skips notes outside the track's MIDI range, which is fitted only when a project opens. A note added far from the others then does not show in the arrangement. Fitting again after a note write is the likely answer: `AudioTrack::setMidiVerticalPos` is not undoable.
 - **Sizes.** The height of a key is not set. The editor's minimum height, 120 px, and the divider's thickness, 8 px, are first values in `EditStackLayout.h` that no user has tried.

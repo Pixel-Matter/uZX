@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace MoTool::NoteEdits {
 
@@ -106,6 +107,29 @@ tracktion::BeatDuration limitGroupResize(const Group& group, tracktion::BeatDura
     return limitBeats(members, wanted);
 }
 
+/** What addNote() adds of a note. */
+struct PartInClip
+{
+    tracktion::BeatPosition start;
+    tracktion::BeatDuration length;
+};
+
+/** The part of a note from `start` for `length` that is inside the clip, in the clip's beats. None where
+    addNote() adds no note. */
+std::optional<PartInClip> getPartInClip(const tracktion::MidiClip& clip, tracktion::BeatPosition start,
+                                        tracktion::BeatDuration length) {
+    if (! canPlaceNotes(clip) || ! std::isfinite(start.inBeats()) || ! std::isfinite(length.inBeats()))
+        return std::nullopt;
+    // What is before the clip's start and past its end is cut off; a note inside keeps its length to the bit
+    const auto inClip = getClipBeats(clip);
+    const auto before = std::max(tracktion::BeatDuration(), inClip.getStart() - start);
+    const auto past = std::max(tracktion::BeatDuration(), start + length - inClip.getEnd());
+    const auto inside = length - before - past;
+    if (inside < shortestNote)
+        return std::nullopt;
+    return PartInClip {start + before, inside};
+}
+
 }  // namespace
 
 bool canPlaceNotes(const tracktion::MidiClip& clip) {
@@ -114,21 +138,19 @@ bool canPlaceNotes(const tracktion::MidiClip& clip) {
 
 juce::ValueTree addNote(tracktion::MidiClip& clip, int key, tracktion::BeatPosition start,
                         tracktion::BeatDuration length, int velocity, juce::UndoManager& undoManager) {
-    if (! canPlaceNotes(clip) || ! std::isfinite(start.inBeats()) || ! std::isfinite(length.inBeats()))
-        return {};
-    // What is before the clip's start and past its end is cut off; a note inside keeps its length to the bit
-    const auto inClip = getClipBeats(clip);
-    const auto before = std::max(tracktion::BeatDuration(), inClip.getStart() - start);
-    const auto past = std::max(tracktion::BeatDuration(), start + length - inClip.getEnd());
-    const auto inside = length - before - past;
-    if (inside < shortestNote)
+    const auto inside = getPartInClip(clip, start, length);
+    if (! inside)
         return {};
     // Colour 0: the instrument's own patch, until a note names a slot of the palette
     key = jlimit(lowestKey, highestKey, key);
     velocity = jlimit(lowestVelocity, highestVelocity, velocity);
-    if (auto* note = clip.getSequence().addNote(key, start + before, inside, velocity, 0, &undoManager))
+    if (auto* note = clip.getSequence().addNote(key, inside->start, inside->length, velocity, 0, &undoManager))
         return note->state;
     return {};
+}
+
+bool canAddNote(const tracktion::MidiClip& clip, tracktion::BeatPosition start, tracktion::BeatDuration length) {
+    return getPartInClip(clip, start, length).has_value();
 }
 
 NoteMove limitMove(const Clips& clips, const std::vector<juce::ValueTree>& notes, NoteMove wanted) {

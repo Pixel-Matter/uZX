@@ -376,10 +376,10 @@ public:
             int moved = 0, held = 0;
             for (int i = 0; i < count; ++i) {
                 const auto note = song.put(60, 0.52 + 0.04 * i, 0.04);
-                for (const double far : {100.0, -100.0}) {
-                    moved += NoteEdits::moveNotes(only, {note}, {beats(far), 0}, song.undo).beats != none ? 1 : 0;
+                for (const double wanted : {100.0, -100.0}) {
+                    moved += NoteEdits::moveNotes(only, {note}, {beats(wanted), 0}, song.undo).beats != none ? 1 : 0;
                     song.ready();
-                    held += NoteEdits::moveNotes(only, {note}, {beats(far), 0}, song.undo).beats == none ? 1 : 0;
+                    held += NoteEdits::moveNotes(only, {note}, {beats(wanted), 0}, song.undo).beats == none ? 1 : 0;
                     held += song.undo.canUndo() ? 0 : 1;
                 }
                 clip.getSequence().removeNote(*clip.getSequence().getNoteFor(note), nullptr);

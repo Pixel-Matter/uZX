@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "DragGesture.h"
 #include "TimelineGrid.h"
@@ -108,6 +109,9 @@ private:
     /** Gives the edit a pitch scroll while it has none: the open clip's notes in the middle of the keys
         shown. Once there is a clip and a height to centre them in. */
     void centreUnscrolledPitch();
+    /** The notes as they are drawn: as they are, or while a press is dragged as its release would leave
+        them. */
+    std::vector<TrackNotes::Note> getShownNotes() const;
     void paintNote(Graphics& g, const TrackNotes::Note& note, bool isInOpenClip) const;
 
     /** The note at a point of the editor, the one drawn on top where several are. */
@@ -145,8 +149,9 @@ private:
     DragGesture press;
     PressedOn pressedOn = PressedOn::nothing;
     ModifierKeys pressMods;  // as the button went down
-    /** A note that was selected before it was pressed, without Shift or Cmd: a click selects it alone. */
-    ValueTree clickedSelectedNote;
+    /** The note the press took hold of: one pressed without Shift or Cmd. It is selected, with whatever was
+        selected with it, and a click selects it alone. */
+    ValueTree grabbedNote;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteEditorComponent)
 };

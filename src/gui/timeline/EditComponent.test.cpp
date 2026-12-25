@@ -667,19 +667,19 @@ private:
                 return panel != nullptr;
             };
             const auto textWidth = [](const String& columns) { return columns.retainCharacters("#").length(); };
-            const auto name = nameInHeader();
-            expect(textWidth(name) > 10 && textWidth(name) < 90, "the clip's name is in the panel's header");
+            const auto firstName = nameInHeader();
+            expect(textWidth(firstName) > 10 && textWidth(firstName) < 90, "the clip's name is in the panel's header");
             psg->setName("A name much longer than the first");
             expect(reopen());
             if (panel == nullptr)
                 return;
-            expect(textWidth(nameInHeader()) > textWidth(name) + 20,
+            expect(textWidth(nameInHeader()) > textWidth(firstName) + 20,
                    "it is the open clip's name: a longer one takes more of the header, up to the ruler");
             psg->setName("Lead 1");
             expect(reopen());
             if (panel == nullptr)
                 return;
-            expect(nameInHeader() == name, "and the first name is drawn as it was");
+            expect(nameInHeader() == firstName, "and the first name is drawn as it was");
             undo.clearUndoHistory();  // of the two names
 
             view.clipEditorClip = audio->itemID;

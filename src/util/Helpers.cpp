@@ -167,27 +167,78 @@ tracktion::Track* getTrackOfSelection(tracktion::SelectionManager& selectionMana
     return nullptr;
 }
 
-/** Whether a MIDI clip's devices would be added to a track that holds a PSG clip, which they would silence. */
-static bool midiDevicesWouldSilencePsgClips(tracktion::AudioTrack& track) {
-    return track.pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>() == nullptr
-           && ! tracktion::getClipsOfType<PsgClip>(track).isEmpty();
+//==============================================================================
+/** Which clips and devices share a track.
+
+    A PSG clip plays as MIDI controllers, straight to the AY chip. A MIDI clip plays as notes, through μZX
+    Instrument and MIDI to PSG to the chip, or through an instrument of another kind. Measured in offline
+    playback, and held by the tests of Add > MIDI Clip:
+    - Neither μZX Instrument nor MIDI to PSG passes a PSG clip's controllers on, so a PSG clip behind either is
+      not heard. The instrument takes them for its own notes' besides, and a MIDI clip played after is not
+      heard either.
+    - An AY chip hears no audio, and what it plays replaces what the track's audio clips play. So does
+      another instrument that stands after the chip.
+
+    So a track holds PSG clips or MIDI clips, not both, and no command here puts a device in front of a clip
+    it would silence. These functions are the one place that says so. */
+namespace {
+
+template <typename Type>
+bool hasDevice(tracktion::AudioTrack& track) {
+    return track.pluginList.findFirstPluginOfType<Type>() != nullptr;
 }
 
-bool ensureMidiDevicesOnTrack(tracktion::AudioTrack& track) {
-    if (midiDevicesWouldSilencePsgClips(track))
-        return false;
-    auto& plugins = track.pluginList;
-    if (plugins.findFirstPluginOfType<uZX::NotesToPsgPlugin>() != nullptr)
+/** Whether the track plays a MIDI clip as it is: through MIDI to PSG, or through an instrument that is no AY
+    chip. Its devices are the user's own chain, and no command changes them. */
+bool playsMidiClips(tracktion::AudioTrack& track) {
+    if (hasDevice<uZX::NotesToPsgPlugin>(track))
         return true;
+    for (auto* plugin : track.pluginList)
+        if (plugin->isSynth() && dynamic_cast<uZX::AYChipPlugin*>(plugin) == nullptr)
+            return true;
+    return false;
+}
 
-    auto* instrument = plugins.findFirstPluginOfType<uZX::ChipInstrumentPlugin>();
-    const bool hasChip = plugins.findFirstPluginOfType<uZX::AYChipPlugin>() != nullptr;
-    const int wanted = plugins.size() + 1 + (hasChip ? 0 : 1) + (instrument != nullptr ? 0 : 1);
-    if (wanted > track.edit.engine.getEngineBehaviour().getEditLimits().maxPluginsOnTrack)
+/** Whether a PSG clip on the track would be heard: not behind the devices of MIDI clips. */
+bool playsPsgClips(tracktion::AudioTrack& track) {
+    return ! playsMidiClips(track) && ! hasDevice<uZX::ChipInstrumentPlugin>(track);
+}
+
+/** How many devices a track that does not play MIDI clips lacks of μZX Instrument, MIDI to PSG and AY chip. */
+int countMissingMidiDevices(tracktion::AudioTrack& track) {
+    return 1 + (hasDevice<uZX::ChipInstrumentPlugin>(track) ? 0 : 1) + (hasDevice<uZX::AYChipPlugin>(track) ? 0 : 1);
+}
+
+/** Why the track takes no MIDI clip, as the user is told it; empty for a track that takes one. */
+String getMidiClipRefusal(tracktion::AudioTrack& track) {
+    if (! tracktion::getClipsOfType<PsgClip>(track).isEmpty())
+        return "A PSG clip and a MIDI clip can't share a track: the devices that play one silence the other. "
+               "Add the MIDI clip to another track.";
+    if (playsMidiClips(track))
+        return {};
+
+    // The track is to get the devices
+    if (! hasDevice<uZX::AYChipPlugin>(track) && ! tracktion::getClipsOfType<tracktion::AudioClipBase>(track).isEmpty())
+        return "A MIDI clip plays on an AY chip, which would silence this track's audio clips. "
+               "Add the MIDI clip to another track.";
+    const int limit = track.edit.engine.getEngineBehaviour().getEditLimits().maxPluginsOnTrack;
+    if (track.pluginList.size() + countMissingMidiDevices(track) > limit)
+        return "This track has no room for the devices a MIDI clip plays through.";
+    return {};
+}
+
+}  // namespace
+
+bool ensureMidiDevicesOnTrack(tracktion::AudioTrack& track) {
+    if (getMidiClipRefusal(track).isNotEmpty())
         return false;
+    if (playsMidiClips(track))
+        return true;
 
     // μZX Instrument → MIDI to PSG → AY chip: a new chip goes after the track's instrument, and each other
     // device in front of the next
+    auto& plugins = track.pluginList;
+    auto* instrument = plugins.findFirstPluginOfType<uZX::ChipInstrumentPlugin>();
     const auto insertBefore = [&](const char* type, const tracktion::Plugin& next) {
         auto plugin = track.edit.getPluginCache().createNewPlugin(type, {});
         plugins.insertPlugin(plugin, plugins.indexOf(&next), nullptr);
@@ -226,11 +277,11 @@ MidiClipPlace findMidiClipPlace(tracktion::Edit& edit, tracktion::SelectionManag
     if (track == nullptr || ! tracktion::containsTrack(edit, *track))
         return {nullptr, {}, "Select a track, or a clip on it, to add a MIDI clip."};
 
-    if (midiDevicesWouldSilencePsgClips(*track))
-        return {nullptr, {}, "A MIDI clip plays through MIDI to PSG, which would silence this track's PSG clips. "
-                             "Add it to another track."};
+    if (const auto refusal = getMidiClipRefusal(*track); refusal.isNotEmpty())
+        return {nullptr, {}, refusal};
 
-    // A loop range that is the whole edit is the one an edit has until another is set
+    // A loop range that is the whole edit is the one an edit has until another is set. PlayWholeEdit moves it
+    // to a new end of the edit in a message of its own: until that has run, the range of before reads as a set one
     auto& transport = edit.getTransport();
     const auto loop = transport.getLoopRange();
     const bool loopSet = loop.getLength() > timeTolerance
@@ -256,20 +307,17 @@ bool canAddMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectio
 }
 
 tracktion::MidiClip::Ptr addMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager) {
-    auto& ui = edit.engine.getUIBehaviour();
     const auto place = findMidiClipPlace(edit, selectionManager);
     if (place.track == nullptr) {
-        ui.showWarningMessage(place.refusal);
+        edit.engine.getUIBehaviour().showWarningMessage(place.refusal);
         return {};
     }
 
     auto& undo = edit.getUndoManager();
     undo.beginNewTransaction("Add MIDI Clip");
     tracktion::MidiClip::Ptr clip;
-    if (ensureMidiDevicesOnTrack(*place.track))
+    if (ensureMidiDevicesOnTrack(*place.track))  // as it does wherever a place was found
         clip = place.track->insertMIDIClip("MIDI", place.range, &selectionManager);  // says so itself if it can't
-    else
-        ui.showWarningMessage("This track has no room for the devices a MIDI clip plays through.");
     if (clip == nullptr) {
         // Nothing of the step stays: not the devices, nor its name for the next change
         if (! undo.undoCurrentTransactionOnly())
@@ -287,6 +335,8 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
                                te::AudioTrack* firstTrack,
                                const std::function<void(uZX::AYChipPlugin&)>& prepareChip) {
     Array<PsgClip*> clips;
+    if (firstTrack != nullptr && ! playsPsgClips(*firstTrack))
+        firstTrack = nullptr;
     const bool emptyProject =
         std::ranges::all_of(te::getAudioTracks(edit), [](const auto* track) { return track->getClips().isEmpty(); });
     std::list<uZX::TrackerModule> tunes;  // their data, for the tempo detection below

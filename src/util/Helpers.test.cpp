@@ -3,6 +3,7 @@
 #include "../models/Behavior.h"
 #include "../models/EditUtilities.h"
 #include "../models/ProjectMetadata.h"
+#include "../controllers/PlayWholeEdit.h"
 #include "../models/PsgClip.h"
 #include "../formats/TuneFile.h"
 #include "../formats/psg/PsgFile.h"
@@ -102,6 +103,27 @@ public:
                 expect(clips[0]->getTrack() == first);
                 expect(clips[1]->getTrack() != first);
             }
+        }
+
+        beginTest("A given track with the devices of MIDI clips is left alone: the file goes on a new track");
+        for (const char* device : {uZX::ChipInstrumentPlugin::xmlTypeName, uZX::NotesToPsgPlugin::xmlTypeName,
+                                   tracktion::FourOscPlugin::xmlTypeName}) {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            auto* first = te::getAudioTracks(*edit).getFirst();
+            first->pluginList.insertPlugin(edit->getPluginCache().createNewPlugin(device, {}), 0, nullptr);
+            const int devices = first->pluginList.size();
+
+            const auto clips = Helpers::importPsgFiles(*edit, {files[0]}, {}, first);
+            expectEquals(clips.size(), 1, device);
+            expectEquals(te::getAudioTracks(*edit).size(), 2, device);
+            if (clips.size() == 1 && te::getAudioTracks(*edit).size() == 2) {
+                auto* added = te::getAudioTracks(*edit)[1];
+                expect(clips[0]->getTrack() == added, String(device) + ": behind it the clip would not be heard");
+                expect(added->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>() != nullptr);
+                expectEquals(added->getName(), files[0].getFileNameWithoutExtension());
+            }
+            expectEquals(first->getClips().size(), 0, device);
+            expectEquals(first->pluginList.size(), devices, String(device) + ": and it gets no chip");
         }
 
         beginTest("A tracker module comes in with its title, note table and row grid");
@@ -607,6 +629,37 @@ public:
             expectEquals(track->getClips().size(), 2);
         }
 
+        beginTest("The loop range the app keeps over the whole project counts as none, as the project grows");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            const PlayWholeEdit wholeEdit(*edit);
+            tracktion::SelectionManager selection(engine);
+            auto* other = tracktion::getAudioTracks(*edit)[0];
+            auto* track = Helpers::addAndSelectAudioTrack(*edit, selection);
+            auto& transport = edit->getTransport();
+            expect(other->insertMIDIClip("Tune", {0_tp, 10_tp}, nullptr) != nullptr);
+            TestHelpers::flushMessageQueue();
+            edit->getUndoManager().clearUndoHistory();
+            expectWithinAbsoluteError(transport.getLoopRange().getEnd().inSeconds(), 10.0, 1.0e-9, "the loop range");
+
+            // Each command's messages run before the next command, as in the app: the loop range has followed
+            const auto addAt = [&](tracktion::TimePosition playhead) {
+                selection.selectOnly(track);
+                transport.setPosition(playhead);
+                return addClip(*edit, selection);
+            };
+            expectRange(addAt(20.5_tp).get(), 20.0, 28.0);
+            expectWithinAbsoluteError(transport.getLoopRange().getEnd().inSeconds(), 28.0, 1.0e-9, "it followed");
+            expectRange(addAt(40.5_tp).get(), 40.0, 48.0);
+            expectEquals(track->getClips().size(), 2);
+
+            edit->undo();
+            TestHelpers::flushMessageQueue();
+            expectEquals(track->getClips().size(), 1, "one undo step a clip");
+            expectWithinAbsoluteError(transport.getLoopRange().getEnd().inSeconds(), 28.0, 1.0e-9, "it followed back");
+            expectRange(addAt(32.5_tp).get(), 32.0, 40.0);
+        }
+
         beginTest("It ends where the next clip starts, and is not added where it would start inside a clip");
         {
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);
@@ -705,15 +758,112 @@ public:
             expectEquals(devicesOf(*track), devices);
             expectRange(addClip(*edit, selection).get(), 0.0, 8.0);
             expectEquals(devicesOf(*track), devices);
+        }
 
-            // With a PSG clip as well: nothing is added that could silence it
-            auto data = makePsgData();
-            expect(PsgClip::insertTo(*track, data, {{20_tp, 21_tp}, {}}) != nullptr);
+        beginTest("A track with an instrument of another kind keeps its devices, and plays the clip through it");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            tracktion::SelectionManager selection(engine);
+            auto* track = tracktion::getAudioTracks(*edit)[0];
             selection.selectOnly(track);
+            insertDevice(*track, tracktion::FourOscPlugin::xmlTypeName, 0);
+            const auto devices = String(tracktion::FourOscPlugin::xmlTypeName) + " " + mixer;
+
+            expect(Helpers::ensureMidiDevicesOnTrack(*track));
+            const auto clip = addClip(*edit, selection);
+            expectEquals(devicesOf(*track), devices);
+            if (expectRange(clip.get(), 0.0, 8.0)) {
+                clip->getSequence().addNote(69, {}, tracktion::BeatDuration::fromBeats(4.0), 100, 0, nullptr);
+                expectGreaterThan(peakOf(engine, *edit, 0.0, 0.5), 0.05f, "the synth plays the note");
+            }
+        }
+
+        beginTest("A track with an instrument and a chip gets MIDI to PSG alone, in front of the chip");
+        for (const bool instrumentFirst : {true, false}) {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            tracktion::SelectionManager selection(engine);
+            auto* track = tracktion::getAudioTracks(*edit)[0];
+            selection.selectOnly(track);
+            insertDevice(*track, uZX::AYChipPlugin::xmlTypeName, 0);
+            insertDevice(*track, uZX::ChipInstrumentPlugin::xmlTypeName, instrumentFirst ? 0 : 1);
+
+            expect(addClip(*edit, selection) != nullptr);
+            // An instrument behind the chip stays there, where it plays nothing: the user's own order
+            expectEquals(devicesOf(*track), instrumentFirst ? instrument + " " + converter + " " + chip + " " + mixer
+                                                            : converter + " " + chip + " " + instrument + " " + mixer);
+        }
+
+        beginTest("A PSG clip is heard through its chip alone: not behind the devices of MIDI clips");
+        {
+            const String synth = tracktion::FourOscPlugin::xmlTypeName;
+            // The devices in front of the chip, then those after it
+            const std::pair<StringArray, StringArray> chains[] = {
+                {{}, {}}, {{instrument}, {}}, {{converter}, {}}, {{instrument, converter}, {}}, {{}, {synth}}};
+            for (const auto& [before, after] : chains) {
+                auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+                auto* track = tracktion::getAudioTracks(*edit)[0];
+                auto data = makePsgData();
+                expect(PsgClip::insertTo(*track, data, {{0_tp, 1_tp}, {}}) != nullptr);
+                Helpers::ensureAYPluginOnTrack(*track);
+                for (int i = 0; i < after.size(); ++i)
+                    insertDevice(*track, after[i].toRawUTF8(), 1 + i);
+                for (int i = 0; i < before.size(); ++i)
+                    insertDevice(*track, before[i].toRawUTF8(), i);
+
+                const float peak = peakOf(engine, *edit, 0.0, 0.5);
+                if (before.isEmpty() && after.isEmpty())
+                    expectGreaterThan(peak, 0.1f, devicesOf(*track));
+                else
+                    expectLessThan(peak, 0.001f, devicesOf(*track));
+            }
+        }
+
+        beginTest("A PSG clip played through the instrument leaves it deaf to the notes of a MIDI clip");
+        for (const bool psgPlayed : {false, true}) {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            auto* track = tracktion::getAudioTracks(*edit)[0];
+            auto data = makePsgData();
+            expect(PsgClip::insertTo(*track, data, {{0_tp, 1_tp}, {}}) != nullptr);
+            for (const auto& device : {chip, converter, instrument})
+                insertDevice(*track, device.toRawUTF8(), 0);
+            auto clip = track->insertMIDIClip("MIDI", {2_tp, 4_tp}, nullptr);
+            clip->setMPEMode(true);
+            clip->getSequence().addNote(69, {}, tracktion::BeatDuration::fromBeats(4.0), 100, 0, nullptr);
+
+            if (psgPlayed) {
+                expectLessThan(peakOf(engine, *edit, 0.0, 0.5), 0.001f, "the PSG clip");
+                expectLessThan(peakOf(engine, *edit, 2.0, 0.5), 0.001f, "the MIDI clip after it");
+            } else {
+                expectGreaterThan(peakOf(engine, *edit, 2.0, 0.5), 0.05f, "the MIDI clip before any PSG clip played");
+            }
+        }
+
+        beginTest("An audio clip is heard on a track without an AY chip, and not behind one");
+        {
+            const juce::TemporaryFile sine(".wav");
+            expect(writeSine(sine.getFile()));
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            tracktion::SelectionManager selection(engine);
+            auto* track = tracktion::getAudioTracks(*edit)[0];
+            expect(track->insertWaveClip("Sine", sine.getFile(), {{0_tp, 2_tp}, {}}, false) != nullptr);
+            expectGreaterThan(peakOf(engine, *edit, 0.0, 0.5), 0.1f, "as it is");
+
+            // So the track gets no chip for a MIDI clip
+            selection.selectOnly(track);
+            edit->getTransport().setPosition(10_tp);
+            expect(! Helpers::canAddMidiClip(*edit, selection));
+            expect(! Helpers::ensureMidiDevicesOnTrack(*track));
+            expect(addClip(*edit, selection) == nullptr);
+            expectEquals(devicesOf(*track), mixer);
+            expectGreaterThan(peakOf(engine, *edit, 0.0, 0.5), 0.1f, "after the command");
+
+            // A track that has a chip already loses nothing more to the other two devices
+            insertDevice(*track, uZX::AYChipPlugin::xmlTypeName, 0);
+            expectLessThan(peakOf(engine, *edit, 0.0, 0.5), 0.001f, "behind a chip");
             edit->getTransport().setPosition(10_tp);
             expect(Helpers::canAddMidiClip(*edit, selection));
             expectRange(addClip(*edit, selection).get(), 10.0, 18.0);
-            expectEquals(devicesOf(*track), devices);
+            expectEquals(devicesOf(*track), instrument + " " + converter + " " + chip + " " + mixer);
         }
 
         beginTest("A track with an AY chip gets the two devices in front of that chip, and no other chip");
@@ -802,6 +952,16 @@ public:
             expect(Helpers::addMidiClip(*edit, selection) == nullptr);
             expectEquals(track->getClips().size(), 0);
             expect(! edit->getUndoManager().canUndo());
+
+            // Nor is a track of another project
+            auto other = tracktion::Edit::createSingleTrackEdit(engine);
+            auto* foreign = tracktion::getAudioTracks(*other)[0];
+            selection.selectOnly(foreign);
+            expect(! Helpers::canAddMidiClip(*edit, selection));
+            expect(Helpers::addMidiClip(*edit, selection) == nullptr);
+            expectEquals(foreign->getClips().size(), 0);
+            expectEquals(track->getClips().size(), 0);
+            selection.deselectAll();
         }
 
         beginTest("The track the selection means is the selected track, else the selected clip's");
@@ -849,6 +1009,45 @@ private:
 
     static void insertDevice(tracktion::AudioTrack& track, const char* type, int index) {
         track.pluginList.insertPlugin(track.edit.getPluginCache().createNewPlugin(type, {}), index, nullptr);
+    }
+
+    /** The peak of what is heard in `seconds` of the edit, played from `from`. */
+    static float peakOf(tracktion::Engine& engine, tracktion::Edit& edit, double from, double seconds) {
+        TestHelpers::flushMessageQueue();
+        engine.getDeviceManager().dispatchPendingUpdates();
+        edit.dispatchPendingUpdatesSynchronously();
+        auto& transport = edit.getTransport();
+        transport.setPosition(tracktion::TimePosition::fromSeconds(from));
+        transport.play(false);
+
+        auto& audioIO = engine.getDeviceManager().getHostedAudioDeviceInterface();
+        juce::AudioBuffer<float> block(2, 512);
+        juce::MidiBuffer midi;
+        float peak = 0.0f;
+        const int blocks = roundToInt(seconds * engine.getDeviceManager().getSampleRate() / block.getNumSamples());
+        for (int i = 0; i < blocks; ++i) {
+            block.clear();
+            audioIO.processBlock(block, midi);
+            peak = jmax(peak, block.getMagnitude(0, block.getNumSamples()));
+        }
+        transport.stop(false, false);
+        TestHelpers::processBlocks(engine, 4);
+        return peak;
+    }
+
+    /** Two seconds of a tone at half of full scale, as a file an audio clip plays. */
+    static bool writeSine(const File& file) {
+        const double sampleRate = 44100.0;
+        juce::AudioBuffer<float> sine(1, roundToInt(2.0 * sampleRate));
+        for (int i = 0; i < sine.getNumSamples(); ++i) {
+            const double phase = juce::MathConstants<double>::twoPi * 440.0 * i / sampleRate;
+            sine.setSample(0, i, 0.5f * static_cast<float>(std::sin(phase)));
+        }
+        std::unique_ptr<juce::OutputStream> out = file.createOutputStream();
+        juce::WavAudioFormat wav;
+        const auto writer = wav.createWriterFor(
+            out, juce::AudioFormatWriterOptions().withSampleRate(sampleRate).withNumChannels(1).withBitsPerSample(16));
+        return writer != nullptr && writer->writeFromAudioSampleBuffer(sine, 0, sine.getNumSamples());
     }
 
     /** A second of a tone on channel A. */
@@ -911,16 +1110,27 @@ private:
             selection.selectOnly(track);
             testEngine.pluginLimit = 4;  // it has two, and three are to come
             expect(! Helpers::ensureMidiDevicesOnTrack(*track));
-            expect(Helpers::canAddMidiClip(*edit, selection), "the menu does not count devices");
+            expect(! Helpers::canAddMidiClip(*edit, selection), "the menu item is off");
             expect(refused().contains("no room"));
+            testEngine.pluginLimit = 5;
+            expect(Helpers::canAddMidiClip(*edit, selection), "room for the three");
             testEngine.pluginLimit = 16;
 
-            beginTest("A track that takes no more clips loses the devices again");
+            beginTest("A track that takes no more clips loses the devices again, and the steps to redo stay");
             testEngine.clipLimit = 0;
             expect(refused().contains("more clips"), "as Tracktion says it");
+            undo.beginNewTransaction("Rename");
+            track->setName("Renamed");
+            edit->undo();
+            expect(Helpers::addMidiClip(*edit, selection) == nullptr);
+            expectEquals(devicesOf(*track), mixer);
+            expect(! undo.canUndo());
+            expectEquals(undo.getRedoDescription(), String("Rename"), "the step undone before can still be redone");
+            edit->redo();
+            expectEquals(track->getName(), String("Renamed"));
             testEngine.clipLimit = 1500;
 
-            beginTest("A track that holds a PSG clip and has no MIDI to PSG is refused: the devices would silence it");
+            beginTest("A track that holds a PSG clip is refused, whatever its devices: one of the two would be silent");
             auto data = makePsgData();
             expect(PsgClip::insertTo(*track, data, {{20_tp, 21_tp}, {}}) != nullptr);
             Helpers::ensureAYPluginOnTrack(*track);
@@ -928,8 +1138,23 @@ private:
             selection.selectOnly(track);
             expect(! Helpers::canAddMidiClip(*edit, selection), "the menu item is off");
             expect(! Helpers::ensureMidiDevicesOnTrack(*track));
-            expect(refused().contains("silence this track's PSG clips"));
+            expect(refused().contains("A PSG clip and a MIDI clip can't share a track"));
             expectEquals(devicesOf(*track), chip + " " + mixer);
+            // With MIDI to PSG too, as the user may have added it: the PSG clip is silent there already
+            insertDevice(*track, uZX::NotesToPsgPlugin::xmlTypeName, 0);
+            expect(! Helpers::canAddMidiClip(*edit, selection));
+            expect(! Helpers::ensureMidiDevicesOnTrack(*track));
+            expect(refused().contains("A PSG clip and a MIDI clip can't share a track"));
+            expectEquals(devicesOf(*track), converter + " " + chip + " " + mixer);
+
+            beginTest("A track with an audio clip and no AY chip is refused: the chip would silence the clip");
+            auto* audio = Helpers::addAndSelectAudioTrack(*edit, selection);
+            expect(audio->insertWaveClip("Audio", File(), {{20_tp, 2_td}, {}}, false) != nullptr);
+            TestHelpers::flushMessageQueue();
+            track = audio;
+            expect(! Helpers::canAddMidiClip(*edit, selection), "the menu item is off");
+            expect(refused().contains("would silence this track's audio clips"));
+            expectEquals(devicesOf(*audio), mixer);
 
             beginTest("Where the clip would start inside another, the user is told so");
             auto* empty = Helpers::addAndSelectAudioTrack(*edit, selection);

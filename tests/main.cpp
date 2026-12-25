@@ -204,6 +204,9 @@ int main(int argc, char* argv[]) {
     tracktion_engine::HostedAudioDeviceInterface::Parameters hostedParams;
     hostedParams.useMidiDevices = false;
     hostedInterface.initialise(hostedParams);
+    // Tests play an edit block by block, as fast as the machine goes, and count on every block. The engine
+    // mutes blocks when they take longer than they last, as on a loaded machine or under valgrind
+    deviceManager.setCpuLimitBeforeMuting(1.0e9);
 
     deviceManager.setMidiDeviceScanIntervalSeconds(0);
     engine.getTemporaryFileManager().getTempDirectory().deleteRecursively(false);

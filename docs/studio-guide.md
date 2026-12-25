@@ -26,7 +26,7 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 ## Importing PSG Files
 
-**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [File Formats](user-guide.md#file-formats)). One file goes on the selected track, or a new track when no track is selected; several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Edit the Project Info](user-guide.md#edit-the-project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Play the Chips of a Turbo Sound Tune Together](user-guide.md#play-the-chips-of-a-turbo-sound-tune-together)).
+**File → Import PSG** (`Cmd+I`) picks one or more `.psg` files, `.taym` files or tracker modules (see [File Formats](user-guide.md#file-formats)). One file goes on the selected track, or a new track when no track is selected. It goes on a new track too when the selected one has **μZX Instrument**, **MIDI to PSG** or another instrument: a PSG clip is silent behind them. Several files go on new tracks, one each, as do the other chips of a Turbo Sound module. Dropping `.psg` files, `.taym` files or tracker modules onto the window adds each on a new track. Clips start at the beginning of the project. Into a project with no clips, the files bring their title, author and the like into **File → Project Info...** (see [Edit the Project Info](user-guide.md#edit-the-project-info)). A file of a Turbo Sound set brings up the same question as in the Player (see [Play the Chips of a Turbo Sound Tune Together](user-guide.md#play-the-chips-of-a-turbo-sound-tune-together)).
 
 ## Rendering a Video
 
@@ -63,11 +63,14 @@ A MIDI clip holds notes, which its track's devices play on an AY chip.
 
 - With a clip selected instead of a track, the new clip goes on that clip's track.
 - With a loop range over a part of the project, the clip covers that range instead, also while looping is off. Right-click the ruler and choose **Clear Loop** to get four bars at the playhead again (see [Loop a Section](user-guide.md#loop-a-section)).
-- The clip ends where the track's next clip starts.
-- A track without **MIDI to PSG** gets the devices it lacks to play the clip: **μZX Instrument**, **MIDI to PSG** and an AY chip. A track with MIDI to PSG keeps its devices as they are (see [Track Devices](#track-devices)).
+- A clip that would run into the track's next clip ends where that clip starts.
+- The track gets the devices it lacks to play the clip: **μZX Instrument**, **MIDI to PSG** and an AY chip (see [Track Devices](#track-devices)).
+- A track with MIDI to PSG keeps its devices as they are. So does one with an instrument other than an AY chip: the clip plays through it.
 - **Undo** removes the clip and the devices added with it.
 - **MIDI Clip** is unavailable with no track or clip selected, and where the clip would start inside another clip.
-- It is unavailable too on a track that holds a PSG clip and has no MIDI to PSG: those devices would silence the PSG clip. Add the MIDI clip to another track.
+- It is unavailable too on a track that holds a PSG clip: the devices that play one of the two silence the other. Add the MIDI clip to another track.
+- It is unavailable on a track with an audio clip and no AY chip, where the chip would silence the audio clip.
+- It is unavailable on a track with no room for the devices it lacks.
 - A MIDI clip plays the notes it holds. The clip editor doesn't open it, so its notes can't be edited.
 
 ### Ruler

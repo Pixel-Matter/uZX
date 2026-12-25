@@ -164,6 +164,10 @@ tracktion::Track* getTrackOfSelection(tracktion::SelectionManager& selectionMana
         return track;
     if (auto* clip = selectionManager.getFirstItemOfType<tracktion::Clip>())
         return clip->getTrack();
+    // Selected notes: by the clips their selection holds, and not by a note, which may be gone
+    if (auto* events = selectionManager.getFirstItemOfType<tracktion::SelectedMidiEvents>())
+        if (auto* clip = events->getClips().getFirst())
+            return clip->getTrack();
     return nullptr;
 }
 

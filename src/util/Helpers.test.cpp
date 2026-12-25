@@ -989,7 +989,7 @@ public:
             selection.deselectAll();
         }
 
-        beginTest("The track the selection means is the selected track, else the selected clip's");
+        beginTest("The track the selection means is the selected track, else the selected clip's, else the selected notes'");
         {
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);
             tracktion::SelectionManager selection(engine);
@@ -1003,6 +1003,23 @@ public:
             expect(Helpers::getTrackOfSelection(selection) == second);
             selection.selectOnly(first->pluginList[0]);
             expect(Helpers::getTrackOfSelection(selection) == nullptr, "a device is neither");
+
+            // Selected notes, as a note editor selects them: the track of the clips their selection holds
+            auto* note = clip->getSequence().addNote(60, {}, tracktion::BeatDuration::fromBeats(1.0), 100, 0, nullptr);
+            {
+                tracktion::SelectedMidiEvents events(*clip);
+                events.setSelected(selection, juce::Array<tracktion::MidiNote*> {note}, false);
+                expect(selection.isSelected(events) && selection.getNumObjectsSelected() == 1);
+                expect(Helpers::getTrackOfSelection(selection) == second, "selected notes: their clip's track");
+                selection.selectOnly(first);
+                expect(Helpers::getTrackOfSelection(selection) == first, "a track selected after them");
+                // The last selected note deleted: the engine takes its selection out of the manager
+                events.setSelected(selection, juce::Array<tracktion::MidiNote*> {note}, false);
+                expect(Helpers::getTrackOfSelection(selection) == second);
+                clip->getSequence().removeNote(*note, nullptr);
+                expect(! selection.isSelected(events) && selection.getNumObjectsSelected() == 0);
+                expect(Helpers::getTrackOfSelection(selection) == nullptr, "no note is selected any more: no track");
+            }
             TestHelpers::flushMessageQueue();
         }
 

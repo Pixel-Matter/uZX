@@ -160,6 +160,11 @@ public:
         an edge. A time on the view's right border counts as past it, since the playhead isn't drawn there. */
     void pageToPosition(te::TimePosition pos);
 
+    /** Whether the view, while nothing plays, goes to a playhead moved out of it, unless the user holds the
+        view or drags the playhead. On by default, and not saved. Off for a second view of the edit, which
+        would otherwise scroll at every seek made in the first; playback scrolls it as Follow says all the same. */
+    void setJumpsToStoppedPlayhead(bool shouldJump) { jumpToStoppedPlayhead = shouldJump; }
+
 private:
     te::Edit& edit;
     ValueTree state;
@@ -175,6 +180,7 @@ private:
     bool updateViewRange = false, updatePlayhead = false, updateFollow = false;
     bool userDraggingView = false;
     bool followForced = false, followSuspended = false;
+    bool jumpToStoppedPlayhead = true;
     te::TimePosition dragStartViewStart;
     te::TimeDuration dragStartTimePerPixel;
     struct ZoomSnapshot

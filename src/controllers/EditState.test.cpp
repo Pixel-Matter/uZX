@@ -520,6 +520,42 @@ public:
         expectWithinAbsoluteError(zoom.getStart().inSeconds(), 30.0, 1e-9, "far off: the page that holds it");
         zoom.pageToPosition(1_tp);
         expectEquals(zoom.getStart().inSeconds(), 0.0, "never before zero");
+
+        beginTest("Stopped, the view goes to a playhead moved out of it, unless told not to jump");
+        zoom.setRange({10_tp, 4_td});
+        transport.setPosition(12_tp);
+        expectEquals(zoom.getStart().inSeconds(), 10.0, "in view: stays");
+        transport.setPosition(30_tp);
+        expectWithinAbsoluteError(zoom.getStart().inSeconds(), 28.0, 1e-9, "out of view: the playhead comes to the middle");
+        {
+            // A second view of the edit, as the clip editor's
+            ZoomViewState second {*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
+            struct Probe : ZoomViewState::Listener {
+                void viewRangeChanged() override {}
+                void playheadMoved() override { ++moves; }
+                int moves = 0;
+            } probe;
+            second.addListener(&probe);
+            second.setJumpsToStoppedPlayhead(false);
+            second.setRange({10_tp, 4_td});
+            transport.setPosition(50_tp);
+            expectEquals(second.getStart().inSeconds(), 10.0, "told not to jump, it stays");
+            expectGreaterThan(probe.moves, 0, "and still hears of the playhead, to draw it");
+            expect(zoom.getRange().contains(50_tp), "the first view goes on jumping");
+
+            transport.play(false);
+            transport.setPosition(60_tp);
+            expect(second.getRange().contains(60_tp), "playing, it follows as any view does");
+            transport.stop(false, false);
+            second.setRange({10_tp, 4_td});
+            transport.setPosition(70_tp);
+            expectEquals(second.getStart().inSeconds(), 10.0, "stopped again, it stays again");
+
+            second.setJumpsToStoppedPlayhead(true);
+            transport.setPosition(80_tp);
+            expectWithinAbsoluteError(second.getStart().inSeconds(), 78.0, 1e-9, "told to jump, it does");
+            second.removeListener(&probe);
+        }
     }
 };
 

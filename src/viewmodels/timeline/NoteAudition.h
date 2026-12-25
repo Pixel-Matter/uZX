@@ -39,14 +39,16 @@ public:
     /** Ends the note that sounds a moment from now, unless it is struck or stopped before that. */
     void stopSoon();
 
-    bool isPlaying() const { return track != nullptr; }
+    bool isPlaying() const { return track_ != nullptr; }
 
 private:
     void timerCallback() override;
 
-    tracktion::SafeSelectable<tracktion::AudioTrack> track;  // of the note that sounds
-    tracktion::MidiChannel channel;
-    int key = -1;
+    tracktion::SafeSelectable<tracktion::AudioTrack> track_;  // of the note that sounds
+    tracktion::MidiChannel channel_;
+    int key_ = -1;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteAudition)
 };
 
 }  // namespace MoTool

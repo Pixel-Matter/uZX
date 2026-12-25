@@ -114,6 +114,7 @@ set(GUI_SOURCES
     gui/timeline/TuningPickerComponent.cpp
     gui/timeline/PsgParamEditorComponent.cpp
     gui/timeline/Ruler.cpp
+    gui/timeline/TimeScrollBar.cpp
     gui/timeline/ClipEditorPanel.cpp
 
     gui/devices/PluginTree.cpp
@@ -197,6 +198,7 @@ set(TEST_SOURCES
     gui/timeline/TimelineGrid.test.cpp
     gui/timeline/Ruler.test.cpp
     gui/timeline/PlayheadComponent.test.cpp
+    gui/timeline/TimeScrollBar.test.cpp
     gui/timeline/ClipComponents.test.cpp
     gui/timeline/EditStackLayout.test.cpp
     gui/timeline/EditComponent.test.cpp

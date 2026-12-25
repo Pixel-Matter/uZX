@@ -37,7 +37,7 @@ public:
         TimelineGrid grid(view, second);
         RulerComponent ruler(*edit, view, grid);
         ruler.setBounds(0, 0, 800, 24);
-        TimeScrollBar bar(*edit, second, ruler);
+        TimeScrollBar bar(*edit, ruler);
         bar.setBounds(0, 24, 800, 12);
 
         beginTest("It shows where its view is in the project from the start, and stays when all of it is in view");

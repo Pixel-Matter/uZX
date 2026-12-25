@@ -4,11 +4,11 @@
 
 namespace MoTool {
 
-TimeScrollBar::TimeScrollBar(te::Edit& e, ZoomViewState& z, RulerComponent& r)
+TimeScrollBar::TimeScrollBar(tracktion::Edit& e, RulerComponent& r)
     : ScrollBar(false)
     , edit(e)
-    , zoom(z)
     , ruler(r)
+    , zoom(r.getZoom())
 {
     setAutoHide(false);
     addListener(this);
@@ -25,13 +25,13 @@ TimeScrollBar::~TimeScrollBar() {
 
 void TimeScrollBar::updateRange() {
     const auto view = zoom.getRange();
-    const auto end = jmax(te::toPosition(edit.getLength()), view.getEnd());
+    const auto end = jmax(tracktion::toPosition(edit.getLength()), view.getEnd());
     setRangeLimits(0.0, end.inSeconds(), dontSendNotification);
     setCurrentRange(view.getStart().inSeconds(), view.getLength().inSeconds(), dontSendNotification);
 }
 
 void TimeScrollBar::scrollBarMoved(ScrollBar*, double newRangeStart) {
-    zoom.setStart(te::TimePosition::fromSeconds(newRangeStart));
+    zoom.setStart(tracktion::TimePosition::fromSeconds(newRangeStart));
 }
 
 void TimeScrollBar::viewRangeChanged() {
@@ -39,17 +39,17 @@ void TimeScrollBar::viewRangeChanged() {
 }
 
 void TimeScrollBar::valueTreePropertyChanged(ValueTree& v, const Identifier& i) {
-    if (te::Clip::isClipState(v) && (i == te::IDs::start || i == te::IDs::length))
+    if (tracktion::Clip::isClipState(v) && (i == tracktion::IDs::start || i == tracktion::IDs::length))
         lengthUpdate.triggerAsyncUpdate();
 }
 
 void TimeScrollBar::valueTreeChildAdded(ValueTree&, ValueTree& c) {
-    if (te::Clip::isClipState(c) || te::TrackList::isTrack(c))
+    if (tracktion::Clip::isClipState(c) || tracktion::TrackList::isTrack(c))
         lengthUpdate.triggerAsyncUpdate();
 }
 
 void TimeScrollBar::valueTreeChildRemoved(ValueTree&, ValueTree& c, int) {
-    if (te::Clip::isClipState(c) || te::TrackList::isTrack(c))
+    if (tracktion::Clip::isClipState(c) || tracktion::TrackList::isTrack(c))
         lengthUpdate.triggerAsyncUpdate();
 }
 

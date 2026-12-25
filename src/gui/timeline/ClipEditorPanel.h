@@ -106,7 +106,7 @@ private:
 
     RulerComponent ruler {editViewState.edit, editViewState, grid};
     PlayheadComponent playhead {editViewState.edit, editViewState, grid};
-    TimeScrollBar timeScrollBar {editViewState.edit, zoom, ruler};
+    TimeScrollBar timeScrollBar {editViewState.edit, ruler};
     PsgParamEditorWrapper psgParameters {editViewState, grid};
 
     // The display's frame clock for this view: in playback its playhead and its scrolling move once per frame

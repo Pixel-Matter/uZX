@@ -79,7 +79,6 @@ private:
     PsgClip* getClipToOpenAt(int x) const;
 
     float timeToX(te::TimePosition t) const;
-    te::TimePosition xToTime(float x) const;
     float valueToY(float value) const;
     Point<float> getPosition(const PsgParamList& params, int idx) const;
     void paintGrid(Graphics& g);

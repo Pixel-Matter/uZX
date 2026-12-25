@@ -77,7 +77,7 @@ The clip editor shows one clip in detail, among the other clips of its track. It
 - Only PSG clips open: a double-click on any other clip does nothing.
 - A double-click in a clip's body also moves the playhead there, as a single click does. A tune that is playing plays on.
 - The editor keeps its clip while you select other clips and tracks.
-- The open clip, the editor's height and the part of the tune it shows are saved with the project, which opens with the editor as it was saved. Opening, resizing, scrolling or zooming the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
+- The open clip, the editor's height and the part of the tune it shows are saved with the project. The project opens with the editor as it was saved. Opening, resizing, scrolling or zooming the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
 - Deleting the open clip closes the editor, and **Undo** brings both back.
 - The tracks keep their ruler, their scroll bar and one row, and Track Devices keep their height. The editor gets no more than the rest.
 - A window too short for the editor hides it, and a taller window shows it again at the height you gave it.
@@ -90,12 +90,13 @@ The editor has a ruler, a playhead line and a scroll bar of its own. It can show
 2. Turn the wheel or swipe to scroll. Hold `Cmd` and turn the wheel, or pinch, to zoom around the pointer.
 3. Double-click the clip in the tracks to see the whole clip again.
 
-- A drag on the upper half of the editor's ruler scrolls and zooms the editor, and its scroll bar scrolls it, as the timeline's do.
+- A drag on the upper half of the editor's ruler scrolls and zooms the editor, as on the timeline. Its scroll bar scrolls it.
 - Neither view moves the other. The zoom keys and **View → Zoom** act on the timeline.
 - Both views show one playhead and one loop. Click the editor's ruler to move the playhead, drag its playhead line to scrub, and set the loop on the ruler's lower half.
 - The editor's ruler has no right-click menu.
 - [Follow](user-guide.md#follow-the-playhead) is one setting for both views. Scrolling one view during playback suspends following in that view alone.
 - The **Follow** button dims for the timeline only. A suspended editor follows again when playback starts, stops, loops back or jumps, or when you let the timeline follow again.
+- With only the editor suspended, a click on **Follow** turns following off in both views. Click it again to turn it on: both views then follow.
 - While the tune is stopped, a playhead moved out of view brings the timeline to it. The editor stays where it is.
 
 ### PSG Parameter Editor
@@ -190,7 +191,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Wheel or swipe | Clip editor's ruler, curve area or scroll bar | Scroll the clip editor sideways |
 | `Cmd`+wheel, or pinch | Clip editor's ruler, curve area or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
-| Drag the playhead line | Clip editor's ruler or curve area | Pause and scrub |
+| Drag the playhead line | Upper half of the clip editor's ruler, or its curve area | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |

@@ -5,7 +5,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ## [Unreleased]
 
 ### Studio
-- Double-click a PSG clip to open it in the new clip editor under the tracks; drag the strip above the editor to resize it
+- Double-click a PSG clip to open it in the new clip editor under the tracks, which scrolls and zooms on its own; drag the strip above it to resize it
 - Track Devices are always shown at the bottom of the window, and show a selected clip's track too
 
 ## [player-v0.9.0-beta] - 2026-12-24

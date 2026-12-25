@@ -21,7 +21,7 @@ EXAMPLE = ROOT / "tests/fixtures/Guide demo.uzx"  # written by scripts/make_guid
 TRACK = "Lead"  # the example's first track, whose first clip and devices the figures show
 FIGURES = {
     "studio-layout": ("Studio layout with a PSG clip open in the clip editor", "The tracks are at the top, the clip editor with the open clip under them, and the track's devices at the bottom."),
-    "studio-psg-editor": ("PSG parameter editor", "Choose a register parameter in the list to inspect its values against the timeline grid."),
+    "studio-psg-editor": ("PSG parameter editor", "Choose a register parameter in the list to inspect its values against the editor's grid."),
     "studio-devices": ("Studio track device chain", "Track Devices show the selected track's devices, including the AY chip emulator."),
 }
 # Studio is in development and has a guide of its own, apart from the Player's

@@ -264,7 +264,7 @@ public:
 static TrackKeysWidthTest trackKeysWidthTest;
 
 //==============================================================================
-/** What Studio's clip editor keeps with the edit: the clip it has open, and its height. */
+/** What Studio's clip editor keeps with the edit: the clip it has open, its height, and its own time view. */
 class ClipEditorStateTest : public UnitTest
 {
 public:
@@ -362,6 +362,55 @@ public:
             auto empty = tracktion::Edit::createSingleTrackEdit(engine);
             EditViewState::forgetMissingOpenClip(*empty);  // nothing to forget, and no view settings yet
             expect(! empty->state.getChildWithName(IDs::EDITVIEWSTATE).isValid(), "it adds nothing to the edit");
+        }
+
+        beginTest("The editor's own time view has a place in the view settings, made when first asked for");
+        {
+            const auto settings = edit->state.getChildWithName(IDs::EDITVIEWSTATE);
+            expect(settings == view.state);
+            expect(! settings.getChildWithName(IDs::CLIPEDITORZOOM).isValid(), "a view state alone makes none");
+            const int editsOwnChildren = edit->state.getNumChildren();
+            auto place = view.getClipEditorZoomState();
+            expect(place.hasType(IDs::CLIPEDITORZOOM) && place.getParent() == settings, "a child of EDITVIEWSTATE");
+            expectEquals(edit->state.getNumChildren(), editsOwnChildren,
+                         "not of the edit's state, where the order of the children takes part in undo");
+            expect(view.getClipEditorZoomState() == place, "the same one each time");
+            expectEquals(settings.getNumChildren(), 1);
+            expect(! undo.canUndo(), "making it is no edit");
+
+            // A zoom on it scrolls and zooms apart from the arrangement's
+            TestHelpers::flushMessageQueue();
+            edit->resetChangedStatus();
+            const auto arrangement = view.zoom.getRange();
+            {
+                ZoomViewState editorZoom(*edit, place);
+                editorZoom.setViewWidthPx(500);
+                editorZoom.setRange({4_tp, 2_td});
+                expect(view.zoom.getRange() == arrangement, "the arrangement stays");
+                view.zoom.setStart(arrangement.getStart() + 1_td);
+                expect(editorZoom.getStart() == 4_tp, "and the reverse");
+                view.zoom.setStart(arrangement.getStart());
+            }
+            expect(! undo.canUndo(), "its range is no edit to undo");
+            TestHelpers::flushMessageQueue();
+            expect(! edit->hasChangedSinceSaved(), "nor a change to save by itself");
+            {
+                auto reopened = tracktion::Edit::createEdit({engine, ValueTree::fromXml(edit->state.toXmlString()),
+                                                             tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))});
+                EditViewState reopenedView(*reopened, selectionManager);
+                ZoomViewState editorZoom(*reopened, reopenedView.getClipEditorZoomState());
+                editorZoom.setViewWidthPx(500);
+                expectWithinAbsoluteError(editorZoom.getStart().inSeconds(), 4.0, 1.0e-9, "saved with the edit");
+                expectWithinAbsoluteError(editorZoom.getViewSpan().inSeconds(), 2.0, 1.0e-9);
+            }
+            {
+                // A detached view, as the one a video is rendered from, has a copy
+                EditViewState detached(*edit, selectionManager, true);
+                auto copy = detached.getClipEditorZoomState();
+                expect(copy != place && copy.isEquivalentTo(place));
+                copy.setProperty(IDs::viewStartTime, 9.0, nullptr);
+                expectWithinAbsoluteError((double) place[IDs::viewStartTime], 4.0, 1.0e-9, "what it does there stays there");
+            }
         }
     }
 };

@@ -148,13 +148,16 @@ bool EditComponent::updateClipEditor() {
         clipEditorDivider.reset();
     } else {
         if (clipEditor == nullptr) {
-            clipEditor = std::make_unique<ClipEditorPanel>(editViewState, grid);
+            clipEditor = std::make_unique<ClipEditorPanel>(editViewState);
             addAndMakeVisible(*clipEditor);
             clipEditorDivider = std::make_unique<ClipEditorDivider>(editViewState);
             addAndMakeVisible(*clipEditorDivider);
         }
         clipEditor->setClip(*clip);  // again for the same id: undoing a deletion makes another object of the clip
+        if (fitOpenClip)
+            clipEditor->fitClip();
     }
+    fitOpenClip = false;
     return wasOpen != (clipEditor != nullptr);
 }
 
@@ -172,6 +175,9 @@ void EditComponent::openClipOf(Component* c) {
             // The open clip is the selected one, as after a click on its header: Track Devices show its track
             if (! editViewState.disableClipSelection)
                 editViewState.selectionManager.selectOnly(clip);
+            // The editor shows all of the clip it was asked for, the clip it already has too
+            fitOpenClip = true;
+            markAndUpdate(updateOpenClip);
         }
         return;
     }
@@ -236,8 +242,8 @@ void EditComponent::resized() {
         devicesPanel->setBounds(r.removeFromBottom(stack.devices));
     if (clipEditor != nullptr) {
         clipEditor->setVisible(stack.editor > 0);  // a window too short has no room for it
+        clipEditor->setLeftColumnWidth(timelineLeft);  // first: with its bounds the editor knows its time axis
         clipEditor->setBounds(r.removeFromBottom(stack.editor));
-        clipEditor->setLeftColumnWidth(timelineLeft);
         clipEditorDivider->setVisible(stack.editor > 0);
         clipEditorDivider->setBounds(r.removeFromBottom(stack.divider));
     }

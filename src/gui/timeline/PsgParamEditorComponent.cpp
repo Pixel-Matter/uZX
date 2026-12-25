@@ -177,14 +177,15 @@ float PsgParamList::getValueAt(te::TimePosition time) const {
 PsgParamEditorComponent::PsgParamEditorComponent(EditViewState& evs, TimelineGrid& g)
     : editViewState(evs)
     , grid(g)
+    , zoom(g.getZoom())
     , currentParam(PsgParamType::TonePeriodA)  // Initialize to match wrapper's default selection
 {
-    evs.zoom.addListener(this);
+    zoom.addListener(this);
     grid.addListener(this);
 }
 
 PsgParamEditorComponent::~PsgParamEditorComponent() {
-    editViewState.zoom.removeListener(this);
+    zoom.removeListener(this);
     grid.removeListener(this);
 }
 
@@ -204,14 +205,11 @@ void PsgParamEditorComponent::mouseDown(const MouseEvent& e) {
 }
 
 float PsgParamEditorComponent::timeToX(te::TimePosition t) const {
-    const auto range = editViewState.zoom.getRange();
-    return (float) (getWidth() * ((t - range.getStart()) / range.getLength()));
+    return zoom.timeToX(t);
 }
 
 te::TimePosition PsgParamEditorComponent::xToTime(float x) const {
-    const auto range = editViewState.zoom.getRange();
-    return te::TimePosition::fromSeconds(
-        std::max(0.0, range.getStart().inSeconds() + x * range.getLength().inSeconds() / getWidth()));
+    return jmax(te::TimePosition(), zoom.getStart() + zoom.getTimePerPixel() * (double) x);
 }
 
 float PsgParamEditorComponent::valueToY(float value) const {
@@ -232,7 +230,7 @@ void PsgParamEditorComponent::paintGrid(Graphics& g) {
 
 void PsgParamEditorComponent::paint(Graphics& g) {
     auto* clip = currentClip.get();
-    const auto view = editViewState.zoom.getRange();
+    const auto view = zoom.getRange();
     if (clip == nullptr || view.isEmpty())
         return;
 
@@ -303,7 +301,7 @@ void PsgParamEditorComponent::paint(Graphics& g) {
     }
 
     // Points only when frames are far enough apart: under 1/200 s per pixel
-    if (view.getLength().inSeconds() / getWidth() > 1 / 50.0f / 4.0f)
+    if (zoom.getTimePerPixel().inSeconds() > 1 / 50.0f / 4.0f)
         return;
 
     RectangleList<float> rects, fills;
@@ -341,7 +339,7 @@ bool PsgParamEditorComponent::hitTest(int x, int y) {
     if (y > std::min(py1, py2) - 4.0f && y < std::max(py1, py2) + 4.0f)
         return true;
 
-    const auto end = editViewState.zoom.getRange().getEnd();
+    const auto end = zoom.getRange().getEnd();
     for (int i = jmax(0, params.findIndex(xToTime(x - pointRadius))); i < params.size(); ++i) {
         if (params.getTime(i) >= end)
             break;

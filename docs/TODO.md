@@ -92,6 +92,8 @@ Fixes in upstream [Tracktion Engine](https://github.com/Tracktion/tracktion_engi
 - [ ] Tests on the instrument's plugin and its controls (the voice and its patch are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
+- [ ] Bend of an MPE clip: the engine writes a note's bend for 48 semitones (`tracktion_MidiList.cpp`), and `MPEInstrumentFx` reads the wheel with JUCE's legacy range of 2, so a bend drawn in a clip comes out 24 times smaller. Read in the code, not measured
+- [ ] Controllers 70 and 102 at the instrument: JUCE's `MPEInstrument` reads 70 as pressure and 102 as its fine part, while the note wire has 70 as the envelope shape and [midi-editor.md](design/midi-editor.md) plans 102 as the palette's selector. Read in the code, not measured
 - [ ] Modifiers: Steps, Random, MIDI CC, Keyfollow, Sidechain, and targets beyond pitch and level (ADSR and LFO are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)
 - [ ] Keyfollow modifier for pitchBendRange (chord starts out of tune, then goes to tune)
 

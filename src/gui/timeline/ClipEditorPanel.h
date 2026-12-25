@@ -37,6 +37,13 @@ public:
 
     /** Whether the panel has an editor for the clip. A clip it can't edit is not opened. */
     static bool canEdit(const tracktion::Clip&);
+    /** Whether a click or a double-click with these buttons opens the clip it is on: the left one, unless it
+        is the menu's click, which is the right button and, on a Mac, the left one with Ctrl. */
+    static bool opensClip(const ModifierKeys& mods);
+    /** Makes `clip` the view's open clip, if the panel canEdit() it, and selects it, as a click on its header
+        does, so Track Devices show its track. The one place that opens a clip: the view's owner hears of the
+        id and builds the panel. False, and nothing changes, for a clip that can't be edited. */
+    static bool open(EditViewState& view, tracktion::Clip& clip);
 
     /** Shows `clip`, one that canEdit(). Set it again after an undo brings a deleted clip back: the clip is
         another object then. The view stays where it is. */

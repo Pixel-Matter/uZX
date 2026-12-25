@@ -28,12 +28,6 @@ String describeOpenKey(te::Edit& edit) {
     return "File > Open";
 }
 
-/** Whether a double-click with these buttons opens a clip: the left one, unless it is the menu's click, which
-    is the right button and, on a Mac, the left one with Ctrl. */
-bool opensClip(const ModifierKeys& mods) {
-    return mods.isLeftButtonDown() && ! mods.isPopupMenu();
-}
-
 }  // namespace
 
 
@@ -83,7 +77,7 @@ EditComponent::EditComponent(te::Edit& e, EditViewState& evs, EditComponentOptio
         // The first click of a double-click on a clip's body moves the playhead there, and its line takes
         // the second: the clip is what is under the line
         playhead.onDoubleClick = [this](const MouseEvent& event) {
-            if (opensClip(event.mods))
+            if (ClipEditorPanel::opensClip(event.mods))
                 openClipOf(trackViewport.getComponentAt(event.getEventRelativeTo(&trackViewport).getPosition()));
         };
         updateClipEditor();  // a project opens with the clip it was saved with
@@ -170,11 +164,7 @@ void EditComponent::openClipOf(Component* c) {
             clip = &header->getClip();
         if (clip == nullptr)
             continue;
-        if (ClipEditorPanel::canEdit(*clip)) {
-            editViewState.clipEditorClip = clip->itemID;
-            // The open clip is the selected one, as after a click on its header: Track Devices show its track
-            if (! editViewState.disableClipSelection)
-                editViewState.selectionManager.selectOnly(clip);
+        if (ClipEditorPanel::open(editViewState, *clip)) {
             // The editor shows all of the clip it was asked for, the clip it already has too
             fitOpenClip = true;
             markAndUpdate(updateOpenClip);
@@ -302,7 +292,7 @@ void EditComponent::mouseUp(const MouseEvent&) {
 }
 
 void EditComponent::mouseDoubleClick(const MouseEvent& e) {
-    if (options.showEditingPanels && opensClip(e.mods))
+    if (options.showEditingPanels && ClipEditorPanel::opensClip(e.mods))
         openClipOf(e.eventComponent);
 }
 

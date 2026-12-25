@@ -90,6 +90,30 @@ public:
         };
         const ModifierKeys left {ModifierKeys::leftButtonModifier}, cmd {ModifierKeys::commandModifier};
 
+        beginTest("One place opens a clip: it writes the clip's id and selects the clip, if the panel can edit it");
+        {
+            te::Clip::Ptr notes = track->insertMIDIClip("Notes", {3_tp, 1_td}, nullptr);
+            expect(ClipEditorPanel::canEdit(*verse) && ! ClipEditorPanel::canEdit(*notes));
+            expect(! ClipEditorPanel::open(view, *notes), "no editor for a MIDI clip yet");
+            expect(view.clipEditorClip.get().isInvalid() && ! selection.isSelected(notes.get()), "which changes nothing");
+            expect(ClipEditorPanel::open(view, *verse));
+            expect(view.clipEditorClip.get() == verse->itemID && selection.isSelected(verse.get()));
+            view.disableClipSelection = true;  // as in the Player
+            expect(ClipEditorPanel::open(view, *chorus));
+            expect(view.clipEditorClip.get() == chorus->itemID && selection.isSelected(verse.get()),
+                   "where clips are not selected, the selection stays");
+            view.disableClipSelection = false;
+            view.clipEditorClip = te::EditItemID();
+            selection.deselectAll();
+            notes->removeFromParent();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+
+            const ModifierKeys right {ModifierKeys::rightButtonModifier};
+            expect(ClipEditorPanel::opensClip(left) && ! ClipEditorPanel::opensClip(right) && ! ClipEditorPanel::opensClip({}),
+                   "by the left button, not by the menu's click");
+        }
+
         beginTest("An edit has no view saved for the clip editor until one is built");
         expect(! savedView(view).isValid(), "making the view state adds none");
         {

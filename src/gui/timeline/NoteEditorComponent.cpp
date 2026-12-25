@@ -88,8 +88,9 @@ void NoteEditorComponent::setClip(tracktion::MidiClip* clip) {
     openClip = clip;
     const tracktion::AudioTrack::Ptr clipTrack = clip != nullptr ? clip->getAudioTrack() : nullptr;
     if (clipTrack != track) {
-        press.cancel();  // it is on the notes that go
-        notes.reset();   // before the track it reads
+        press.cancel();   // it is on the notes that go
+        audition.stop();  // and so is a note that sounds
+        notes.reset();    // before the track it reads
         track = clipTrack;
         trackState = track != nullptr ? track->state : ValueTree();  // the listener goes with it
         if (track != nullptr) {
@@ -191,11 +192,11 @@ MouseCursor NoteEditorComponent::getCursorAt(Point<float> position, const Modifi
     return note && isOnEndOf(*note, position) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor;
 }
 
-std::optional<TrackNotes::Note> NoteEditorComponent::getGrabbedNote() const {
-    if (notes == nullptr || ! grabbedNote.isValid())
+std::optional<TrackNotes::Note> NoteEditorComponent::getNote(const ValueTree& state) const {
+    if (notes == nullptr || ! state.isValid())
         return std::nullopt;
     const auto all = notes->getNotes();
-    const auto found = std::ranges::find(all, grabbedNote, &TrackNotes::Note::state);
+    const auto found = std::ranges::find(all, state, &TrackNotes::Note::state);
     return found != all.end() ? std::optional(*found) : std::nullopt;
 }
 
@@ -204,7 +205,7 @@ tracktion::TimeDuration NoteEditorComponent::getDraggedTime() const {
 }
 
 NoteEdits::NoteMove NoteEditorComponent::getDraggedMove() const {
-    const auto grabbed = getGrabbedNote();
+    const auto grabbed = getNote(grabbedNote);
     if (! grabbed)
         return {};
     // In time the grabbed note's start goes with the pointer onto the grid's lines, and in keys the note is in
@@ -218,7 +219,7 @@ NoteEdits::NoteMove NoteEditorComponent::getDraggedMove() const {
 }
 
 NoteEditorComponent::NoteResize NoteEditorComponent::getDraggedResize() const {
-    const auto grabbed = getGrabbedNote();
+    const auto grabbed = getNote(grabbedNote);
     if (! grabbed)
         return {};
     // The grabbed note's end goes with the pointer onto the grid's lines: its own end, also where its clip
@@ -262,11 +263,20 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
         if (! note->selected)
             notes->selectOnly(grabbedNote);
     }
+    // The pressed note is heard while the button is down. Not one that the press took out of the selection
+    if (! (pressMods.isCommandDown() && note->selected))
+        sound(note->key, note->velocity);
 }
 
 void NoteEditorComponent::mouseDrag(const MouseEvent& e) {
-    if (press.mouseDrag(e) && (pressedOn == PressedOn::lane || grabbedNote.isValid()))
-        repaint();  // the rectangle and the notes it would select, or the notes where the drag has them
+    if (! press.mouseDrag(e) || (pressedOn != PressedOn::lane && ! grabbedNote.isValid()))
+        return;
+    repaint();  // the rectangle and the notes it would select, or the notes where the drag has them
+    // The grabbed note is heard on the key the drag has it on, which is where it is drawn
+    if (const auto grabbed = getNote(grabbedNote); grabbed && pressedOn == PressedOn::note) {
+        const auto limited = NoteEdits::limitMove(notes->getClips(), notes->getSelectedNotes(), getDraggedMove());
+        sound(grabbed->key + limited.keys, grabbed->velocity);
+    }
 }
 
 void NoteEditorComponent::mouseUp(const MouseEvent& e) {
@@ -280,7 +290,8 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
     const auto grabbed = std::exchange(grabbedNote, ValueTree());
     zoom.endDrag();
-    repaint();  // a rectangle goes, and the notes are where they are
+    audition.stop();  // the note the press let be heard
+    repaint();        // a rectangle goes, and the notes are where they are
     if (notes == nullptr || how == DragGesture::End::cancel)
         return;  // given up: the selection is as it was, and so are the notes
 
@@ -375,6 +386,17 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
     // The open clip follows the work, as it does a press on a note
     if (&clip != openClip.get())
         ClipEditor::show(editViewState, clip);
+    // The new note is heard for a moment: the button is up by now
+    sound(*key, NoteEdits::defaultVelocity);
+    audition.stopSoon();
+}
+
+//==============================================================================
+/** Hearing a note */
+
+void NoteEditorComponent::sound(int key, int velocity) {
+    if (track != nullptr)
+        audition.play(*track, NoteAudition::getLiveChannel(), key, velocity);
 }
 
 bool NoteEditorComponent::keyPressed(const KeyPress& key) {
@@ -397,12 +419,21 @@ std::optional<NoteEditorComponent::NoteRange> NoteEditorComponent::getSelectedRa
     return range;
 }
 
+std::optional<TrackNotes::Note> NoteEditorComponent::getFirstSelectedNote() const {
+    std::optional<TrackNotes::Note> first;
+    if (notes != nullptr)
+        for (const auto& note : notes->getNotes())
+            if (note.selected && (! first || note.time.getStart() < first->time.getStart()))
+                first = note;
+    return first;
+}
+
 bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
-    const auto selected = getSelectedRange();
-    if (! selected)
+    const auto first = getFirstSelectedNote();
+    if (! first)
         return false;
     // The steps are the grid's where the first of the selected notes starts
-    const auto start = selected->time.getStart();
+    const auto start = first->time.getStart();
     const auto nudge = getArrowNudge(key, grid, start);
     if (! nudge)
         return false;
@@ -418,6 +449,12 @@ bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
         showKeys(moved->lowestKey, moved->highestKey);
     else if (moved)
         showTime(moved->time);
+
+    // On another key the first of them is heard, for a moment: no button holds it
+    if (const auto moved = getNote(first->state); moved && moved->key != first->key) {
+        sound(moved->key, moved->velocity);
+        audition.stopSoon();
+    }
     return true;
 }
 

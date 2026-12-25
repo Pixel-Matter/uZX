@@ -43,6 +43,29 @@ public:
             expectEquals(columns(3), String("...###..."));
         }
 
+        beginTest("A time grid is drawn with no look and feel at hand: a line at each tick, from the left of its bounds");
+        {
+            // Ticks 2 and 6 pixels into bounds that start at x = 4, and one past their right edge
+            const std::vector<MoLookAndFeel::TimelineGridTick> ticks {{2, 0, {}}, {6, 2, {}}, {40, 1, {}}};
+            const auto litColumns = [&](int lineWidth, int row) {
+                Image image(Image::ARGB, 20, 6, true);
+                {
+                    Graphics g(image);
+                    MoLookAndFeel::drawTimelineGrid(g, {4, 1, 12, 4}, ticks, lineWidth);
+                }
+                String lit;
+                for (int x = 0; x < image.getWidth(); ++x) {
+                    const auto alpha = image.getPixelAt(x, row).getAlpha();
+                    lit << (alpha == 0 ? "." : alpha < 128 ? "-" : "#");  // a finer tick's line is fainter
+                }
+                return lit;
+            };
+            expectEquals(litColumns(1, 2), String("......-...#........."));
+            expectEquals(litColumns(3, 2), String(".....---.###........"), "thicker lines stay centred");
+            expectEquals(litColumns(1, 0), String("...................."), "nothing above the bounds");
+            expectEquals(litColumns(1, 5), String("...................."), "or below them");
+        }
+
         beginTest("A knob squeezed below its body draws nothing");
         {
             Slider knob(Slider::RotaryVerticalDrag, Slider::NoTextBox);

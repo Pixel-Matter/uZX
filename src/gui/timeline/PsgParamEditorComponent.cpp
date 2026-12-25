@@ -1,5 +1,4 @@
 #include "PsgParamEditorComponent.h"
-#include "../../controllers/App.h"
 #include "../common/LookAndFeel.h"
 
 namespace MoTool {
@@ -227,7 +226,7 @@ void PsgParamEditorComponent::paintGrid(Graphics& g) {
     g.fillAll(LookAndFeel::getDefaultLookAndFeel().findColour(ResizableWindow::backgroundColourId));
 
     if (auto ticks = grid.getTicks(); !ticks.empty()) {
-        MoToolApp::getApp().getLookAndFeel().drawTimelineGrid(g, getLocalBounds(), ticks);
+        MoLookAndFeel::drawTimelineGrid(g, getLocalBounds(), ticks);
     }
 }
 

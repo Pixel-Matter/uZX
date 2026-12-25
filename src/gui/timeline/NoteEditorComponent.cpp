@@ -280,21 +280,11 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
             notes->selectOnly(grabbed);
             return;
         }
-        // The drag is written here, once: a step to undo, and one restart of the playback. A drag that the
-        // group can't follow, or that came back to where it began, writes nothing and is no step
-        auto& undo = editViewState.edit.getUndoManager();
-        const auto clips = notes->getClips();
-        const auto selected = notes->getSelectedNotes();
-        if (on == PressedOn::note) {
-            const auto limited = NoteEdits::limitMove(clips, selected, move);
-            if (isChange(limited.beats) || limited.keys != 0) {
-                undo.beginNewTransaction("Move Notes");
-                NoteEdits::moveNotes(clips, selected, move, undo);
-            }
-        } else if (isChange(NoteEdits::limitResize(clips, selected, resize.wanted, resize.shortest))) {
-            undo.beginNewTransaction("Resize Notes");
-            NoteEdits::resizeNotes(clips, selected, resize.wanted, resize.shortest, undo);
-        }
+        // The drag is written here, once
+        if (on == PressedOn::note)
+            moveSelectedNotes(move);
+        else
+            resizeSelectedNotes(resize);
     } else if (on == PressedOn::lane && how == DragGesture::End::commit) {
         const auto range = getNoteRange(getDraggedRectangle());
         notes->selectInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
@@ -306,6 +296,27 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
         if (! addsToSelection(pressMods))
             notes->deselectAll();
     }
+}
+
+void NoteEditorComponent::moveSelectedNotes(NoteEdits::NoteMove wanted) {
+    const auto clips = notes->getClips();
+    const auto selected = notes->getSelectedNotes();
+    const auto limited = NoteEdits::limitMove(clips, selected, wanted);
+    if (! isChange(limited.beats) && limited.keys == 0)
+        return;
+    auto& undo = editViewState.edit.getUndoManager();
+    undo.beginNewTransaction("Move Notes");
+    NoteEdits::moveNotes(clips, selected, wanted, undo);
+}
+
+void NoteEditorComponent::resizeSelectedNotes(NoteResize wanted) {
+    const auto clips = notes->getClips();
+    const auto selected = notes->getSelectedNotes();
+    if (! isChange(NoteEdits::limitResize(clips, selected, wanted.wanted, wanted.shortest)))
+        return;
+    auto& undo = editViewState.edit.getUndoManager();
+    undo.beginNewTransaction("Resize Notes");
+    NoteEdits::resizeNotes(clips, selected, wanted.wanted, wanted.shortest, undo);
 }
 
 void NoteEditorComponent::mouseDoubleClick(const MouseEvent& e) {

@@ -11,7 +11,8 @@
 
 namespace MoTool {
 
-/** One piano-roll lane: a note's band in normalized pitch, bounded by the midpoints to its neighbours. */
+/** One piano-roll lane: a note's band on its axis. On a track row's axis, in normalized pitch, bounded by the
+    midpoints to its neighbours; on the note editor's (MidiPitchAxis), in keys. */
 struct NoteLane
 {
     float lo, hi;

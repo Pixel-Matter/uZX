@@ -159,6 +159,14 @@ uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track, int index) {
     return *dynamic_cast<uZX::AYChipPlugin*>(plugin.get());
 }
 
+tracktion::Track* getTrackOfSelection(tracktion::SelectionManager& selectionManager) {
+    if (auto* track = selectionManager.getFirstItemOfType<tracktion::Track>())
+        return track;
+    if (auto* clip = selectionManager.getFirstItemOfType<tracktion::Clip>())
+        return clip->getTrack();
+    return nullptr;
+}
+
 /** Whether a MIDI clip's devices would be added to a track that holds a PSG clip, which they would silence. */
 static bool midiDevicesWouldSilencePsgClips(tracktion::AudioTrack& track) {
     return track.pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>() == nullptr
@@ -195,7 +203,7 @@ bool ensureMidiDevicesOnTrack(tracktion::AudioTrack& track) {
 namespace {
 
 // Within a microsecond, as PlayWholeEdit takes times: a saved edit reads them back from text
-constexpr auto timeTolerance = tracktion::TimeDuration::fromSeconds(1.0e-6);
+constexpr auto timeTolerance = tracktion::TimeDuration::fromSeconds(PlayWholeEdit::tolerance);
 
 /** Four bars, from the start of the bar `time` is in. */
 tracktion::TimeRange fourBarsAt(const tracktion::TempoSequence& tempo, tracktion::TimePosition time) {
@@ -214,10 +222,7 @@ struct MidiClipPlace
 };
 
 MidiClipPlace findMidiClipPlace(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager) {
-    auto* track = selectionManager.getFirstItemOfType<tracktion::AudioTrack>();
-    if (track == nullptr)
-        if (auto* clip = selectionManager.getFirstItemOfType<tracktion::Clip>())
-            track = dynamic_cast<tracktion::AudioTrack*>(clip->getTrack());
+    auto* track = dynamic_cast<tracktion::AudioTrack*>(getTrackOfSelection(selectionManager));
     if (track == nullptr || ! tracktion::containsTrack(edit, *track))
         return {nullptr, {}, "Select a track, or a clip on it, to add a MIDI clip."};
 

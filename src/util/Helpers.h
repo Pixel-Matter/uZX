@@ -30,6 +30,9 @@ String getTuneFileWildcard();
 /** The track's AY chip, added if the track has none: as its first device, or as the one at `index`. */
 uZX::AYChipPlugin& ensureAYPluginOnTrack(te::AudioTrack& track, int index = 0);
 
+/** The track the selection means: the selected track, else the selected clip's track. Null without either. */
+tracktion::Track* getTrackOfSelection(tracktion::SelectionManager& selectionManager);
+
 /** Gives the track the devices a MIDI clip sounds through, where it has no MIDI to PSG: μZX Instrument and MIDI
     to PSG in front of its first AY chip, which is added after them when the track has none (see
     ensureAYPluginOnTrack). An instrument the track has stays where it is and no other is added: a new chip

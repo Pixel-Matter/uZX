@@ -175,7 +175,8 @@ What the panel shows for a MIDI clip.
 | `Option`+click | A note | Pick its slot up: new notes get it |
 
 - **Every change is one undo step.** A drag is previewed, and written once when the button is released: every note write restarts playback.
-- **A selection moves as one.** A chord pushed past the top key stops together and keeps its shape. So does one pushed past key 0 or the clip's start.
+- **A selection moves as one.** A chord pushed past the top key stops together and keeps its shape. So does one pushed past key 0, or past its clip's start or end.
+- **A note stays inside its clip.** Past the clip's end it would not play, and would lie under the next clip. A note that a trimmed clip left outside can come back in, and goes no further out.
 - **The arrow keys** move notes only while notes are selected. Otherwise the app's commands get them.
 - **Copying with `Option` and the slots** come after step 2 of [Order of work](#order-of-work).
 
@@ -216,7 +217,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | `computeEditStack()`, `EditStackLayout` | `src/gui/timeline/` | The height of each zone for a total height | Components |
 | `ClipEditorPanel`, `ClipEditorDivider` | `src/gui/timeline/` | The editor's zoom, grid, ruler, playhead, scroll bar and frame clock. It picks the content by the clip's type | Notes, PSG frames |
 | `MidiPitchAxis` | `src/viewmodels/timeline/` | The 128 lanes; a key's y and back | Tracks, clips |
-| `NoteEdits`, a set of functions | `src/models/` | Undoable note writes in clip beats, a group clamped as one | Selection, pixels, transactions |
+| `NoteEdits`, a set of functions | `src/models/` | Undoable note writes in clip beats, a group limited as one, inside its clip | Selection, pixels, transactions |
 | `TrackNotes` | `src/viewmodels/timeline/` | A track's MIDI clips, their notes in project time, the note selection | Pixels |
 | `NoteAudition` | `src/viewmodels/timeline/` | The track and channel of the note that sounds | |
 | `NoteEditorComponent`, `VelocityLaneComponent` | `src/gui/timeline/` | Painting and gestures | The rules of an edit |
@@ -248,7 +249,9 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 
 **Notes.**
 
-- `NoteEdits` holds the rules of an edit: add, move, resize, delete, set velocity. Each takes the clip, the notes, a delta and the `UndoManager`.
+- `NoteEdits` holds the rules of an edit: add, move, resize, delete, set velocity. Each takes the clip, the notes, a delta and the `UndoManager`, and begins no transaction: the gesture names its undo step.
+- A note is named by its state tree, which an edit, an undo and a redo all keep. A `MidiNote*` lasts for one call.
+- A delta is in beats, the same number for every clip. So one gesture limits its delta by each clip of the selection in turn, then writes each clip's notes.
 - `tracktion::SelectedMidiEvents::moveEvents` is not used: it clamps each note alone, so a chord at the top key would lose its shape.
 - `TrackNotes` owns one `tracktion::SelectedMidiEvents` over the track's MIDI clips, and no other code touches it. The engine removes deleted notes from it, and it carries controller events for the later lanes.
 - `Delete` reaches the notes through a `SelectableClass` for `SelectedMidiEvents` in `src/models/Selectable.cpp`, as it reaches clips, tracks and plugins.
@@ -281,6 +284,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | Note lanes, names, piano keys | A track row has one pitch axis, `TrackPitchAxis` (`src/viewmodels/timeline/`): its pitch range and its `NoteLane` list. It is made from the `PeriodGrid` of the row's PSG clips or of the project's tuning. A row without PSG clips has no lanes. `src/gui/timeline/NoteLanes.*` draws it. `paintNoteLanes` draws a row per lane under a clip's notes, shaded by `getLaneRow` for the clip's key as the app's `NoteLanes` setting says. `paintNoteKeys` draws the keys beside them, named by pitch alone, as its `NoteKeys` setting says. Both take the lanes, the key and the `LaneView` that `makeLaneView` gives for a `NotesLayout`, so they draw the lanes of any axis. The view's `LaneDetail` is one ladder for both: rows and keys from 3 px a semitone, below that octave lines. `PsgClipComponent` draws the lanes; `TrackKeysComponent`, a column between a row's header and its body, draws the keys |
 | The note editor's pitch axis | `MidiPitchAxis` (`src/viewmodels/timeline/`), which nothing draws yet. It is a value, made from a view's height and the key at its bottom edge. It gives the 128 lanes, one a key, and the `NotesLayout` the lane painters place them by. `yOfKey` and `keyAtY` map a key to its lane's top and back, also outside the view. A lane is 12 px tall, `keyHeight`, and starts on a whole pixel. `centredOn` makes the view around a range of keys, and `scrolledBy` moves it by pixels; both stop at the ends of the keys. `getBottomKey` is the scroll to save |
 | A clip handle apart from its body | `ClipHeader`, with `getLegendWidth` and `paintLegend` for the slots |
+| Writing notes | `NoteEdits` (`src/models/`), which nothing calls yet: `addNote`, `moveNotes`, `resizeNotes` and `deleteNotes`, each for the notes of one clip. A tree that is no note of the clip is left out of a call. `limitMove` and `limitResize` cut a delta to what the whole group can take: keys 0 to 127, the clip's start and end, and a shortest length the caller gives, as the grid's step. A group in several clips takes the limit of each clip in turn. `addNote` adds the part of a note inside the clip. Every write goes to the `UndoManager` given, and a call that changes nothing writes nothing. A looped clip's notes can only be deleted (`canPlaceNotes`). Setting a velocity is not written yet |
 | Selected notes | `tracktion::SelectedMidiEvents`, not used yet. `src/models/Selectable.cpp` has a `SelectableClass` for clips, tracks and plugins only |
 | Hearing a note | `tracktion::AudioTrack::playGuideNote`, not used yet. `ExtEngineBehaviour::shouldPlayMidiGuideNotes` already answers yes |
 | Creating a MIDI clip | `MainAppCommands::addMidiClip`, in Studio's Add menu, calls `Helpers::addMidiClip` (`src/util/Helpers.*`), and `Helpers::canAddMidiClip` is the menu item's state. `Helpers::ensureMidiDevicesOnTrack` is the one place that says which devices play a MIDI clip and where they go on a track. The new clip is selected and not opened |

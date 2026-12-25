@@ -34,6 +34,7 @@ set(SHARED_SOURCES
     models/EditUtilities.cpp
     models/ProjectMetadata.cpp
     models/SnapLadder.cpp
+    models/NoteEdits.cpp
 
     models/tuning/Ratios.cpp
     models/tuning/Scales.cpp
@@ -175,6 +176,7 @@ set(TEST_SOURCES
     models/ProjectFps.test.cpp
     models/ProjectMetadata.test.cpp
     models/SnapLadder.test.cpp
+    models/NoteEdits.test.cpp
     models/tuning/Ratios.test.cpp
     models/tuning/TuningTable.test.cpp
     models/tuning/TuningDetector.test.cpp

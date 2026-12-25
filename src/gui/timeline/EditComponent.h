@@ -91,7 +91,7 @@ private:
     std::unique_ptr<ClipEditorPanel> clipEditor;
     std::unique_ptr<ClipEditorDivider> clipEditorDivider;
 
-    TimeScrollBar timeScrollBar {edit, editViewState.zoom, ruler};
+    TimeScrollBar timeScrollBar {edit, ruler};
 
     // Without clip headers (the Player): the legend once over the tracks
     std::unique_ptr<PsgLegendComponent> legend;

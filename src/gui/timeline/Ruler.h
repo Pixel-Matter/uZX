@@ -33,6 +33,9 @@ public:
     void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
     void mouseMagnify(const MouseEvent& e, float scale) override;
 
+    /** The time axis the ruler is on, its grid's: for what stands with the ruler in its view. */
+    ZoomViewState& getZoom() const noexcept { return zoom; }
+
     /** The loop strip: the lower half, in this component's coordinates. */
     Rectangle<int> getLoopStripBounds() const { return getLocalBounds().withTop(loopStripTop()); }
 

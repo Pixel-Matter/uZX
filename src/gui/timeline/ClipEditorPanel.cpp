@@ -112,7 +112,7 @@ void ClipEditorPanel::applyPendingFit() {
     const auto extent = clip->getEditTimeRange();
     const auto timePerPixel = jlimit(ZoomViewState::MinTimePerPixel, ZoomViewState::MaxTimePerPixel,
                                      extent.getLength() / (double) (width - 2 * fitMargin));
-    zoom.setRange({jmax(te::TimePosition(), extent.getStart() - timePerPixel * (double) fitMargin),
+    zoom.setRange({jmax(tracktion::TimePosition(), extent.getStart() - timePerPixel * (double) fitMargin),
                    timePerPixel * (double) zoom.getViewWidthPx()});
 }
 

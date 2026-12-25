@@ -21,8 +21,9 @@ class TimeScrollBar : public ScrollBar,
                       private ValueTree::Listener
 {
 public:
-    /** `zoom` is the view's, and `ruler` the ruler of the same view. */
-    TimeScrollBar(te::Edit& e, ZoomViewState& z, RulerComponent& r);
+    /** `ruler` is the ruler of the bar's view: the bar shows and scrolls the time axis that ruler is on
+        (RulerComponent::getZoom), so the two can't be of different views. */
+    TimeScrollBar(tracktion::Edit& e, RulerComponent& r);
     ~TimeScrollBar() override;
 
     void mouseDown(const MouseEvent& e) override;
@@ -40,13 +41,14 @@ private:
     void valueTreeChildAdded(ValueTree&, ValueTree&) override;
     void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override;
 
-    te::Edit& edit;
-    ZoomViewState& zoom;
+    tracktion::Edit& edit;
     RulerComponent& ruler;
+    ZoomViewState& zoom;  // the ruler's
 
     /** The project's length is read again once the message loop is back: by then the engine has the clip
         that came, went or moved, and a burst of such changes is one update. */
-    struct LengthUpdate : public juce::AsyncUpdater {
+    struct LengthUpdate : public juce::AsyncUpdater
+    {
         explicit LengthUpdate(TimeScrollBar& b) : bar(b) {}
         ~LengthUpdate() override { cancelPendingUpdate(); }
         void handleAsyncUpdate() override { bar.updateRange(); }

@@ -270,10 +270,6 @@ float PsgParamEditorComponent::timeToX(te::TimePosition t) const {
     return zoom.timeToX(t);
 }
 
-te::TimePosition PsgParamEditorComponent::xToTime(float x) const {
-    return jmax(te::TimePosition(), zoom.getStart() + zoom.getTimePerPixel() * (double) x);
-}
-
 float PsgParamEditorComponent::valueToY(float value) const {
     return 1.0f + (1.0f - value) * (getHeight() - 2);
 }
@@ -424,18 +420,18 @@ bool PsgParamEditorComponent::hitTest(int x, int y) {
         return false;
     if (getClipToOpenAt(x) != nullptr)
         return true;  // anywhere in the extent of a clip to open
-    if (! clip->getEditTimeRange().contains(xToTime((float) x)))
+    if (! clip->getEditTimeRange().contains(zoom.xToTime(x)))
         return false;  // the open clip's line ends with the clip
 
     const PsgParamList params(*clip, currentParam);
-    auto py1 = valueToY(params.getValueAt(xToTime(x - 3.0f)));
-    auto py2 = valueToY(params.getValueAt(xToTime(x + 3.0f)));
+    auto py1 = valueToY(params.getValueAt(zoom.xToTime(x - 3)));
+    auto py2 = valueToY(params.getValueAt(zoom.xToTime(x + 3)));
 
     if (y > std::min(py1, py2) - 4.0f && y < std::max(py1, py2) + 4.0f)
         return true;
 
     const auto end = zoom.getRange().getEnd();
-    for (int i = jmax(0, params.findIndex(xToTime(x - pointRadius))); i < params.size(); ++i) {
+    for (int i = jmax(0, params.findIndex(zoom.xToTime(x - roundToInt(pointRadius)))); i < params.size(); ++i) {
         if (params.getTime(i) >= end)
             break;
 

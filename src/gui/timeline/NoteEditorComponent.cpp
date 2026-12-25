@@ -1,5 +1,6 @@
 #include "NoteEditorComponent.h"
 
+#include "ArrowNudge.h"
 #include "ClipEditorContent.h"
 #include "NoteLanes.h"
 #include "SelectionRectangle.h"
@@ -42,6 +43,16 @@ constexpr float endZone = 6.0f;
 /** Whether a change of beats that NoteEdits has limited is one: none is 0 there. */
 bool isChange(tracktion::BeatDuration limited) {
     return std::abs(limited.inBeats()) >= NoteEdits::smallestChange.inBeats();
+}
+
+/** How far a view goes along an axis, at the least, to show a range of it: 0 where it shows it all. And 0
+    for a range longer than the view, which no scroll shows: the view stays where it is. */
+double getScrollToShow(Range<double> view, Range<double> wanted) {
+    if (wanted.getLength() > view.getLength())
+        return 0.0;
+    if (wanted.getStart() < view.getStart())
+        return wanted.getStart() - view.getStart();
+    return jmax(0.0, wanted.getEnd() - view.getEnd());
 }
 
 /** Whether what JUCE tells of as a double-click is the second click of a pair. It tells of every click of
@@ -367,8 +378,69 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
 }
 
 bool NoteEditorComponent::keyPressed(const KeyPress& key) {
-    // Esc with a button down gives the press up. Every other key is the app's
-    return press.keyPressed(key);
+    // Esc with a button down gives the press up, and the arrows move the selected notes. Every other key is
+    // the app's, and so are the arrows while no note is selected
+    return press.keyPressed(key) || nudgeSelectedNotes(key);
+}
+
+//==============================================================================
+/** The arrow keys */
+
+std::optional<NoteEditorComponent::NoteRange> NoteEditorComponent::getSelectedRange() const {
+    std::optional<NoteRange> range;
+    if (notes != nullptr)
+        for (const auto& note : notes->getNotes())
+            if (note.selected)
+                range = range ? NoteRange {range->time.getUnionWith(note.time), jmin(range->lowestKey, note.key),
+                                           jmax(range->highestKey, note.key)}
+                              : NoteRange {note.time, note.key, note.key};
+    return range;
+}
+
+bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
+    const auto selected = getSelectedRange();
+    if (! selected)
+        return false;
+    // The steps are the grid's where the first of the selected notes starts
+    const auto start = selected->time.getStart();
+    const auto nudge = getArrowNudge(key, grid, start);
+    if (! nudge)
+        return false;
+    if (press.isPressed())
+        return true;  // a button is down: its press has the notes, as it has them from Delete
+
+    // Each press of a key is a step to undo, also those of a key that is held down
+    const auto& tempos = editViewState.edit.tempoSequence;
+    moveSelectedNotes({tempos.toBeats(start + nudge->time) - tempos.toBeats(start), nudge->rowsUp});
+
+    // The view goes with notes that the key took out of it, along the axis they went
+    if (const auto moved = getSelectedRange(); moved && nudge->rowsUp != 0)
+        showKeys(moved->lowestKey, moved->highestKey);
+    else if (moved)
+        showTime(moved->time);
+    return true;
+}
+
+void NoteEditorComponent::showKeys(int lowestKey, int highestKey) {
+    const auto axis = getPitchAxis();
+    const double bottom = axis.getBottomKey();
+    const double keysShown = static_cast<double>(axis.getViewHeight()) / MidiPitchAxis::keyHeight;
+    const double scroll = getScrollToShow({bottom, bottom + keysShown},
+                                          {static_cast<double>(lowestKey), static_cast<double>(highestKey + 1)});
+    if (std::abs(scroll) > 0.0) {
+        zoom.setViewY(MidiPitchAxis(axis.getViewHeight(), bottom + scroll).getBottomKey());
+        repaint();
+    }
+}
+
+void NoteEditorComponent::showTime(tracktion::TimeRange time) {
+    if (zoom.isFollowingPlayhead())
+        return;  // the view is the playhead's, which would take it back at the next frame
+    const auto view = zoom.getRange();
+    const double scroll = getScrollToShow({view.getStart().inSeconds(), view.getEnd().inSeconds()},
+                                          {time.getStart().inSeconds(), time.getEnd().inSeconds()});
+    if (std::abs(scroll) > 0.0)
+        zoom.scrollBy(scroll / zoom.getTimePerPixel().inSeconds());
 }
 
 //==============================================================================

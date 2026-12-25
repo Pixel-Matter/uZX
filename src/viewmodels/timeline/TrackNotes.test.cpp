@@ -80,6 +80,30 @@ public:
         expectWithinAbsoluteError(actual.getEnd().inSeconds(), end, 1.0e-9, what + ": end");
     }
 
+    void expectBeats(tracktion::BeatRange actual, double start, double end, const String& what) {
+        expectWithinAbsoluteError(actual.getStart().inBeats(), start, 1.0e-9, what + ": start beat");
+        expectWithinAbsoluteError(actual.getEnd().inBeats(), end, 1.0e-9, what + ": end beat");
+    }
+
+    /** The rows a preview gave are the rows of now, whatever their order. */
+    void expectSameRows(const std::vector<TrackNotes::Note>& preview, const std::vector<TrackNotes::Note>& now,
+                        const String& what) {
+        expectEquals((int) preview.size(), (int) now.size(), what + ": as many rows");
+        for (const auto& row : preview) {
+            const auto found = std::ranges::find(now, row.state, &TrackNotes::Note::state);
+            if (found == now.end()) {
+                expect(false, what + ": a row of the preview is no row now");
+                continue;
+            }
+            const auto label = what + ", key " + String(found->key);
+            expect(row.clip == found->clip && row.selected == found->selected, label);
+            expectEquals(row.key, found->key, label);
+            expectEquals(row.velocity, found->velocity, label);
+            expectBeats(row.beats, found->beats.getStart().inBeats(), found->beats.getEnd().inBeats(), label);
+            expectTime(row.time, found->time, label);
+        }
+    }
+
     void expectSelected(TrackNotes& notes, const Trees& expected, const String& what) {
         const auto selected = notes.getSelectedNotes();
         expect(selected == expected, what + ": " + String(selected.size()) + " selected");
@@ -116,6 +140,7 @@ public:
                 expectEquals(rows[0].key, 60);
                 expectEquals(rows[0].velocity, 100);
                 expectTime(rows[0].time, song.time(5.0, 5.5), "a beat into the clip at beat 4");
+                expectBeats(rows[0].beats, 5.0, 5.5, "in the project's beats");
                 expect(! rows[0].selected);
                 expect(rows[1].clip == first && rows[1].state == inFirst[1]);
                 expectEquals(rows[1].key, 64);
@@ -124,6 +149,7 @@ public:
                 expectEquals(rows[2].key, 67);
                 expectEquals(rows[2].velocity, 31);
                 expectTime(rows[2].time, song.time(16.0, 18.0), "at the start of the clip at beat 16");
+                expectBeats(rows[2].beats, 16.0, 18.0, "in the project's beats");
             }
         }
 
@@ -161,10 +187,13 @@ public:
             if (rows.size() == 3) {
                 expectEquals(rows[0].key, 61);
                 expectTime(rows[0].time, song.time(4.0, 4.5), "cut at the clip's start");
+                expectBeats(rows[0].beats, 3.5, 4.5, "the whole note, from before its clip");
                 expectEquals(rows[1].key, 64);
                 expectTime(rows[1].time, song.time(7.0, 8.0), "inside, two beats later than in the clip");
+                expectBeats(rows[1].beats, 7.0, 8.0, "all of it is shown");
                 expectEquals(rows[2].key, 62);
                 expectTime(rows[2].time, song.time(11.5, 12.0), "cut at the clip's end");
+                expectBeats(rows[2].beats, 11.5, 13.5, "the whole note, to past its clip");
             }
             expect(! notes.noteAt(song.time(3.75), 61).has_value(), "no note before its clip");
             expect(notes.noteAt(song.time(4.25), 61).has_value());
@@ -277,15 +306,11 @@ public:
             notes.selectInRect(song.time(6.0, 7.0), 61, 127);
             expectSelected(notes, {made[1], made[2]}, "anew; a note that ends at the rectangle's start is out");
 
-            notes.selectInRect(song.time(18.5, 30.0), 65, 65, true);
-            expectSelected(notes, {made[1], made[2], made[4]}, "added to the selected ones");
-            notes.selectInRect(song.time(6.0, 7.0), 64, 64, true);
-            expectSelected(notes, {made[1], made[2], made[4]}, "a note is selected once");
-            notes.selectInRect(song.time(40.0, 50.0), 0, 127, true);
-            expectSelected(notes, {made[1], made[2], made[4]}, "an empty rectangle adds nothing");
+            notes.selectInRect(song.time(18.5, 30.0), 65, 65);
+            expectSelected(notes, {made[4]}, "and none of those before");
 
             notes.selectInRect(song.time(40.0, 50.0), 0, 127);
-            expectSelected(notes, {}, "and alone it selects nothing");
+            expectSelected(notes, {}, "an empty rectangle selects nothing");
             expectEquals(song.selection.getNumObjectsSelected(), 0);
 
             notes.selectInRect(song.time(0.0, 100.0), 0, 127);
@@ -340,9 +365,9 @@ public:
             expectSelected(notes, {kept, added}, "and can be selected, by the tree it had");
 
             song.undo.beginNewTransaction("Delete Notes");
-            NoteEdits::deleteNotes(*clip, {added}, song.undo);
+            NoteEdits::deleteNotes({clip}, {added}, song.undo);
             expectSelected(notes, {kept}, "deleted");
-            NoteEdits::deleteNotes(*clip, {kept}, song.undo);
+            NoteEdits::deleteNotes({clip}, {kept}, song.undo);
             expectSelected(notes, {}, "the last one deleted");
             expectEquals(song.selection.getNumObjectsSelected(), 0, "the manager holds no empty selection");
 
@@ -360,9 +385,8 @@ public:
             notes.selectInRect(song.time(0.0, 100.0), 0, 127);
 
             song.undo.beginNewTransaction("Move Notes");
-            for (const auto& each : notes.getClips())
-                NoteEdits::moveNotes(*each, notes.getSelectedNotes(), {beats(1.0), 2}, song.undo);
-            NoteEdits::resizeNotes(*clip, notes.getSelectedNotes(), beats(0.5), beats(0.25), song.undo);
+            NoteEdits::moveNotes(notes.getClips(), notes.getSelectedNotes(), {beats(1.0), 2}, song.undo);
+            NoteEdits::resizeNotes(notes.getClips(), notes.getSelectedNotes(), beats(0.5), beats(0.25), song.undo);
             expectSelected(notes, made, "after the edits");
             const auto rows = notes.getNotes();
             expectEquals((int) rows.size(), 2);
@@ -450,8 +474,9 @@ public:
             notes.selectInRect(song.time(0.0, 100.0), 0, 127);
             expectEquals(song.numSelectedInManager(), 2);
 
-            // The sequence frees its notes and tells no selection: one left in the manager would point at them,
-            // for Delete to read
+            // The sequence frees its notes and tells no selection: one left in the manager would point at freed
+            // notes. Nothing in μZX takes a sequence from a clip on its track: the undo of a clip's making takes
+            // the clip first, as the test of it below says
             song.undo.beginNewTransaction("Remove Sequence");
             clip->state.removeChild(clip->state.getChildWithName(tracktion::IDs::SEQUENCE), &song.undo);
             expect(song.selectedEvents() == nullptr, "before TrackNotes is asked anything");
@@ -507,6 +532,89 @@ public:
             song.selection.deleteSelected();
             expectEquals((int) notes.getNotes().size(), 4);
             expect(! song.undo.canUndo());
+
+            // A selection of no notes begins no step. No manager keeps one, so its class is asked itself
+            tracktion::SelectedMidiEvents none({first.get(), second.get()});
+            song.undo.beginNewTransaction("Before");
+            if (auto* deleter = tracktion::SelectableClass::findClassFor(none))
+                deleter->deleteSelected({&song.selection, {&none}, false});
+            else
+                expect(false, "no class for the selection of notes");
+            expectEquals(song.undo.getCurrentTransactionName(), String("Before"));
+            expectEquals((int) notes.getNotes().size(), 4);
+        }
+
+        beginTest("The rows of a move or a resize not yet made are the rows it leaves, and nothing is written");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            // The first clip's content starts two beats before it: the clip is its own beats 2 to 10
+            first->setOffset(first->getPosition().getStart() - song.time(2.0));
+            const auto overStart = song.put(*first, 61, 1.5, 1.0);
+            const auto inFirst = song.put(*first, 64, 5.0, 1.0);    // beats 7 to 8 of the project
+            const auto overEnd = song.put(*first, 62, 9.5, 2.0);    // beats 11.5 to 13.5, cut at 12
+            const auto inSecond = song.put(*second, 67, 1.0, 0.5);  // beats 17 to 17.5
+            const auto unselected = song.put(*second, 72, 2.0, 1.0);
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            const auto rowOf = [](const std::vector<TrackNotes::Note>& rows, const Tree& state) {
+                const auto found = std::ranges::find(rows, state, &TrackNotes::Note::state);
+                return found != rows.end() ? *found : TrackNotes::Note();
+            };
+            const auto grid = beats(0.25);
+
+            // A group in two clips: the second clip's end stops it after two and a half beats
+            notes.toggle(inFirst);
+            notes.toggle(inSecond);
+            const auto before = notes.getNotes();
+            const NoteEdits::NoteMove wanted {beats(3.0), 2};
+            const auto moved = notes.getNotesMovedBy(wanted);
+            expectSameRows(before, notes.getNotes(), "the rows of now");
+            expect(! song.undo.canUndo(), "a preview writes nothing");
+            expectBeats(rowOf(moved, inFirst).beats, 9.5, 10.5, "the first clip's note, as far as the second's can go");
+            expectEquals(rowOf(moved, inFirst).key, 66);
+            expectBeats(rowOf(moved, inSecond).beats, 19.5, 20.0, "the second clip's, at its clip's end");
+            expectTime(rowOf(moved, inSecond).time, song.time(19.5, 20.0), "its time follows");
+            expectBeats(rowOf(moved, unselected).beats, 18.0, 19.0, "a note that is not selected stays");
+            expect(rowOf(moved, inFirst).selected && ! rowOf(moved, unselected).selected);
+
+            song.undo.beginNewTransaction("Move Notes");
+            NoteEdits::moveNotes(notes.getClips(), notes.getSelectedNotes(), wanted, song.undo);
+            expectSameRows(moved, notes.getNotes(), "after the move");
+            song.undo.undo();
+            expectSameRows(before, notes.getNotes(), "undone");
+
+            // A note cut at its clip's end gets shorter at its hidden end first: its row shows no change yet
+            notes.toggle(overEnd);
+            const auto resized = notes.getNotesResizedBy(beats(-1.0), grid);
+            expectBeats(rowOf(resized, overEnd).beats, 11.5, 13.25, "a quarter shorter, as the shortest note allows");
+            expectTime(rowOf(resized, overEnd).time, song.time(11.5, 12.0), "cut at the clip's end as before");
+            expectBeats(rowOf(resized, inSecond).beats, 17.0, 17.25, "the shortest of the group, a grid step long");
+            expectSameRows(notes.getNotesResizedBy(beats(1.0), grid), notes.getNotes(), "no longer than now");
+            song.undo.beginNewTransaction("Resize Notes");
+            NoteEdits::resizeNotes(notes.getClips(), notes.getSelectedNotes(), beats(-1.0), grid, song.undo);
+            expectSameRows(resized, notes.getNotes(), "after the resize");
+            song.undo.undo();
+
+            // Notes that are outside their clip come back in, and their rows grow to the whole note
+            notes.selectOnly(overEnd);
+            notes.toggle(overStart);
+            expectSameRows(notes.getNotesMovedBy({beats(1.0), 0}), notes.getNotes(), "no later");
+            expectSameRows(notes.getNotesMovedBy({beats(-1.0), 0}), notes.getNotes(), "and no earlier");
+            notes.selectOnly(overEnd);
+            const auto back = notes.getNotesMovedBy({beats(-2.0), -100});
+            expectBeats(rowOf(back, overEnd).beats, 9.5, 11.5, "two beats earlier");
+            expectTime(rowOf(back, overEnd).time, song.time(9.5, 11.5), "all of it inside the clip now");
+            expectEquals(rowOf(back, overEnd).key, 0, "down to the lowest key");
+            song.undo.beginNewTransaction("Move Notes");
+            NoteEdits::moveNotes(notes.getClips(), notes.getSelectedNotes(), {beats(-2.0), -100}, song.undo);
+            expectSameRows(back, notes.getNotes(), "after the move back");
+
+            // With no note selected a preview is the rows of now
+            notes.deselectAll();
+            expectSameRows(notes.getNotesMovedBy(wanted), notes.getNotes(), "nothing to move");
+            expectSameRows(notes.getNotesResizedBy(beats(1.0), grid), notes.getNotes(), "nothing to resize");
         }
 
         beginTest("The selection does not outlive a clip whose making is undone");
@@ -517,7 +625,8 @@ public:
             song.ready();
             TrackNotes notes(*song.track, song.selection);
 
-            // The undo takes the clip's sequence first, and the sequence frees its notes unheard by the selection
+            // The undo takes the clip off the track first: that is when the selection goes. The clip's sequence
+            // goes after it and frees its notes, which no listener on the track hears
             song.undo.beginNewTransaction("Add Clip");
             auto made = song.addClip(16.0, 4.0);
             const Trees inMade {song.put(*made, 62, 0.0, 1.0), song.put(*made, 65, 2.0, 1.0)};
@@ -636,13 +745,13 @@ public:
 
             const auto added = song.put(*clip, 64, 2.0, 1.0);
             expect(changed(), "a note was added");
-            NoteEdits::moveNotes(*clip, {added}, {beats(1.0), 1}, song.undo);
+            NoteEdits::moveNotes({clip}, {added}, {beats(1.0), 1}, song.undo);
             expect(changed(), "a note moved");
             notes.selectOnly(made);
             expect(changed(), "a note was selected");
             song.selection.selectOnly(*song.track);
             expect(changed(), "something else was selected");
-            NoteEdits::deleteNotes(*clip, {added}, song.undo);
+            NoteEdits::deleteNotes({clip}, {added}, song.undo);
             expect(changed(), "a note was deleted");
             clip->setStart(song.time(5.0), false, true);
             expect(changed(), "the clip moved");
@@ -655,6 +764,47 @@ public:
             song.addPsgClip(24.0, 4.0);
             song.track->pluginList.insertPlugin(tracktion::VolumeAndPanPlugin::create(), 0);
             expect(! changed(), "the track's name, a PSG clip and a device are not its notes");
+        }
+
+        beginTest("onChange tells of a change of tempo, which moves the rows in time: the engine tells each MIDI clip");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            song.put(*clip, 60, 1.0, 1.0);
+            TrackNotes notes(*song.track, song.selection);
+            int changes = 0;
+            notes.onChange = [&changes] { ++changes; };
+            const auto changed = [&] {
+                TestHelpers::flushMessageQueue();
+                return std::exchange(changes, 0) > 0;
+            };
+            changed();
+            const auto clipTime = clip->getEditTimeRange();
+            const auto before = notes.getNotes();
+            expectEquals((int) before.size(), 1);
+
+            // Twice as fast, and no clip moved to follow: as the transport bar does with Preserve PSG Timing on
+            auto& tempos = song.edit->tempoSequence;
+            auto* tempo = tempos.getTempo(0);
+            const double beatsPerSecond = tempo->getBpm() / 30.0;
+            tempo->set(tempo->getStartBeat(), tempo->getBpm() * 2.0, tempo->getCurve(), false);
+            expect(changed(), "the tempo changed");
+            expectTime(clip->getEditTimeRange(), clipTime, "the clip stayed where it was in time");
+
+            const auto after = notes.getNotes();
+            expectEquals((int) after.size(), 1);
+            if (before.size() == 1 && after.size() == 1) {
+                const auto start = clipTime.getStart() + tracktion::TimeDuration::fromSeconds(1.0 / beatsPerSecond);
+                const auto length = tracktion::TimeDuration::fromSeconds(1.0 / beatsPerSecond);
+                expectTime(after[0].time, {start, start + length}, "a beat into the clip, at the new length of a beat");
+                expectBeats(after[0].beats, 9.0, 10.0, "the clip's start is the project's beat 8 now");
+                expect(after[0].time.getLength() < before[0].time.getLength(), "half as long as before");
+            }
+
+            tempos.insertTempo(song.time(1.0));
+            expect(changed(), "a tempo was added");
+            tempos.getTimeSig(0)->setStringTimeSig("3/4");
+            expect(changed(), "the time signature changed");
         }
     }
 };

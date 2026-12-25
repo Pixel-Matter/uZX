@@ -7,21 +7,38 @@ namespace MoTool::NoteEdits {
 
 namespace {
 
-using Notes = std::vector<tracktion::MidiNote*>;
+/** The notes of one clip in a call's group. The pointers are for the call alone. */
+struct ClipNotes
+{
+    tracktion::MidiClip* clip = nullptr;
+    std::vector<tracktion::MidiNote*> notes;
+};
 
-/** The clip's notes among `notes`, each once: a call's group. The pointers are for the call alone. */
-Notes findNotes(const tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes) {
-    auto& sequence = clip.getSequence();
-    Notes found;
-    found.reserve(notes.size());
-    for (const auto& state : notes)
-        if (state.getParent() == sequence.state)  // another clip's note costs no search
-            if (auto* note = sequence.getNoteFor(state))
-                found.push_back(note);
-    std::ranges::sort(found);
-    const auto repeated = std::ranges::unique(found);
-    found.erase(repeated.begin(), repeated.end());
-    return found;
+using Group = std::vector<ClipNotes>;
+
+/** A call's group, clip by clip: the notes of `clips` among `notes`, each once, and no clip without one. */
+Group findGroup(const Clips& clips, const std::vector<juce::ValueTree>& notes) {
+    Group group;
+    std::vector<const tracktion::MidiClip*> seen;
+    for (const auto& clip : clips) {
+        if (clip == nullptr || ! clip->hasValidSequence() || std::ranges::find(seen, clip.get()) != seen.end())
+            continue;
+        seen.push_back(clip.get());
+
+        auto& sequence = clip->getSequence();
+        ClipNotes found {clip.get(), {}};
+        for (const auto& state : notes)
+            if (state.getParent() == sequence.state)  // another clip's note costs no search
+                if (auto* note = sequence.getNoteFor(state))
+                    found.notes.push_back(note);
+        if (found.notes.empty())
+            continue;
+        std::ranges::sort(found.notes);
+        const auto repeated = std::ranges::unique(found.notes);
+        found.notes.erase(repeated.begin(), repeated.end());
+        group.push_back(std::move(found));
+    }
+    return group;
 }
 
 /** Where the clip starts and ends, in its own beats: its content starts at beat 0, at the clip's start or,
@@ -36,39 +53,55 @@ tracktion::BeatDuration finite(tracktion::BeatDuration beats) {
     return std::isfinite(beats.inBeats()) ? beats : tracktion::BeatDuration();
 }
 
-NoteMove limitGroupMove(const tracktion::MidiClip& clip, const Notes& group, NoteMove wanted) {
-    if (group.empty())
-        return wanted;
-    if (! canPlaceNotes(clip))
-        return {};
-
-    using Note = tracktion::MidiNote;
-    const auto earliest = std::ranges::min(group, {}, &Note::getStartBeat)->getStartBeat();
-    const auto latest = std::ranges::max(group, {}, &Note::getEndBeat)->getEndBeat();
-    const int lowest = std::ranges::min(group, {}, &Note::getNoteNumber)->getNoteNumber();
-    const int highest = std::ranges::max(group, {}, &Note::getNoteNumber)->getNoteNumber();
-
-    // Zero is always in reach: a group that is outside the clip already goes no further out
-    const auto inClip = getClipBeats(clip);
-    const auto earlier = std::min(tracktion::BeatDuration(), inClip.getStart() - earliest);
-    const auto later = std::max(tracktion::BeatDuration(), inClip.getEnd() - latest);
-    return {std::clamp(finite(wanted.beats), earlier, later), jlimit(-lowest, 127 - highest, wanted.keys)};
+/** Nor does one too small to count. The room of a group moved to its clip's end is such a one: the end
+    less the note's end, added to its start, may leave the note a rounding short of the end. */
+tracktion::BeatDuration orNone(tracktion::BeatDuration beats) {
+    return std::abs(beats.inBeats()) < smallestChange.inBeats() ? tracktion::BeatDuration() : beats;
 }
 
-tracktion::BeatDuration limitGroupResize(const tracktion::MidiClip& clip, const Notes& group,
-                                         tracktion::BeatDuration wanted, tracktion::BeatDuration shortest) {
+NoteMove limitGroupMove(const Group& group, NoteMove wanted) {
     if (group.empty())
-        return wanted;
-    if (! canPlaceNotes(clip))
         return {};
 
     using Note = tracktion::MidiNote;
-    const auto shortestNow = std::ranges::min(group, {}, &Note::getLengthBeats)->getLengthBeats();
-    const auto latest = std::ranges::max(group, {}, &Note::getEndBeat)->getEndBeat();
+    NoteMove move {finite(wanted.beats), wanted.keys};
+    for (const auto& [clip, notes] : group) {
+        if (! canPlaceNotes(*clip))
+            return {};
+        const auto earliest = std::ranges::min(notes, {}, &Note::getStartBeat)->getStartBeat();
+        const auto latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat();
+        const int lowest = std::ranges::min(notes, {}, &Note::getNoteNumber)->getNoteNumber();
+        const int highest = std::ranges::max(notes, {}, &Note::getNoteNumber)->getNoteNumber();
 
-    const auto shorter = std::min(tracktion::BeatDuration(), std::max(finite(shortest), shortestNote) - shortestNow);
-    const auto longer = std::max(tracktion::BeatDuration(), getClipBeats(clip).getEnd() - latest);
-    return std::clamp(finite(wanted), shorter, longer);
+        // Zero is always in reach, so each clip can only cut what the ones before it left. Notes that are
+        // outside their clip already go no further out
+        const auto inClip = getClipBeats(*clip);
+        const auto earlier = std::min(tracktion::BeatDuration(), inClip.getStart() - earliest);
+        const auto later = std::max(tracktion::BeatDuration(), inClip.getEnd() - latest);
+        move = {std::clamp(move.beats, earlier, later), jlimit(-lowest, 127 - highest, move.keys)};
+    }
+    return {orNone(move.beats), move.keys};
+}
+
+tracktion::BeatDuration limitGroupResize(const Group& group, tracktion::BeatDuration wanted,
+                                         tracktion::BeatDuration shortest) {
+    if (group.empty())
+        return {};
+
+    using Note = tracktion::MidiNote;
+    const auto shortestLeft = std::max(finite(shortest), shortestNote);
+    auto change = finite(wanted);
+    for (const auto& [clip, notes] : group) {
+        if (! canPlaceNotes(*clip))
+            return {};
+        const auto shortestNow = std::ranges::min(notes, {}, &Note::getLengthBeats)->getLengthBeats();
+        const auto latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat();
+
+        const auto shorter = std::min(tracktion::BeatDuration(), shortestLeft - shortestNow);
+        const auto longer = std::max(tracktion::BeatDuration(), getClipBeats(*clip).getEnd() - latest);
+        change = std::clamp(change, shorter, longer);
+    }
+    return orNone(change);
 }
 
 }  // namespace
@@ -95,46 +128,54 @@ juce::ValueTree addNote(tracktion::MidiClip& clip, int key, tracktion::BeatPosit
     return {};
 }
 
-NoteMove limitMove(const tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes, NoteMove wanted) {
-    return limitGroupMove(clip, findNotes(clip, notes), wanted);
+NoteMove limitMove(const Clips& clips, const std::vector<juce::ValueTree>& notes, NoteMove wanted) {
+    return limitGroupMove(findGroup(clips, notes), wanted);
 }
 
-NoteMove moveNotes(tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes, NoteMove wanted,
+NoteMove moveNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes, NoteMove wanted,
                    juce::UndoManager& undoManager) {
-    const auto group = findNotes(clip, notes);
-    const auto move = limitGroupMove(clip, group, wanted);
+    const auto group = findGroup(clips, notes);
+    const auto move = limitGroupMove(group, wanted);
     // Starts and keys do not add or remove a note: the pointers hold through the writes
-    for (auto* note : group) {
-        note->setStartAndLength(note->getStartBeat() + move.beats, note->getLengthBeats(), &undoManager);
-        note->setNoteNumber(note->getNoteNumber() + move.keys, &undoManager);
-    }
+    for (const auto& found : group)
+        for (auto* note : found.notes) {
+            note->setStartAndLength(note->getStartBeat() + move.beats, note->getLengthBeats(), &undoManager);
+            note->setNoteNumber(note->getNoteNumber() + move.keys, &undoManager);
+        }
     return move;
 }
 
-tracktion::BeatDuration limitResize(const tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes,
+tracktion::BeatDuration limitResize(const Clips& clips, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest) {
-    return limitGroupResize(clip, findNotes(clip, notes), wanted, shortest);
+    return limitGroupResize(findGroup(clips, notes), wanted, shortest);
 }
 
-tracktion::BeatDuration resizeNotes(tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes,
+tracktion::BeatDuration resizeNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
                                     juce::UndoManager& undoManager) {
-    const auto group = findNotes(clip, notes);
-    const auto change = limitGroupResize(clip, group, wanted, shortest);
-    for (auto* note : group)
-        note->setStartAndLength(note->getStartBeat(), note->getLengthBeats() + change, &undoManager);
+    const auto group = findGroup(clips, notes);
+    const auto change = limitGroupResize(group, wanted, shortest);
+    for (const auto& found : group)
+        for (auto* note : found.notes)
+            note->setStartAndLength(note->getStartBeat(), note->getLengthBeats() + change, &undoManager);
     return change;
 }
 
-int deleteNotes(tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes, juce::UndoManager& undoManager) {
+int deleteNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes, juce::UndoManager& undoManager) {
     // By its tree, as MidiList::removeNote() does: a note's object goes with its tree, the list's order with it
-    auto sequence = clip.getSequence().state;
+    std::vector<juce::ValueTree> sequences;
+    for (const auto& clip : clips)
+        if (clip != nullptr && clip->hasValidSequence())
+            sequences.push_back(clip->getSequence().state);
+
     int removed = 0;
-    for (const auto& state : notes)
-        if (state.hasType(tracktion::IDs::NOTE) && state.getParent() == sequence) {
+    for (const auto& state : notes) {
+        auto sequence = state.getParent();  // none any more for a note's second mention
+        if (state.hasType(tracktion::IDs::NOTE) && std::ranges::find(sequences, sequence) != sequences.end()) {
             sequence.removeChild(state, &undoManager);
             ++removed;
         }
+    }
     return removed;
 }
 

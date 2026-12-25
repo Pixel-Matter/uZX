@@ -8,7 +8,8 @@ namespace MoTool::NoteEdits {
 
 //==============================================================================
 /**
-    The edits of a MIDI clip's notes, and the rules they keep. Each call is for the notes of one clip.
+    The edits of the notes in a track's MIDI clips, and the rules they keep. A call takes the clips and the
+    notes: all of a track's clips and all the selected notes, in one call.
 
     Beats. A start and a length are in the clip's own beats: a note's start counts from where the clip's
     content starts, which is the clip's start less its offset. tracktion::Clip::getContentBeatAtTime() gives
@@ -16,13 +17,14 @@ namespace MoTool::NoteEdits {
     a delta is one number for every clip and for a clip with any offset. A MIDI clip has no speed.
 
     Notes. A note is named by its state tree, tracktion::MidiNote::state: the tree stays the same through an
-    edit, an undo and a redo, where a MidiNote* does not. A tree that is no note of the clip is left out of a
-    call, without an assertion: another clip's note, or one deleted since. So is a note's second mention.
-    What is left is the call's group. The notes of two clips take two calls.
+    edit, an undo and a redo, where a MidiNote* does not. A tree that is no note of the given clips is left
+    out of a call, without an assertion: a note of another clip, or one deleted since. So is a note's second
+    mention, and a clip's. What is left is the call's group, in one clip or in several.
 
-    Groups. A group moves or stretches by one delta, so a chord keeps its shape. limitMove() and
-    limitResize() cut the delta to what every note of the group can take; no note is limited alone. A delta
-    that is no number is none.
+    Groups. A group moves or stretches by one delta, so a chord keeps its shape, over the clips too.
+    limitMove() and limitResize() cut the delta to what every note of the group can take in its own clip; no
+    note is limited alone, and no clip. A delta that is no number is none, and so is one below
+    smallestChange. A call whose group is empty changes nothing and gives no delta.
 
     The clip's ends. A note belongs inside its clip: past the clip's end it would not play, and in the
     editor it would lie under the next clip. So no note is added, moved or stretched to before the clip's
@@ -37,13 +39,20 @@ namespace MoTool::NoteEdits {
     end: they are not played, and are there again when it grows.
 
     Not handled:
-    - A looped clip, which μZX never makes. Its notes stand in the loop's beats, so none is added to one,
-      moved or resized in one: canPlaceNotes() is false. Its notes can be deleted.
+    - A looped clip, which μZX never makes. Its notes stand in the loop's beats, so none is added to one, and
+      a group with a note in one is not moved or resized: canPlaceNotes() is false. Its notes can be deleted.
     - A clip's quantisation, which μZX never sets: the edits read and write the stored beats.
 */
 
+/** The clips of a call: a track's MIDI clips, as TrackNotes::getClips() gives them, or `{clip}` for one. */
+using Clips = std::vector<tracktion::MidiClip::Ptr>;
+
 /** The engine's shortest note, a tick: none is added or left shorter. */
 inline constexpr auto shortestNote = tracktion::BeatDuration::fromBeats(1.0 / tracktion::Edit::ticksPerQuarterNote);
+
+/** A move or a change of length below this is none, a millionth of a tick: what the sums leave of a group's
+    room when it stands at its clip's end. */
+inline constexpr auto smallestChange = tracktion::BeatDuration::fromBeats(1.0e-9);
 
 /** Whether notes can be added to the clip, moved and resized in it: not in a looped clip. */
 bool canPlaceNotes(const tracktion::MidiClip&);
@@ -62,31 +71,28 @@ struct NoteMove
     int keys = 0;
 };
 
-/** The part of `wanted` that the clip's notes among `notes` can make together: the lowest key stops at 0
-    and the highest at 127, the earliest start at the clip's start and the latest end at the clip's end.
-    `wanted` itself when none of `notes` is the clip's, so that the result for one clip, given as `wanted`
-    for the next, ends as the move a group in several clips can make. No move when the clip has notes of the
-    group and canPlaceNotes() refuses it. */
-NoteMove limitMove(const tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes, NoteMove wanted);
+/** The part of `wanted` that the group can make: the lowest key stops at 0 and the highest at 127, and in
+    each clip the earliest start stops at the clip's start and the latest end at the clip's end. No move for
+    an empty group, and none when a clip with a note of the group is one that canPlaceNotes() refuses. */
+NoteMove limitMove(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove wanted);
 
-/** Moves the clip's notes among `notes` by limitMove() of `wanted`, and returns that. */
-NoteMove moveNotes(tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes, NoteMove wanted,
-                   juce::UndoManager&);
+/** Moves the group by limitMove() of `wanted`, and returns that. */
+NoteMove moveNotes(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove wanted, juce::UndoManager&);
 
-/** The part of `wanted`, a change of length, that the clip's notes among `notes` can make together: the
-    shortest of them stays `shortest` long, as the editor's grid step, and at least shortestNote; the one that
-    ends last stops at the clip's end. A note shorter than `shortest` already is not made shorter. Chained
-    over clips as limitMove() is, and no change where limitMove() gives no move. */
-tracktion::BeatDuration limitResize(const tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes,
+/** The part of `wanted`, a change of length, that the group can make: its shortest note stays `shortest`
+    long, as the editor's grid step, and at least shortestNote; in each clip the note that ends last stops at
+    the clip's end. A group with a note shorter than `shortest` already is not made shorter. No change where
+    limitMove() gives no move. */
+tracktion::BeatDuration limitResize(const Clips&, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
 
-/** Makes the clip's notes among `notes` longer by limitResize() of `wanted`, or shorter when it is negative,
-    their starts kept, and returns that. */
-tracktion::BeatDuration resizeNotes(tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes,
+/** Makes the group's notes longer by limitResize() of `wanted`, or shorter when it is negative, their starts
+    kept, and returns that. */
+tracktion::BeatDuration resizeNotes(const Clips&, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
                                     juce::UndoManager&);
 
-/** Removes the clip's notes among `notes`, in a looped clip too, and returns how many they were. */
-int deleteNotes(tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes, juce::UndoManager&);
+/** Removes the group's notes, in a looped clip too, and returns how many they were. */
+int deleteNotes(const Clips&, const std::vector<juce::ValueTree>& notes, juce::UndoManager&);
 
 }  // namespace MoTool::NoteEdits

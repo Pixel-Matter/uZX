@@ -6,7 +6,7 @@
 
 namespace MoTool::Tests {
 
-/** The edits of a MIDI clip's notes: what each writes, where a group stops, and what one undo takes back. */
+/** The edits of the notes in MIDI clips: what each writes, where a group stops, and what one undo takes back. */
 class NoteEditsTests : public juce::UnitTest
 {
 public:
@@ -143,24 +143,25 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees chord {song.put(118, 1.0, 1.0), song.put(122, 1.0, 1.0), song.put(125, 1.5, 0.5)};
-            expectEquals(NoteEdits::limitMove(clip, chord, {{}, 5}).keys, 2);
-            const auto up = NoteEdits::moveNotes(clip, chord, {{}, 5}, song.undo);
+            expectEquals(NoteEdits::limitMove(only, chord, {{}, 5}).keys, 2);
+            const auto up = NoteEdits::moveNotes(only, chord, {{}, 5}, song.undo);
             expectEquals(up.keys, 2, "as far as the highest note goes");
             expectBeats(up.beats, 0.0);
             expectNote(clip, chord[0], 120, 1.0, 1.0, "root");
             expectNote(clip, chord[1], 124, 1.0, 1.0, "third");
             expectNote(clip, chord[2], 127, 1.5, 0.5, "top");
-            expectEquals(NoteEdits::moveNotes(clip, chord, {{}, 1}, song.undo).keys, 0, "at the top already");
+            expectEquals(NoteEdits::moveNotes(only, chord, {{}, 1}, song.undo).keys, 0, "at the top already");
 
-            const auto down = NoteEdits::moveNotes(clip, chord, {{}, -200}, song.undo);
+            const auto down = NoteEdits::moveNotes(only, chord, {{}, -200}, song.undo);
             expectEquals(down.keys, -120, "as far as the lowest note goes");
             expectNote(clip, chord[0], 0, 1.0, 1.0, "root");
             expectNote(clip, chord[1], 4, 1.0, 1.0, "third");
             expectNote(clip, chord[2], 7, 1.5, 0.5, "top");
 
             // A note alone is not held back by the chord it left
-            expectEquals(NoteEdits::moveNotes(clip, {chord[2]}, {{}, 200}, song.undo).keys, 120);
+            expectEquals(NoteEdits::moveNotes(only, {chord[2]}, {{}, 200}, song.undo).keys, 120);
             expectNote(clip, chord[2], 127, 1.5, 0.5, "alone");
             expectNote(clip, chord[0], 0, 1.0, 1.0, "not in the group");
         }
@@ -169,23 +170,24 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5), song.put(64, 1.5, 0.5), song.put(67, 3.0, 2.0)};
-            expectBeats(NoteEdits::limitMove(clip, notes, {beats(-2.0), 0}).beats, -1.0);
-            const auto earlier = NoteEdits::moveNotes(clip, notes, {beats(-2.0), 3}, song.undo);
+            expectBeats(NoteEdits::limitMove(only, notes, {beats(-2.0), 0}).beats, -1.0);
+            const auto earlier = NoteEdits::moveNotes(only, notes, {beats(-2.0), 3}, song.undo);
             expectBeats(earlier.beats, -1.0, "as far as the earliest note goes");
             expectEquals(earlier.keys, 3, "time and keys are limited apart");
             expectNote(clip, notes[0], 63, 0.0, 0.5, "first");
             expectNote(clip, notes[1], 67, 0.5, 0.5, "second");
             expectNote(clip, notes[2], 70, 2.0, 2.0, "third");
 
-            const auto later = NoteEdits::moveNotes(clip, notes, {beats(100.0), 0}, song.undo);
+            const auto later = NoteEdits::moveNotes(only, notes, {beats(100.0), 0}, song.undo);
             expectBeats(later.beats, 4.0, "as far as the note that ends last goes");
             expectNote(clip, notes[0], 63, 4.0, 0.5, "first");
             expectNote(clip, notes[1], 67, 4.5, 0.5, "second");
             expectNote(clip, notes[2], 70, 6.0, 2.0, "third, ending with the clip");
 
             // Inside the limits a move is the move asked for
-            expectBeats(NoteEdits::moveNotes(clip, notes, {beats(-0.75), -1}, song.undo).beats, -0.75);
+            expectBeats(NoteEdits::moveNotes(only, notes, {beats(-0.75), -1}, song.undo).beats, -0.75);
             expectNote(clip, notes[0], 62, 3.25, 0.5, "first");
         }
 
@@ -193,14 +195,15 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             song.setOffset(2.0);
             expectBeats(tracktion::toDuration(clip.getContentBeatAtTime(clip.getPosition().getStart())), 2.0,
                         "the fixture's offset");
             const Trees notes {song.put(60, 3.0, 0.5), song.put(64, 3.5, 1.0)};
-            expectBeats(NoteEdits::moveNotes(clip, notes, {beats(-5.0), 0}, song.undo).beats, -1.0);
+            expectBeats(NoteEdits::moveNotes(only, notes, {beats(-5.0), 0}, song.undo).beats, -1.0);
             expectNote(clip, notes[0], 60, 2.0, 0.5, "at the clip's start, not at its content's");
             expectNote(clip, notes[1], 64, 2.5, 1.0, "second");
-            expectBeats(NoteEdits::moveNotes(clip, notes, {beats(50.0), 0}, song.undo).beats, 6.5);
+            expectBeats(NoteEdits::moveNotes(only, notes, {beats(50.0), 0}, song.undo).beats, 6.5);
             expectNote(clip, notes[1], 64, 9.0, 1.0, "ending with the clip, at its beat 10");
         }
 
@@ -208,22 +211,23 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             song.setOffset(2.0);
             const auto before = song.put(60, 1.0, 0.5);   // wholly before the clip's start
             const auto over = song.put(62, 9.5, 2.0);     // over the clip's end
             const auto inside = song.put(64, 5.0, 1.0);
             song.ready();
 
-            expectBeats(NoteEdits::moveNotes(clip, {before, inside}, {beats(-0.5), 0}, song.undo).beats, 0.0);
-            expectBeats(NoteEdits::moveNotes(clip, {over, inside}, {beats(0.5), 0}, song.undo).beats, 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, {over, inside}, beats(0.5), grid, song.undo), 0.0);
+            expectBeats(NoteEdits::moveNotes(only, {before, inside}, {beats(-0.5), 0}, song.undo).beats, 0.0);
+            expectBeats(NoteEdits::moveNotes(only, {over, inside}, {beats(0.5), 0}, song.undo).beats, 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, {over, inside}, beats(0.5), grid, song.undo), 0.0);
             expect(! song.undo.canUndo(), "none of them wrote");
 
-            expectBeats(NoteEdits::moveNotes(clip, {before}, {beats(1.5), 0}, song.undo).beats, 1.5);
+            expectBeats(NoteEdits::moveNotes(only, {before}, {beats(1.5), 0}, song.undo).beats, 1.5);
             expectNote(clip, before, 60, 2.5, 0.5, "moved in from before the start");
-            expectBeats(NoteEdits::moveNotes(clip, {over}, {beats(-2.0), 0}, song.undo).beats, -2.0);
+            expectBeats(NoteEdits::moveNotes(only, {over}, {beats(-2.0), 0}, song.undo).beats, -2.0);
             expectNote(clip, over, 62, 7.5, 2.0, "moved in from over the end");
-            expectBeats(NoteEdits::moveNotes(clip, {over}, {beats(2.0), 0}, song.undo).beats, 0.5,
+            expectBeats(NoteEdits::moveNotes(only, {over}, {beats(2.0), 0}, song.undo).beats, 0.5,
                         "and stops at it now");
         }
 
@@ -231,42 +235,44 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5), song.put(64, 2.0, 1.0), song.put(67, 4.0, 2.0)};
-            expectBeats(NoteEdits::limitResize(clip, notes, beats(-1.0), grid), -0.25);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(-1.0), grid, song.undo), -0.25,
+            expectBeats(NoteEdits::limitResize(only, notes, beats(-1.0), grid), -0.25);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(-1.0), grid, song.undo), -0.25,
                         "as far as the shortest goes");
             expectNote(clip, notes[0], 60, 1.0, 0.25, "shortest, a grid step now");
             expectNote(clip, notes[1], 64, 2.0, 0.75, "second, its start kept");
             expectNote(clip, notes[2], 67, 4.0, 1.75, "third");
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(-0.1), grid, song.undo), 0.0, "no shorter than that");
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(-0.1), grid, song.undo), 0.0, "no shorter than that");
 
             // A note shorter than the grid's step already is not made shorter, and can grow
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(-0.1), beats(1.0), song.undo), 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(0.5), beats(1.0), song.undo), 0.5);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(-0.1), beats(1.0), song.undo), 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(0.5), beats(1.0), song.undo), 0.5);
             expectNote(clip, notes[0], 60, 1.0, 0.75, "grown");
 
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(100.0), grid, song.undo), 1.75,
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(100.0), grid, song.undo), 1.75,
                         "as far as the last end goes");
             expectNote(clip, notes[0], 60, 1.0, 2.5, "first");
             expectNote(clip, notes[2], 67, 4.0, 4.0, "third, ending with the clip");
 
             // Whatever length is given, a note stays a tick long
             const double tick = NoteEdits::shortestNote.inBeats();
-            expectBeats(NoteEdits::resizeNotes(clip, {notes[1]}, beats(-100.0), beats(0.0), song.undo), tick - 3.0);
+            expectBeats(NoteEdits::resizeNotes(only, {notes[1]}, beats(-100.0), beats(0.0), song.undo), tick - 3.0);
             expectNote(clip, notes[1], 64, 2.0, tick, "a tick");
-            expectBeats(NoteEdits::resizeNotes(clip, {notes[0]}, beats(-100.0), beats(-5.0), song.undo), tick - 2.5);
+            expectBeats(NoteEdits::resizeNotes(only, {notes[0]}, beats(-100.0), beats(-5.0), song.undo), tick - 2.5);
         }
 
         beginTest("Notes are deleted by their trees");
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5), song.put(64, 2.0, 1.0), song.put(67, 4.0, 2.0)};
             song.undo.beginNewTransaction("Delete Notes");
-            expectEquals(NoteEdits::deleteNotes(clip, {notes[0], notes[2]}, song.undo), 2);
+            expectEquals(NoteEdits::deleteNotes(only, {notes[0], notes[2]}, song.undo), 2);
             expectEquals(clip.getSequence().getNumNotes(), 1);
             expect(clip.getSequence().getNoteFor(notes[1]) != nullptr, "the other note stays");
-            expectEquals(NoteEdits::deleteNotes(clip, {notes[0]}, song.undo), 0, "a note is deleted once");
+            expectEquals(NoteEdits::deleteNotes(only, {notes[0]}, song.undo), 0, "a note is deleted once");
 
             song.undo.undo();
             expectEquals(clip.getSequence().getNumNotes(), 3, "one undo brings both back");
@@ -279,6 +285,7 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5), song.put(64, 2.0, 1.0), song.put(67, 4.0, 2.0)};
             const auto expectAsMade = [&](const String& what) {
                 expectNote(clip, notes[0], 60, 1.0, 0.5, what);
@@ -287,7 +294,7 @@ public:
             };
 
             song.undo.beginNewTransaction("Move Notes");
-            NoteEdits::moveNotes(clip, notes, {beats(0.5), 2}, song.undo);
+            NoteEdits::moveNotes(only, notes, {beats(0.5), 2}, song.undo);
             expectNote(clip, notes[2], 69, 4.5, 2.0, "moved in time and key");
             expectEquals(song.undo.getUndoDescription(), String("Move Notes"));
             song.undo.undo();
@@ -299,7 +306,7 @@ public:
             song.undo.undo();
 
             song.undo.beginNewTransaction("Resize Notes");
-            NoteEdits::resizeNotes(clip, notes, beats(0.5), grid, song.undo);
+            NoteEdits::resizeNotes(only, notes, beats(0.5), grid, song.undo);
             expectNote(clip, notes[0], 60, 1.0, 1.0, "resized");
             song.undo.undo();
             expectAsMade("the resize undone");
@@ -310,12 +317,13 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5), song.put(64, 2.0, 1.0)};
             song.undo.beginNewTransaction("Edit Notes");
-            NoteEdits::moveNotes(clip, notes, {beats(1.0), 1}, song.undo);
-            NoteEdits::resizeNotes(clip, notes, beats(0.5), grid, song.undo);
+            NoteEdits::moveNotes(only, notes, {beats(1.0), 1}, song.undo);
+            NoteEdits::resizeNotes(only, notes, beats(0.5), grid, song.undo);
             const auto added = NoteEdits::addNote(clip, 72, at(6.0), beats(1.0), 100, song.undo);
-            NoteEdits::deleteNotes(clip, {notes[1]}, song.undo);
+            NoteEdits::deleteNotes(only, {notes[1]}, song.undo);
             expectEquals(song.undo.getUndoDescription(), String("Edit Notes"));
             song.undo.undo();
             expectNote(clip, notes[0], 60, 1.0, 0.5, "first");
@@ -328,35 +336,72 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(127, 0.0, 0.25), song.put(0, 7.0, 1.0)};
             song.undo.beginNewTransaction("Nothing");
 
-            // No notes: the limit of none is the delta asked for, so that it can be chained over clips
-            const auto none = NoteEdits::moveNotes(clip, {}, {beats(1.0), 1}, song.undo);
-            expectBeats(none.beats, 1.0);
-            expectEquals(none.keys, 1);
-            expectBeats(NoteEdits::resizeNotes(clip, {}, beats(1.0), grid, song.undo), 1.0);
-            expectEquals(NoteEdits::deleteNotes(clip, {}, song.undo), 0);
+            // No notes, no move: what a call gives is what it did
+            const auto none = NoteEdits::moveNotes(only, {}, {beats(1.0), 1}, song.undo);
+            expectBeats(none.beats, 0.0);
+            expectEquals(none.keys, 0);
+            expectBeats(NoteEdits::resizeNotes(only, {}, beats(1.0), grid, song.undo), 0.0);
+            expectEquals(NoteEdits::deleteNotes(only, {}, song.undo), 0);
+            expectEquals(NoteEdits::moveNotes({}, notes, {beats(1.0), 1}, song.undo).keys, 0, "no clips");
             expect(! song.undo.canUndo(), "an empty list");
 
             // A group that fills its limits, and a delta of nothing
-            const auto held = NoteEdits::moveNotes(clip, notes, {beats(-1.0), 1}, song.undo);
+            const auto held = NoteEdits::moveNotes(only, notes, {beats(-1.0), 1}, song.undo);
             expectBeats(held.beats, 0.0);
             expectEquals(held.keys, 0);
-            expectBeats(NoteEdits::moveNotes(clip, notes, {beats(1.0), -1}, song.undo).beats, 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(-1.0), grid, song.undo), 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(1.0), grid, song.undo), 0.0);
-            NoteEdits::moveNotes(clip, notes, {}, song.undo);
-            NoteEdits::resizeNotes(clip, notes, {}, grid, song.undo);
+            expectBeats(NoteEdits::moveNotes(only, notes, {beats(1.0), -1}, song.undo).beats, 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(-1.0), grid, song.undo), 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(1.0), grid, song.undo), 0.0);
+            NoteEdits::moveNotes(only, notes, {}, song.undo);
+            NoteEdits::resizeNotes(only, notes, {}, grid, song.undo);
             expect(! song.undo.canUndo(), "a group that cannot move");
             expectNote(clip, notes[0], 127, 0.0, 0.25, "untouched");
             expectNote(clip, notes[1], 0, 7.0, 1.0, "untouched");
         }
 
-        beginTest("A tree that is no note of the clip is left out of a call");
+        beginTest("A group moved to its clip's end or start has no room left, to the last bit");
+        // The clip's end less the note's end, added to its start, can leave the note a rounding short of the
+        // end: from 0.52 for 0.04 in eight beats it does. With an offset the clip's start is no round beat
+        for (const double offset : {0.0, 1.0 / 3.0}) {
+            Song song(engine);
+            auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
+            song.setOffset(offset);
+            const auto none = tracktion::BeatDuration();
+            const int count = 186;  // the last one ends at beat 7.96
+            int moved = 0, held = 0;
+            for (int i = 0; i < count; ++i) {
+                const auto note = song.put(60, 0.52 + 0.04 * i, 0.04);
+                for (const double far : {100.0, -100.0}) {
+                    moved += NoteEdits::moveNotes(only, {note}, {beats(far), 0}, song.undo).beats != none ? 1 : 0;
+                    song.ready();
+                    held += NoteEdits::moveNotes(only, {note}, {beats(far), 0}, song.undo).beats == none ? 1 : 0;
+                    held += song.undo.canUndo() ? 0 : 1;
+                }
+                clip.getSequence().removeNote(*clip.getSequence().getNoteFor(note), nullptr);
+            }
+            expectEquals(moved, 2 * count, "each note went to the end and back to the start");
+            expectEquals(held, 4 * count, "and from there no further: no move, and nothing written");
+
+            // A delta too small to count is none, whatever the room
+            const auto note = song.put(60, 4.0, 1.0);
+            song.ready();
+            const auto tiny = NoteEdits::smallestChange * 0.5;
+            expect(NoteEdits::moveNotes(only, {note}, {tiny, 0}, song.undo).beats == none);
+            expect(NoteEdits::resizeNotes(only, {note}, -tiny, grid, song.undo) == none);
+            expect(! song.undo.canUndo());
+            expect(NoteEdits::limitMove(only, {note}, {NoteEdits::smallestChange, 0}).beats != none, "this one counts");
+        }
+
+        beginTest("A tree that is no note of the given clips is left out of a call");
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             auto other = song.addClip(12.0, 8.0);
             const Trees mine {song.put(60, 2.0, 1.0), song.put(64, 2.0, 1.0)};
             const auto theirs = song.put(*other, 127, 0.0, 1.0);  // at its clip's start, on the highest key
@@ -366,48 +411,53 @@ public:
 
             // Neither the other clip's note nor the deleted one limits the group, and neither is written
             const Trees mixed {mine[0], theirs, gone, Tree(), mine[1], mine[0]};
-            const auto move = NoteEdits::moveNotes(clip, mixed, {beats(-1.0), 5}, song.undo);
+            const auto move = NoteEdits::moveNotes(only, mixed, {beats(-1.0), 5}, song.undo);
             expectBeats(move.beats, -1.0);
             expectEquals(move.keys, 5);
             expectNote(clip, mine[0], 65, 1.0, 1.0, "the clip's first, moved once though named twice");
             expectNote(clip, mine[1], 69, 1.0, 1.0, "the clip's second");
             expectNote(*other, theirs, 127, 0.0, 1.0, "the other clip's note");
 
-            expectBeats(NoteEdits::resizeNotes(clip, mixed, beats(0.5), grid, song.undo), 0.5);
+            expectBeats(NoteEdits::resizeNotes(only, mixed, beats(0.5), grid, song.undo), 0.5);
             expectNote(clip, mine[0], 65, 1.0, 1.5, "resized once");
             expectNote(*other, theirs, 127, 0.0, 1.0, "the other clip's note");
 
-            expectEquals(NoteEdits::deleteNotes(clip, mixed, song.undo), 2);
+            expectEquals(NoteEdits::deleteNotes(only, mixed, song.undo), 2);
             expectEquals(clip.getSequence().getNumNotes(), 0);
             expectEquals(other->getSequence().getNumNotes(), 1, "the other clip keeps its note");
 
-            // In its own clip's call the other note is the group
-            expectEquals(NoteEdits::moveNotes(*other, mixed, {{}, -7}, song.undo).keys, -7);
-            expectNote(*other, theirs, 120, 0.0, 1.0, "moved by its own clip's call");
+            // In a call with its own clip the other note is the group. A clip named twice is one clip, and a
+            // null one is none
+            expectEquals(NoteEdits::moveNotes({other, nullptr, other}, mixed, {{}, -7}, song.undo).keys, -7);
+            expectNote(*other, theirs, 120, 0.0, 1.0, "moved once by its own clip's call");
+            expectBeats(NoteEdits::resizeNotes({other, other}, mixed, beats(0.5), grid, song.undo), 0.5);
+            expectNote(*other, theirs, 120, 0.0, 1.5, "resized once");
         }
 
-        beginTest("The limit of one clip, given to the next, is the move the notes of both can make");
+        beginTest("A group in two clips moves as one: each clip limits it, and one call writes both");
         {
             Song song(engine);
             auto& first = *song.clip;
             auto second = song.addClip(12.0, 8.0);
+            const NoteEdits::Clips clips {song.clip, second};
             const Trees inFirst {song.put(60, 1.0, 1.0), song.put(70, 3.0, 1.0)};
             const Trees inSecond {song.put(*second, 62, 0.25, 1.0), song.put(*second, 125, 2.0, 0.5)};
             Trees all = inFirst;
             all.insert(all.end(), inSecond.begin(), inSecond.end());
             song.ready();
 
-            NoteMove move {beats(-2.0), 9};
-            move = NoteEdits::limitMove(first, all, move);
-            expectBeats(move.beats, -1.0, "the first clip's notes can go a beat");
-            expectEquals(move.keys, 9);
-            move = NoteEdits::limitMove(*second, all, move);
-            expectBeats(move.beats, -0.25, "the second clip's a quarter");
-            expectEquals(move.keys, 2);
+            const NoteMove wanted {beats(-2.0), 9};
+            const auto limit = NoteEdits::limitMove(clips, all, wanted);
+            expectBeats(limit.beats, -0.25, "the first clip's notes can go a beat, the second's a quarter");
+            expectEquals(limit.keys, 2, "the second clip's highest note has two keys left");
+            expectBeats(NoteEdits::limitMove({second, song.clip}, all, wanted).beats, -0.25, "in any order");
+            expectBeats(NoteEdits::limitMove({song.clip}, all, wanted).beats, -1.0, "the first clip alone");
+            expectEquals(NoteEdits::limitMove({song.clip}, all, wanted).keys, 9);
 
             song.undo.beginNewTransaction("Move Notes");
-            NoteEdits::moveNotes(first, all, move, song.undo);
-            NoteEdits::moveNotes(*second, all, move, song.undo);
+            const auto move = NoteEdits::moveNotes(clips, all, wanted, song.undo);
+            expectBeats(move.beats, -0.25);
+            expectEquals(move.keys, 2);
             expectNote(first, inFirst[0], 62, 0.75, 1.0, "first clip");
             expectNote(first, inFirst[1], 72, 2.75, 1.0, "first clip");
             expectNote(*second, inSecond[0], 64, 0.0, 1.0, "second clip, at its start");
@@ -417,16 +467,35 @@ public:
             expectNote(*second, inSecond[1], 125, 2.0, 0.5, "undone with the first clip's");
             expect(! song.undo.canUndo());
 
-            auto change = NoteEdits::limitResize(first, all, beats(10.0), grid);
-            expectBeats(change, 4.0);
-            change = NoteEdits::limitResize(*second, all, change, grid);
-            expectBeats(change, 4.0, "the first clip's limit is the smaller");
+            expectBeats(NoteEdits::limitResize(clips, all, beats(10.0), grid), 4.0, "the first clip's limit");
+            expectBeats(NoteEdits::limitResize({second}, all, beats(10.0), grid), 5.5, "the second clip alone");
+            expectBeats(NoteEdits::limitResize(clips, all, beats(-10.0), grid), -0.25, "the second's shortest note");
+            song.undo.beginNewTransaction("Resize Notes");
+            expectBeats(NoteEdits::resizeNotes(clips, all, beats(10.0), grid, song.undo), 4.0);
+            expectNote(first, inFirst[1], 70, 3.0, 5.0, "first clip, to its end");
+            expectNote(*second, inSecond[1], 125, 2.0, 4.5, "second clip, by as much");
+            song.undo.undo();
+            expectNote(first, inFirst[1], 70, 3.0, 1.0, "undone");
+            expectNote(*second, inSecond[1], 125, 2.0, 0.5, "undone");
+
+            // A looped clip with a note of the group holds the whole group, and none without one
+            second->setLoopRangeBeats({at(0.0), at(4.0)});
+            song.ready();
+            const auto held = NoteEdits::moveNotes(clips, all, {beats(0.25), 1}, song.undo);
+            expectBeats(held.beats, 0.0);
+            expectEquals(held.keys, 0);
+            expectBeats(NoteEdits::resizeNotes(clips, all, beats(0.25), grid, song.undo), 0.0);
+            expect(! song.undo.canUndo(), "the first clip's notes stay too: the group keeps its shape");
+            expectBeats(NoteEdits::limitMove(clips, inFirst, {beats(0.25), 1}).beats, 0.25);
+            expectEquals(NoteEdits::deleteNotes(clips, all, song.undo), 4, "deleted in both");
+            expectEquals(first.getSequence().getNumNotes() + second->getSequence().getNumNotes(), 0);
         }
 
         beginTest("A note's expression moves with it, and outlasts a shorter note");
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             clip.setMPEMode(true);
             auto note = song.put(60, 2.0, 2.0);
             note.setProperty(tracktion::IDs::bend, 0.25f, nullptr);
@@ -447,12 +516,12 @@ public:
             };
 
             song.undo.beginNewTransaction("Move Notes");
-            NoteEdits::moveNotes(clip, {note}, {beats(3.0), 7}, song.undo);
+            NoteEdits::moveNotes(only, {note}, {beats(3.0), 7}, song.undo);
             expectNote(clip, note, 67, 5.0, 2.0, "moved");
             expectExpression("moved");
 
             song.undo.beginNewTransaction("Resize Notes");
-            NoteEdits::resizeNotes(clip, {note}, beats(-1.0), grid, song.undo);
+            NoteEdits::resizeNotes(only, {note}, beats(-1.0), grid, song.undo);
             expectNote(clip, note, 67, 5.0, 1.0, "shorter than its timbre point");
             expectExpression("made shorter");
 
@@ -466,6 +535,7 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5), song.put(64, 2.0, 1.0)};
             expect(NoteEdits::canPlaceNotes(clip));
             clip.setLoopRangeBeats({at(0.0), at(4.0)});
@@ -473,20 +543,17 @@ public:
             expect(! NoteEdits::canPlaceNotes(clip));
 
             expect(! NoteEdits::addNote(clip, 60, at(1.0), beats(1.0), 100, song.undo).isValid());
-            const auto move = NoteEdits::moveNotes(clip, notes, {beats(1.0), 1}, song.undo);
+            const auto move = NoteEdits::moveNotes(only, notes, {beats(1.0), 1}, song.undo);
             expectBeats(move.beats, 0.0);
             expectEquals(move.keys, 0);
-            expectBeats(NoteEdits::limitMove(clip, notes, {beats(1.0), 1}).beats, 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(0.5), grid, song.undo), 0.0);
-            expectBeats(NoteEdits::limitResize(clip, notes, beats(0.5), grid), 0.0);
+            expectBeats(NoteEdits::limitMove(only, notes, {beats(1.0), 1}).beats, 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(0.5), grid, song.undo), 0.0);
+            expectBeats(NoteEdits::limitResize(only, notes, beats(0.5), grid), 0.0);
             expect(! song.undo.canUndo(), "nothing was written");
             expectNote(clip, notes[0], 60, 1.0, 0.5, "untouched");
             expectEquals(clip.getSequence().getNumNotes(), 2);
 
-            // With none of its notes in a call it limits nothing, as any clip
-            expectEquals(NoteEdits::limitMove(clip, {}, {beats(1.0), 1}).keys, 1);
-
-            expectEquals(NoteEdits::deleteNotes(clip, {notes[0]}, song.undo), 1);
+            expectEquals(NoteEdits::deleteNotes(only, {notes[0]}, song.undo), 1);
             expectEquals(clip.getSequence().getNumNotes(), 1);
         }
 
@@ -494,20 +561,28 @@ public:
         {
             Song song(engine);
             auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
             const Trees notes {song.put(60, 1.0, 0.5)};
             const auto noNumber = beats(std::numeric_limits<double>::quiet_NaN());
             const auto endless = beats(std::numeric_limits<double>::infinity());
-            expectBeats(NoteEdits::moveNotes(clip, notes, {noNumber, 2}, song.undo).beats, 0.0);
+            expectBeats(NoteEdits::moveNotes(only, notes, {noNumber, 2}, song.undo).beats, 0.0);
             expectNote(clip, notes[0], 62, 1.0, 0.5, "its key moved, its start did not");
-            expectBeats(NoteEdits::moveNotes(clip, notes, {endless, 0}, song.undo).beats, 0.0);
-            expectBeats(NoteEdits::moveNotes(clip, notes, {-endless, 0}, song.undo).beats, 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, noNumber, grid, song.undo), 0.0);
-            expectBeats(NoteEdits::resizeNotes(clip, notes, endless, grid, song.undo), 0.0);
+            expectBeats(NoteEdits::moveNotes(only, notes, {endless, 0}, song.undo).beats, 0.0);
+            expectBeats(NoteEdits::moveNotes(only, notes, {-endless, 0}, song.undo).beats, 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, notes, noNumber, grid, song.undo), 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, notes, endless, grid, song.undo), 0.0);
             expectNote(clip, notes[0], 62, 1.0, 0.5, "as it was");
             expect(! NoteEdits::addNote(clip, 60, at(1.0), endless, 100, song.undo).isValid(),
                    "no note without an end");
-            expectBeats(NoteEdits::resizeNotes(clip, notes, beats(-1.0), noNumber, song.undo),
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(-1.0), noNumber, song.undo),
                         NoteEdits::shortestNote.inBeats() - 0.5, "a shortest length that is no number is a tick");
+
+            // Nor does one come back from a call with no note to move
+            const auto none = NoteEdits::limitMove(only, {}, {noNumber, 500});
+            expect(none.beats == tracktion::BeatDuration(), "no number in, none out");
+            expectEquals(none.keys, 0);
+            expect(NoteEdits::limitResize(only, {}, endless, grid) == tracktion::BeatDuration());
+            expect(NoteEdits::limitResize({}, notes, noNumber, grid) == tracktion::BeatDuration());
         }
     }
 };

@@ -1147,7 +1147,8 @@ std::optional<LaneView> PsgClipComponent::getLaneView() const {
     the lanes that intersect the repaint area. */
 void PsgClipComponent::paintNoteLanes(Graphics& g) {
     if (const auto view = getLaneView())
-        MoTool::paintNoteLanes(g, *view, pitchAxis_, getNoteLanes(editViewState), getKey(), getBackground());
+        MoTool::paintNoteLanes(g, *view, pitchAxis_.getLanes(), getNoteLanes(editViewState), getKey(),
+                               getBackground());
 }
 
 DetectedKey PsgClipComponent::getKey() {

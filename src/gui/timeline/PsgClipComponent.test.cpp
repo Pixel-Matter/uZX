@@ -1137,6 +1137,13 @@ public:
         }
         expect(makeNoteLanes({{100, 60}}).empty(), "a single note has no neighbour to bound it");
 
+        beginTest("A note below 0 has its pitch class's row: the keys ask for the one under their lowest lane's");
+        {
+            const DetectedKey key {Scale::Tonic::C};
+            expect(getLaneRow(-1, NoteLanes::piano, key) == getLaneRow(11, NoteLanes::piano, key), "B, a white key");
+            expect(getLaneRow(-2, NoteLanes::piano, key) == LaneRow::dark, "A#, a black key");
+        }
+
         beginTest("The lanes cross the whole clip, and nothing stands over them");
         {
             auto& engine = *te::Engine::getEngines()[0];
@@ -1193,7 +1200,8 @@ public:
                 {
                     Graphics g(keysImage);
                     if (const auto laneView = makeLaneView(axis, static_cast<float>(height)))
-                        paintNoteKeys(g, *laneView, axis, mode, lanes, static_cast<float>(keysWidth), background);
+                        paintNoteKeys(g, *laneView, axis.getLanes(), axis.getKey(), mode, lanes,
+                                      static_cast<float>(keysWidth), background);
                 }
                 return keysImage;
             };

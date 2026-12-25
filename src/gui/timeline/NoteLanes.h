@@ -13,9 +13,9 @@ namespace MoTool {
 
 //==============================================================================
 /**
-    The pitch axis of a track row as it is drawn: piano-roll lanes under the notes of its clips, and
-    beside the row, in a column of their own, a key for each lane. The row's TrackPitchAxis says which
-    lanes there are and which pitches the row spans; everything here draws them.
+    A pitch axis as it is drawn: piano-roll lanes under the notes, and beside them, in a column of their
+    own, a key for each lane. The axis says which lanes there are and which pitches the view spans, as a
+    track row's TrackPitchAxis does; everything here draws them.
 */
 
 /** How much of the lanes a notes view draws at a lane height (one semitone, in px), one ladder for the
@@ -52,6 +52,10 @@ struct LaneView
     int lineWidth = 1;  // of the lines between lanes and keys, and the grid over them; see EditViewState::lineScale
 };
 
+/** How a notes view with this layout draws `lanes`, the same for the notes and the keys beside them. None
+    when there are no lanes, or they are too short to draw. */
+std::optional<LaneView> makeLaneView(const std::vector<NoteLane>& lanes, const NotesLayout&, int lineWidth = 1);
+
 /** The lanes of a row's axis in a notes view `height` tall, the same for the row's clips and its keys.
     None when the row has none, or they are too short to draw. */
 std::optional<LaneView> makeLaneView(const TrackPitchAxis&, float height, int lineWidth = 1);
@@ -66,24 +70,24 @@ enum class LaneRow
 
 /** The row of `note`'s lane under a clip in `key`: the root for the key's tonic, whatever the lanes; else
     dark for a black key in the piano pattern, or for a pitch out of the key's scale (the natural minor for
-    a minor key) in the scale's; else light. */
+    a minor key) in the scale's; else light. By pitch class, so for any note, below 0 too. */
 LaneRow getLaneRow(int note, NoteLanes, const DetectedKey& key);
 
-/** The lanes across the repaint area, on `background`, for a clip in `key`. Rows tall enough are shaded
-    by getLaneRow(), with a line where two rows alike meet, as the key blocks have between B and C and
-    between E and F; shorter rows are not. Grid lanes shade no row: that line goes under every lane. Either
-    way a brighter line goes under each C. */
-void paintNoteLanes(Graphics&, const LaneView&, const TrackPitchAxis&, NoteLanes, const DetectedKey& key,
-                    Colour background);
+/** `lanes`, lowest first, across the repaint area, on `background`, for a clip in `key`. Rows tall enough
+    are shaded by getLaneRow(), with a line where two rows alike meet, as the key blocks have between B and C
+    and between E and F; shorter rows are not. Grid lanes shade no row: that line goes under every lane.
+    Either way a brighter line goes under each C. */
+void paintNoteLanes(Graphics&, const LaneView&, const std::vector<NoteLane>& lanes, NoteLanes,
+                    const DetectedKey& key, Colour background);
 
-/** What stands beside the lanes, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
-    each as wide as the column and as tall as its lane. Blocks beside Scale lanes are black and white by the
-    row's key (TrackPitchAxis::getKey()) when it has one. The white keys are named on their keys, each C
-    the boldest, or the key's root for blocks by a scale. Keys too short to tell apart leave, on
-    `background`, the lanes' octave lines as paintNoteLanes()
+/** What stands beside `lanes`, from x = 0 to `width`, a key beside each lane: as a piano's, or as blocks,
+    each as wide as the column and as tall as its lane. Blocks beside Scale lanes are black and white by
+    `key`, the one key of everything the lanes are under (a row's is TrackPitchAxis::getKey()), when there is
+    one. The white keys are named on their keys, each C the boldest, or the key's root for blocks by a
+    scale. Keys too short to tell apart leave, on `background`, the lanes' octave lines as paintNoteLanes()
     draws them (none when the lanes are hidden), each C named where its line is. */
-void paintNoteKeys(Graphics&, const LaneView&, const TrackPitchAxis&, NoteKeys, NoteLanes, float width,
-                   Colour background);
+void paintNoteKeys(Graphics&, const LaneView&, const std::vector<NoteLane>& lanes,
+                   const std::optional<DetectedKey>& key, NoteKeys, NoteLanes, float width, Colour background);
 
 /** The keys' modes, the current one ticked: View > Keys. */
 PopupMenu buildNoteKeysMenu(tracktion::Engine&);

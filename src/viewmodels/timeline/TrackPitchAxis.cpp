@@ -38,8 +38,8 @@ static std::map<int, double> getNotePeriods(const PeriodGrid& grid) {
     return periodOf;
 }
 
-/** A note's name with its octave. Composed rather than getMidiNoteName(): notes above B8 go past MIDI note 127. */
-static String getNoteName(int note) {
+// Composed rather than getMidiNoteName(): notes above B8 go past MIDI note 127.
+String getNoteName(int note) {
     return MidiMessage::getMidiNoteName(note % 12, true, false, 4) + String(note / 12 - 1);
 }
 

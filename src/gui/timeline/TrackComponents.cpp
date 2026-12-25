@@ -461,8 +461,8 @@ void TrackKeysComponent::paint(Graphics& g) {
         g.reduceClipRegion(0, rows.getStart(), getWidth(), rows.getLength());
         g.setOrigin(0, rows.getStart());
         auto& engine = track->edit.engine;
-        paintNoteKeys(g, *view, pitchAxis, getNoteKeys(engine), getNoteLanes(editViewState),
-                      static_cast<float>(getWidth()), background);
+        paintNoteKeys(g, *view, pitchAxis.getLanes(), pitchAxis.getKey(), getNoteKeys(engine),
+                      getNoteLanes(editViewState), static_cast<float>(getWidth()), background);
     }
 }
 

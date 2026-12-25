@@ -52,10 +52,10 @@ constexpr float octaveLabelHeight = 10.0f;
 
 /** Octaves start on C whatever the key: a line under each, as the timeline grid's medium ticks look on
     `background`. Opaque, so the grid under it does not add up to a brighter dot where they cross. */
-void paintOctaveLines(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, Colour background) {
+void paintOctaveLines(Graphics& g, const LaneView& view, const std::vector<NoteLane>& lanes, Colour background) {
     const auto damage = g.getClipBounds().toFloat();
     g.setColour(background.overlaidWith(Colors::Timeline::trackGridTickColors[1]));
-    for (const auto& lane : axis.getLanes())
+    for (const auto& lane : lanes)
         if (lane.note % 12 == 0)
             fillHorizontalLine(g, roundToInt(view.layout.normToY(lane.lo)), damage.getX(), damage.getRight(),
                                view.lineWidth);
@@ -67,8 +67,9 @@ LaneRow getLaneRow(int note, NoteLanes lanes, const DetectedKey& key) {
     const int interval = note - static_cast<int>(key.tonic);
     if ((interval % 12 + 12) % 12 == 0)
         return LaneRow::root;
+    // By pitch class: the keys ask for the note under their lowest lane's, which is below 0 for note 0
     const bool dark = lanes == NoteLanes::scale ? ! Scale(key.scale).isIntervalInScale(interval)
-                                                : MidiMessage::isMidiNoteBlack(note);
+                                                : MidiMessage::isMidiNoteBlack((note % 12 + 12) % 12);
     return dark ? LaneRow::dark : LaneRow::light;
 }
 
@@ -83,17 +84,20 @@ NotesLayout makeNotesLayout(Range<float> pitchRange, float height) {
     return {pitchRange, height / (octaves * 12.0f), height};
 }
 
-std::optional<LaneView> makeLaneView(const TrackPitchAxis& axis, float height, int lineWidth) {
-    if (axis.getLanes().empty())
+std::optional<LaneView> makeLaneView(const std::vector<NoteLane>& lanes, const NotesLayout& layout, int lineWidth) {
+    if (lanes.empty())
         return std::nullopt;
-    const auto layout = makeNotesLayout(axis.getPitchRange(), height);
     const auto detail = getLaneDetail(layout.noteHeight);
     if (detail == LaneDetail::none)
         return std::nullopt;
     return LaneView{layout, detail, lineWidth};
 }
 
-void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, NoteLanes mode,
+std::optional<LaneView> makeLaneView(const TrackPitchAxis& axis, float height, int lineWidth) {
+    return makeLaneView(axis.getLanes(), makeNotesLayout(axis.getPitchRange(), height), lineWidth);
+}
+
+void paintNoteLanes(Graphics& g, const LaneView& view, const std::vector<NoteLane>& lanes, NoteLanes mode,
                     const DetectedKey& key, Colour background) {
     const auto& layout = view.layout;
     const auto damage = g.getClipBounds();
@@ -104,19 +108,19 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
     };
 
     if (view.detail != LaneDetail::rows) {  // too short to shade: the octave lines alone
-        paintOctaveLines(g, view, axis, background);
+        paintOctaveLines(g, view, lanes, background);
         return;
     }
     if (mode == NoteLanes::grid) {  // no rows: the line rows alike are parted by, under every lane
         g.setColour(background.overlaidWith(Colors::Timeline::trackGridTickColors[0]));
-        for (const auto& lane : axis.getLanes())
+        for (const auto& lane : lanes)
             fillHorizontalLine(g, roundToInt(layout.normToY(lane.lo)), left, right, view.lineWidth);
-        paintOctaveLines(g, view, axis, background);
+        paintOctaveLines(g, view, lanes, background);
         return;
     }
 
     std::optional<LaneRow> below;
-    for (const auto& lane : axis.getLanes()) {
+    for (const auto& lane : lanes) {
         const auto row = getLaneRow(lane.note, mode, key);
         const bool likeBelow = below == row;
         below = row;
@@ -135,24 +139,25 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const TrackPitchAxis& axi
             fillHorizontalLine(g, bottom, left, right, view.lineWidth);
         }
     }
-    paintOctaveLines(g, view, axis, background);
+    paintOctaveLines(g, view, lanes, background);
 }
 
-void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis, NoteKeys keys, NoteLanes lanes,
-                   float width, Colour background) {
+void paintNoteKeys(Graphics& g, const LaneView& view, const std::vector<NoteLane>& lanes,
+                   const std::optional<DetectedKey>& key, NoteKeys keys, NoteLanes mode, float width,
+                   Colour background) {
     const auto& layout = view.layout;
     const auto damage = g.getClipBounds().toFloat();
 
     if (view.detail != LaneDetail::rows) {
         // No keys: the octave lines the clips draw at this height go on across the column, and over each,
         // the line under C, its C is named. The key's root, which the clips mark, is not the column's.
-        if (lanes != NoteLanes::hidden)
-            paintOctaveLines(g, view, axis, background);
+        if (mode != NoteLanes::hidden)
+            paintOctaveLines(g, view, lanes, background);
         if (layout.noteHeight * 12.0f < minLabelHeight)
             return;
         g.setFont(Font(FontOptions(9.0f)));
         g.setColour(Colors::Theme::light.withAlpha(0.45f));
-        for (const auto& lane : axis.getLanes()) {
+        for (const auto& lane : lanes) {
             // The name hangs above the lane's bottom boundary and overflows the lane.
             const Rectangle<float> name(laneLabelGap, layout.normToY(lane.lo) - octaveLabelHeight,
                                         width - laneLabelGap, octaveLabelHeight);
@@ -166,10 +171,10 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
 
     // Key Blocks follow Scale lanes while the row's clips share a key, as Live's piano ruler follows its
     // clip's scale: the notes out of it black, its root's the boldest name. Else a piano's keys, C's the boldest.
-    const auto scaleKey = keys == NoteKeys::blocks && lanes == NoteLanes::scale ? axis.getKey() : std::nullopt;
+    const auto scaleKey = keys == NoteKeys::blocks && mode == NoteLanes::scale ? key : std::nullopt;
     const auto pattern = scaleKey ? NoteLanes::scale : NoteLanes::piano;
-    const auto key = scaleKey.value_or(DetectedKey {Scale::Tonic::C});
-    paintKeys(g, axis.getLanes(), layout, width, keys == NoteKeys::piano ? blackKeyWidth : width, pattern, key,
+    const auto patternKey = scaleKey.value_or(DetectedKey {Scale::Tonic::C});
+    paintKeys(g, lanes, layout, width, keys == NoteKeys::piano ? blackKeyWidth : width, pattern, patternKey,
               view.lineWidth);
     // A C's name alone would spill over the keys around it, which show where C is anyway.
     if (layout.noteHeight < minLabelHeight)
@@ -178,9 +183,9 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const TrackPitchAxis& axis
     // The white keys are named, each at its key's right end, right of a piano's black keys; the black keys
     // are not. A block's sharp, white in a scale, takes the width a natural's name leaves.
     g.setFont(Font(FontOptions(jmin(11.0f, layout.noteHeight - 2.0f))));
-    for (const auto& lane : axis.getLanes()) {
+    for (const auto& lane : lanes) {
         const float top = layout.normToY(lane.hi), bottom = layout.normToY(lane.lo);
-        const auto row = getLaneRow(lane.note, pattern, key);
+        const auto row = getLaneRow(lane.note, pattern, patternKey);
         if (bottom < damage.getY() || top > damage.getBottom() || row == LaneRow::dark)
             continue;
         g.setColour(Colors::Theme::dark.withAlpha(row == LaneRow::root ? 0.8f : 0.45f));

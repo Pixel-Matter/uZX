@@ -411,7 +411,7 @@ void ZoomViewState::handlePlaybackScrolling() {
     if (transport.isPlaying() || transport.isRecording()) {
         if (isFollowingPlayhead())  // else the user holds or has just scrolled the view
             followPlayhead(getPlayheadPosition());
-    } else if (!transport.isUserDragging() && !userDraggingView) {
+    } else if (jumpToStoppedPlayhead && !transport.isUserDragging() && !userDraggingView) {
         // assuming autojump to current position when stopped
         // DBG("ZoomViewState::handlePlaybackScrolling, jumping to pos (not dragging, not playing)");
         jumpToCurrentPosition();

@@ -42,9 +42,9 @@ Adopted as defaults for steps 1 and 2 of [Order of work](#order-of-work), until 
 - **Add → MIDI Clip** adds a clip to the selected track, or to the selected clip's track. It covers the loop range when one is set, else four bars from the start of the playhead's bar. A loop range over the whole project is the one a project has until another is set, and counts as none. The clip is trimmed at the next clip, and nothing is added where it would start inside a clip. It has no shortcut.
 - The command leaves a track that plays the clip. A track with MIDI to PSG keeps its devices. So does one with an instrument that is no AY chip: the clip plays through it. Any other gets, in the clip's undo step, what it lacks of μZX Instrument → MIDI to PSG → AY chip: the first two in front of its first chip, and a chip after them when it has none.
 - No command puts a device in front of a clip that it would silence. Each case below was measured in offline playback, and a test holds it.
-    - A PSG clip plays as MIDI controllers to the chip. Behind μZX Instrument, MIDI to PSG or another instrument it is silent. An instrument that took its controllers plays no MIDI clip after it either.
+    - A PSG clip plays as MIDI controllers to the chip. Behind μZX Instrument, MIDI to PSG or another instrument it is silent. μZX Instrument reads those controllers as its own, and then plays no MIDI clip either.
     - So a track that holds a PSG clip takes no MIDI clip, whatever its devices. **Import PSG** puts no file on a track with one of those devices: the file goes on a new track.
-    - An AY chip plays in place of the track's audio clips. So a track with an audio clip and no chip takes no MIDI clip.
+    - An AY chip plays in place of the track's audio clips. So a track with an audio clip and no chip takes no MIDI clip and no PSG file.
     - The menu item is off in each of these cases, and where the track has no room for the devices.
 - A new MIDI clip is in MPE mode, as [What a note holds](#what-a-note-holds) says. Measured in offline playback: the notes of an MPE clip and of a plain one give the same chip registers, with and without μZX Instrument in front of MIDI to PSG.
 

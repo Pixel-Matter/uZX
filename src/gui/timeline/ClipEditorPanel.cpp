@@ -24,6 +24,12 @@ ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
     closeButton.onClick = [this] { editViewState.clipEditorClip = tracktion::EditItemID(); };
     ruler.setMenuEnabled(false);  // its commands act on the arrangement
     playhead.setAlwaysOnTop(true);
+    // A note under the playhead's line is pressed as any other note: the line is grabbed beside the notes,
+    // on an empty lane and in the ruler
+    playhead.givesWayAt = [this](Point<int> position) {
+        return noteEditor != nullptr
+               && noteEditor->hasNoteAt(noteEditor->getLocalPoint(&playhead, position).toFloat());
+    };
 
     addAndMakeVisible(closeButton);
     addAndMakeVisible(ruler);

@@ -61,18 +61,18 @@ A MIDI clip holds notes, which its track's devices play on an AY chip.
 1. Click an empty part of a track, in the bar where the clip should start. The track is selected, and the playhead moves there.
 2. Choose **Add → MIDI Clip**. An empty clip named `MIDI` appears, four bars long from the start of that bar. It is selected, and opens in the [Clip Editor](#clip-editor).
 
-- With a clip selected instead of a track, the new clip goes on that clip's track.
+- With a clip selected instead of a track, the new clip goes on that clip's track. With notes selected in the clip editor, it goes on their track.
 - With a loop range over a part of the project, the clip covers that range instead, also while looping is off. Right-click the ruler and choose **Clear Loop** to get four bars at the playhead again (see [Loop a Section](user-guide.md#loop-a-section)).
 - A clip that would run into the track's next clip ends where that clip starts.
 - The track gets the devices it lacks to play the clip: **μZX Instrument**, **MIDI to PSG** and an AY chip (see [Track Devices](#track-devices)).
 - A track with MIDI to PSG keeps its devices as they are. So does one with an instrument other than an AY chip: the clip plays through it.
 - **Undo** removes the clip and the devices added with it.
-- **MIDI Clip** is unavailable with no track or clip selected, and where the clip would start inside another clip.
+- **MIDI Clip** is unavailable with no track, clip or note selected, and where the clip would start inside another clip.
 - It is unavailable too on a track that holds a PSG clip: the devices that play one of the two silence the other. Add the MIDI clip to another track.
 - It is unavailable on a track with an audio clip and no AY chip, where the chip would silence the audio clip.
 - It is unavailable on a track with no room for the devices it lacks.
 - A clip editor that was used in the project before keeps the part of the tune it showed. Double-click the new clip to see all of it there.
-- A MIDI clip plays the notes it holds. The clip editor shows them and can't change them: see [Note Editor](#note-editor).
+- A MIDI clip plays the notes it holds. The clip editor shows them, and can select and delete them: see [Note Editor](#note-editor).
 
 ### Ruler
 
@@ -138,12 +138,52 @@ A PSG clip opens as a curve of one of its parameters over time. The curve is for
 Choose a register parameter in the list to inspect its values against the editor's grid.
 <!-- /guide-figure:studio-psg-editor -->
 
+### Note Editor
+
+A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [selected](#select-notes) and [deleted](#delete-notes). They can't be added, moved or resized.
+
+- **Keys**: the column at the left is a piano's keys, one for each lane, with the white keys named. Middle C is `C4`.
+- The keys and the lanes are a piano's whatever **View → Keys** and **View → Note Lanes** are set to.
+- **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key.
+- **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
+- A clip of another kind has its name in its band.
+- Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
+- The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
+- Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
+- Click an empty part of a lane to move the playhead there, as a click on the tracks does. It moves when you let the button go.
+- Where the playhead line crosses a note, a click is the note's. Drag the line above or below the note, or in the ruler, to scrub.
+
+### Select Notes
+
+1. Click a note in the clip editor. It turns blue: it is selected, and no other note is.
+2. Hold `Cmd` and click another note. It is selected too.
+3. Drag from an empty part of a lane. A rectangle follows the pointer, and the notes it touches turn blue.
+4. Let the button go. Those notes are selected, and no others.
+
+- `Cmd`+click on a selected note takes it out of the selection. `Shift`+click adds a note and never takes one out.
+- Hold `Shift` or `Cmd` while you drag a rectangle to add its notes to the selected ones.
+- A rectangle selects notes in every MIDI clip of the track. The playhead stays where it is.
+- Press `Esc` before you let the button go to give the rectangle up. The selection stays as it was.
+- Click an empty part of a lane to select no note. With `Shift` or `Cmd` held, the selected notes stay.
+- A click on a note of another MIDI clip of the track makes that clip the open one. Its name is at the editor's top left, and its notes are the bright ones.
+- Selecting a note deselects the clip or the track that was selected. [Track Devices](#track-devices) show the notes' track.
+
+### Delete Notes
+
+1. [Select](#select-notes) the notes to delete.
+2. Press `Delete` or `Backspace`. The selected notes are gone, in every clip that had one.
+
+- Double-click a note to delete that note alone.
+- **Undo** brings back the notes of one `Delete` or one double-click.
+- With no note selected, `Delete` deletes the selected clip, track or device.
+
 ## Track Devices
 
 The panel at the bottom of the window shows the devices of one track: its plugin chain, such as the AY chip. Click **+** between device slots to insert a new plugin.
 
 - Select a track to see its devices. Selecting a clip, or opening one in the clip editor, shows the devices of the clip's track.
-- With neither selected, the panel keeps the track it showed last.
+- Selecting notes in the clip editor shows the devices of their track.
+- With none of these selected, the panel keeps the track it showed last.
 
 **MIDI to PSG** turns MIDI notes into notes for the first AY chip after it on the track, at that chip's clock: set the clock in the AY chip, never in MIDI to PSG. With **Project tuning** on, as in a new MIDI to PSG, it plays in the project's tuning and key, set by the two boxes at the left end of Studio's transport bar, and follows them when they change. Turn it off to play the plugin's own **Tuning preset** instead; the preset can't be picked while Project tuning is on. In a project saved by an earlier version, Project tuning is off, so the project sounds as it was saved. Equal temperament and the just intonations are computed for the chip's clock, so they stay in tune on any clock. A tracker table plays its own periods, made for one clock; when the chip runs at another, the panel shows how far every note sounds off, such as `⚠ Pentagon @ ZX Spectrum +23¢`. Set the chip's clock to the table's to play the table as written.
 
@@ -184,19 +224,6 @@ The AY chip works as in the Player (see [AY Chip and Level Meter](user-guide.md#
 
 Each channel also has a **Timers on A/B/C enable** parameter, which you can automate to turn the channel's timer effects off. The channel's volume and pitch then play as the tune's frames have them, and the stopwatch in its scope dims.
 
-### Note Editor
-
-A MIDI clip opens as its notes over time, each in the lane of its key. The notes are for reading: they can't be edited.
-
-- **Keys**: the column at the left is a piano's keys, one for each lane, with the white keys named. Middle C is `C4`.
-- The keys and the lanes are a piano's whatever **View → Keys** and **View → Note Lanes** are set to.
-- **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key.
-- **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
-- A clip of another kind has its name in its band.
-- Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
-- The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
-- Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
-
 ## Keyboard and Mouse
 
 The keys and gestures in the User Guide's [Keyboard and Mouse](user-guide.md#keyboard-and-mouse) work in Studio too, except stepping with `Left` / `Right` and `Option+Left` / `Option+Right`, and Viz mode with `F`, `V` and `S`, which only the Player has. Studio adds these.
@@ -210,10 +237,10 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Z` | Zoom to Selection |
 | `Cmd+I` | Import PSG files, TAYM files or tracker modules: one goes on the selected track, several on new tracks |
 | `Cmd+N` | New project |
-| `Delete` or `Backspace` | Delete the selected clip, track, or device |
+| `Delete` or `Backspace` | Delete the selected notes, clip, track, or device |
 | `Cmd+T` | Add track |
 | `Cmd+,` | **Audio Settings...**, with the MIDI ports |
-| `Esc` | Also closes the Plugins window |
+| `Esc` | Also closes the Plugins window. While a rectangle is dragged over the clip editor's notes, gives it up |
 
 ### Mouse and trackpad
 
@@ -227,8 +254,14 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |
 | `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
-| Drag the playhead line | Upper half of the clip editor's ruler, or its curve or note area | Pause and scrub |
+| Drag the playhead line | Upper half of the clip editor's ruler, or its curve area, or its note area above or below a note | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
+| Click | A note, in the clip editor | Select it alone. A note of another MIDI clip of the track also makes that clip the open one |
+| `Cmd`+click | A note, in the clip editor | Add it to the selected notes, or take it out |
+| `Shift`+click | A note, in the clip editor | Add it to the selected notes |
+| Click | An empty part of a lane, in the clip editor's note area | Move the playhead there, and select no note. With `Shift` or `Cmd`, the selected notes stay |
+| Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |
+| Double-click | A note, in the clip editor | Delete it |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

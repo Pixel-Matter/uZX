@@ -4,6 +4,7 @@
 #include "ClipEditorPanel.h"
 #include "ComponentTestHelpers.h"
 #include "EditStackLayout.h"
+#include "NoteEditorComponent.h"
 #include "../devices/TrackDevicesPanel.h"
 #include "../devices/LevelMeterUI.h"
 #include "../../plugins/uZX/aychip/AYPluginEditor.h"
@@ -1046,6 +1047,35 @@ private:
                         expectEquals((int) notes->getNotes().size(), 1, "the clip's note");
                 }
 
+                // Track Devices follow the work: the track of the notes selected in the editor
+                auto* devices = findChild<TrackDevicesPanel>(studio);
+                auto* notes = noteEditor != nullptr ? noteEditor->getTrackNotes() : nullptr;
+                expect(devices != nullptr && notes != nullptr);
+                if (devices == nullptr || notes == nullptr)
+                    return;
+                selectionManager.dispatchPendingMessages();
+                expect(devices->getCurrentTrack() == midiTrack, "the opened clip is selected: the devices are its track's");
+                selectionManager.selectOnly(audioTrack);
+                selectionManager.dispatchPendingMessages();
+                expect(devices->getCurrentTrack() == audioTrack, "another track selected: its devices");
+                const auto onNote = noteEditor->getNoteBounds(notes->getNotes().front()).getCentre();
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onNote, onNote, ModifierKeys::leftButtonModifier));
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onNote, onNote, ModifierKeys::leftButtonModifier));
+                selectionManager.dispatchPendingMessages();
+                expectEquals((int) notes->getSelectedNotes().size(), 1, "a click on the note selects it");
+                expect(! selectionManager.isSelected(audioTrack) && ! selectionManager.isSelected(midi.get()),
+                       "and nothing else is selected");
+                expect(devices->getCurrentTrack() == midiTrack, "Track Devices show the track of the selected note");
+                expect(isOpen(midi->itemID) && findChild<ClipEditorPanel>(studio) == panel, "in the editor that was open");
+                notes->deselectAll();
+                selectionManager.dispatchPendingMessages();
+                expect(devices->getCurrentTrack() == midiTrack, "with nothing selected, the track they showed last");
+                expect(! undo.canUndo());
+
+                runNoteEditorWindowTests(studio, view, *noteEditor);
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+
                 doubleClick(studio, *psgBody);
                 expect(isOpen(psgID) && findChild<ClipEditorPanel>(studio) == panel, "a PSG clip, in the same panel");
                 auto* curves = findDescendant<PsgParamEditorComponent>(*panel);
@@ -1053,6 +1083,55 @@ private:
                 expect(findDescendant<NoteEditorComponent>(*panel) == nullptr, "and no notes");
                 closeEditor();
                 expect(! undo.canUndo(), "none of it is an edit to undo");
+            }
+            {
+                // The clip of a selected note deleted, and its deletion undone: the editor goes with the notes
+                // selected in it and comes back with none, and the devices stay on their track
+                EditComponent studio(*edit, view, {});
+                studio.setSize(1000, 800);
+                TestHelpers::flushMessageQueue();
+                auto* midiBody = bodyOf(studio, *midi);
+                expect(midiBody != nullptr);
+                if (midiBody == nullptr)
+                    return;
+                doubleClick(studio, *midiBody);
+                auto* panel = findChild<ClipEditorPanel>(studio);
+                auto* noteEditor = panel != nullptr ? findDescendant<NoteEditorComponent>(*panel) : nullptr;
+                auto* devices = findChild<TrackDevicesPanel>(studio);
+                expect(noteEditor != nullptr && noteEditor->getTrackNotes() != nullptr && devices != nullptr);
+                if (noteEditor == nullptr || noteEditor->getTrackNotes() == nullptr || devices == nullptr)
+                    return;
+                const auto onNote = noteEditor->getNoteBounds(noteEditor->getTrackNotes()->getNotes().front()).getCentre();
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onNote, onNote, ModifierKeys::leftButtonModifier));
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onNote, onNote, ModifierKeys::leftButtonModifier));
+                selectionManager.dispatchPendingMessages();
+                expect(selectionManager.getFirstItemOfType<te::SelectedMidiEvents>() != nullptr, "a note is selected");
+                expect(devices->getCurrentTrack() == midiTrack);
+
+                const auto id = midi->itemID;
+                undo.beginNewTransaction();
+                midi->removeFromParent();
+                expect(selectionManager.getNumObjectsSelected() == 0, "the clip gone, its notes are selected no more");
+                TestHelpers::flushMessageQueue();
+                expect(findChild<ClipEditorPanel>(studio) == nullptr, "and the editor closes");
+                expect(devices->getCurrentTrack() == midiTrack, "the devices keep the track they showed");
+                selectionManager.deleteSelected();  // Delete finds nothing, and begins no step
+                expect(undo.undo());
+                TestHelpers::flushMessageQueue();
+                midi = dynamic_cast<te::MidiClip*>(te::findClipForID(*edit, id));
+                panel = findChild<ClipEditorPanel>(studio);
+                noteEditor = panel != nullptr ? findDescendant<NoteEditorComponent>(*panel) : nullptr;
+                expect(midi != nullptr && noteEditor != nullptr && noteEditor->getTrackNotes() != nullptr,
+                       "the clip back, the editor shows its notes again");
+                if (midi == nullptr || noteEditor == nullptr || noteEditor->getTrackNotes() == nullptr)
+                    return;
+                expectEquals((int) noteEditor->getTrackNotes()->getNotes().size(), 1);
+                expect(noteEditor->getTrackNotes()->getSelectedNotes().empty() && selectionManager.getNumObjectsSelected() == 0,
+                       "with none selected");
+                expect(devices->getCurrentTrack() == midiTrack);
+                closeEditor();
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
             }
             {
                 // The Player draws a MIDI clip of a project made in Studio, and opens none
@@ -1086,6 +1165,143 @@ private:
                 return body;
         }
         return nullptr;
+    }
+
+    /** Presses and keys that JUCE itself routes to the note editor, from a window on the desktop: where there
+        is a display, and the window gets them. `studio` has a MIDI clip open in `noteEditor`, with one note. */
+    void runNoteEditorWindowTests(EditComponent& studio, EditViewState& view, NoteEditorComponent& noteEditor) {
+        if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) {
+            logMessage("no display: skipping");
+            return;
+        }
+        auto* panel = findChild<ClipEditorPanel>(studio);
+        auto* line = panel != nullptr ? findChild<PlayheadComponent>(*panel) : nullptr;
+        auto* notes = noteEditor.getTrackNotes();
+        expect(line != nullptr && notes != nullptr && notes->getNotes().size() == 1);
+        if (line == nullptr || notes == nullptr || notes->getNotes().size() != 1)
+            return;
+        auto& transport = view.edit.getTransport();
+        auto& undo = view.edit.getUndoManager();
+        auto& selection = view.selectionManager;
+        const auto note = notes->getNotes().front();
+        const auto inStudio = [&](Point<float> inEditor) { return studio.getLocalPoint(&noteEditor, inEditor.roundToInt()); };
+        // Clicks seconds apart, so that two pairs at one place are not a triple click
+        int64 time = Time::currentTimeMillis();
+        const auto click = [&](Point<int> pos, bool again = false) {
+            time += again ? 0 : 5000;
+            clickThroughWindow(studio, pos, time);
+        };
+        // Stands where the app's window has its commands' keys: after everything the focus is in
+        struct Keys : KeyListener
+        {
+            bool keyPressed(const KeyPress& key, Component*) override {
+                got.add(key);
+                return true;
+            }
+            Array<KeyPress> got;
+        } keys;
+
+        selection.deselectAll();
+        const auto middle = note.time.getStart() + note.time.getLength() / 2.0;
+        transport.setPosition(middle);  // the playhead's line crosses the note
+        studio.addToDesktop(0);
+        studio.setTopLeftPosition(60, 80);  // clear of a menu bar
+        studio.setVisible(true);
+        studio.addKeyListener(&keys);
+        const ScopeGuard offDesktop {[&] {
+            studio.removeKeyListener(&keys);
+            studio.removeFromDesktop();
+            studio.setVisible(false);
+            studio.setTopLeftPosition(0, 0);
+        }};
+
+        // A note under the playhead's line: the press is the note's, and the tune plays on
+        const auto bounds = noteEditor.getNoteBounds(note);
+        const auto onNote = inStudio(bounds.getCentre());
+        const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::keyHeight);
+        expect(studio.getComponentAt(onNote) == &noteEditor, "the note takes a press on the line");
+        expect(studio.getComponentAt(onLane) == line, "and beside the note the line does");
+        // Whether a window can have the keyboard focus here at all: asked before the press that is to give it
+        // to the editor
+        auto* peer = studio.getPeer();
+        if (peer != nullptr)
+            peer->grabFocus();
+        const bool focusable = peer != nullptr && peer->isFocused();
+        expect(! noteEditor.hasKeyboardFocus(false));
+        transport.play(false);
+        click(onNote);
+        if (notes->getSelectedNotes().empty()) {
+            transport.stop(false, false);
+            logMessage("the window got no click (it is behind another?): skipping");
+            return;
+        }
+        expect(transport.isPlaying() && ! transport.isUserDragging(), "a click on a note under the line: the tune plays on");
+        transport.stop(false, false);
+        transport.setPosition(middle);
+
+        // The focus is the editor's after the press, and the keys it has no use for reach the window
+        const bool focused = focusable && noteEditor.hasKeyboardFocus(false);
+        if (! focusable) {
+            logMessage("the window has no keyboard focus here: skipping the keys");
+        } else {
+            expect(focused, "the press gave the note editor the keyboard focus");
+            const Array<KeyPress> sent {KeyPress(KeyPress::spaceKey), KeyPress(KeyPress::deleteKey),
+                                        KeyPress(KeyPress::backspaceKey), KeyPress(KeyPress::leftKey),
+                                        KeyPress('z', ModifierKeys::commandModifier, 0), KeyPress(KeyPress::escapeKey)};
+            for (const auto& key : sent)
+                peer->handleKeyPress(key);
+            expect(keys.got == sent, "with the focus on the notes, the commands' keys go on to the window: "
+                                         + String(keys.got.size()) + " of " + String(sent.size()));
+            expectEquals((int) notes->getSelectedNotes().size(), 1, "and change nothing here");
+            keys.got.clear();
+        }
+
+        // A rectangle dragged from an empty lane over the note; Esc gives it up, and is not the window's then
+        selection.deselectAll();
+        // From the lane over the note's start to the one under its end, clear of the playhead's line
+        const auto from = inStudio(bounds.getTopLeft().translated(8.0f, -18.0f));
+        const auto to = inStudio(bounds.getBottomRight().translated(-4.0f, 18.0f));
+        expect(studio.getComponentAt(from) == &noteEditor);
+        time += 5000;
+        mouseThroughWindow(studio, from, ModifierKeys::leftButtonModifier, time);
+        mouseThroughWindow(studio, to, ModifierKeys::leftButtonModifier, time + 100);
+        expect(notes->getSelectedNotes().empty() && selection.getNumObjectsSelected() == 0, "dragged, nothing is selected yet");
+        if (focused) {
+            peer->handleKeyPress(KeyPress(KeyPress::escapeKey));
+            expect(keys.got.isEmpty(), "Esc with the button down is the editor's");
+            mouseThroughWindow(studio, to, {}, time + 200);
+            expect(notes->getSelectedNotes().empty(), "and the rectangle it gave up selects nothing");
+            time += 5000;
+            mouseThroughWindow(studio, from, ModifierKeys::leftButtonModifier, time);
+            mouseThroughWindow(studio, to, ModifierKeys::leftButtonModifier, time + 100);
+        }
+        mouseThroughWindow(studio, to, {}, time + 200);
+        expectEquals((int) notes->getSelectedNotes().size(), 1, "let go, the note in the rectangle is selected");
+        expect(std::abs((transport.getPosition() - middle).inSeconds()) < 1.0e-6, "and the playhead stayed");
+
+        // A click on an empty lane moves the playhead under the pointer; the line then takes a press there
+        view.setSnapPlayheadToGrid(false);
+        const auto lane = onLane.translated(30, 0);
+        expect(studio.getComponentAt(lane) == &noteEditor);
+        click(lane);
+        expect(notes->getSelectedNotes().empty(), "a click on an empty lane clears the selection");
+        expect(std::abs(panel->getX() + line->getX() + roundToInt(panel->getZoom().timeToX(transport.getPosition())) - lane.x) <= 1,
+               "and moves the playhead there");
+        expect(studio.getComponentAt(lane) == line, "where the line is grabbed, to scrub");
+        view.setSnapPlayheadToGrid(true);
+
+        // A double-click on the note under the line deletes it
+        transport.setPosition(middle);
+        expect(studio.getComponentAt(onNote) == &noteEditor);
+        click(onNote);
+        click(onNote, true);
+        TestHelpers::flushMessageQueue();
+        expect(notes->getNotes().empty(), "a double-click on a note under the line deletes it");
+        expectEquals(undo.getUndoDescription(), String("Delete Notes"));
+        expect(undo.undo());
+        TestHelpers::flushMessageQueue();
+        expectEquals((int) notes->getNotes().size(), 1, "one undo step");
+        expect(! undo.canUndo());
     }
 
     /** Clicks that JUCE itself routes, from a window on the desktop: where there is a display, and the window

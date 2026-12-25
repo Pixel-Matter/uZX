@@ -2,10 +2,12 @@
 
 #include "ClipEditorContent.h"
 #include "NoteLanes.h"
+#include "SelectionRectangle.h"
 #include "../common/LookAndFeel.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace MoTool {
 
@@ -21,6 +23,24 @@ Colour getBackground() {
     return Colors::Timeline::lane(false);
 }
 
+/** Whether a press with these buttons is for the notes: the left one, unless it is the menu's click, which
+    is the right button and, on a Mac, the left one with Ctrl. */
+bool pressesNotes(const ModifierKeys& mods) {
+    return mods.isLeftButtonDown() && ! mods.isPopupMenu();
+}
+
+/** Whether a press with these keys adds to the selected notes, and leaves those selected already. */
+bool addsToSelection(const ModifierKeys& mods) {
+    return mods.isShiftDown() || mods.isCommandDown();
+}
+
+/** Whether what JUCE tells of as a double-click is the second click of a pair. It tells of every click of
+    a run from the second on: the third is a click made soon after a double-click, near where that was, and
+    is no double-click. */
+bool isSecondClickOfPair(const MouseEvent& e) {
+    return e.getNumberOfClicks() % 2 == 0;
+}
+
 }  // namespace
 
 NoteEditorComponent::NoteEditorComponent(EditViewState& evs, TimelineGrid& g)
@@ -28,12 +48,16 @@ NoteEditorComponent::NoteEditorComponent(EditViewState& evs, TimelineGrid& g)
     , grid(g)
     , zoom(g.getZoom())
 {
+    // Pressed, it gets the keys: Esc gives a drag up, and the rest go on to the app's commands
+    setWantsKeyboardFocus(true);
+    press.onEnd = [this](DragGesture::End how) { pressEnded(how); };
     zoom.addListener(this);
     grid.addListener(this);
     trackState.addListener(this);
 }
 
 NoteEditorComponent::~NoteEditorComponent() {
+    press.cancel();  // a button that is down: the view is let go
     trackState.removeListener(this);
     grid.removeListener(this);
     zoom.removeListener(this);
@@ -43,7 +67,8 @@ void NoteEditorComponent::setClip(tracktion::MidiClip* clip) {
     openClip = clip;
     const tracktion::AudioTrack::Ptr clipTrack = clip != nullptr ? clip->getAudioTrack() : nullptr;
     if (clipTrack != track) {
-        notes.reset();  // before the track it reads
+        press.cancel();  // it is on the notes that go
+        notes.reset();   // before the track it reads
         track = clipTrack;
         trackState = track != nullptr ? track->state : ValueTree();  // the listener goes with it
         if (track != nullptr) {
@@ -98,6 +123,118 @@ void NoteEditorComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDe
     }
     zoom.setViewY(getPitchAxis().scrolledBy(wheel.deltaY * wheelPixels).getBottomKey());
     repaint();
+}
+
+//==============================================================================
+/** Presses */
+
+Rectangle<int> NoteEditorComponent::getLanesArea() const {
+    return getNotesArea().withTop(jmax(0, roundToInt(getPitchAxis().yOfKey(NoteEdits::highestKey))));
+}
+
+std::optional<TrackNotes::Note> NoteEditorComponent::noteAt(Point<float> position) const {
+    if (notes == nullptr || ! getLanesArea().toFloat().contains(position))
+        return std::nullopt;
+    const auto key = getPitchAxis().keyAtY(position.y);
+    if (! key)
+        return std::nullopt;
+    // The pixel the point is in: a note is drawn from the pixel of its start to the one before its end's
+    const int x = static_cast<int>(std::floor(position.x)) - getNotesArea().getX();
+    return notes->noteAt(zoom.xToTime(x), *key);
+}
+
+Rectangle<float> NoteEditorComponent::getDraggedRectangle() const {
+    return getSelectionRectangle(press.getPressPosition(), press.getPosition(), getLanesArea().toFloat());
+}
+
+NoteEditorComponent::NoteRange NoteEditorComponent::getNoteRange(Rectangle<float> rectangle) const {
+    const auto area = getLanesArea();
+    const auto axis = getPitchAxis();
+    const auto timeAt = [&](float x) { return zoom.xToTime(roundToInt(x) - area.getX()); };
+    // A lane has its top edge and not its bottom one: a rectangle down to the area's bottom edge ends in the
+    // last lane that shows, and not in the one under it
+    const float bottom = jmin(rectangle.getBottom(), static_cast<float>(area.getBottom() - 1));
+    return {{timeAt(rectangle.getX()), timeAt(rectangle.getRight())},
+            axis.keyAtY(bottom).value_or(NoteEdits::lowestKey),
+            axis.keyAtY(rectangle.getY()).value_or(NoteEdits::highestKey)};
+}
+
+void NoteEditorComponent::mouseDown(const MouseEvent& e) {
+    press.cancel();  // one whose release never came
+    // The notes' area has the presses so far: the keys have none
+    if (notes == nullptr || ! pressesNotes(e.mods) || ! getLanesArea().toFloat().contains(e.position))
+        return;
+
+    press.mouseDown(e);
+    pressMods = e.mods;
+    zoom.beginDrag();  // playback does not scroll the notes away under the pointer
+    const auto note = noteAt(e.position);
+    pressedOn = note ? PressedOn::note : PressedOn::lane;
+    if (! note)
+        return;  // an empty lane's press does nothing until it ends: see pressEnded()
+
+    // The open clip follows the work. The notes stay selected: ClipEditor::open would select the clip
+    if (note->clip != nullptr && note->clip.get() != openClip.get())
+        ClipEditor::show(editViewState, *note->clip);
+    if (pressMods.isCommandDown()) {
+        notes->toggle(note->state);
+    } else if (pressMods.isShiftDown()) {
+        if (! note->selected)
+            notes->toggle(note->state);
+    } else if (note->selected) {
+        clickedSelectedNote = note->state;  // the others stay selected with it, unless this is a click
+    } else {
+        notes->selectOnly(note->state);
+    }
+}
+
+void NoteEditorComponent::mouseDrag(const MouseEvent& e) {
+    if (press.mouseDrag(e) && pressedOn == PressedOn::lane)
+        repaint();  // the rectangle, and the notes it would select
+}
+
+void NoteEditorComponent::mouseUp(const MouseEvent& e) {
+    press.mouseUp(e);
+}
+
+void NoteEditorComponent::pressEnded(DragGesture::End how) {
+    const auto on = std::exchange(pressedOn, PressedOn::nothing);
+    const auto clicked = std::exchange(clickedSelectedNote, ValueTree());
+    zoom.endDrag();
+    repaint();  // a rectangle goes
+    if (notes == nullptr || how == DragGesture::End::cancel)
+        return;  // given up: the selection is as it was
+
+    if (on == PressedOn::note) {
+        if (how == DragGesture::End::click && clicked.isValid())
+            notes->selectOnly(clicked);
+    } else if (on == PressedOn::lane && how == DragGesture::End::commit) {
+        const auto range = getNoteRange(getDraggedRectangle());
+        notes->selectInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
+    } else if (on == PressedOn::lane) {
+        // A click on an empty lane, as one on the tracks. Here at the release: at the press it would jump
+        // the tune under a rectangle that is dragged in playback
+        const int x = roundToInt(press.getPressPosition().x) - getNotesArea().getX();
+        editViewState.edit.getTransport().setPosition(grid.playheadTimeAtX(x, pressMods));
+        if (! addsToSelection(pressMods))
+            notes->deselectAll();
+    }
+}
+
+void NoteEditorComponent::mouseDoubleClick(const MouseEvent& e) {
+    // With Shift or Cmd its two clicks changed what is selected, and that is all they do
+    if (notes == nullptr || ! isSecondClickOfPair(e) || ! pressesNotes(e.mods) || addsToSelection(e.mods))
+        return;
+    if (const auto note = noteAt(e.position)) {
+        // As Delete deletes a note that is selected alone: one step, named there
+        notes->selectOnly(note->state);
+        editViewState.selectionManager.deleteSelected();
+    }
+}
+
+bool NoteEditorComponent::keyPressed(const KeyPress& key) {
+    // Esc with a button down gives the press up. Every other key is the app's
+    return press.keyPressed(key);
 }
 
 //==============================================================================
@@ -166,14 +303,13 @@ void NoteEditorComponent::paint(Graphics& g) {
     const DetectedKey keyOfC {Scale::Tonic::C};
 
     // A view taller than all the keys is empty above the highest
-    const int keysTop = jmax(0, roundToInt(axis.yOfKey(NoteEdits::highestKey)));
-    if (const Graphics::ScopedSaveState saved(g); laneView && g.reduceClipRegion(getKeysArea().withTop(keysTop)))
+    const auto area = getLanesArea();
+    if (const Graphics::ScopedSaveState saved(g); laneView && g.reduceClipRegion(getKeysArea().withTop(area.getY())))
         paintNoteKeys(g, *laneView, lanes, std::nullopt, NoteKeys::piano, NoteLanes::piano,
                       static_cast<float>(keysWidth), background);
 
     // The notes' area: the grid's lines, the lanes over the finest of them, and the grid's other lines again
     // over the lanes, as under the notes of a PSG clip in the tracks
-    const auto area = getNotesArea().withTop(keysTop);
     const Graphics::ScopedSaveState saved(g);
     if (! g.reduceClipRegion(area))
         return;
@@ -190,8 +326,18 @@ void NoteEditorComponent::paint(Graphics& g) {
         return std::ranges::any_of(noteClips, [&](const auto& held) { return held.get() == &clip; });
     };
     ClipEditor::paintTrackClipFrames(g, area, zoom, *track, open, hasNotesHere);
-    for (const auto& note : notes->getNotes())
+    if (! isDraggingRectangle()) {
+        for (const auto& note : notes->getNotes())
+            paintNote(g, note, note.clip.get() == open);
+        return;
+    }
+    // A rectangle is dragged: the notes are drawn as its release would leave them selected
+    const auto rectangle = getDraggedRectangle();
+    const auto range = getNoteRange(rectangle);
+    for (const auto& note : notes->getNotesSelectedInRect(range.time, range.lowestKey, range.highestKey,
+                                                           addsToSelection(pressMods)))
         paintNote(g, note, note.clip.get() == open);
+    paintSelectionRectangle(g, rectangle);
 }
 
 }  // namespace MoTool

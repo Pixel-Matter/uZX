@@ -19,6 +19,10 @@ struct NoteLane
     String label;
 };
 
+/** A note's name with its octave, 60 as C4: a lane's label. Notes past MIDI's 127 are named too, as the
+    lanes above B8 are. */
+String getNoteName(int note);
+
 /** Lanes for every note of a grid, lowest first, continued by octaves past the grid's
     ends to the limits of the tone range. */
 std::vector<NoteLane> makeNoteLanes(const PeriodGrid& grid);

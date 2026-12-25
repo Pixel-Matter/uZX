@@ -153,7 +153,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A note sounds while you hold the button on it, through the devices of its track (see [Track Devices](#track-devices)). It sounds while the tune is stopped too, and playback goes on beside it.
 - Click an empty part of a lane to move the playhead there, as a click on the tracks does. It moves when you let the button go.
 - During playback with [Follow](user-guide.md#follow-the-playhead) on, a press in the note area suspends following in the editor, as scrolling it does. The notes then stay under the pointer, also after a click on a lane moves the playhead.
-- Where the playhead line crosses a note, a click is the note's. Drag the line above or below the note, or in the ruler, to scrub.
+- In the note area every press is for the notes and the lanes, also on the playhead line. Drag the line in the editor's ruler to scrub.
 - In playback, a change to a clip's notes ends the notes of that clip that sound. Each plays again from its next start.
 
 ### Add Notes
@@ -318,7 +318,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |
 | `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
-| Drag the playhead line | Upper half of the clip editor's ruler, or its curve area, or its note area above or below a note | Pause and scrub |
+| Drag the playhead line | Upper half of the clip editor's ruler, or its curve area | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
 | Click | A note, in the clip editor | Select it alone. It sounds while the button is down. A note of another MIDI clip of the track also makes that clip the open one |
 | `Cmd`+click | A note, in the clip editor | Add it to the selected notes, or take it out |

@@ -29,10 +29,9 @@ namespace MoTool {
     (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the
     playhead's line, a time scroll bar below the content and the frame clock that moves them in playback.
     Scrolling or zooming either view leaves the other alone. The playhead is the edit's one: this ruler seeks
-    it and this line scrubs it, as the arrangement's do. The line lies over the content, and leaves a press on
-    a note under it to the note editor. While the notes are the content it also gives a double-click on to
-    the note editor, and does not scrub at its second press: the first click on a lane put the line there.
-    Follow is the arrangement's setting, copied; a view
+    it and this line scrubs it, as the arrangement's do. The line lies over the content, and leaves every press
+    in the note editor to it: over the notes it is grabbed in the ruler. Follow is the arrangement's setting,
+    copied; a view
     scrolled by hand in playback is held alone, and the editor follows again when the arrangement is let go.
     All of it comes and goes with the panel: with no clip open the edit has one zoom, one grid and one frame
     clock.

@@ -1220,7 +1220,7 @@ private:
         const auto onNote = inStudio(bounds.getCentre());
         const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::keyHeight);
         expect(studio.getComponentAt(onNote) == &noteEditor, "the note takes a press on the line");
-        expect(studio.getComponentAt(onLane) == line, "and beside the note the line does");
+        expect(studio.getComponentAt(onLane) == &noteEditor, "and beside the note the lane does");
         // Whether a window can have the keyboard focus here at all: asked before the press that is to give it
         // to the editor
         auto* peer = studio.getPeer();
@@ -1297,7 +1297,8 @@ private:
         expectEquals((int) notes->getSelectedNotes().size(), 1, "let go, the note in the rectangle is selected");
         expect(std::abs((transport.getPosition() - middle).inSeconds()) < 1.0e-6, "and the playhead stayed");
 
-        // A click on an empty lane moves the playhead under the pointer; the line then takes a press there
+        // A click on an empty lane moves the playhead under the pointer, where the next press is the lane's too:
+        // a rectangle starts there
         view.setSnapPlayheadToGrid(false);
         const auto lane = onLane.translated(30, 0);
         expect(studio.getComponentAt(lane) == &noteEditor);
@@ -1305,7 +1306,14 @@ private:
         expect(notes->getSelectedNotes().empty(), "a click on an empty lane clears the selection");
         expect(std::abs(panel->getX() + line->getX() + roundToInt(panel->getZoom().timeToX(transport.getPosition())) - lane.x) <= 1,
                "and moves the playhead there");
-        expect(studio.getComponentAt(lane) == line, "where the line is grabbed, to scrub");
+        expect(studio.getComponentAt(lane) == &noteEditor, "under the line the lane has the press");
+        time += 5000;
+        mouseThroughWindow(studio, lane, ModifierKeys::leftButtonModifier, time);
+        mouseThroughWindow(studio, inStudio(bounds.getCentre()), ModifierKeys::leftButtonModifier, time + 100);
+        expect(! transport.isUserDragging(), "a drag from the line scrubs nothing");
+        mouseThroughWindow(studio, inStudio(bounds.getCentre()), {}, time + 200);
+        expectEquals((int) notes->getSelectedNotes().size(), 1, "and its rectangle selects the note");
+        notes->deselectAll();
         view.setSnapPlayheadToGrid(true);
 
         // A double-click on the note under the line deletes it
@@ -1322,14 +1330,14 @@ private:
         expect(! undo.canUndo());
 
         // A double-click on an empty lane adds a note. Its first click moves the playhead: off the grid the
-        // line is under the pointer then and takes the second click, which it leaves to the lane; on the grid
-        // the line may stand beside the pointer
+        // line is under the pointer then, and leaves the second click to the lane; on the grid the line may
+        // stand beside the pointer
         for (const bool onGrid : {false, true}) {
             const String where = onGrid ? ", the playhead on the grid" : ", the playhead's line under the pointer";
             view.setSnapPlayheadToGrid(onGrid);
             transport.setPosition(middle);
             click(lane);
-            expect(onGrid || studio.getComponentAt(lane) == line);
+            expect(studio.getComponentAt(lane) == &noteEditor);
             transport.play(false);
             click(lane, true);
             expect(transport.isPlaying() && ! transport.isUserDragging(), "the second click scrubs nothing" + where);

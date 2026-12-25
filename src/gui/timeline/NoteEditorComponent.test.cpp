@@ -1159,6 +1159,33 @@ public:
             expect(undo.undo() && ! undo.canUndo());
             expect(ClipEditor::show(view, *verse));
 
+            // Where two clips lie over each other, in the one whose notes are drawn on top: the later in the
+            // track's order, also while the other is the open one
+            {
+                tracktion::MidiClip::Ptr bridge = track->insertMIDIClip("Bridge", {3_tp, 5_tp}, nullptr);
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+                expect(notes.getClips().size() == 3 && notes.getClips()[1] == bridge);
+                doubleClick(emptyLane);
+                expectEquals((int) selected().size(), 1);
+                if (selected().size() == 1) {
+                    const auto added = noteOf(notes, selected()[0]);
+                    expect(added.clip == bridge, "Bridge's note, not Verse's");
+                    expectWithinAbsoluteError(added.beats.getStart().inBeats(), 7.0, 1.0e-9);
+                    if (const auto* inBridge = bridge->getSequence().getNoteFor(added.state))
+                        expectWithinAbsoluteError(inBridge->getStartBeat().inBeats(), 1.0, 1.0e-9,
+                                                  "at its beat in the clip that starts at beat 6");
+                }
+                expectEquals(verse->getSequence().getNumNotes(), 2);
+                expect(view.clipEditorClip.get() == bridge->itemID, "and Bridge is the open clip");
+                expect(undo.undo() && ! undo.canUndo());
+                expect(ClipEditor::show(view, *verse));
+                bridge->removeFromParent();
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+                expectEquals((int) notes.getClips().size(), 2);
+            }
+
             // The third click of a run is a click on the new note, and no second note
             doubleClick(emptyLane);
             press(emptyLane, left, 3);
@@ -1346,6 +1373,44 @@ public:
             release(onE4, onE4 + Point<float>(16.0f, 0.0f));
             expectEquals(startOf(e4), 3.0, "past half a step it is on the next line");
             expect(undo.undo() && ! undo.canUndo());
+
+            // The grabbed note's own place counts as a line. A note between the grid's lines stays there until
+            // the pointer takes it nearer a line: D4 from beat 4.3, 167.5 to 192.5 px, in the lane from 114
+            const auto d4 = put(*verse, 62, 4.3, 1.0);
+            TestHelpers::flushMessageQueue();
+            const Point<float> onD4 {180.0f, 120.0f};
+            const auto dragBy = [&](Point<float> from, Point<float> by) {
+                press(from);
+                drag(from, from + by);
+                release(from, from + by);
+            };
+            dragBy(onD4, aLaneUp);
+            expectEquals(keyOf(d4), 63, "straight up: a key up");
+            expectWithinAbsoluteError(startOf(d4), 4.3, 1.0e-9, "and between the lines, where it was");
+            expect(undo.undo() && ! undo.canUndo());
+            expect(beginsNoStep([&] { dragBy(onD4, {5.0f, 0.0f}); }), "a fifth of a beat on, its place is the nearest: no step");
+            expectWithinAbsoluteError(startOf(d4), 4.3, 1.0e-9);
+            dragBy(onD4, {-5.0f, 0.0f});
+            expectWithinAbsoluteError(startOf(d4), 4.0, 1.0e-9, "a fifth back, the line at beat 4 is nearer than its place");
+            expect(undo.undo() && ! undo.canUndo());
+
+            // The other selected notes keep their distance from the grabbed one: they go as far as it, whether
+            // that leaves them on a line or off
+            click(onC4);
+            click(onD4, withCmd);
+            TestHelpers::flushMessageQueue();
+            dragBy(onC4, aBeatOn);
+            expectWithinAbsoluteError(startOf(c4), 1.0, 1.0e-9, "grabbed by the note on a line: a beat on");
+            expectWithinAbsoluteError(startOf(d4), 5.3, 1.0e-9, "and the other a beat on, between the lines still");
+            expect(undo.undo() && ! undo.canUndo());
+            dragBy(onD4, {16.0f, 0.0f});
+            expectWithinAbsoluteError(startOf(d4), 5.0, 1.0e-9, "grabbed by the other, 0.64 of a beat on: on the line at beat 5");
+            expectWithinAbsoluteError(startOf(c4), 0.7, 1.0e-9, "and the note that was on a line is as far on, off the lines");
+            expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(d4), nullptr);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
 
             // A note that was not selected is selected alone at the press, and moved alone
             click(onC4);
@@ -1570,6 +1635,34 @@ public:
             verse->getSequence().removeNote(*verse->getSequence().getNoteFor(cut), nullptr);
             TestHelpers::flushMessageQueue();
             notes.deselectAll();
+            undo.clearUndoHistory();
+
+            // An end between the grid's lines stays there until the pointer takes it nearer a line, as a start
+            // does: D4 from beat 4.3 to 5.3, its end at 192.5 px. In a group the others change by as much
+            const auto offGrid = put(*verse, 62, 4.3, 1.0);
+            TestHelpers::flushMessageQueue();
+            const Point<float> onOffGridEnd {190.0f, 120.0f};
+            expect(cursorAt(onOffGridEnd, noButton) == resizing);
+            click(onC4);
+            click(onOffGridEnd, withCmd);
+            TestHelpers::flushMessageQueue();
+            expect(selected() == Trees {c4, offGrid});
+            expect(beginsNoStep([&] {
+                press(onOffGridEnd);
+                drag(onOffGridEnd, onOffGridEnd + Point<float>(8.0f, 0.0f));
+                release(onOffGridEnd, onOffGridEnd + Point<float>(8.0f, 0.0f));
+            }), "0.32 of a beat on, the end's own place is nearer than the line at beat 6: no step");
+            expectWithinAbsoluteError(lengthOf(offGrid), 1.0, 1.0e-9);
+            press(onOffGridEnd);
+            drag(onOffGridEnd, onOffGridEnd + Point<float>(16.0f, 0.0f));
+            release(onOffGridEnd, onOffGridEnd + Point<float>(16.0f, 0.0f));
+            expectWithinAbsoluteError(lengthOf(offGrid), 1.7, 1.0e-9, "0.64 of a beat on: its end is on the line at beat 6");
+            expectWithinAbsoluteError(startOf(offGrid), 4.3, 1.0e-9, "from where it starts");
+            expectWithinAbsoluteError(lengthOf(c4), 1.7, 1.0e-9, "and the other is as much longer, its end off the lines");
+            expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(offGrid), nullptr);
+            TestHelpers::flushMessageQueue();
             undo.clearUndoHistory();
         }
 
@@ -2281,6 +2374,164 @@ public:
             editor.setClip(nullptr);
             undo.clearUndoHistory();
         }
+
+        runTempoAndOffsetTests(engine);
+    }
+
+    /** The editor's own way from the pointer's time to the beats it writes, where a beat is not as long all
+        along the clip and the clip's beats are not the project's. */
+    void runTempoAndOffsetTests(tracktion::Engine& engine) {
+        beginTest("Across a tempo change, in a clip with an offset, a drag, a resize, a new note and an arrow key write the right beats");
+        auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+        auto& tempos = edit->tempoSequence;
+        tempos.getTempo(0)->setBpm(120.0);
+        tempos.insertTempo(at(8.0), 60.0, 1.0f);  // from 4 s on a beat is a second, and half of one before
+        expectWithinAbsoluteError(tempos.toTime(at(7.0)).inSeconds(), 3.5, 1.0e-9);
+        expectWithinAbsoluteError(tempos.toTime(at(10.0)).inSeconds(), 6.0, 1.0e-9);
+        auto* track = tracktion::getAudioTracks(*edit)[0];
+        // From 1 to 8 s, the project's beats 2 to 12. Its content starts a beat before the clip does, at the
+        // project's beat 1: a note's beat in the clip is its beat in the project less one
+        tracktion::MidiClip::Ptr song = track->insertMIDIClip("Song", {1_tp, 8_tp}, nullptr);
+        song->setOffset(song->getPosition().getStart() - tempos.toTime(at(1.0)));
+        const auto last = put(*song, 60, 6.0, 1.0);  // C4 on the last beat before the change: 3.5 to 4 s, 235 to 260 px
+        const auto over = put(*song, 64, 5.0, 3.0);  // E4 over the change: beats 6 to 9, 3 to 5 s, 210 to 310 px
+        tracktion::SelectionManager selection(engine);
+        TestHelpers::flushMessageQueue();
+        auto& undo = edit->getUndoManager();
+        undo.clearUndoHistory();
+
+        EditViewState view(*edit, selection);
+        ZoomViewState zoom {*edit, view.getClipEditorZoomState()};
+        zoom.setViewWidthPx(axisWidth);
+        zoom.setRange({0_tp, 8_tp});
+        TimelineGrid grid(view, zoom);
+        NoteEditorComponent editor(view, grid);
+        editor.setKeysWidth(keysWidth);
+        editor.setSize(keysWidth + axisWidth, height);
+        editor.setClip(song.get());
+        TestHelpers::flushMessageQueue();
+        auto* notes = editor.getTrackNotes();
+        expect(notes != nullptr);
+        if (notes == nullptr)
+            return;
+
+        const auto rowOf = [&](const ValueTree& state) {
+            for (const auto& note : notes->getNotes())
+                if (note.state == state)
+                    return note;
+            return TrackNotes::Note {};
+        };
+        const auto startOf = [&](const ValueTree& note) { return rowOf(note).beats.getStart().inBeats(); };
+        const auto lengthOf = [&](const ValueTree& note) { return rowOf(note).beats.getLength().inBeats(); };
+        const auto startInClip = [&](const ValueTree& state) {
+            const auto* note = song->getSequence().getNoteFor(state);
+            return note != nullptr ? note->getStartBeat().inBeats() : -1.0;
+        };
+        const auto middleOf = [&](const ValueTree& note) { return editor.getNoteBounds(rowOf(note)).getCentre(); };
+        const auto endOf = [&](const ValueTree& note) {
+            const auto bounds = editor.getNoteBounds(rowOf(note));
+            return Point<float>(bounds.getRight() - 3.0f, bounds.getCentreY());
+        };
+        const ModifierKeys left {ModifierKeys::leftButtonModifier};
+        const auto dragBy = [&](Point<float> from, float pixels) {
+            const auto to = from + Point<float>(pixels, 0.0f);
+            editor.mouseDown(mouseEventFor(editor, from, from, left));
+            editor.mouseDrag(mouseEventFor(editor, to, from, left));
+            editor.mouseUp(mouseEventFor(editor, to, from, left));
+        };
+        const auto doubleClick = [&](Point<float> point) {
+            editor.mouseDown(mouseEventFor(editor, point, point, left));
+            editor.mouseUp(mouseEventFor(editor, point, point, left));
+            editor.mouseDown(mouseEventFor(editor, point, point, left, 2));
+            editor.mouseUp(mouseEventFor(editor, point, point, left, 2));
+            editor.mouseDoubleClick(mouseEventFor(editor, point, point, left, 2));
+        };
+        const auto arrow = [&](int keyCode) { return editor.keyPressed(KeyPress(keyCode)); };
+        const auto isStep = [&](double atSeconds, double from, double to) {
+            const auto step = grid.getVisibleGridStepAt(tracktion::TimePosition::fromSeconds(atSeconds));
+            return std::abs(step.getStart().inSeconds() - from) < 1.0e-6 && std::abs(step.getEnd().inSeconds() - to) < 1.0e-6;
+        };
+        expect(isStep(3.6, 3.5, 4.0) && isStep(4.7, 4.0, 5.0), "the grid's lines are a beat apart on both sides of the change");
+        expectWithinAbsoluteError(startOf(last), 7.0, 1.0e-9, "the project's beat of the clip's beat 6");
+        expectWithinAbsoluteError(editor.getNoteBounds(rowOf(last)).getX(), 235.0f, 0.01f);
+        expectWithinAbsoluteError(editor.getNoteBounds(rowOf(over)).getRight(), 310.0f, 0.01f);
+
+        // A drag over the change: 60 px are 1.2 s, from 3.5 to 4.7 s, and the nearest line is at 5 s, beat 9.
+        // Two beats on, though 1.2 s are 2.4 beats before the change and 1.2 after it
+        dragBy(middleOf(last), 60.0f);
+        expectWithinAbsoluteError(startOf(last), 9.0, 1.0e-9, "moved to the line the pointer took it to");
+        expectWithinAbsoluteError(startInClip(last), 8.0, 1.0e-9, "which is the clip's beat 8");
+        expectWithinAbsoluteError(lengthOf(last), 1.0, 1.0e-9, "a beat long still, a second now");
+        expectWithinAbsoluteError(startOf(over), 6.0, 1.0e-9);
+        expectEquals(undo.getUndoDescription(), String("Move Notes"));
+        expect(undo.undo() && ! undo.canUndo());
+
+        // Its end, at the change, dragged as far: to the line at 5 s, a beat on
+        dragBy(endOf(last), 60.0f);
+        expectWithinAbsoluteError(lengthOf(last), 2.0, 1.0e-9, "a beat longer: half a second and a second");
+        expectWithinAbsoluteError(startOf(last), 7.0, 1.0e-9);
+        expectEquals(undo.getUndoDescription(), String("Resize Notes"));
+        expect(undo.undo() && ! undo.canUndo());
+        // The shortest a note gets is the grid's step where it starts, in beats. E4 from 3 s, its end taken
+        // from 5 s back to 2 s, is left a beat of half a second; a note from 5 s, a beat of a second
+        dragBy(endOf(over), -150.0f);
+        expectWithinAbsoluteError(lengthOf(over), 1.0, 1.0e-9, "a beat, from over the change");
+        expectWithinAbsoluteError(startOf(over), 6.0, 1.0e-9);
+        expect(undo.undo() && ! undo.canUndo());
+        const auto late = put(*song, 67, 8.0, 2.0);  // G4, beats 9 to 11: 5 to 7 s
+        TestHelpers::flushMessageQueue();
+        dragBy(endOf(late), -150.0f);
+        expectWithinAbsoluteError(lengthOf(late), 1.0, 1.0e-9, "a beat after the change too, where the step is a second");
+        expectWithinAbsoluteError(startOf(late), 9.0, 1.0e-9);
+        expect(undo.undo() && ! undo.canUndo());
+        notes->deselectAll();
+        song->getSequence().removeNote(*song->getSequence().getNoteFor(late), nullptr);
+        TestHelpers::flushMessageQueue();
+        undo.clearUndoHistory();
+
+        // A new note is the grid's step long where it is added: a beat on both sides, in the clip's beats
+        const float lane = middleOf(over).y + 3.0f * MidiPitchAxis::keyHeight;  // C#4's
+        doubleClick({60.0f + 265.0f, lane});  // 5.3 s, in the beat from 5 to 6 s
+        expectEquals((int) notes->getNotes().size(), 3);
+        expectEquals((int) notes->getSelectedNotes().size(), 1);
+        if (notes->getSelectedNotes().size() == 1) {
+            const auto added = notes->getSelectedNotes()[0];
+            expectEquals(rowOf(added).key, 61);
+            expectWithinAbsoluteError(startOf(added), 9.0, 1.0e-9, "after the change, from the line at 5 s");
+            expectWithinAbsoluteError(lengthOf(added), 1.0, 1.0e-9, "a beat, which is a second there");
+            expectWithinAbsoluteError(startInClip(added), 8.0, 1.0e-9);
+        }
+        expect(undo.undo() && ! undo.canUndo());
+        doubleClick({60.0f + 130.0f, lane});  // 2.6 s, in the beat from 2.5 to 3 s
+        expectEquals((int) notes->getSelectedNotes().size(), 1);
+        if (notes->getSelectedNotes().size() == 1) {
+            const auto added = notes->getSelectedNotes()[0];
+            expectWithinAbsoluteError(startOf(added), 5.0, 1.0e-9, "before it, from the line at 2.5 s");
+            expectWithinAbsoluteError(lengthOf(added), 1.0, 1.0e-9, "a beat of half a second");
+            expectWithinAbsoluteError(startInClip(added), 4.0, 1.0e-9);
+        }
+        expect(undo.undo() && ! undo.canUndo());
+
+        // Right and Left go a step of the grid from where the note starts: half a second up to the change, a
+        // second from it, and a beat each
+        const auto onLast = middleOf(last);
+        editor.mouseDown(mouseEventFor(editor, onLast, onLast, left));
+        editor.mouseUp(mouseEventFor(editor, onLast, onLast, left));
+        expect(notes->getSelectedNotes() == std::vector<ValueTree> {last});
+        expect(arrow(KeyPress::rightKey));
+        expectWithinAbsoluteError(startOf(last), 8.0, 1.0e-9, "to the change");
+        expect(arrow(KeyPress::rightKey));
+        expectWithinAbsoluteError(startOf(last), 9.0, 1.0e-9, "a second on, a beat");
+        expectWithinAbsoluteError(lengthOf(last), 1.0, 1.0e-9);
+        expect(arrow(KeyPress::leftKey));
+        expectWithinAbsoluteError(startOf(last), 8.0, 1.0e-9, "and back");
+        expect(arrow(KeyPress::leftKey));
+        expectWithinAbsoluteError(startOf(last), 7.0, 1.0e-9, "over the change, half a second");
+        expectWithinAbsoluteError(startInClip(last), 6.0, 1.0e-9);
+        for (int step = 0; step < 4; ++step)
+            expect(undo.undo(), "each press is a step");
+        expect(! undo.canUndo());
+        editor.setClip(nullptr);
     }
 };
 

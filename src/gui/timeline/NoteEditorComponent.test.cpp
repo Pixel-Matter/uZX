@@ -1,5 +1,6 @@
 #include <JuceHeader.h>
 
+#include "ClipEditorContent.h"
 #include "ComponentTestHelpers.h"
 #include "NoteEditorComponent.h"
 #include "../common/LookAndFeel.h"
@@ -461,6 +462,587 @@ public:
             expect(! differIn(before, shown(), holder.getLocalBounds()));
             TestHelpers::flushMessageQueue();
             editor.setBufferedToImage(false);
+            undo.clearUndoHistory();
+        }
+
+        // Presses, as the mouse's: at points of the editor, with the left button unless said. On C4 and E4 of
+        // the open clip and on Chorus's G4; and on an empty lane, 3.86 s in, a beat's line being at 4 s
+        using Trees = std::vector<ValueTree>;
+        const ModifierKeys left {ModifierKeys::leftButtonModifier};
+        const ModifierKeys withCmd {ModifierKeys::leftButtonModifier | ModifierKeys::commandModifier};
+        const ModifierKeys withShift {ModifierKeys::leftButtonModifier | ModifierKeys::shiftModifier};
+        const ModifierKeys rightButton {ModifierKeys::rightButtonModifier};
+        const Point<float> onC4 {72.0f, 144.0f}, onE4 {135.0f, 96.0f}, onG4 {397.0f, 60.0f}, emptyLane {253.0f, 200.0f};
+        const KeyPress esc {KeyPress::escapeKey};
+        auto& transport = edit->getTransport();
+        const auto press = [&](Point<float> point, ModifierKeys mods = ModifierKeys::leftButtonModifier, int clicks = 1) {
+            editor.mouseDown(mouseEventFor(editor, point, point, mods, clicks));
+        };
+        const auto drag = [&](Point<float> from, Point<float> to, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            editor.mouseDrag(mouseEventFor(editor, to, from, mods));
+        };
+        const auto release = [&](Point<float> from, Point<float> to, ModifierKeys mods = ModifierKeys::leftButtonModifier,
+                                 int clicks = 1) {
+            editor.mouseUp(mouseEventFor(editor, to, from, mods, clicks));
+        };
+        const auto click = [&](Point<float> point, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            press(point, mods);
+            release(point, point, mods);
+        };
+        const auto doubleClick = [&](Point<float> point, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            click(point, mods);
+            press(point, mods, 2);
+            release(point, point, mods, 2);
+            editor.mouseDoubleClick(mouseEventFor(editor, point, point, mods, 2));
+        };
+        const auto rectangle = [&](Point<float> from, Point<float> to, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            press(from, mods);
+            drag(from, to, mods);
+            release(from, to, mods);
+        };
+        const auto selected = [&] { return notes.getSelectedNotes(); };
+        const auto seconds = [&] { return transport.getPosition().inSeconds(); };
+        // A selected note's colour under a rectangle's veil, which lightens it a little; a note that is not
+        // selected is white there too
+        const auto isSelectedColour = [&](Colour pixel) {
+            return std::abs(pixel.getRed() - primary.getRed()) + std::abs(pixel.getGreen() - primary.getGreen())
+                       + std::abs(pixel.getBlue() - primary.getBlue())
+                   < 90;
+        };
+
+        beginTest("A click on a note selects it alone");
+        {
+            expect(editor.hasNoteAt(onE4) && editor.hasNoteAt(onC4) && editor.hasNoteAt(onG4));
+            expect(! editor.hasNoteAt(emptyLane) && ! editor.hasNoteAt({30.0f, 96.0f}), "a lane, and the keys beside E4");
+            transport.setPosition(1_tp);
+            press(onE4);
+            expect(selected() == Trees {e4}, "when the button goes down");
+            release(onE4, onE4);
+            expect(selected() == Trees {e4});
+            expect(selection.getNumObjectsSelected() == 1
+                       && selection.getFirstItemOfType<tracktion::SelectedMidiEvents>() != nullptr,
+                   "in the SelectionManager, where Delete finds it");
+            click(onC4);
+            expect(selected() == Trees {c4}, "another, alone");
+            click(onG4);
+            expect(selected() == Trees {g4}, "a note of another clip of the track");
+
+            // From the pixel of its start to the one before its end's, in its lane's rows
+            click({110.0f, 90.0f});
+            expect(selected() == Trees {e4}, "its first pixel");
+            click(onC4);
+            click({159.0f, 101.0f});
+            expect(selected() == Trees {e4}, "its last");
+            expectEquals(seconds(), 1.0, "a click on a note moves no playhead");
+
+            click(onE4, rightButton);
+            click({30.0f, 144.0f});
+            expect(selected() == Trees {e4}, "the menu's button selects nothing, nor does a press on the keys");
+            doubleClick({30.0f, 96.0f});
+            expectEquals((int) notes.getNotes().size(), 3, "and the keys delete nothing");
+            expectEquals(seconds(), 1.0);
+            expect(! undo.canUndo(), "selecting is no edit to undo");
+            notes.deselectAll();
+        }
+
+        beginTest("Cmd+click adds a note to the selected ones or takes it out; Shift+click adds and never takes out");
+        {
+            click(onC4);
+            click(onE4, withCmd);
+            expect(selected() == Trees {c4, e4}, "added");
+            click(onG4, withCmd);
+            expect(selected() == Trees {c4, e4, g4}, "one of another clip too");
+            press(onE4, withCmd);
+            expect(selected() == Trees {c4, g4}, "taken out when the button goes down, the rest staying");
+            release(onE4, onE4, withCmd);
+            expect(selected() == Trees {c4, g4}, "and the release does not select it alone");
+            click(onC4, withCmd);
+            click(onG4, withCmd);
+            expect(selected().empty() && selection.getNumObjectsSelected() == 0, "the last taken out: nothing is selected");
+
+            click(onC4);
+            click(onE4, withShift);
+            expect(selected() == Trees {c4, e4}, "Shift adds");
+            press(onE4, withShift);
+            expect(selected() == Trees {c4, e4}, "and leaves a selected note selected");
+            release(onE4, onE4, withShift);
+            click(onC4, withShift);
+            expect(selected() == Trees {c4, e4}, "with the others");
+            expect(! undo.canUndo());
+            notes.deselectAll();
+        }
+
+        beginTest("A press on a selected note keeps the others selected, until it is let go as a click");
+        {
+            click(onC4);
+            click(onE4, withCmd);
+            press(onE4);
+            expect(selected() == Trees {c4, e4}, "pressed: a drag is for all of them");
+            release(onE4, onE4);
+            expect(selected() == Trees {e4}, "a click: that note alone");
+
+            click(onC4, withCmd);
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(3.0f, 0.0f));
+            release(onE4, onE4 + Point<float>(3.0f, 0.0f));
+            expect(selected() == Trees {e4}, "a hand's tremble is a click still");
+
+            click(onC4, withCmd);
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(30.0f, 0.0f));
+            expect(selected() == Trees {c4, e4});
+            release(onE4, onE4 + Point<float>(30.0f, 0.0f));
+            expect(selected() == Trees {c4, e4}, "dragged, they all stay selected");
+
+            press(onG4);
+            expect(selected() == Trees {g4}, "a note that was not selected is, alone, when the button goes down");
+            release(onG4, onG4);
+            expect(! undo.canUndo());
+            notes.deselectAll();
+        }
+
+        beginTest("A click on an empty lane moves the playhead there when it is let go, and no note is selected any more");
+        {
+            const int x = roundToInt(emptyLane.x) - keysWidth;
+            const double snapped = grid.playheadTimeAtX(x, left).inSeconds();
+            const double between = grid.playheadTimeAtX(x, withCmd).inSeconds();
+            expectEquals(snapped, 4.0, "what a click on the tracks gives there: the grid's line next to it");
+            expectWithinAbsoluteError(between, 3.86, 1.0e-9, "and with Cmd the frame under it");
+
+            transport.setPosition(1_tp);
+            click(onE4);
+            press(emptyLane);
+            expect(transport.getPosition() == 1_tp && selected() == Trees {e4}, "pressed, nothing yet");
+            release(emptyLane, emptyLane);
+            expectWithinAbsoluteError(seconds(), snapped, 1.0e-9, "let go: as a click on the tracks, on the grid");
+            expect(selected().empty() && selection.getNumObjectsSelected() == 0, "and the selection is cleared");
+
+            transport.setPosition(1_tp);
+            press(emptyLane);
+            drag(emptyLane, emptyLane + Point<float>(2.0f, 3.0f));
+            release(emptyLane, emptyLane + Point<float>(2.0f, 3.0f));
+            expectWithinAbsoluteError(seconds(), snapped, 1.0e-9, "with a tremble too, to where the button went down");
+
+            // With Shift or Cmd a press adds to what is selected: here nothing, and the notes stay
+            click(onE4);
+            click(emptyLane, withCmd);
+            expectWithinAbsoluteError(seconds(), between, 1.0e-9, "Cmd: between the grid's lines, as on the tracks");
+            expect(selected() == Trees {e4}, "and the selected note stays");
+            click(emptyLane, withShift);
+            expectWithinAbsoluteError(seconds(), snapped, 1.0e-9, "Shift");
+            expect(selected() == Trees {e4}, "it stays too");
+
+            selection.selectOnly(*verse);
+            click(emptyLane);
+            expect(selection.isSelected(verse.get()), "a selected clip stays selected: no note was");
+
+            transport.setPosition(1_tp);
+            click({30.0f, 200.0f});
+            click(emptyLane, rightButton);
+            expectEquals(seconds(), 1.0, "the keys and the menu's button move no playhead");
+            selection.deselectAll();
+            expect(! undo.canUndo());
+        }
+
+        beginTest("A drag on an empty lane selects the notes in its rectangle when it is let go, and until then nothing");
+        {
+            // Around E4: from the lane over it to the one under it
+            const Point<float> from {100.0f, 80.0f}, to {170.0f, 110.0f};
+            const Rectangle<int> leftEdge {100, 80, 1, 9}, inside {102, 82, 6, 6}, beside {90, 80, 9, 9};
+            transport.setPosition(1_tp);
+            notes.selectOnly(c4);
+            TestHelpers::flushMessageQueue();
+            const auto before = snapshotOf(editor);
+            press(from);
+            drag(from, to);
+            expect(selected() == Trees {c4}, "dragged, the selection is as it was");
+            auto dragged = snapshotOf(editor);
+            expect(isSelectedColour(dragged.getPixelAt(135, 96)),
+                   "the note it would select is drawn selected: " + dragged.getPixelAt(135, 96).toString());
+            expect(dragged.getPixelAt(72, 144) == light, "and the one it would not, as not selected");
+            expect(differIn(before, dragged, leftEdge) && differIn(before, dragged, inside), "the rectangle is drawn");
+            expect(! differIn(before, dragged, beside), "from where the button went down");
+            release(from, to);
+            expect(selected() == Trees {e4}, "let go: the note in it, alone");
+            expectEquals(seconds(), 1.0, "a drag moves no playhead");
+            TestHelpers::flushMessageQueue();
+            const auto after = snapshotOf(editor);
+            expect(! differIn(before, after, leftEdge) && ! differIn(before, after, inside), "the rectangle is gone");
+
+            // With Shift or Cmd it adds: what was selected is drawn selected with it, and stays
+            notes.selectOnly(c4);
+            press(from, withShift);
+            drag(from, to, withShift);
+            dragged = snapshotOf(editor);
+            expect(isSelectedColour(dragged.getPixelAt(135, 96)) && dragged.getPixelAt(72, 144) == primary,
+                   "drawn with the rest");
+            expect(selected() == Trees {c4});
+            release(from, to, withShift);
+            expect(selected() == Trees {c4, e4}, "Shift adds its notes");
+            rectangle({300.0f, 30.0f}, {450.0f, 80.0f}, withCmd);
+            expect(selected() == Trees {c4, e4, g4}, "Cmd too, in another clip");
+            rectangle({300.0f, 150.0f}, {350.0f, 200.0f}, withShift);
+            expect(selected() == Trees {c4, e4, g4}, "an empty one adds nothing and takes nothing out");
+            rectangle({300.0f, 150.0f}, {350.0f, 200.0f});
+            expect(selected().empty(), "and without Shift it leaves none selected");
+
+            // Exactly the notes that sound in its time on the keys of its lanes. E4 is 110 to 160 px, in the
+            // lane from 90 to 102; C4 60 to 85 px, from 138; Chorus's G4 385 to 410 px, from 54
+            struct Dragged
+            {
+                Point<float> from, to;
+                Trees expected;
+                String what;
+            };
+            const Dragged all[] {
+                {{90.0f, 40.0f}, {420.0f, 160.0f}, {e4, g4}, "over two clips, C4 left of it"},
+                {{420.0f, 160.0f}, {70.0f, 40.0f}, {c4, e4, g4}, "up and to the left, into C4"},
+                {{200.0f, 97.0f}, {150.0f, 95.0f}, {e4}, "into a part of a note"},
+                {{200.0f, 97.0f}, {161.0f, 95.0f}, {}, "up to a note's end"},
+                {{200.0f, 110.0f}, {130.0f, 103.0f}, {}, "in the lane under a note"},
+                {{200.0f, 110.0f}, {130.0f, 102.0f}, {}, "up to that lane's top row"},
+                {{200.0f, 110.0f}, {130.0f, 101.0f}, {e4}, "up into its lane"},
+                {{200.0f, 80.0f}, {130.0f, 89.0f}, {}, "in the lane over it"},
+                {{200.0f, 80.0f}, {130.0f, 90.0f}, {e4}, "down into its lane"},
+                {{135.0f, 80.0f}, {135.0f, 120.0f}, {e4}, "straight down across it"},
+                {{100.0f, 80.0f}, {-50.0f, 300.0f}, {c4}, "out over the keys and under the editor: as far as the lanes go"},
+                {{300.0f, 30.0f}, {900.0f, 60.0f}, {g4}, "out past the right edge"},
+            };
+            for (const auto& each : all) {
+                notes.selectOnly(c4);
+                rectangle(each.from, each.to);
+                expect(selected() == each.expected, each.what + ": " + String((int) selected().size()) + " selected");
+            }
+
+            // The lane at the bottom edge is the last that shows. With key 52's lane the last, 228 to 240, a
+            // rectangle down to the edge has its note and not key 51's under it
+            zoom.setViewY(52.0);
+            const auto low = put(*verse, 52, 6.0, 1.0), lower = put(*verse, 51, 6.0, 1.0);  // 3 to 3.5 s: 210 to 235 px
+            TestHelpers::flushMessageQueue();
+            rectangle({200.0f, 200.0f}, {250.0f, 400.0f});
+            expect(selected() == Trees {low}, "the lowest lane in view, and none under it");
+            for (const auto& note : {low, lower})
+                verse->getSequence().removeNote(*verse->getSequence().getNoteFor(note), nullptr);
+            zoom.setViewY(52.5);
+            TestHelpers::flushMessageQueue();
+
+            expectEquals(seconds(), 1.0, "none of them moved the playhead");
+            expect(! undo.canUndo(), "or wrote anything");
+            notes.deselectAll();
+        }
+
+        beginTest("Esc gives the press up: the selection is as it was, and the rest of the gesture does nothing");
+        {
+            const Point<float> from {100.0f, 80.0f}, to {170.0f, 110.0f};
+            expect(! editor.keyPressed(esc), "with no button down Esc is not the editor's");
+            transport.setPosition(1_tp);
+            notes.selectOnly(c4);
+            TestHelpers::flushMessageQueue();
+            const auto before = snapshotOf(editor);
+            press(from);
+            for (const int code : {KeyPress::spaceKey, KeyPress::deleteKey, KeyPress::backspaceKey, KeyPress::leftKey,
+                                   KeyPress::upKey, KeyPress::returnKey})
+                expect(! editor.keyPressed(KeyPress(code)), "every other key goes on to the app's commands");
+            drag(from, to);
+            expect(differIn(before, snapshotOf(editor), editor.getLocalBounds()));
+            expect(editor.keyPressed(esc), "with a button down the key is taken");
+            expect(selected() == Trees {c4}, "the selection as it was");
+            expect(! differIn(before, snapshotOf(editor), editor.getLocalBounds()), "and what is drawn");
+            drag(from, {300.0f, 200.0f});
+            expect(! differIn(before, snapshotOf(editor), editor.getLocalBounds()), "what follows draws no rectangle");
+            release(from, {300.0f, 200.0f});
+            expect(selected() == Trees {c4}, "and selects nothing");
+            expectEquals(seconds(), 1.0, "nor is it a click that moves the playhead");
+            expect(! editor.keyPressed(esc), "a second Esc is not taken");
+
+            press(emptyLane);
+            expect(editor.keyPressed(esc), "a press that is no drag yet is given up too");
+            release(emptyLane, emptyLane);
+            expect(transport.getPosition() == 1_tp && selected() == Trees {c4}, "and is no click");
+
+            click(onE4, withCmd);
+            press(onE4);
+            expect(editor.keyPressed(esc));
+            release(onE4, onE4);
+            expect(selected() == Trees {c4, e4}, "nor does a press on a selected note then select it alone");
+
+            // A press whose release never came is given up by the next
+            press(from);
+            drag(from, to);
+            press(onG4, withCmd);
+            expect(selected() == Trees {c4, e4, g4}, "the rectangle selected nothing, and the new press is a press");
+            release(onG4, onG4, withCmd);
+
+            selection.selectOnly(*verse);
+            press(from);
+            drag(from, to);
+            expect(selection.isSelected(verse.get()), "a selected clip stays selected while a rectangle is dragged");
+            expect(editor.keyPressed(esc));
+            expect(selection.isSelected(verse.get()), "and when it is given up");
+            selection.deselectAll();
+            expect(! undo.canUndo());
+        }
+
+        beginTest("From a press to its end the view is held, however the press ends");
+        {
+            // A stopped playhead moved out of a view takes the view with it, unless the view is held
+            const Point<float> from {100.0f, 80.0f}, to {170.0f, 110.0f};
+            const auto isHeld = [&] {
+                transport.setPosition(20_tp);
+                const bool stayed = zoom.getRange() == tracktion::TimeRange(0_tp, 8_tp);
+                transport.setPosition(1_tp);
+                zoom.setRange({0_tp, 8_tp});
+                return stayed;
+            };
+            expect(! isHeld(), "not before a press");
+            press(from);
+            expect(isHeld(), "by a press on a lane");
+            drag(from, to);
+            expect(isHeld(), "through its drag");
+            release(from, to);
+            expect(! isHeld(), "let go by the release");
+            press(onE4);
+            expect(isHeld(), "by a press on a note");
+            release(onE4, onE4);
+            expect(! isHeld());
+            press(from);
+            editor.keyPressed(esc);
+            expect(! isHeld(), "let go by Esc");
+            press({30.0f, 100.0f});
+            expect(! isHeld(), "a press on the keys holds nothing");
+            release({30.0f, 100.0f}, {30.0f, 100.0f});
+            press(from, rightButton);
+            expect(! isHeld(), "nor does the menu's button");
+            release(from, from, rightButton);
+
+            // An editor that goes, or is given another track's clip or none, with the button down
+            auto* other = edit->insertNewAudioTrack(tracktion::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
+            tracktion::MidiClip::Ptr bridge = other->insertMIDIClip("Bridge", {2_tp, 4_tp}, nullptr);
+            for (const int ending : {0, 1, 2}) {
+                auto leaving = std::make_unique<NoteEditorComponent>(view, grid);
+                leaving->setKeysWidth(keysWidth);
+                leaving->setSize(keysWidth + axisWidth, height);
+                leaving->setClip(verse.get());
+                leaving->mouseDown(mouseEventFor(*leaving, from, from, left));
+                leaving->mouseDrag(mouseEventFor(*leaving, to, from, left));
+                expect(isHeld());
+                if (ending == 0)
+                    leaving.reset();
+                else
+                    leaving->setClip(ending == 1 ? bridge.get() : nullptr);
+                expect(! isHeld(), "let go: ending " + String(ending));
+                if (leaving != nullptr) {
+                    leaving->mouseDrag(mouseEventFor(*leaving, to, from, left));
+                    leaving->mouseUp(mouseEventFor(*leaving, to, from, left));
+                    expect(! snapshotOf(*leaving).getPixelAt(200, 100).isTransparent(), "and it paints");
+                }
+            }
+            // The same track's other clip is no other notes: the press goes on
+            press(from);
+            editor.setClip(chorus.get());
+            expect(isHeld(), "a press outlives another clip of the track being opened");
+            drag(from, to);
+            release(from, to);
+            expect(selected() == Trees {e4}, "and its rectangle selects");
+            editor.setClip(verse.get());
+            bridge = nullptr;
+            edit->deleteTrack(other);
+            TestHelpers::flushMessageQueue();
+            transport.setPosition(1_tp);
+            undo.clearUndoHistory();
+            notes.deselectAll();
+        }
+
+        beginTest("A rectangle is drawn again as it is dragged, and when its press ends");
+        {
+            const Point<float> from {100.0f, 80.0f}, to {170.0f, 110.0f}, further {230.0f, 170.0f};
+            editor.setBufferedToImage(true);
+            const auto shown = [&] { return holder.createComponentSnapshot(holder.getLocalBounds(), false, 1.0f); };
+            const auto before = shown();
+            press(from);
+            drag(from, to);
+            const auto dragged = shown();
+            expect(isSelectedColour(dragged.getPixelAt(135, 96)) && differIn(before, dragged, Rectangle<int>(100, 80, 1, 9)),
+                   "when the press becomes a drag");
+            drag(from, further);
+            expect(differIn(dragged, shown(), Rectangle<int>(180, 120, 40, 40)), "as the pointer goes on");
+            expect(editor.keyPressed(esc));
+            expect(! differIn(before, shown(), holder.getLocalBounds()), "given up, it is gone");
+            press(from);
+            drag(from, to);
+            expect(isSelectedColour(shown().getPixelAt(135, 96)));
+            release(from, to);
+            const auto let = shown();
+            expect(! differIn(before, let, Rectangle<int>(100, 80, 1, 9)), "let go, it is gone too");
+            TestHelpers::flushMessageQueue();
+            expect(shown().getPixelAt(135, 96) == primary, "and its note is the selected one");
+            editor.setBufferedToImage(false);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("A double-click on a note deletes it, as one undo step named as Delete's");
+        {
+            click(onC4);
+            doubleClick(onE4);
+            expectEquals((int) notes.getNotes().size(), 2);
+            expect(! noteOf(notes, e4).state.isValid() && ! editor.hasNoteAt(onE4), "E4 is gone");
+            expect(noteOf(notes, c4).state.isValid() && ! noteOf(notes, c4).selected, "and not the note selected before");
+            expectEquals(undo.getUndoDescription(), String("Delete Notes"));
+            expect(selected().empty(), "it was selected alone, and went");
+            expect(undo.undo());
+            expectEquals(noteOf(notes, e4).key, 64, "one step brings it back");
+            expect(! undo.canUndo(), "and there was no other");
+            undo.clearUndoHistory();
+
+            // A click made soon after a double-click, near it, is a third click to JUCE, which tells of it as
+            // of a double-click too. It is a click, and the fourth the second of a pair again
+            const auto clickAgain = [&](Point<float> point, int clicks) {
+                press(point, left, clicks);
+                release(point, point, left, clicks);
+                editor.mouseDoubleClick(mouseEventFor(editor, point, point, left, clicks));
+            };
+            doubleClick(onE4);
+            clickAgain(onC4, 3);
+            expect(noteOf(notes, c4).state.isValid() && selected() == Trees {c4}, "the third click selects, and deletes nothing");
+            clickAgain(onC4, 4);
+            expect(! noteOf(notes, c4).state.isValid(), "the fourth deletes");
+            expect(undo.undo() && undo.undo());
+            expectEquals((int) notes.getNotes().size(), 3);
+            expect(! undo.canUndo(), "a step each");
+            undo.clearUndoHistory();
+
+            doubleClick(onE4, withCmd);
+            doubleClick(onE4, withShift);
+            expect(selected() == Trees {e4}, "with Cmd or Shift the two clicks select, and delete nothing");
+            doubleClick(onE4, rightButton);
+            doubleClick(emptyLane);
+            expectEquals((int) notes.getNotes().size(), 3, "nor does the menu's button, or a double-click on a lane");
+            expect(! undo.canUndo());
+        }
+
+        beginTest("Delete's command finds the notes selected here, and with none selected the selected clip, as before");
+        {
+            click(onC4);
+            click(onG4, withCmd);
+            expect(! editor.keyPressed(KeyPress(KeyPress::deleteKey)) && ! editor.keyPressed(KeyPress(KeyPress::backspaceKey)),
+                   "the keys are not the editor's: they go on to the command");
+            selection.deleteSelected();  // what the command does
+            expectEquals((int) notes.getNotes().size(), 1, "the selected notes of both clips");
+            expect(noteOf(notes, e4).state.isValid());
+            expectEquals(undo.getUndoDescription(), String("Delete Notes"));
+            expect(undo.undo());
+            expectEquals((int) notes.getNotes().size(), 3);
+            expect(! undo.canUndo(), "one step");
+
+            // A clip selected after the notes: the notes are not selected any more, and Delete is the clip's
+            tracktion::MidiClip::Ptr spare = track->insertMIDIClip("Spare", {4_tp, 5_tp}, nullptr);
+            TestHelpers::flushMessageQueue();
+            click(onE4);
+            selection.selectOnly(*spare);
+            click(emptyLane);  // which clears notes, and leaves the clip
+            selection.deleteSelected();
+            expect(! spare->state.getParent().isValid(), "the clip is deleted");
+            expectEquals((int) notes.getNotes().size(), 3, "and no note");
+            spare = nullptr;
+            TestHelpers::flushMessageQueue();
+            transport.setPosition(1_tp);
+            undo.clearUndoHistory();
+        }
+
+        beginTest("A press on a note of another clip makes that clip the open one, and the notes stay selected");
+        {
+            expect(ClipEditor::show(view, *verse));  // as the panel's owner has it
+            click(onE4);
+            expect(view.clipEditorClip.get() == verse->itemID, "a note of the open clip: as it was");
+            click(onG4, withCmd);
+            expect(view.clipEditorClip.get() == chorus->itemID, "Chorus's note: Chorus is the open clip");
+            expect(selected() == Trees {e4, g4}, "the notes are selected still");
+            expect(! selection.isSelected(chorus.get()) && selection.getNumObjectsSelected() == 1, "and no clip is");
+            editor.setClip(chorus.get());  // what the panel does when it hears of it
+            expect(selected() == Trees {e4, g4}, "shown as the open one, they still are");
+            press(onE4);
+            expect(view.clipEditorClip.get() == verse->itemID, "back to Verse by a press on its selected note");
+            expect(selected() == Trees {e4, g4});
+            release(onE4, onE4);
+            editor.setClip(verse.get());
+
+            click({430.0f, 200.0f});  // inside Chorus, beside its note
+            expect(view.clipEditorClip.get() == verse->itemID, "a click beside the notes opens no clip");
+            rectangle({370.0f, 30.0f}, {450.0f, 80.0f});
+            expect(selected() == Trees {g4} && view.clipEditorClip.get() == verse->itemID, "nor does a rectangle over them");
+            view.clipEditorClip = tracktion::EditItemID();
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            expect(! undo.canUndo());
+        }
+
+        beginTest("Notes and clips that go under a selection or a press leave the editor working");
+        {
+            // The clip of a selected note deleted, as Delete deletes a clip
+            click(onE4);
+            click(onG4, withCmd);
+            undo.beginNewTransaction();
+            chorus->removeFromParent();
+            TestHelpers::flushMessageQueue();
+            expect(snapshotOf(editor).getPixelAt(397, 60) != primary, "it paints, without the clip's note");
+            expect(! editor.hasNoteAt(onG4));
+            click(onC4, withCmd);
+            expect(selected() == Trees {c4}, "and notes are selected anew");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            click(onG4, withCmd);
+            expect(selected() == Trees {g4}, "the clip back, its note is a note to select");
+
+            // A note made, selected, and its making undone
+            undo.beginNewTransaction("Add Note");
+            const auto added = verse->getSequence().addNote(62, at(4.0), beats(1.0), 100, 0, &undo)->state;  // D4: 160 to 185 px
+            TestHelpers::flushMessageQueue();
+            click({172.0f, 120.0f});
+            expect(selected() == Trees {added});
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expect(selected().empty() && ! editor.hasNoteAt({172.0f, 120.0f}));
+            expect(snapshotOf(editor).getPixelAt(172, 120) != primary);
+            selection.deleteSelected();
+            expect(! undo.canUndo(), "Delete finds nothing to delete");
+            click(onE4);
+            expect(selected() == Trees {e4});
+
+            // A selected note pressed, and gone before the button is let go
+            click(onC4, withCmd);
+            press(onE4);
+            undo.beginNewTransaction();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(e4), &undo);
+            TestHelpers::flushMessageQueue();
+            release(onE4, onE4);
+            expect(selected() == Trees {c4}, "the click selects no note that is not there");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+
+            // The clip of a pressed note gone before the button is let go, and one under a rectangle
+            press(onG4);
+            undo.beginNewTransaction();
+            chorus->removeFromParent();
+            TestHelpers::flushMessageQueue();
+            release(onG4, onG4);
+            expect(selected().empty());
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            press({370.0f, 30.0f});
+            drag({370.0f, 30.0f}, {450.0f, 80.0f});
+            undo.beginNewTransaction();
+            chorus->removeFromParent();
+            TestHelpers::flushMessageQueue();
+            expect(snapshotOf(editor).getPixelAt(397, 60) != primary);
+            release({370.0f, 30.0f}, {450.0f, 80.0f});
+            expect(selected().empty(), "its rectangle has no note left to select");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            rectangle({370.0f, 30.0f}, {450.0f, 80.0f});
+            expect(selected() == Trees {g4});
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
             undo.clearUndoHistory();
         }
 

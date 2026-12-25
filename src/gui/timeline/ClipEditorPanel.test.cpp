@@ -707,7 +707,7 @@ public:
             view.zoom.setRange({0_tp, 20_td});
         }
 
-        beginTest("Nothing of the editor takes the keyboard focus");
+        beginTest("With a PSG clip open, nothing of the editor takes the keyboard focus");
         {
             panel = openByID(*chorus);
             expect(panel != nullptr);
@@ -1086,6 +1086,161 @@ public:
                 expect(! reopened->getUndoManager().canUndo());
             }
 
+            beginTest("The note editor takes the keyboard focus when it is pressed, and nothing else of the panel does");
+            {
+                expect(noteEditor->getWantsKeyboardFocus() && noteEditor->getMouseClickGrabsKeyboardFocus());
+                expect(! notesPanel->getWantsKeyboardFocus());
+                for (auto* c : notesPanel->getChildren())
+                    expect(c == noteEditor || ! c->getWantsKeyboardFocus(), "wants the focus: " + String(typeid(*c).name()));
+                for (auto* c : KeyboardFocusTraverser().getAllComponents(&studio))
+                    expect(c == noteEditor || (c != notesPanel && ! notesPanel->isParentOf(c)),
+                           "in the focus order: " + String(typeid(*c).name()));
+                // The keys of the app's commands are not used there: they go on to the window
+                for (const int code : {KeyPress::spaceKey, KeyPress::deleteKey, KeyPress::backspaceKey, KeyPress::leftKey,
+                                       KeyPress::rightKey, KeyPress::upKey, KeyPress::downKey, KeyPress::escapeKey})
+                    expect(! noteEditor->keyPressed(KeyPress(code)), "takes the key " + String(code));
+                expect(! noteEditor->keyPressed(KeyPress('z', ModifierKeys::commandModifier, 0)));
+            }
+
+            beginTest("A note under the playhead's line is pressed as any other note, and the line is grabbed beside the notes");
+            {
+                // The playhead in the middle of C3, which sounds from 3 to 4 s
+                const auto middle = te::TimePosition::fromSeconds(3.5);
+                transport.setPosition(middle);
+                auto* crossing = findChild<PlayheadComponent>(*notesPanel);
+                auto* above = findChild<RulerComponent>(*notesPanel);
+                auto* trackNotes = noteEditor->getTrackNotes();
+                const auto onNote = noteBounds(*noteEditor).getCentre().roundToInt();
+                const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::keyHeight);  // two keys lower, where no note is
+                expect(std::abs(onNote.x - (left0 + roundToInt(notesPanel->getZoom().timeToX(middle)))) <= 1,
+                       "the line crosses the note");
+                expect(noteEditor->getLocalBounds().contains(onNote) && noteEditor->getLocalBounds().contains(onLane));
+                const auto inPanel = [&](Point<int> inEditor) { return notesPanel->getLocalPoint(noteEditor, inEditor); };
+                expect(notesPanel->getComponentAt(inPanel(onNote)) == noteEditor, "the note takes a press on the line");
+                expect(notesPanel->getComponentAt(inPanel(onNote.translated(-3, 0))) == noteEditor
+                           && notesPanel->getComponentAt(inPanel(onNote.translated(3, 0))) == noteEditor,
+                       "as far as the line is grabbed");
+                expect(notesPanel->getComponentAt(inPanel(onLane)) == crossing, "on an empty lane the line is grabbed");
+                expect(notesPanel->getComponentAt(Point<int>(inPanel(onNote).x, above->getY() + 2)) == crossing,
+                       "and in the ruler, over its loop strip");
+
+                // A press and its release, given to what the panel has at the point
+                const auto pressThroughPanel = [&](Point<int> inEditor, int clicks) {
+                    auto* target = notesPanel->getComponentAt(inPanel(inEditor));
+                    const auto point = target->getLocalPoint(noteEditor, inEditor).toFloat();
+                    target->mouseDown(mouseEventFor(*target, point, point, left, clicks));
+                    target->mouseUp(mouseEventFor(*target, point, point, left, clicks));
+                    if (clicks > 1)
+                        target->mouseDoubleClick(mouseEventFor(*target, point, point, left, clicks));
+                };
+                transport.play(false);
+                expect(transport.isPlaying());
+                pressThroughPanel(onNote, 1);
+                expect(transport.isPlaying() && ! transport.isUserDragging(), "the tune plays on: nothing grabbed the line");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3}, "and the note is selected");
+                pressThroughPanel(onLane, 1);
+                expect(! transport.isPlaying(), "a press on the line beside the note stops the tune, to scrub");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3}, "and is no click on a lane");
+
+                transport.setPosition(middle);
+                pressThroughPanel(onNote, 1);
+                pressThroughPanel(onNote, 2);
+                expectEquals((int) trackNotes->getNotes().size(), 1, "a double-click on a note under the line deletes it");
+                expectEquals(undo.getUndoDescription(), String("Delete Notes"));
+                expect(notesPanel->getComponentAt(inPanel(onNote)) == crossing, "where it was, the line is grabbed again");
+                expect(undo.undo());
+                TestHelpers::flushMessageQueue();
+                expectEquals((int) trackNotes->getNotes().size(), 2);
+                undo.clearUndoHistory();
+            }
+
+            beginTest("A click on a note of another MIDI clip of the track makes that clip the open one, and the notes stay selected");
+            {
+                // Outro follows Bridge, from 5 to 6 s, with F3 over its first half second: its first pixels show
+                // in the margin right of the fitted clip
+                te::MidiClip::Ptr outro = track->insertMIDIClip("Outro", {5_tp, 1_td}, nullptr);
+                const auto f3 = outro->getSequence().addNote(53, {}, te::BeatDuration::fromBeats(1.0), 100, 0, nullptr)->state;
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+                auto* trackNotes = noteEditor->getTrackNotes();
+                const auto boundsOf = [&](const ValueTree& state) {
+                    for (const auto& note : trackNotes->getNotes())
+                        if (note.state == state)
+                            return noteEditor->getNoteBounds(note).getIntersection(noteEditor->getLocalBounds().toFloat());
+                    return Rectangle<float>();
+                };
+                const auto clickOn = [&](const ValueTree& state) {
+                    const auto point = boundsOf(state).getCentre();
+                    noteEditor->mouseDown(mouseEventFor(*noteEditor, point, point, left));
+                    noteEditor->mouseUp(mouseEventFor(*noteEditor, point, point, left));
+                };
+                const auto colourOf = [&](const ValueTree& state) {
+                    const auto point = boundsOf(state).getCentre().roundToInt();
+                    return noteEditor->createComponentSnapshot(noteEditor->getLocalBounds(), true, 1.0f).getPixelAt(point.x, point.y);
+                };
+                const auto headerOf = [&] {
+                    return notesPanel->createComponentSnapshot({0, 0, left0, ClipEditorPanel::headerHeight}, true, 1.0f);
+                };
+                const auto sameImage = [](const Image& a, const Image& b) {
+                    for (int y = 0; y < a.getHeight(); ++y)
+                        for (int x = 0; x < a.getWidth(); ++x)
+                            if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                                return false;
+                    return true;
+                };
+                expect(boundsOf(f3).getWidth() >= 8.0f && boundsOf(f3).getHeight() >= 8.0f, "F3 shows: " + boundsOf(f3).toString());
+                selection.selectOnly(*bridge);  // as a clip that was opened is
+                const auto start = notesPanel->getZoom().getStart();
+                const auto scale = notesPanel->getZoom().getTimePerPixel();
+                const auto bridgeHeader = headerOf();
+
+                clickOn(f3);
+                expect(view.clipEditorClip.get() == outro->itemID, "Outro is the open clip");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {f3}, "its note is the selected one");
+                expect(selection.getNumObjectsSelected() == 1 && ! selection.isSelected(outro.get())
+                           && ! selection.isSelected(bridge.get()),
+                       "and no clip: the selection holds notes");
+                expect(colourOf(f3) != Colors::Theme::primary, "the panel has not heard of it yet");
+                TestHelpers::flushMessageQueue();
+                expect(findChild<ClipEditorPanel>(studio) == notesPanel && findChild<NoteEditorComponent>(*notesPanel) == noteEditor,
+                       "in the same panel, on the same notes");
+                expect(noteEditor->getTrackNotes() == trackNotes && trackNotes->getSelectedNotes() == std::vector<ValueTree> {f3},
+                       "which are selected still");
+                expect(! sameImage(bridgeHeader, headerOf()), "the header has Outro's name");
+                expect(colourOf(f3) == Colors::Theme::primary, "and its notes are the lit ones");
+                expect(notesPanel->getZoom().getStart() == start && notesPanel->getZoom().getTimePerPixel() == scale,
+                       "the view stays");
+
+                clickOn(c3);
+                TestHelpers::flushMessageQueue();
+                expect(view.clipEditorClip.get() == bridge->itemID && findChild<ClipEditorPanel>(studio) == notesPanel,
+                       "and back by a click on a note of Bridge");
+                expect(sameImage(bridgeHeader, headerOf()), "which is named again");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3} && ! selection.isSelected(bridge.get()));
+
+                // A press on a selected note of the other clip changes no selection by itself: the clip is shown,
+                // and not selected in the notes' place
+                const auto onF3 = boundsOf(f3).getCentre();
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onF3, onF3, cmd.withFlags(ModifierKeys::leftButtonModifier)));
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onF3, onF3, cmd.withFlags(ModifierKeys::leftButtonModifier)));
+                TestHelpers::flushMessageQueue();
+                expect(view.clipEditorClip.get() == outro->itemID);
+                const auto onC3 = boundsOf(c3).getCentre();
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onC3, onC3, left));
+                expect(view.clipEditorClip.get() == bridge->itemID, "pressed, a selected note of Bridge makes Bridge the open clip");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3, f3} && ! selection.isSelected(bridge.get()),
+                       "and both notes are selected still");
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onC3, onC3, left));
+                TestHelpers::flushMessageQueue();
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3} && selection.getNumObjectsSelected() == 1);
+                expect(! undo.canUndo(), "none of it is an edit to undo");
+                trackNotes->deselectAll();
+                outro->removeFromParent();
+                outro = nullptr;
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+            }
+
             beginTest("The panel swaps its content when a clip of the other type is opened, and keeps its view");
             const auto start = notesPanel->getZoom().getStart();
             const auto scale = notesPanel->getZoom().getTimePerPixel();
@@ -1102,6 +1257,15 @@ public:
             expect(notesPanel->getIndexOfChildComponent(findChild<PlayheadComponent>(*notesPanel))
                        == notesPanel->getNumChildComponents() - 1,
                    "the playhead's line is over the new content");
+            if (swapped != nullptr) {
+                // Where C3 was under the line: the curves have no note to leave a press to
+                transport.setPosition(te::TimePosition::fromSeconds(3.5));
+                const int lineX = left0 + roundToInt(notesPanel->getZoom().timeToX(transport.getPosition()));
+                for (int y = swapped->getY() + 4; y < swapped->getBottom(); y += 12)
+                    expect(notesPanel->getComponentAt(Point<int>(lineX, notesPanel->getLocalPoint(swapped->getParentComponent(), Point<int>(0, y)).y))
+                               == findChild<PlayheadComponent>(*notesPanel),
+                           "over a PSG clip's curves the line is grabbed at every height");
+            }
             expect(openByID(*bridge) == notesPanel);
             noteEditor = findChild<NoteEditorComponent>(*notesPanel);
             expect(noteEditor != nullptr && findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr, "and back");

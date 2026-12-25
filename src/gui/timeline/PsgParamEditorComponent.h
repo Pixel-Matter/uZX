@@ -33,18 +33,23 @@ private:
 };
 
 
-/** Shows one parameter of a PSG clip as a stepped line, the same whatever is selected, on the time axis of
-    the grid it is given (TimelineGrid::getZoom), as wide as that zoom's view. Display only: a click selects
-    the clip. */
+/** Shows one parameter of the PSG clips of a track as stepped lines, on the time axis of the grid it is
+    given (TimelineGrid::getZoom), as wide as that zoom's view. The track is the one of the clip it is given,
+    the open clip: that clip's line is lit, with its points, the same whatever is selected, and the lines of
+    the track's other PSG clips are dim. Each line is drawn within its clip's extent, which
+    paintTrackClipFrames() marks for every clip of the track. Display only: a click on the open clip's line
+    selects the clip, and a click in another PSG clip's extent opens that clip (ClipEditorPanel::open). */
 class PsgParamEditorComponent: public Component,
                                private ZoomViewState::Listener,
-                               private TimelineGrid::Listener
+                               private TimelineGrid::Listener,
+                               private ValueTree::Listener  // of the open clip's track
 {
 public:
     PsgParamEditorComponent(EditViewState& evs, TimelineGrid& g);
     ~PsgParamEditorComponent() override;
 
-    /** Shows `clip` until another is set, whatever is selected; nullptr shows none. */
+    /** Shows `clip` as the open one, with its track's other clips, until another is set, whatever is
+        selected; nullptr shows none. */
     void setClip(PsgClip* clip);
     void setCurrentParam(PsgParamType param);
     PsgParamType getCurrentParam() const { return currentParam; }
@@ -58,6 +63,17 @@ public:
 private:
     void viewRangeChanged() override { repaint(); }
     void gridChanged() override { repaint(); }
+    // A clip of the track that moved, changed or came or went is drawn again
+    void valueTreePropertyChanged(ValueTree& tree, const Identifier&) override;
+    void valueTreeChildAdded(ValueTree& parent, ValueTree& child) override;
+    void valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) override;
+    void valueTreeChildOrderChanged(ValueTree& parent, int, int) override;
+
+    /** The line of `clip`'s parameter within the clip's extent: lit and with its points for the open clip. */
+    void paintCurve(Graphics& g, const PsgClip& clip, bool isOpen);
+    /** The PSG clip of the track that a click at `x` opens: one whose extent `x` is in, where the open clip
+        is not. nullptr if none. */
+    PsgClip* getClipToOpenAt(int x) const;
 
     float timeToX(te::TimePosition t) const;
     te::TimePosition xToTime(float x) const;
@@ -66,12 +82,14 @@ private:
     void paintGrid(Graphics& g);
 
     static constexpr float pointRadius = 5.0f;
+    static constexpr float dimAlpha = 0.4f;  // of the line of a clip that is not the open one
 
     EditViewState& editViewState;  // for the selection
     TimelineGrid& grid;
     ZoomViewState& zoom;  // the grid's
     // Frames are read through the clip at each use, so a deleted clip leaves nothing dangling
     tracktion::SafeSelectable<PsgClip> currentClip;
+    ValueTree trackState;  // of the open clip's track, to hear of its clips
     PsgParamType currentParam;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PsgParamEditorComponent)

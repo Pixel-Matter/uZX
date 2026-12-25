@@ -68,7 +68,7 @@ A time ruler runs along the top of the timeline. The display format switches bet
 
 ## Clip Editor
 
-The clip editor shows one clip in detail, between the tracks and [Track Devices](#track-devices). It is there only while a clip is open.
+The clip editor shows one clip in detail, among the other clips of its track. It lies between the tracks and [Track Devices](#track-devices), and is there only while a clip is open.
 
 1. Double-click a PSG clip, on its header or in its body. The clip is selected, and the clip editor opens with the clip's name at its top left and the whole clip in view.
 2. Drag the strip above the editor, with a short line in its middle, to make the editor taller or shorter.
@@ -104,6 +104,9 @@ A PSG clip opens as a curve of one of its parameters over time. The curve is for
 
 - **Parameter list**: the column at the left lists the clip's parameters, such as **A: Volume**, **A: Tone Period** and **Envelope: Shape**. Click one to show it, for this clip and the ones you open after it.
 - **Curve area**: the parameter's value across the clip, on the editor's ruler and grid, with the parameter's name in its top left corner. A click on the curve selects the clip.
+- **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. The open clip's band and curve are bright, and the other PSG clips' are dim.
+- Click in the band of another PSG clip to open that clip. The editor stays where it is, and the clip is selected.
+- A clip of another kind has its name in its band, and a click there does nothing.
 - On the envelope's rows (**Envelope: Period**, **Envelope: Shape**, **Envelope: Retrigger**) a line down the row marks each restart of the envelope, including one with the same shape, where the curve stays flat.
 
 <!-- guide-figure:studio-psg-editor -->
@@ -187,6 +190,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Cmd`+wheel, or pinch | Clip editor's ruler, curve area or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
 | Drag the playhead line | Clip editor's ruler or curve area | Pause and scrub |
+| Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

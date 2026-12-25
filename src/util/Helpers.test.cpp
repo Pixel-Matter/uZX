@@ -804,6 +804,23 @@ public:
             expect(! edit->getUndoManager().canUndo());
         }
 
+        beginTest("The track the selection means is the selected track, else the selected clip's");
+        {
+            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
+            tracktion::SelectionManager selection(engine);
+            auto* first = tracktion::getAudioTracks(*edit)[0];
+            auto* second = Helpers::addAudioTrackAfter(*edit, first);
+            const auto clip = second->insertMIDIClip("Clip", {0_tp, 2_tp}, nullptr);
+            expect(Helpers::getTrackOfSelection(selection) == nullptr, "nothing selected");
+            selection.selectOnly(first);
+            expect(Helpers::getTrackOfSelection(selection) == first);
+            selection.selectOnly(clip.get());
+            expect(Helpers::getTrackOfSelection(selection) == second);
+            selection.selectOnly(first->pluginList[0]);
+            expect(Helpers::getTrackOfSelection(selection) == nullptr, "a device is neither");
+            TestHelpers::flushMessageQueue();
+        }
+
         runTestsWithOwnEngine();
     }
 

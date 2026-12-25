@@ -11,6 +11,7 @@
 #include "../../controllers/App.h"
 #include "../../controllers/MainCommands.h"
 #include "../../models/EditUtilities.h"
+#include "../../util/Helpers.h"
 
 namespace MoTool {
 
@@ -125,12 +126,7 @@ void EditComponent::changeListenerCallback(ChangeBroadcaster* source) {
 }
 
 void EditComponent::showDevicesOfSelection() {
-    auto& selection = editViewState.selectionManager;
-    te::Track* track = selection.getFirstItemOfType<te::Track>();
-    if (track == nullptr)
-        if (auto* clip = selection.getFirstItemOfType<te::Clip>())
-            track = clip->getTrack();
-    if (track != nullptr)
+    if (auto* track = Helpers::getTrackOfSelection(editViewState.selectionManager))
         devicesPanel->setCurrentTrack(track);
 }
 

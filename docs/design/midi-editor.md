@@ -164,7 +164,7 @@ What the panel shows for a MIDI clip.
 
 **Time axis.** The editor's own, as [The clip editor panel](#the-clip-editor-panel) says. A new note starts on a line of the grid the editor's ruler shows and is one of its steps long. A dragged note, or a dragged end, goes to the line nearest to where the pointer takes it.
 
-**Notes.** A note is filled with its slot's colour. The clip header's legend, which a PSG clip uses for A B C E N, lists the slots the clip uses.
+**Notes.** A note is drawn light, a selected note in the accent colour, and the notes of the track's other clips dimmer.
 
 | Gesture | Where | Action |
 | --- | --- | --- |
@@ -172,14 +172,13 @@ What the panel shows for a MIDI clip.
 | `Cmd`+click | A note | Add it to the selection, or take it out of it |
 | `Shift`+click | A note | Add it to the selection |
 | Click | An empty lane | Move the playhead, as anywhere on the tracks, and clear the selection. With `Shift` or `Cmd` the selection stays |
-| Double-click | An empty lane, inside a MIDI clip | Add a note from the grid's line at or before the pointer: the grid's length, the last velocity, the slot picked in the palette. With `Cmd`, from the frame nearest the pointer. The note sounds for a moment |
+| Double-click | An empty lane, inside a MIDI clip | Add a note from the grid's line at or before the pointer, the grid's step long. With `Cmd`, from the frame nearest the pointer. The note sounds for a moment |
 | Double-click | A note | Delete it |
-| Drag | A note | Move it, with the rest of the selection; `Option` copies. It sounds on the key the drag has it on. `Esc` gives the drag up |
+| Drag | A note | Move it, with the rest of the selection. It sounds on the key the drag has it on. `Esc` gives the drag up |
 | Drag | A note's end, its last 6 px | Change its length, with the rest of the selection. `Esc` gives the drag up |
 | Drag | An empty lane | Select the notes in the rectangle; with `Shift` or `Cmd`, add them to the selection. `Esc` gives the drag up |
 | `Delete` | | Delete the selected notes |
 | Arrow keys | | Move the selected notes: `Left` and `Right` a grid step, `Up` and `Down` a semitone; with `Shift`, a bar or an octave |
-| `Option`+click | A note | Pick its slot up: new notes get it |
 
 - **A change in playback ends what the clip sounds.** The engine would leave a note hanging that sounds while its clip is written. The clip's notes are silent until each next starts; other clips and tracks play on.
 - **A press in playback holds the editor's view.** With Follow on, the notes scroll under the pointer and a seek brings the view to the playhead, so the second click of a double-click would meet another place than the first. A press in the notes' area suspends following in the editor, as a scroll by hand does, and a click on a lane seeks while the view is still held.
@@ -198,7 +197,7 @@ What the panel shows for a MIDI clip.
 - **Selecting is no edit**: nothing of it is undone.
 - **A selection moves as one.** A chord pushed past the top key stops together and keeps its shape. So does one pushed past key 0, or past its clip's start or end. Notes of several clips are one group: each clip limits all of them. The drag draws the notes where the limit leaves them, which is where the release writes them.
 - **A note stays inside its clip.** Past the clip's end it would not play, and would lie under the next clip. A note that a trimmed clip left outside can come back in, and goes no further out.
-- **The arrow keys** move notes only while notes are selected and the editor has the keyboard focus, which a press in it gives. Otherwise the app's commands get them, as they get an arrow with `Cmd`, `Ctrl` or `Option`. While a mouse button is down an arrow moves nothing.
+- **The arrow keys** move notes only while notes are selected and the editor has the keyboard focus, which a press in it gives. Otherwise the app's commands get them, as they get an arrow with `Cmd`, `Ctrl` or `Option`. While a press in the notes' area is held an arrow moves nothing.
 - **A step of the grid** is the length of the grid's step where the first selected note starts, and back the length of the step before it. A note on a line lands on a line, also where a beat's rows differ in length, and a note between lines keeps its place between them. A bar is the project's, in every timecode mode.
 - **Each press of an arrow key is one undo step**, and so is each repeat of a key held down. The selection goes as one, as in a drag: a step with less room than it asks for takes the notes as far as they can go, and a press they can't follow writes nothing.
 - **A note is heard while a button is down on it**, from the press to the press's end, whatever ends it: the release, `Esc`, a lost press, the clip or the editor going. A note that `Cmd`+click takes out of the selection is not heard, and a note that a click adds is. The keys' column and an empty lane are silent.
@@ -206,7 +205,7 @@ What the panel shows for a MIDI clip.
 - **A note nobody holds is heard for a moment**, 250 ms: the note a double-click adds, and the first of the selected notes when `Up` or `Down` took it to another key. The next key press ends it and strikes the next key.
 - **A tried note is not the clip's.** It plays at the note's velocity on channel 1, writes nothing, and plays in playback too, beside what the clip plays.
 - **The view goes after nudged notes**, along the axis they went: by the least that shows all the selected notes again. It stays where they span more than it shows. In playback with Follow on the time axis is the playhead's, and only the keys scroll.
-- **Copying with `Option` and the slots** come after step 2 of [Order of work](#order-of-work).
+- **Later**, after step 2 of [Order of work](#order-of-work): a drag with `Option` copies the notes. A note is filled with its slot's colour, and the clip header's legend, which a PSG clip uses for A B C E N, lists the slots the clip uses. `Option`+click on a note picks its slot up. A new note gets that slot and the last velocity used.
 
 Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until the pointer alone proves too slow.
 
@@ -360,6 +359,8 @@ Left out of steps 1 and 2, and blocked by neither:
 - Looped MIDI clips, which μZX never creates.
 - An editor for audio clips, and editing a PSG clip's parameters.
 
+The arrangement's clips get the notes' operations after this branch: a drag, a resize, a rectangle and the arrow keys. `DragGesture`, `limitGroupDelta`, `SelectionRectangle`, `TimelineGrid::snapDragged` and `getVisibleGridStepAt`, and `getArrowNudge` know nothing of notes, so the clips can use them as they are. [track-types.md](track-types.md) has the track types and the tracks that share a chip, which are designed and not built.
+
 ## Open questions
 
 - **A tried note beside a clip that is not in MPE mode.** Such a clip plays its notes on channel 1, where a note is tried. In playback, the end of a tried note then ends the clip's note on the same key. **Add → MIDI Clip** makes every clip in MPE mode, so no project has such a clip today.
@@ -369,7 +370,8 @@ Left out of steps 1 and 2, and blocked by neither:
 - **`Shift` with an arrow where the grid's step is a bar or more.** Zoomed far out, the plain arrow moves further than the arrow with `Shift`, which is always one bar.
 - **A drag off the grid.** `Cmd` and `Shift` at a press change the selection, so no key turns the grid off for a move or a resize. `Cmd` does for a new note. A key held during the drag is the likely answer.
 - **A view scrolled under a drag.** A wheel turned while notes or a rectangle are dragged scrolls the time under the pointer, and the drag still counts the pointer's pixels from the press.
-- **The time range after Add → MIDI Clip.** The command opens the new clip and does not fit it: where the editor has a saved view, the clip may be out of it. `EditComponent` alone can ask for a fit today.
+- **A drag past the editor's edge.** The view does not go after a dragged note or a rectangle, as it goes after the playhead's line and after notes an arrow key moves. A note dragged over an edge is written out of sight, and a rectangle ends at the edge. A wheel turned in the drag brings other keys under the pointer. Scrolling at the edges, as `PlayheadComponent::mouseDrag` does, is the likely answer.
+- **`Delete` with no note selected.** A clip stays selected from opening it until a note is selected, so `Delete` in the editor then deletes the clip, and the editor closes. A click on a lane could deselect it, but then **Add → MIDI Clip** has no track to add to. `Delete` could do nothing while the editor has the keys.
 - **Sizes.** A key's lane is 12 px tall (`MidiPitchAxis::keyHeight`). The editor's minimum height is 120 px and the divider is 8 px thick, both in `EditStackLayout.h`. All three are first values that no user has tried.
 - **Ornaments.** A colour holds one number, and the instrument takes it. The cheapest answer is that a slot is an instrument with its ornament. The same PT3 modules use 27 sample and ornament pairs at the median and 53 at the ninetieth percentile, which fits 128 slots. The other answer is controller 103 with a store per note that does not exist.
 - **What an automation lane addresses** when a track plays many instruments. A plugin's parameters are a fixed list, so a knob of one slot's instrument is not one of them. A fixed set of macro knobs that each instrument maps is the likely shape.

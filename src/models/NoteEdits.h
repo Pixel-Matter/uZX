@@ -24,7 +24,8 @@ namespace MoTool::NoteEdits {
     Groups. A group moves or stretches by one delta, so a chord keeps its shape, over the clips too.
     limitMove() and limitResize() cut the delta to what every note of the group can take in its own clip; no
     note is limited alone, and no clip. A delta that is no number is none, and so is one below
-    smallestChange. A call whose group is empty changes nothing and gives no delta.
+    smallestChange. A call whose group is empty changes nothing and gives no delta. They give the numbers of
+    their notes and clips to limitGroupDelta() (GroupLimit.h), which has the arithmetic and knows no note.
 
     The clip's ends. A note belongs inside its clip: past the clip's end it would not play, and in the
     editor it would lie under the next clip. So no note is added, moved or stretched to before the clip's

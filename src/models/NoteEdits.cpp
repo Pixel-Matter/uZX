@@ -1,7 +1,10 @@
 #include "NoteEdits.h"
 
+#include "GroupLimit.h"
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace MoTool::NoteEdits {
 
@@ -48,23 +51,26 @@ tracktion::BeatRange getClipBeats(const tracktion::MidiClip& clip) {
     return {clip.getContentBeatAtTime(position.getStart()), clip.getContentBeatAtTime(position.getEnd())};
 }
 
-/** A delta that is no number moves nothing. */
+/** A length that is no number is none. */
 tracktion::BeatDuration finite(tracktion::BeatDuration beats) {
     return std::isfinite(beats.inBeats()) ? beats : tracktion::BeatDuration();
 }
 
-/** Nor does one too small to count. The room of a group moved to its clip's end is such a one: the end
-    less the note's end, added to its start, may leave the note a rounding short of the end. */
-tracktion::BeatDuration orNone(tracktion::BeatDuration beats) {
-    return std::abs(beats.inBeats()) < smallestChange.inBeats() ? tracktion::BeatDuration() : beats;
+juce::Range<double> inBeats(tracktion::BeatRange range) {
+    return {range.getStart().inBeats(), range.getEnd().inBeats()};
+}
+
+/** The part of a delta in beats that the members can take (limitGroupDelta). One below smallestChange is
+    none. The room of a group moved to its clip's end is such a one: the end less the note's end, added to
+    its start, may leave the note a rounding short of the end. */
+tracktion::BeatDuration limitBeats(const std::vector<GroupMember>& members, tracktion::BeatDuration wanted) {
+    return tracktion::BeatDuration::fromBeats(limitGroupDelta(members, wanted.inBeats(), smallestChange.inBeats()));
 }
 
 NoteMove limitGroupMove(const Group& group, NoteMove wanted) {
-    if (group.empty())
-        return {};
-
     using Note = tracktion::MidiNote;
-    NoteMove move {finite(wanted.beats), wanted.keys};
+    // A member for each clip, on each axis: what its notes of the group span, in the clip and on the keys
+    std::vector<GroupMember> beats, keys;
     for (const auto& [clip, notes] : group) {
         if (! canPlaceNotes(*clip))
             return {};
@@ -72,36 +78,32 @@ NoteMove limitGroupMove(const Group& group, NoteMove wanted) {
         const auto latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat();
         const int lowest = std::ranges::min(notes, {}, &Note::getNoteNumber)->getNoteNumber();
         const int highest = std::ranges::max(notes, {}, &Note::getNoteNumber)->getNoteNumber();
-
-        // Zero is always in reach, so each clip can only cut what the ones before it left. Notes that are
-        // outside their clip already go no further out
-        const auto inClip = getClipBeats(*clip);
-        const auto earlier = std::min(tracktion::BeatDuration(), inClip.getStart() - earliest);
-        const auto later = std::max(tracktion::BeatDuration(), inClip.getEnd() - latest);
-        move = {std::clamp(move.beats, earlier, later), jlimit(lowestKey - lowest, highestKey - highest, move.keys)};
+        beats.push_back({inBeats({earliest, latest}), inBeats(getClipBeats(*clip))});
+        keys.push_back({{static_cast<double>(lowest), static_cast<double>(highest)},
+                        {static_cast<double>(lowestKey), static_cast<double>(highestKey)}});
     }
-    return {orNone(move.beats), move.keys};
+    // Keys are whole, and a double holds them: the smallest change of one is a key
+    const double keysMoved = limitGroupDelta(keys, static_cast<double>(wanted.keys), 1.0);
+    return {limitBeats(beats, wanted.beats), roundToInt(keysMoved)};
 }
 
 tracktion::BeatDuration limitGroupResize(const Group& group, tracktion::BeatDuration wanted,
                                          tracktion::BeatDuration shortest) {
-    if (group.empty())
-        return {};
-
     using Note = tracktion::MidiNote;
+    const double endless = std::numeric_limits<double>::infinity();
     const auto shortestLeft = std::max(finite(shortest), shortestNote);
-    auto change = finite(wanted);
+    // Two members for each clip, as a change of length moves two things: the notes' lengths, which stay
+    // `shortestLeft` or more, and their ends, which stay in the clip
+    std::vector<GroupMember> members;
     for (const auto& [clip, notes] : group) {
         if (! canPlaceNotes(*clip))
             return {};
-        const auto shortestNow = std::ranges::min(notes, {}, &Note::getLengthBeats)->getLengthBeats();
-        const auto latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat();
-
-        const auto shorter = std::min(tracktion::BeatDuration(), shortestLeft - shortestNow);
-        const auto longer = std::max(tracktion::BeatDuration(), getClipBeats(*clip).getEnd() - latest);
-        change = std::clamp(change, shorter, longer);
+        const double shortestNow = std::ranges::min(notes, {}, &Note::getLengthBeats)->getLengthBeats().inBeats();
+        const double latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat().inBeats();
+        members.push_back({{shortestNow, shortestNow}, {shortestLeft.inBeats(), endless}});
+        members.push_back({{latest, latest}, {-endless, getClipBeats(*clip).getEnd().inBeats()}});
     }
-    return orNone(change);
+    return limitBeats(members, wanted);
 }
 
 }  // namespace

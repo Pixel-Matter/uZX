@@ -1102,7 +1102,7 @@ public:
                 expect(! noteEditor->keyPressed(KeyPress('z', ModifierKeys::commandModifier, 0)));
             }
 
-            beginTest("A note under the playhead's line is pressed as any other note, and the line is grabbed beside the notes");
+            beginTest("A press under the playhead's line is the note editor's, on a note and on a lane; the line is grabbed in the ruler");
             {
                 // The playhead in the middle of C3, which sounds from 3 to 4 s
                 const auto middle = te::TimePosition::fromSeconds(3.5);
@@ -1120,9 +1120,12 @@ public:
                 expect(notesPanel->getComponentAt(inPanel(onNote.translated(-3, 0))) == noteEditor
                            && notesPanel->getComponentAt(inPanel(onNote.translated(3, 0))) == noteEditor,
                        "as far as the line is grabbed");
-                expect(notesPanel->getComponentAt(inPanel(onLane)) == crossing, "on an empty lane the line is grabbed");
+                expect(notesPanel->getComponentAt(inPanel(onLane)) == noteEditor, "and so does an empty lane");
+                expect(notesPanel->getComponentAt(inPanel({onNote.x, 0})) == noteEditor
+                           && notesPanel->getComponentAt(inPanel({onNote.x, noteEditor->getHeight() - 1})) == noteEditor,
+                       "from the editor's top edge to its bottom one");
                 expect(notesPanel->getComponentAt(Point<int>(inPanel(onNote).x, above->getY() + 2)) == crossing,
-                       "and in the ruler, over its loop strip");
+                       "in the ruler, over its loop strip, the line is grabbed");
 
                 // A press and its release, given to what the panel has at the point
                 const auto pressThroughPanel = [&](Point<int> inEditor, int clicks) {
@@ -1132,29 +1135,35 @@ public:
                     target->mouseUp(mouseEventFor(*target, point, point, left, clicks));
                     if (clicks > 1)
                         target->mouseDoubleClick(mouseEventFor(*target, point, point, left, clicks));
+                    return target;
                 };
+                pressThroughPanel(onNote, 1);
+                pressThroughPanel(onNote, 2);
+                expectEquals((int) trackNotes->getNotes().size(), 1, "a double-click on a note under the line deletes it");
+                expectEquals(undo.getUndoDescription(), String("Delete Notes"));
+                expect(notesPanel->getComponentAt(inPanel(onNote)) == noteEditor, "where it was, the lane has the next press");
+                expect(undo.undo());
+                TestHelpers::flushMessageQueue();
+                expectEquals((int) trackNotes->getNotes().size(), 2);
+                undo.clearUndoHistory();
+
                 transport.play(false);
                 expect(transport.isPlaying());
                 pressThroughPanel(onNote, 1);
                 expect(transport.isPlaying() && ! transport.isUserDragging(), "the tune plays on: nothing grabbed the line");
                 expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3}, "and the note is selected");
                 pressThroughPanel(onLane, 1);
-                expect(! transport.isPlaying(), "a press on the line beside the note stops the tune, to scrub");
-                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3}, "and is no click on a lane");
-
-                transport.setPosition(middle);
-                pressThroughPanel(onNote, 1);
-                pressThroughPanel(onNote, 2);
-                expectEquals((int) trackNotes->getNotes().size(), 1, "a double-click on a note under the line deletes it");
-                expectEquals(undo.getUndoDescription(), String("Delete Notes"));
-                expect(notesPanel->getComponentAt(inPanel(onNote)) == crossing, "where it was, the line is grabbed again");
-                expect(undo.undo());
-                TestHelpers::flushMessageQueue();
-                expectEquals((int) trackNotes->getNotes().size(), 2);
-                undo.clearUndoHistory();
+                expect(transport.isPlaying() && ! transport.isUserDragging(), "nor does a press on the lane beside the note");
+                expect(trackNotes->getSelectedNotes().empty(), "which is a click on a lane: no note is selected");
+                // A press on the line in the ruler stops the tune, to scrub
+                const auto onRuler = crossing->getLocalPoint(notesPanel, Point<int>(inPanel(onNote).x, above->getY() + 2)).toFloat();
+                crossing->mouseDown(mouseEventFor(*crossing, onRuler, onRuler, left));
+                expect(! transport.isPlaying() && transport.isUserDragging(), "the line in the ruler is grabbed");
+                crossing->mouseUp(mouseEventFor(*crossing, onRuler, onRuler, left));
+                expect(! transport.isUserDragging());
             }
 
-            beginTest("A double-click on an empty lane adds a note, also where its first click put the playhead's line");
+            beginTest("A double-click on an empty lane adds a note where its first click put the playhead's line");
             {
                 auto* crossing = findChild<PlayheadComponent>(*notesPanel);
                 auto* trackNotes = noteEditor->getTrackNotes();
@@ -1173,10 +1182,11 @@ public:
                 transport.setPosition(3_tp);
                 expect(pressThroughPanel(onLane, 1) == noteEditor, "the first click is the lane's");
                 expectWithinAbsoluteError(transport.getPosition().inSeconds(), 3.5, 0.05, "and moves the playhead there");
+                expect(crossing->getBoundsInParent().contains(inPanel(onLane)), "its line is under the pointer now");
                 transport.play(false);
-                expect(pressThroughPanel(onLane, 2) == crossing, "the second is on the line, which is under the pointer now");
-                expect(transport.isPlaying() && ! transport.isUserDragging(), "the line does not stop the tune to scrub it");
-                expectEquals((int) trackNotes->getNotes().size(), 3, "and the lane under it gets the note");
+                expect(pressThroughPanel(onLane, 2) == noteEditor, "and the second is the lane's too");
+                expect(transport.isPlaying() && ! transport.isUserDragging(), "nothing stops the tune to scrub it");
+                expectEquals((int) trackNotes->getNotes().size(), 3, "and the lane gets the note");
                 expectEquals(undo.getUndoDescription(), String("Add Note"));
                 const auto selected = trackNotes->getSelectedNotes();
                 expectEquals((int) selected.size(), 1, "selected alone");
@@ -1193,26 +1203,20 @@ public:
                 expectEquals((int) trackNotes->getNotes().size(), 2);
                 expect(! undo.canUndo(), "one step");
 
-                // In the ruler no lane is under the line: its double-click adds nothing, and a second press that
-                // drags the line scrubs after all
+                // In the ruler the line is grabbed by the second press of a double-click as by the first: no
+                // lane is under it there, and nothing is added
                 transport.setPosition(te::TimePosition::fromSeconds(3.5));
                 const auto* above = findChild<RulerComponent>(*notesPanel);
                 const Point<float> onRuler = crossing->getLocalPoint(notesPanel, Point<int>(inPanel(onLane).x, above->getY() + 2)).toFloat();
                 expect(crossing->hitTest(roundToInt(onRuler.x), roundToInt(onRuler.y)));
+                transport.play(false);
                 crossing->mouseDown(mouseEventFor(*crossing, onRuler, onRuler, left, 2));
+                expect(! transport.isPlaying() && transport.isUserDragging(), "it stops the tune, to scrub");
                 crossing->mouseUp(mouseEventFor(*crossing, onRuler, onRuler, left, 2));
                 crossing->mouseDoubleClick(mouseEventFor(*crossing, onRuler, onRuler, left, 2));
+                expect(! transport.isUserDragging());
                 expectEquals((int) trackNotes->getNotes().size(), 2);
                 expect(! undo.canUndo(), "nothing is written");
-                transport.play(false);
-                const auto onLaneInLine = crossing->getLocalPoint(noteEditor, onLane).toFloat();
-                crossing->mouseDown(mouseEventFor(*crossing, onLaneInLine, onLaneInLine, left, 2));
-                expect(transport.isPlaying());
-                crossing->mouseDrag(mouseEventFor(*crossing, onLaneInLine.translated(20.0f, 0.0f), onLaneInLine, left, 2));
-                expect(! transport.isPlaying() && transport.isUserDragging(), "dragged away, the line is grabbed");
-                crossing->mouseUp(mouseEventFor(*crossing, onLaneInLine.translated(20.0f, 0.0f), onLaneInLine, left, 2));
-                expect(! transport.isUserDragging());
-                expectEquals((int) trackNotes->getNotes().size(), 2, "and no note is added");
                 transport.setPosition(te::TimePosition::fromSeconds(3.5));
                 undo.clearUndoHistory();
             }

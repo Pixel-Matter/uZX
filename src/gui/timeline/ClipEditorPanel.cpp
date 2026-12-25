@@ -24,11 +24,11 @@ ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
     closeButton.onClick = [this] { editViewState.clipEditorClip = tracktion::EditItemID(); };
     ruler.setMenuEnabled(false);  // its commands act on the arrangement
     playhead.setAlwaysOnTop(true);
-    // A note under the playhead's line is pressed as any other note: the line is grabbed beside the notes,
-    // on an empty lane and in the ruler
+    // Every press in the note editor is the editor's, also under the playhead's line: a click on a lane puts
+    // the line under the pointer, where the next press is a note's, a rectangle's or a double-click's. Over
+    // the notes the line is grabbed in the ruler
     playhead.givesWayAt = [this](Point<int> position) {
-        return noteEditor != nullptr
-               && noteEditor->hasNoteAt(noteEditor->getLocalPoint(&playhead, position).toFloat());
+        return noteEditor != nullptr && noteEditor->getBounds().contains(getLocalPoint(&playhead, position));
     };
 
     addAndMakeVisible(closeButton);
@@ -56,10 +56,8 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
     auto* midi = psg == nullptr ? dynamic_cast<tracktion::MidiClip*>(&clip) : nullptr;
     if (psg == nullptr)
         psgParameters.reset();
-    if (midi == nullptr) {
+    if (midi == nullptr)
         noteEditor.reset();
-        playhead.onDoubleClick = nullptr;  // every press on the line scrubs again
-    }
 
     if (psg != nullptr) {
         if (psgParameters == nullptr) {
@@ -73,11 +71,6 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
             noteEditor = std::make_unique<NoteEditorComponent>(editViewState, grid);
             noteEditor->setKeysWidth(leftColumnWidth);
             addContent(*noteEditor);
-            // The first click of a double-click on an empty lane moves the playhead there, and its line
-            // takes the second: the lane is what is under the line
-            playhead.onDoubleClick = [this](const MouseEvent& e) {
-                noteEditor->mouseDoubleClick(e.getEventRelativeTo(noteEditor.get()));
-            };
         }
         noteEditor->setClip(midi);
     }

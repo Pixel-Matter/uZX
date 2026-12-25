@@ -7,6 +7,7 @@
 #include "../models/EditUtilities.h"
 #include "../models/PsgClip.h"
 #include "../models/PsgTempoDetector.h"
+#include "../models/TrackColour.h"
 #include "../models/ProjectMetadata.h"
 
 #include <algorithm>
@@ -339,6 +340,9 @@ tracktion::MidiClip::Ptr addMidiClip(tracktion::Edit& edit, tracktion::Selection
 
     // Each note on a channel of its own, so the notes of a chord can differ in bend, pressure and timbre
     clip->setMPEMode(true);
+    // Its track's colour, as a PSG clip has. The engine gave the new clip a hue by the track's index, of a
+    // palette of its own, so the clip has no colour somebody chose
+    clip->setColour(getTrackColour(place.track->getIndexInEditTrackList()));
     keepUndoTransactionForQueuedMessages(edit);
     return clip;
 }

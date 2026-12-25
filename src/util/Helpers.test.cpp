@@ -938,11 +938,16 @@ public:
             Thread::sleep(1000);
             const auto before = track->state.createCopy();
 
-            expect(Helpers::addMidiClip(*edit, selection) != nullptr);
+            const auto added = Helpers::addMidiClip(*edit, selection);
+            expect(added != nullptr);
             TestHelpers::flushMessageQueue();
             const auto with = instrument + " " + converter + " " + chip + " " + mixer;
             expectEquals(devicesOf(*track), with);
             expectEquals(undo.getUndoDescription(), String("Add MIDI Clip"));
+            // The clip has its track's colour, as a PSG clip made there would
+            const auto trackColour = PsgClip::colourForTrackIndex(track->getIndexInEditTrackList());
+            expect(added != nullptr && added->getColour() == trackColour, "the track's colour");
+            expect(added != nullptr && added->getColour() != added->getDefaultColour());
 
             edit->undo();
             expectEquals(track->getClips().size(), 0, "the clip");
@@ -953,8 +958,10 @@ public:
             edit->redo();
             expectEquals(track->getClips().size(), 1);
             expectEquals(devicesOf(*track), with);
-            if (auto* back = dynamic_cast<tracktion::MidiClip*>(track->getClips().getFirst()))
+            if (auto* back = dynamic_cast<tracktion::MidiClip*>(track->getClips().getFirst())) {
                 expect(back->getMPEMode(), "in MPE mode again");
+                expect(back->getColour() == trackColour, "and in its track's colour");
+            }
 
             edit->undo();
             edit->undo();

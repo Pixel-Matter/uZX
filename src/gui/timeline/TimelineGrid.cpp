@@ -80,6 +80,26 @@ te::TimePosition TimelineGrid::snapDragged(te::TimePosition grabbed, te::TimeDur
     return std::abs((onLine - taken).inSeconds()) < std::abs(travel.inSeconds()) ? onLine : grabbed;
 }
 
+te::TimeDuration TimelineGrid::getGridStepFrom(te::TimePosition time, bool forward) const {
+    const auto holding = getVisibleGridStepAt(time);
+    if (forward)
+        return holding.getLength();
+    // The step that ends where this one starts. The first has none before it
+    const auto lineBefore = stepOnVisibleGrid(holding.getStart(), false);
+    return lineBefore < holding.getStart() ? lineBefore - holding.getStart() : -holding.getLength();
+}
+
+te::TimeDuration TimelineGrid::getBarFrom(te::TimePosition time, bool forward) const {
+    const auto& tempos = editViewState.edit.tempoSequence;
+    const auto startOfBar = [&](int bar) { return tempos.toTime(te::tempo::BarsAndBeats {bar, {}, 0}); };
+    // The time of a bar's start may read back as a hair before the bar
+    const auto onOrAfterLine = jmax(te::TimePosition(), time) + te::TimeDuration::fromSeconds(onStepTolerance);
+    const int holding = tempos.toBarsAndBeats(onOrAfterLine).bars;
+    const int from = forward ? holding : jmax(0, holding - 1);
+    const auto length = startOfBar(from + 1) - startOfBar(from);
+    return forward ? length : -length;
+}
+
 void TimelineGrid::addListener(Listener* l) { listeners.add(l); }
 void TimelineGrid::removeListener(Listener* l) { listeners.remove(l); }
 

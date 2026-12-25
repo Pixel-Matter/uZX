@@ -1666,6 +1666,256 @@ public:
             undo.clearUndoHistory();
         }
 
+        // What the track is sent live, as from a keyboard: the notes that are heard. On channel 1, at a note's
+        // own velocity, which is 100 for the fixture's
+        beginTest("A pressed note is heard on its track from the press to its end; an empty lane is not");
+        {
+            TestHelpers::LiveNotes live(*track);
+            const String none;
+            press(onE4);
+            expectEquals(live.take(), String("on 64 ch1 v100"), "at the press");
+            release(onE4, onE4);
+            expectEquals(live.take(), String("off 64 ch1"), "to the release, on the channel it was struck on");
+            click(onG4);
+            expectEquals(live.take(), String("on 67 ch1 v100, off 67 ch1"), "a note of the track's other clip, on the same track");
+            expect(ClipEditor::show(view, *verse));
+
+            // At the note's own velocity
+            const auto soft = verse->getSequence().addNote(62, at(5.0), beats(1.0), 73, 0, nullptr)->state;
+            TestHelpers::flushMessageQueue();
+            click({197.0f, 120.0f});
+            expectEquals(live.take(), String("on 62 ch1 v73, off 62 ch1"));
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(soft), nullptr);
+            TestHelpers::flushMessageQueue();
+
+            // Where no note is, nothing is heard
+            click(emptyLane);
+            rectangle({100.0f, 80.0f}, {170.0f, 110.0f});
+            click({30.0f, 96.0f});
+            click(onE4, rightButton);
+            expectEquals(live.take(), none, "a lane, a rectangle over a note, the keys, the menu's button");
+            notes.deselectAll();
+
+            // A note that a click adds to the selected ones is heard, and one that it takes out is not
+            click(onC4);
+            live.take();
+            press(onE4, withCmd);
+            expectEquals(live.take(), String("on 64 ch1 v100"), "added with Cmd");
+            release(onE4, onE4, withCmd);
+            expectEquals(live.take(), String("off 64 ch1"));
+            click(onE4, withCmd);
+            expect(selected() == Trees {c4});
+            expectEquals(live.take(), none, "taken out with Cmd");
+            click(onE4, withShift);
+            expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1"), "added with Shift");
+            click(onE4, withShift);
+            expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1"), "and Shift takes none out");
+
+            // A note's end: heard as long as the button is down, whatever its length comes to be
+            const Point<float> onE4End {157.0f, 96.0f};
+            press(onE4End);
+            expectEquals(live.take(), String("on 64 ch1 v100"));
+            drag(onE4End, onE4End + aBeatOn);
+            expectEquals(live.take(), none, "its key is the same");
+            release(onE4End, onE4End + aBeatOn);
+            expectEquals(live.take(), String("off 64 ch1"));
+            expect(undo.undo());
+
+            // However the press ends
+            press(onE4);
+            live.take();
+            expect(editor.keyPressed(esc));
+            expectEquals(live.take(), String("off 64 ch1"), "Esc ends the note with the press");
+            release(onE4, onE4);
+            expectEquals(live.take(), none, "and the release has none to end");
+            press(onE4);
+            press(onC4);
+            expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1, on 60 ch1 v100"), "a lost press: its note ends before the next");
+            release(onC4, onC4);
+            expectEquals(live.take(), String("off 60 ch1"));
+            press(onE4);
+            live.take();
+            editor.setClip(nullptr);
+            expectEquals(live.take(), String("off 64 ch1"), "the clip closed under the button");
+            editor.setClip(verse.get());
+            TestHelpers::flushMessageQueue();
+            {
+                NoteEditorComponent other(view, grid);
+                other.setKeysWidth(keysWidth);
+                other.setSize(keysWidth + axisWidth, height);
+                other.setClip(verse.get());
+                other.mouseDown(mouseEventFor(other, onE4, onE4, left));
+                expectEquals(live.take(), String("on 64 ch1 v100"));
+            }
+            expectEquals(live.take(), String("off 64 ch1"), "an editor that goes with the button down");
+
+            // The two clicks that delete a note let it be heard twice, and then it is gone
+            doubleClick(onE4);
+            expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1, on 64 ch1 v100, off 64 ch1"));
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("A dragged note is heard on the key the drag has it on");
+        {
+            TestHelpers::LiveNotes live(*track);
+            const String none;
+            click(onC4);
+            click(onE4, withCmd);
+            TestHelpers::flushMessageQueue();
+            live.take();
+            press(onE4);
+            expectEquals(live.take(), String("on 64 ch1 v100"));
+            drag(onE4, onE4 + Point<float>(2.0f, -1.0f));
+            drag(onE4, onE4 + aBeatOn);
+            expectEquals(live.take(), none, "in time only: the key that is heard stays");
+            drag(onE4, onE4 + aBeatOn + aLaneUp);
+            expectEquals(live.take(), String("off 64 ch1, on 65 ch1 v100"), "a lane up: the old key ends and the new one is struck");
+            drag(onE4, onE4 + aLaneUp);
+            expectEquals(live.take(), none, "along the new lane");
+            drag(onE4, onE4 + aLaneUp + aLaneUp + aLaneUp);
+            expectEquals(live.take(), String("off 65 ch1, on 67 ch1 v100"), "the grabbed note's key, not the other selected note's");
+            drag(onE4, onE4);
+            expectEquals(live.take(), String("off 67 ch1, on 64 ch1 v100"), "back on its own key");
+            drag(onE4, onE4 - aLaneUp);
+            expectEquals(live.take(), String("off 64 ch1, on 63 ch1 v100"));
+            release(onE4, onE4 - aLaneUp);
+            expectEquals(live.take(), String("off 63 ch1"), "let go, the key it was left on ends");
+            expectEquals(keyOf(e4), 63);
+            expect(undo.undo());
+
+            // Given up by Esc, the note ends on the key the drag had it on
+            press(onE4);
+            drag(onE4, onE4 + aLaneUp);
+            live.take();
+            expect(editor.keyPressed(esc));
+            expectEquals(live.take(), String("off 65 ch1"));
+            drag(onE4, onE4 + aLaneUp + aLaneUp);
+            release(onE4, onE4 + aLaneUp + aLaneUp);
+            expectEquals(live.take(), none, "and what follows of the gesture is silent");
+
+            // A group that stops is heard where it stops: F#9 has one key to go, and B8 goes one with it
+            const auto b8 = put(*verse, 123, 5.0, 1.0), fSharp9 = put(*verse, 126, 5.0, 1.0);
+            zoom.setViewY(108.0);
+            TestHelpers::flushMessageQueue();
+            const Point<float> onB8 {197.0f, 54.0f}, onFSharp9 {197.0f, 18.0f};
+            click(onB8);
+            click(onFSharp9, withCmd);
+            live.take();
+            press(onB8);
+            drag(onB8, onB8 + aLaneUp + aLaneUp + aLaneUp);
+            expectEquals(live.take(), String("on 123 ch1 v100, off 123 ch1, on 124 ch1 v100"), "one key up, as it is drawn");
+            expect(editor.keyPressed(esc));
+            for (const auto& note : {b8, fSharp9})
+                verse->getSequence().removeNote(*verse->getSequence().getNoteFor(note), nullptr);
+            zoom.setViewY(52.5);
+            TestHelpers::flushMessageQueue();
+            live.take();
+
+            // An editor that goes mid-drag ends the key the drag had
+            {
+                NoteEditorComponent other(view, grid);
+                other.setKeysWidth(keysWidth);
+                other.setSize(keysWidth + axisWidth, height);
+                other.setClip(verse.get());
+                other.mouseDown(mouseEventFor(other, onE4, onE4, left));
+                other.mouseDrag(mouseEventFor(other, onE4 + aLaneUp, onE4, left));
+                expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1, on 65 ch1 v100"));
+            }
+            expectEquals(live.take(), String("off 65 ch1"));
+            expectEquals(keyOf(e4), 64);
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("A note that is added, and the first selected note on the key an arrow took it to, are heard for a moment");
+        {
+            TestHelpers::LiveNotes live(*track);
+            const String none;
+            const auto afterAMoment = [&] {
+                for (int i = 0; i < 100 && ! live.heard.joinIntoString(",").contains("off"); ++i)
+                    MessageManager::getInstance()->runDispatchLoopUntil(NoteAudition::moment / 5);
+                return live.take();
+            };
+            doubleClick(emptyLane);  // in G3's lane
+            expectEquals((int) notes.getNotes().size(), 4);
+            expectEquals(live.take(), "on 55 ch1 v" + String(NoteEdits::defaultVelocity), "the new note, and nothing for the clicks on the lane");
+            expectEquals(afterAMoment(), String("off 55 ch1"), "it ends by itself: no button holds it");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            doubleClick({30.0f, 200.0f});
+            doubleClick({290.0f, 200.0f});  // between the clips: no note is added
+            expectEquals(live.take(), none);
+
+            // The arrows: C4 is the first of the selected notes
+            click(onC4);
+            click(onE4, withCmd);
+            live.take();
+            expect(arrow(KeyPress::upKey));
+            expectEquals(live.take(), String("on 61 ch1 v100"), "the first selected note on its new key");
+            expect(arrow(KeyPress::upKey));
+            expectEquals(live.take(), String("off 61 ch1, on 62 ch1 v100"), "the next press ends it and strikes the next key");
+            expectEquals(afterAMoment(), String("off 62 ch1"), "and a moment after the last press it ends");
+            expect(arrow(KeyPress::downKey, shiftKey));
+            expectEquals(live.take(), String("on 50 ch1 v100"), "an octave down");
+            expect(arrow(KeyPress::rightKey) && arrow(KeyPress::leftKey) && arrow(KeyPress::rightKey, shiftKey));
+            expectEquals(live.take(), none, "a move in time strikes nothing, and leaves the note that is heard its moment");
+            expectEquals(afterAMoment(), String("off 50 ch1"));
+            expect(arrow(KeyPress::leftKey));
+            expectEquals(live.take(), none, "nor does one when nothing is heard");
+            expect(undoAll(7));
+            zoom.setViewY(52.5);
+            zoom.setRange({0_tp, 8_tp});
+
+            // A key press that takes the notes nowhere is silent
+            const auto top = put(*verse, 127, 5.0, 1.0);
+            TestHelpers::flushMessageQueue();
+            notes.selectOnly(top);
+            expect(arrow(KeyPress::upKey) && arrow(KeyPress::upKey, shiftKey));
+            expectEquals(live.take(), none, "on the highest key");
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(top), nullptr);
+            TestHelpers::flushMessageQueue();
+            zoom.setViewY(52.5);
+
+            // With a button down the arrows do nothing, and the pressed note is heard on
+            press(onE4);
+            live.take();
+            expect(arrow(KeyPress::upKey));
+            expectEquals(live.take(), none);
+            release(onE4, onE4);
+            expectEquals(live.take(), String("off 64 ch1"));
+
+            // A press within the moment holds the note: it ends with the press, and not before
+            click(onC4);
+            live.take();
+            expect(arrow(KeyPress::upKey));
+            press(onC4 + aLaneUp);
+            expectEquals(live.take(), String("on 61 ch1 v100"), "the key that is heard already is not struck again");
+            MessageManager::getInstance()->runDispatchLoopUntil(NoteAudition::moment * 2);
+            expectEquals(live.take(), none, "held past its moment");
+            release(onC4 + aLaneUp, onC4 + aLaneUp);
+            expectEquals(live.take(), String("off 61 ch1"));
+            expect(undoAll(1));
+
+            // An editor that goes within the moment ends its note
+            {
+                NoteEditorComponent other(view, grid);
+                other.setKeysWidth(keysWidth);
+                other.setSize(keysWidth + axisWidth, height);
+                other.setClip(verse.get());
+                other.getTrackNotes()->selectOnly(e4);
+                expect(other.keyPressed(KeyPress(KeyPress::upKey)));
+                expectEquals(live.take(), String("on 65 ch1 v100"));
+            }
+            expectEquals(live.take(), String("off 65 ch1"));
+            expect(undoAll(1));
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
         beginTest("Delete's command finds the notes selected here, and with none selected the selected clip, as before");
         {
             click(onC4);

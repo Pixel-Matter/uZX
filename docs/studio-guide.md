@@ -150,13 +150,14 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
 - The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
 - Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
+- A note sounds while you hold the button on it, through the devices of its track (see [Track Devices](#track-devices)). It sounds while the tune is stopped too, and playback goes on beside it.
 - Click an empty part of a lane to move the playhead there, as a click on the tracks does. It moves when you let the button go.
 - Where the playhead line crosses a note, a click is the note's. Drag the line above or below the note, or in the ruler, to scrub.
 - In playback, a note that is moved, cut short or deleted while it sounds keeps sounding. Stop playback or click the ruler to silence it.
 
 ### Add Notes
 
-1. Double-click an empty part of a lane, inside the band of a MIDI clip. A note appears in that lane, and is selected alone.
+1. Double-click an empty part of a lane, inside the band of a MIDI clip. A note appears in that lane, is selected alone, and sounds for a moment.
 
 - The note starts at the grid line at or before the pointer and is one step of the grid long. Zoom the editor in for a finer grid.
 - Hold `Cmd` to start the note at the frame nearest the pointer instead, between the grid lines.
@@ -168,12 +169,12 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 
 ### Select Notes
 
-1. Click a note in the clip editor. It turns blue: it is selected, and no other note is.
+1. Click a note in the clip editor. It turns blue: it is selected, and no other note is. It sounds until you let the button go.
 2. Hold `Cmd` and click another note. It is selected too.
 3. Drag from an empty part of a lane. A rectangle follows the pointer, and the notes it touches turn blue.
 4. Let the button go. Those notes are selected, and no others.
 
-- `Cmd`+click on a selected note takes it out of the selection. `Shift`+click adds a note and never takes one out.
+- `Cmd`+click on a selected note takes it out of the selection, and the note does not sound. `Shift`+click adds a note and never takes one out.
 - Hold `Shift` or `Cmd` while you drag a rectangle to add its notes to the selected ones.
 - A rectangle selects notes in every MIDI clip of the track. The playhead stays where it is.
 - Press `Esc` before you let the button go to give the rectangle up. The selection stays as it was.
@@ -184,7 +185,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 ### Move Notes
 
 1. [Select](#select-notes) the notes to move. For one note, skip this step.
-2. Drag one of them: sideways to move the notes in time, up or down to move them to other keys. All the selected notes are drawn where the drag has them.
+2. Drag one of them: sideways to move the notes in time, up or down to move them to other keys. All the selected notes are drawn where the drag has them, and the note you drag sounds at the key it is on.
 3. Let the button go. The notes stay there.
 
 - A note that was not selected is selected alone when you press it, and moves alone.
@@ -205,6 +206,7 @@ The arrow keys move the selected notes too, after a click or a rectangle in the 
 - A note between grid lines keeps its place between them.
 - The notes move as one here too, and stop together. A step with less room than it asks for takes them as far as they can go.
 - Each press is one step for **Undo**. So is each repeat of a key that is held down.
+- After `Up` or `Down`, the first of the selected notes sounds at its new key for a moment.
 - The editor scrolls after notes that a key takes out of view, by as little as shows all the selected notes again.
 - It stays where it is when the selected notes span more keys, or more time, than it shows.
 - During playback with [Follow](user-guide.md#follow-the-playhead) on, it scrolls its keys after the notes and leaves the time to the playhead.
@@ -317,13 +319,13 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
 | Drag the playhead line | Upper half of the clip editor's ruler, or its curve area, or its note area above or below a note | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
-| Click | A note, in the clip editor | Select it alone. A note of another MIDI clip of the track also makes that clip the open one |
+| Click | A note, in the clip editor | Select it alone. It sounds while the button is down. A note of another MIDI clip of the track also makes that clip the open one |
 | `Cmd`+click | A note, in the clip editor | Add it to the selected notes, or take it out |
 | `Shift`+click | A note, in the clip editor | Add it to the selected notes |
 | Click | An empty part of a lane, in the clip editor's note area | Move the playhead there, and select no note. With `Shift` or `Cmd`, the selected notes stay |
 | Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |
 | Double-click | An empty part of a lane inside a MIDI clip, in the clip editor's note area | Add a note there, one grid step long. With `Cmd`, between the grid lines |
-| Drag | A note, in the clip editor | Move the selected notes in time and to other keys |
+| Drag | A note, in the clip editor | Move the selected notes in time and to other keys. The note you drag sounds at the key it is on |
 | Drag | The right end of a note, in the clip editor | Make the selected notes longer or shorter |
 | Double-click | A note, in the clip editor | Delete it |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |

@@ -10,6 +10,7 @@
 #include "TimelineGrid.h"
 #include "../../controllers/EditState.h"
 #include "../../viewmodels/timeline/MidiPitchAxis.h"
+#include "../../viewmodels/timeline/NoteAudition.h"
 #include "../../viewmodels/timeline/TrackNotes.h"
 
 namespace MoTool {
@@ -77,7 +78,13 @@ namespace MoTool {
     held down. The group goes as far as it can, and a press it can't follow writes nothing. The view then
     scrolls the least that shows the selected notes again, along the axis they went; not where they are more
     than it holds, nor in time while it follows the playhead. With a button down the arrows do nothing. Every
-    other key goes on to the app's commands, and so do the arrows while no note is selected. */
+    other key goes on to the app's commands, and so do the arrows while no note is selected.
+
+    A note is heard through its track's devices (NoteAudition) while a button is down on it: from the press,
+    unless the press took it out of the selection, to the press's end, however it ends. A drag lets the
+    grabbed note be heard on the key it has it on. A note that is added, and the first of the selected notes
+    when an arrow key took it to another key, are heard for a moment. Nothing is written for it, and playback
+    goes on. */
 class NoteEditorComponent : public Component,
                             private ZoomViewState::Listener,
                             private TimelineGrid::Listener,
@@ -158,9 +165,9 @@ private:
     bool isOnEndOf(const TrackNotes::Note& note, Point<float> position) const;
     /** The cursor over a point of the editor: the one for a note's end there, and else the usual one. */
     MouseCursor getCursorAt(Point<float> position, const ModifierKeys& mods) const;
-    /** The row of the note the press took hold of, as it is in the edit now. None when no note was grabbed,
-        and when the note went while the button was down. */
-    std::optional<TrackNotes::Note> getGrabbedNote() const;
+    /** The row of a note of the track, as it is in the edit now: of the note the press took hold of, say.
+        None for no note, and for one that has gone. */
+    std::optional<TrackNotes::Note> getNote(const ValueTree& state) const;
     /** How far along the time axis the pointer is from where the button went down. */
     tracktion::TimeDuration getDraggedTime() const;
     /** What the press on a note asks the selected notes to move by, with the pointer where it is: the
@@ -180,6 +187,9 @@ private:
     void resizeSelectedNotes(NoteResize wanted);
     /** Adds a note where a lane was double-clicked, if a clip is there that takes one. */
     void addNoteAt(Point<float> position, const ModifierKeys& mods);
+    /** Lets a key be heard through the track's devices, in place of the one that is heard: until the press
+        ends, or until `audition` is told to stop. */
+    void sound(int key, int velocity);
     /** The rectangle of the press on a lane, from where it went down to the pointer. */
     Rectangle<float> getDraggedRectangle() const;
     /** What a rectangle of the notes' area holds, as TrackNotes takes it: the time it spans on the zoom, and
@@ -195,6 +205,9 @@ private:
     /** What the selected notes span, as they are drawn: from the first's start to the last's end in time, and
         their lowest and highest keys. None when no note that shows is selected. */
     std::optional<NoteRange> getSelectedRange() const;
+    /** The selected note that starts first, as it is drawn: where the arrow keys take their steps, and the
+        note they let be heard. */
+    std::optional<TrackNotes::Note> getFirstSelectedNote() const;
     /** Moves the selected notes as an arrow key says (getArrowNudge), in one undo step, and scrolls the view
         after them. False for any other key, and when no note is selected: the key is not the editor's. */
     bool nudgeSelectedNotes(const KeyPress& key);
@@ -219,6 +232,7 @@ private:
     /** The note the press took hold of: one pressed without Shift or Cmd. It is selected, with whatever was
         selected with it, and a click selects it alone. */
     ValueTree grabbedNote;
+    NoteAudition audition;  // the note that is heard
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteEditorComponent)
 };

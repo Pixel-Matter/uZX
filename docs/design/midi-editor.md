@@ -1,6 +1,6 @@
 # Chiptune MIDI editor
 
-> **Status: design, partly implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. The panel is in the code, with a time view of its own, and opens PSG clips and MIDI clips among the clips of their track: see [What the code has](#what-the-code-has). Today Studio creates a MIDI clip, opens it on piano keys in the clip editor, and shows and plays its notes. Notes are selected, added, moved, resized and deleted there, by the pointer and the arrow keys. A clicked note does not sound yet.
+> **Status: design, partly implemented.** [Decided](#decided) lists what is settled, the clip editor panel included. Everything else is a recommendation, and [Open questions](#open-questions) lists what still needs an answer. The panel is in the code, with a time view of its own, and opens PSG clips and MIDI clips among the clips of their track: see [What the code has](#what-the-code-has). Today Studio creates a MIDI clip, opens it on piano keys in the clip editor, and shows and plays its notes. Notes are selected, added, moved, resized and deleted there, by the pointer and the arrow keys, and a pressed note sounds through its track's devices.
 
 How notes are written and edited in μZX Studio, where their editor sits in the window, and how a note names its instrument. It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md): the editor writes performance MIDI, the input of the chip instrument. Code it touches: `src/gui/timeline/`, `src/viewmodels/timeline/`, `src/controllers/EditState.*`, `src/models/`, `src/plugins/uZX/instrument/`.
 
@@ -168,13 +168,13 @@ What the panel shows for a MIDI clip.
 
 | Gesture | Where | Action |
 | --- | --- | --- |
-| Click | A note | Select it alone. It sounds, through the track's devices |
+| Click | A note | Select it alone. It sounds through the track's devices while the button is down |
 | `Cmd`+click | A note | Add it to the selection, or take it out of it |
 | `Shift`+click | A note | Add it to the selection |
 | Click | An empty lane | Move the playhead, as anywhere on the tracks, and clear the selection. With `Shift` or `Cmd` the selection stays |
-| Double-click | An empty lane, inside a MIDI clip | Add a note from the grid's line at or before the pointer: the grid's length, the last velocity, the slot picked in the palette. With `Cmd`, from the frame nearest the pointer |
+| Double-click | An empty lane, inside a MIDI clip | Add a note from the grid's line at or before the pointer: the grid's length, the last velocity, the slot picked in the palette. With `Cmd`, from the frame nearest the pointer. The note sounds for a moment |
 | Double-click | A note | Delete it |
-| Drag | A note | Move it, with the rest of the selection; `Option` copies. `Esc` gives the drag up |
+| Drag | A note | Move it, with the rest of the selection; `Option` copies. It sounds on the key the drag has it on. `Esc` gives the drag up |
 | Drag | A note's end, its last 6 px | Change its length, with the rest of the selection. `Esc` gives the drag up |
 | Drag | An empty lane | Select the notes in the rectangle; with `Shift` or `Cmd`, add them to the selection. `Esc` gives the drag up |
 | `Delete` | | Delete the selected notes |
@@ -197,6 +197,10 @@ What the panel shows for a MIDI clip.
 - **The arrow keys** move notes only while notes are selected and the editor has the keyboard focus, which a press in it gives. Otherwise the app's commands get them, as they get an arrow with `Cmd`, `Ctrl` or `Option`. While a mouse button is down an arrow moves nothing.
 - **A step of the grid** is the length of the grid's step where the first selected note starts, and back the length of the step before it. A note on a line lands on a line, also where a beat's rows differ in length, and a note between lines keeps its place between them. A bar is the project's, in every timecode mode.
 - **Each press of an arrow key is one undo step**, and so is each repeat of a key held down. The selection goes as one, as in a drag: a step with less room than it asks for takes the notes as far as they can go, and a press they can't follow writes nothing.
+- **A note is heard while a button is down on it**, from the press to the press's end, whatever ends it: the release, `Esc`, a lost press, the clip or the editor going. A note that `Cmd`+click takes out of the selection is not heard, and a note that a click adds is. The keys' column and an empty lane are silent.
+- **A drag is heard on the grabbed note's key**: where the group's limit leaves it, as it is drawn. A change of key ends the old key and strikes the new one. A drag of a note's end keeps the note sounding.
+- **A note nobody holds is heard for a moment**, 250 ms: the note a double-click adds, and the first of the selected notes when `Up` or `Down` took it to another key. The next key press ends it and strikes the next key.
+- **A tried note is not the clip's.** It plays at the note's velocity on channel 1, writes nothing, and plays in playback too, beside what the clip plays.
 - **The view goes after nudged notes**, along the axis they went: by the least that shows all the selected notes again. It stays where they span more than it shows. In playback with Follow on the time axis is the playhead's, and only the keys scroll.
 - **Copying with `Option` and the slots** come after step 2 of [Order of work](#order-of-work).
 
@@ -321,7 +325,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | A selection rectangle | `src/gui/timeline/SelectionRectangle.*`, which `NoteEditorComponent` uses for a drag from an empty lane. `getSelectionRectangle` gives the rectangle between a press and the pointer, no further than the area things are selected in. `paintSelectionRectangle` draws it as a veil with an outline. What lies in it is its owner's to say |
 | A drag along the grid | `TimelineGrid`, the grid of a time view, which knows times and no note. `getVisibleGridStepAt` gives the step of the visible grid that holds a time: from the line at or before it to the next line. `snapDragged` gives where a dragged time lands when the pointer has gone some way: on the line nearest to where the pointer takes it. Its own place counts as a line, so a time off the grid stays there until it is dragged nearer to a line. What is dragged with it goes by the difference. `NoteEditorComponent` calls both, with the times of the note the pointer took hold of |
 | The steps of the arrow keys | `getArrowNudge()` in `src/gui/timeline/ArrowNudge.*`, which `NoteEditorComponent` calls for a key press while notes are selected. It says how far an arrow key takes what is selected in a view of time and rows, and knows no note. Left and Right go a step of the grid along the time axis, and with Shift a bar. Up and Down go a row, and with Shift twelve. Any other key is no nudge, nor is an arrow with Cmd, Ctrl or Alt. The lengths are `TimelineGrid::getGridStepFrom` and `getBarFrom` at a time: on by the step or the bar that holds it, back by the one before. So what stands on a line lands on a line, also where the grid's steps differ in length, and what stands between two lines keeps its place between them |
-| Hearing a note | `NoteAudition` in `src/viewmodels/timeline/NoteAudition.*`, which nothing calls yet: one note at a time through `tracktion::AudioTrack::playGuideNote`, whatever `ExtEngineBehaviour::shouldPlayMidiGuideNotes` answers |
+| Hearing a note | `NoteAudition` in `src/viewmodels/timeline/NoteAudition.*`: one note at a time through `tracktion::AudioTrack::playGuideNote`, whatever `ExtEngineBehaviour::shouldPlayMidiGuideNotes` answers. `NoteEditorComponent` owns one and plays through `sound()`, on `NoteAudition::getLiveChannel()` of the open clip's track. `mouseDown` strikes the pressed note, `mouseDrag` the grabbed note on the key `NoteEdits::limitMove` leaves it on, and `pressEnded`, which every ending of a press reaches, stops it. `addNoteAt` and `nudgeSelectedNotes` strike a note and call `stopSoon()` |
 | Creating a MIDI clip | `MainAppCommands::addMidiClip`, in Studio's Add menu, calls `Helpers::addMidiClip` (`src/util/Helpers.*`), and `Helpers::canAddMidiClip` is the menu item's state. `Helpers::ensureMidiDevicesOnTrack` is the one place that says which devices play a MIDI clip and where they go on a track. The functions above it in `Helpers.cpp` say which clips and devices share a track, for this command and for `Helpers::importPsgFiles`. The new clip is selected. The command's handler in `MainController` then calls `ClipEditor::open` for it: `Helpers` knows nothing of the editor. The editor's range is fitted to the new clip only where the edit has no saved view for the editor |
 | Emitting the selector | `ExtEngineBehaviour::createPlaybackMidiSequence` in `src/models/Behavior.h` |
 | An instrument per slot | Nothing: `ChipInstrumentPlugin` has one set of parameters |
@@ -331,10 +335,10 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 
 Refactor first, then change behaviour. Each step leaves something a user can do.
 
-1. **Notes in the clip editor**, in three parts. Each is worth having when it lands.
+1. **Notes in the clip editor**, in three parts. All three are in the code: this step is done.
     - **The panel**, which is in the code. Track Devices is always visible, without tabs. A double-click on a PSG clip opens its parameter curves between the tracks and the devices. A divider resizes the panel and a close button hides it. The height and the opened clip are saved with the project.
     - **The editor's own time**, which is in the code. Its ruler, grid, zoom, time scroll bar and playhead, and every clip of the track on its axis. A click on a neighbouring PSG clip opens it.
-    - **Notes.** **Add → MIDI Clip** makes a clip and opens it, and a double-click on a MIDI clip opens its keys, lanes and notes: both are in the code. So is selecting notes, by a click, with `Cmd` or `Shift`, and by a rectangle, and deleting them, with `Delete` and by a double-click. So is adding a note by a double-click on a lane, moving and resizing the selected notes by a drag, and moving them with the arrow keys, each change one undo step. Still to come: a clicked note sounds through the track's devices.
+    - **Notes.** **Add → MIDI Clip** makes a clip and opens it, and a double-click on a MIDI clip opens its keys, lanes and notes: both are in the code. So is selecting notes, by a click, with `Cmd` or `Shift`, and by a rectangle, and deleting them, with `Delete` and by a double-click. So is adding a note by a double-click on a lane, moving and resizing the selected notes by a drag, and moving them with the arrow keys, each change one undo step. So is hearing a note: while it is pressed, on the key a drag has it on, and for a moment when it is added or an arrow key changes its key.
 2. **Velocity lane**: a bar for each note under the notes. Dragging a bar changes that note's velocity, or the selection's.
 3. **Palette and selector**: the palette in the project, an instrument per slot in the instrument plugin, controller 102 from note colour, notes in their slot's colour, the palette half of the instruments panel.
 4. **Timbre lane**, and the instrument reading channel 1's controllers for its whole zone.

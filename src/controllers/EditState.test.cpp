@@ -474,6 +474,33 @@ public:
         expectLessThan(zoom.getStart().inSeconds(), 2.0);
         transport.stop(false, false);
 
+        beginTest("A saved scale that can show nothing is dropped, and the view is as one made new");
+        {
+            ValueTree fresh(IDs::ZOOMVIEWSTATE);
+            ZoomViewState made {*edit, fresh};
+            expect(! made.hasSavedView(), "a tree made new holds no scale");
+            const auto standard = made.getTimePerPixel();
+            expectWithinAbsoluteError(made.getViewSpan().inSeconds(), 60.0, 1.0e-9, "it shows a minute");
+            made.setRange({2_tp, 12_tp});
+            expect(made.hasSavedView() && fresh.hasProperty(IDs::viewTimePerPixel), "given a range, it has one");
+
+            for (const char* scale : {"0", "-0.01", "nan", "inf"}) {
+                ValueTree damaged(IDs::ZOOMVIEWSTATE);
+                damaged.setProperty(IDs::viewStartTime, 3.0, nullptr);
+                damaged.setProperty(IDs::viewTimePerPixel, scale, nullptr);
+                ZoomViewState loaded {*edit, damaged};
+                expect(! loaded.hasSavedView() && ! damaged.hasProperty(IDs::viewTimePerPixel), String("dropped: ") + scale);
+                expect(loaded.getTimePerPixel() == standard, String("the scale of a new view, for ") + scale);
+                expectWithinAbsoluteError(loaded.getStart().inSeconds(), 3.0, 1.0e-9, "where it starts is kept");
+            }
+            ValueTree saved(IDs::ZOOMVIEWSTATE);
+            saved.setProperty(IDs::viewTimePerPixel, "0.02", nullptr);
+            ZoomViewState loaded {*edit, saved};
+            expect(loaded.hasSavedView(), "a scale that shows time is kept");
+            expectWithinAbsoluteError(loaded.getTimePerPixel().inSeconds(), 0.02, 1.0e-12);
+            expect(! edit->getUndoManager().canUndo());
+        }
+
         beginTest("Zooming past the limits stops at them");
         zoom.setRange({0_tp, ZoomViewState::MaxTimePerPixel * 500.0});
         zoom.zoomAroundX(-1.0, 0);  // 32x out

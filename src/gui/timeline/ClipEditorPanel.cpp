@@ -13,7 +13,7 @@ ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
     // A seek made in the arrangement while nothing plays leaves this view where it is
     zoom.setJumpsToStoppedPlayhead(false);
     // An edit that never had a clip editor has no view saved for it: the first clip it shows is fitted
-    fitPending = ! evs.getClipEditorZoomState().hasProperty(IDs::viewTimePerPixel);
+    fitPending = ! zoom.hasSavedView();
     copyFollow();
     arrangementHeld = editViewState.zoom.isFollowSuspended();
     editViewState.zoom.addListener(this);

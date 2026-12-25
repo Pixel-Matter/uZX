@@ -59,7 +59,8 @@ public:
     };
 
     /** Scrolls and zooms by `state`: the edit's ZOOMVIEWSTATE or a copy of it, or the tree of another time
-        view of the edit, such as EditViewState::getClipEditorZoomState(). */
+        view of the edit, such as EditViewState::getClipEditorZoomState(). A scale in it that can show
+        nothing, as a damaged file may hold, is dropped. */
     ZoomViewState(te::Edit& e, ValueTree state);
     ~ZoomViewState() override;
 
@@ -96,6 +97,10 @@ public:
 
     inline int getViewWidthPx() const noexcept { return viewWidthPx.load(); }
     void setViewWidthPx(int w) noexcept;
+
+    /** Whether the view's tree holds a scale, as one that was saved with the edit does. A tree made new has
+        none: the view then shows a minute, until its owner gives it a range. */
+    bool hasSavedView() const;
 
     te::TimeDuration getViewSpan() const;
     te::TimeRange getRange() const;

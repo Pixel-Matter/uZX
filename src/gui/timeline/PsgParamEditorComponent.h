@@ -20,6 +20,8 @@ public:
     int findIndex(te::TimePosition pos) const;
     int findPrevActiveIndex(int idx) const;
     bool isActive(int idx) const;
+    /** Whether any frame sets the parameter. One that none sets has no line. */
+    bool isSetAnywhere() const;
     te::TimePosition getTime(int idx) const;
     float getValue(int idx) const;
     /** What the parameter holds at `time`: the value of the last frame at or before it, else the first's. */

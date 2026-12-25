@@ -19,6 +19,17 @@ struct NoteLane
     String label;
 };
 
+/** Vertical mapping of a notes view: the pitch range it spans over its height, and the height of one
+    semitone. An axis makes one for a view; the lane painters place the lanes by it. */
+struct NotesLayout
+{
+    Range<float> pitchRange;  // in the unit of the lanes' lo and hi
+    float noteHeight;
+    float height;
+
+    float normToY(float norm) const { return (pitchRange.getEnd() - norm) / pitchRange.getLength() * height; }
+};
+
 /** A note's name with its octave, 60 as C4: a lane's label. Notes past MIDI's 127 are named too, as the
     lanes above B8 are. */
 String getNoteName(int note);

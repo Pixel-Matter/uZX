@@ -171,7 +171,11 @@ float PsgParamList::getValue(int idx) const {
 }
 
 float PsgParamList::getValueAt(te::TimePosition time) const {
-    return getValue(findIndex(time));
+    // What the parameter holds then: a frame has the value until the next one, the last frame for good
+    int idx = findIndex(time);
+    if (idx > 0 && (idx >= size() || getTime(idx) > time))
+        --idx;
+    return getValue(idx);
 }
 
 // PsgParamEditorComponent implementation
@@ -326,7 +330,9 @@ void PsgParamEditorComponent::paintCurve(Graphics& g, const PsgClip& clip, bool 
     const float left = jmax(0.0f, timeToX(extent.getStart()));
     const float right = jmin((float) getWidth(), timeToX(extent.getEnd()));
     const auto colour = isOpen ? Colors::Theme::light : Colors::Theme::light.withAlpha(dimAlpha);
-    const int start = jmax(0, params.findPrevActiveIndex(params.findIndex(jmax(view.getStart(), extent.getStart()))));
+    // The last frame that sets the parameter at or before where the line starts, else the first frame
+    const int start = params.findPrevActiveIndex(
+        jmin(numPoints - 1, params.findIndex(jmax(view.getStart(), extent.getStart()))));
     // Within the clip's extent only: a trimmed clip keeps the frames outside it, where another clip may lie
     if (const Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(Rectangle<float>::leftTopRightBottom(left, 0.0f, right, (float) getHeight())
@@ -337,13 +343,15 @@ void PsgParamEditorComponent::paintCurve(Graphics& g, const PsgClip& clip, bool 
         auto lastY = valueToY(params.getValue(preStart));
         Path curvePath;
         curvePath.startNewSubPath(left, lastY);
-        curvePath.preallocateSpace((numPoints - start) * 2 + 2);
+        curvePath.preallocateSpace((numPoints - start) * 2 + 3);
 
         auto p1 = getPosition(params, start);
         curvePath.lineTo(p1.getX(), lastY);
         curvePath.lineTo(p1);
         lastY = p1.y;
-        for (int index = start; index < numPoints - 1; ++index) {
+        bool isSet = params.isActive(start);  // a parameter the clip never sets has no line
+        bool pastView = false;
+        for (int index = start; index < numPoints - 1 && ! pastView; ++index) {
             if (!params.isActive(index + 1))
                 continue;
 
@@ -352,10 +360,12 @@ void PsgParamEditorComponent::paintCurve(Graphics& g, const PsgClip& clip, bool 
             curvePath.lineTo(p2.getX(), lastY);
             curvePath.lineTo(p2);
             lastY = p2.y;
-
-            if (p2.x > clipBounds.getRight())
-                break;
+            isSet = true;
+            pastView = p2.x > clipBounds.getRight();
         }
+        // and the last value to the clip's end: a register keeps what it was given
+        if (isSet && ! pastView)
+            curvePath.lineTo(right, lastY);
 
         g.setColour(colour);
         g.strokePath(curvePath, PathStrokeType(1.0f));

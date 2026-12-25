@@ -104,6 +104,7 @@ A PSG clip opens as a curve of one of its parameters over time. The curve is for
 
 - **Parameter list**: the column at the left lists the clip's parameters, such as **A: Volume**, **A: Tone Period** and **Envelope: Shape**. Click one to show it, for this clip and the ones you open after it.
 - **Curve area**: the parameter's value across the clip, on the editor's ruler and grid, with the parameter's name in its top left corner. A click on the curve selects the clip.
+- The curve is stepped: a value holds until the frame that changes it, and the last one to the clip's end. A parameter the clip never sets has no curve.
 - **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. The open clip's band and curve are bright, and the other PSG clips' are dim.
 - Click in the band of another PSG clip to open that clip. The editor stays where it is, and the clip is selected.
 - A clip of another kind has its name in its band, and a click there does nothing.

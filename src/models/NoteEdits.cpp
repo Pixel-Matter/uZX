@@ -78,7 +78,7 @@ NoteMove limitGroupMove(const Group& group, NoteMove wanted) {
         const auto inClip = getClipBeats(*clip);
         const auto earlier = std::min(tracktion::BeatDuration(), inClip.getStart() - earliest);
         const auto later = std::max(tracktion::BeatDuration(), inClip.getEnd() - latest);
-        move = {std::clamp(move.beats, earlier, later), jlimit(-lowest, 127 - highest, move.keys)};
+        move = {std::clamp(move.beats, earlier, later), jlimit(lowestKey - lowest, highestKey - highest, move.keys)};
     }
     return {orNone(move.beats), move.keys};
 }
@@ -122,8 +122,9 @@ juce::ValueTree addNote(tracktion::MidiClip& clip, int key, tracktion::BeatPosit
     if (inside < shortestNote)
         return {};
     // Colour 0: the instrument's own patch, until a note names a slot of the palette
-    if (auto* note = clip.getSequence().addNote(jlimit(0, 127, key), start + before, inside, jlimit(1, 127, velocity),
-                                                0, &undoManager))
+    key = jlimit(lowestKey, highestKey, key);
+    velocity = jlimit(lowestVelocity, highestVelocity, velocity);
+    if (auto* note = clip.getSequence().addNote(key, start + before, inside, velocity, 0, &undoManager))
         return note->state;
     return {};
 }

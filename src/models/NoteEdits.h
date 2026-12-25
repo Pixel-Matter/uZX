@@ -47,6 +47,10 @@ namespace MoTool::NoteEdits {
 /** The clips of a call: a track's MIDI clips, as TrackNotes::getClips() gives them, or `{clip}` for one. */
 using Clips = std::vector<tracktion::MidiClip::Ptr>;
 
+/** The keys a note can be on and the velocities it can have, as MIDI has them. */
+inline constexpr int lowestKey = 0, highestKey = 127;
+inline constexpr int lowestVelocity = 1, highestVelocity = 127;
+
 /** The engine's shortest note, a tick: none is added or left shorter. */
 inline constexpr auto shortestNote = tracktion::BeatDuration::fromBeats(1.0 / tracktion::Edit::ticksPerQuarterNote);
 
@@ -58,9 +62,10 @@ inline constexpr auto smallestChange = tracktion::BeatDuration::fromBeats(1.0e-9
 bool canPlaceNotes(const tracktion::MidiClip&);
 
 /** Adds a note, from `start` for `length` in the clip's beats, and returns its tree. The part of it inside
-    the clip is what is added. The key is taken into 0 to 127 and the velocity into 1 to 127. The tree is
-    invalid, and nothing was added, when less than shortestNote of the note is inside the clip, when its
-    start or length is no number, and for a clip that canPlaceNotes() refuses. */
+    the clip is what is added. The key is taken into lowestKey to highestKey and the velocity into
+    lowestVelocity to highestVelocity. The tree is invalid, and nothing was added, when less than
+    shortestNote of the note is inside the clip, when its start or length is no number, and for a clip that
+    canPlaceNotes() refuses. */
 juce::ValueTree addNote(tracktion::MidiClip&, int key, tracktion::BeatPosition start,
                         tracktion::BeatDuration length, int velocity, juce::UndoManager&);
 
@@ -71,9 +76,10 @@ struct NoteMove
     int keys = 0;
 };
 
-/** The part of `wanted` that the group can make: the lowest key stops at 0 and the highest at 127, and in
-    each clip the earliest start stops at the clip's start and the latest end at the clip's end. No move for
-    an empty group, and none when a clip with a note of the group is one that canPlaceNotes() refuses. */
+/** The part of `wanted` that the group can make: its lowest key stops at lowestKey and its highest at
+    highestKey, and in each clip the earliest start stops at the clip's start and the latest end at its end.
+    No move for an empty group, and none when a clip with a note of the group is one that canPlaceNotes()
+    refuses. */
 NoteMove limitMove(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove wanted);
 
 /** Moves the group by limitMove() of `wanted`, and returns that. */

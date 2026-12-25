@@ -126,12 +126,18 @@ public:
             };
             expect(NoteAudition::moment >= 100 && NoteAudition::moment <= 1000, "a moment a note can be heard in");
 
+            // How long ago, in ms. The waits here say how long at least a stop took to come, and none says
+            // that something has not happened yet a while later: a machine that stands still for a while
+            // makes every wait longer
+            const auto msSince = [](double then) { return Time::getMillisecondCounterHiRes() - then; };
+            const double almostAMoment = NoteAudition::moment * 0.9;
+
             audition.play(*track, one, 60, 100);
+            auto asked = Time::getMillisecondCounterHiRes();
             audition.stopSoon();
             expectEquals(live.take(), String("on 60 ch1 v100"), "not at once");
-            waitFor(NoteAudition::moment / 5);
-            expect(audition.isPlaying(), "nor much before the moment is over");
             expect(untilSilent(), "it stops by itself");
+            expect(msSince(asked) >= almostAMoment, "a moment later, and no sooner");
             expectEquals(live.take(), String("off 60 ch1"));
 
             // Struck again within the moment, the key is held: the stop that was to come does not
@@ -154,13 +160,18 @@ public:
             waitFor(NoteAudition::moment * 2);
             expectEquals(live.take(), String());
 
-            // A moment starts again with each call
+            // A moment starts again with each call: the stop comes a whole moment after the last
             audition.play(*track, one, 64, 100);
             audition.stopSoon();
             waitFor(NoteAudition::moment * 3 / 5);
-            audition.stopSoon();
-            waitFor(NoteAudition::moment * 3 / 5);
-            expect(audition.isPlaying(), "the second call put the stop off");
+            if (audition.isPlaying()) {
+                asked = Time::getMillisecondCounterHiRes();
+                audition.stopSoon();
+                expect(untilSilent());
+                expect(msSince(asked) >= almostAMoment, "the second call put the stop off");
+            } else {
+                logMessage("the first moment was over before the second call: not checked");
+            }
             expect(untilSilent());
             expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1"));
         }

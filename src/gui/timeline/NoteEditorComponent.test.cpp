@@ -1733,16 +1733,16 @@ public:
             expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1, on 60 ch1 v100"), "a lost press: its note ends before the next");
             release(onC4, onC4);
             expectEquals(live.take(), String("off 60 ch1"));
-            press(onE4);
-            live.take();
-            editor.setClip(nullptr);
-            expectEquals(live.take(), String("off 64 ch1"), "the clip closed under the button");
-            editor.setClip(verse.get());
-            TestHelpers::flushMessageQueue();
+            // In an editor of its own: one that closes its clip lets its TrackNotes go, which `notes` here is
             {
                 NoteEditorComponent other(view, grid);
                 other.setKeysWidth(keysWidth);
                 other.setSize(keysWidth + axisWidth, height);
+                other.setClip(verse.get());
+                other.mouseDown(mouseEventFor(other, onE4, onE4, left));
+                expectEquals(live.take(), String("on 64 ch1 v100"));
+                other.setClip(nullptr);
+                expectEquals(live.take(), String("off 64 ch1"), "the clip closed under the button");
                 other.setClip(verse.get());
                 other.mouseDown(mouseEventFor(other, onE4, onE4, left));
                 expectEquals(live.take(), String("on 64 ch1 v100"));

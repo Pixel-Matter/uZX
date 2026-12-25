@@ -256,11 +256,12 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 - `TrackNotes` owns one `tracktion::SelectedMidiEvents` over the track's MIDI clips, and no other code touches it. The engine removes deleted notes from it, and it carries controller events for the later lanes.
 - `Delete` reaches the notes through a `SelectableClass` for `SelectedMidiEvents` in `src/models/Selectable.cpp`, as it reaches clips, tracks and plugins.
 
-`SelectedMidiEvents` holds raw pointers to clips and notes, so `TrackNotes` keeps three rules:
+`SelectedMidiEvents` holds raw pointers to clips and notes, so `TrackNotes` keeps four rules:
 
-- It holds a `MidiClip::Ptr` for every clip the selection knows, and builds a new selection when the track's clips change.
-- It selects only through the `SelectionManager`. The engine prunes only a selection that is in one.
-- No `MidiNote*` is kept across a turn of the message loop. A gesture holds the note's state tree and finds the note again.
+- It holds a `MidiClip::Ptr` for every clip the selection knows, and builds a new selection, with no note selected, when the track's MIDI clips change.
+- It selects only through the `SelectionManager`. The engine prunes only a selection that is in one, and a selection that leaves its manager empties itself.
+- It destroys the selection at once when a MIDI clip joins or leaves the track, when a clip loses its sequence, and when the track leaves the project. A sequence frees its notes without telling the selection, and `Delete` would read them. The app's `SelectionManager` knows no edit, so `Edit::deleteTrack` does not deselect for it.
+- No `MidiNote*` leaves `TrackNotes`: a gesture holds the note's state tree. `TrackNotes` compares the selection's pointers with the clips' notes and never reads through them.
 
 **Audition.** `NoteAudition` plays a note with `tracktion::AudioTrack::playGuideNote` and remembers its track and channel. It stops the note with `turnOffGuideNotes(channel)`: the overload without a channel reaches channel 1 only.
 
@@ -285,7 +286,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | The note editor's pitch axis | `MidiPitchAxis` (`src/viewmodels/timeline/`), which nothing draws yet. It is a value, made from a view's height and the key at its bottom edge. It gives the 128 lanes, one a key, and the `NotesLayout` the lane painters place them by. `yOfKey` and `keyAtY` map a key to its lane's top and back, also outside the view. A lane is 12 px tall, `keyHeight`, and starts on a whole pixel. `centredOn` makes the view around a range of keys, and `scrolledBy` moves it by pixels; both stop at the ends of the keys. `getBottomKey` is the scroll to save |
 | A clip handle apart from its body | `ClipHeader`, with `getLegendWidth` and `paintLegend` for the slots |
 | Writing notes | `NoteEdits` (`src/models/`), which nothing calls yet: `addNote`, `moveNotes`, `resizeNotes` and `deleteNotes`, each for the notes of one clip. A tree that is no note of the clip is left out of a call. `limitMove` and `limitResize` cut a delta to what the whole group can take: keys 0 to 127, the clip's start and end, and a shortest length the caller gives, as the grid's step. A group in several clips takes the limit of each clip in turn. `addNote` adds the part of a note inside the clip. Every write goes to the `UndoManager` given, and a call that changes nothing writes nothing. A looped clip's notes can only be deleted (`canPlaceNotes`). Setting a velocity is not written yet |
-| Selected notes | `tracktion::SelectedMidiEvents`, not used yet. `src/models/Selectable.cpp` has a `SelectableClass` for clips, tracks and plugins only |
+| A track's notes, and the selected ones | `TrackNotes` (`src/viewmodels/timeline/`), which nothing uses yet. It lists the track's MIDI clips, without its PSG clips, and gives their notes as rows in the project's time: `getNotes`, and `noteAt` for a click. A row is the part of a note inside its clip, with the note's tree, key, velocity and whether it is selected. `selectOnly`, `toggle`, `selectInRect` and `deselectAll` select through the `SelectionManager`, in the one `tracktion::SelectedMidiEvents` that `TrackNotes` owns. `getSelectedNotes` gives the selected notes' trees, which a `NoteEdits` call takes for each clip of `getClips` in turn. `onChange` tells of a change in the clips, the notes or the selection. `src/models/Selectable.cpp` has the `SelectableClass` for the selection: `SelectionManager::deleteSelected` removes the selected notes of every clip as one undo step, "Delete Notes" |
 | Hearing a note | `tracktion::AudioTrack::playGuideNote`, not used yet. `ExtEngineBehaviour::shouldPlayMidiGuideNotes` already answers yes |
 | Creating a MIDI clip | `MainAppCommands::addMidiClip`, in Studio's Add menu, calls `Helpers::addMidiClip` (`src/util/Helpers.*`), and `Helpers::canAddMidiClip` is the menu item's state. `Helpers::ensureMidiDevicesOnTrack` is the one place that says which devices play a MIDI clip and where they go on a track. The new clip is selected and not opened |
 | Emitting the selector | `ExtEngineBehaviour::createPlaybackMidiSequence` in `src/models/Behavior.h` |
@@ -319,7 +320,6 @@ Left out of steps 1 and 2, and blocked by neither:
 ## Open questions
 
 - **Audition while stopped.** Nobody has tried whether a guide note is heard through MIDI to PSG with the transport stopped. Which MIDI channel it should play on is open too.
-- **The selection's raw pointers.** Tests have to delete notes and clips, and undo, under a live selection. If `TrackNotes`'s three rules do not hold there, a selection of clip and note-state pairs replaces `SelectedMidiEvents` inside `TrackNotes`.
 - **Notes outside the arrangement's range.** `MidiClipComponent` skips notes outside the track's MIDI range, which is fitted only when a project opens. A note added far from the others then does not show in the arrangement. Fitting again after a note write is the likely answer: `AudioTrack::setMidiVerticalPos` is not undoable.
 - **Sizes.** A key's lane is 12 px tall (`MidiPitchAxis::keyHeight`). The editor's minimum height is 120 px and the divider is 8 px thick, both in `EditStackLayout.h`. All three are first values that no user has tried.
 - **Ornaments.** A colour holds one number, and the instrument takes it. The cheapest answer is that a slot is an instrument with its ornament. The same PT3 modules use 27 sample and ornament pairs at the median and 53 at the ninetieth percentile, which fits 128 slots. The other answer is controller 103 with a store per note that does not exist.

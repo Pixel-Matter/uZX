@@ -1052,6 +1052,61 @@ public:
             undo.clearUndoHistory();
         }
 
+        beginTest("In playback the view stays where a press found it, so the two clicks of a double-click are on one place");
+        {
+            // Follow is on: playback keeps the playhead in the first third of the view, 2.67 s of its 8, and
+            // brings the view to a playhead that jumps out of it. The lane's point is 3.86 s in
+            const auto startOfView = [&] { return zoom.getRange().getStart().inSeconds(); };
+            transport.setPosition(0_tp);
+            transport.play(false);
+            expect(zoom.followsPlayback() && zoom.isFollowingPlayhead());
+            click(emptyLane);
+            expectWithinAbsoluteError(seconds(), 4.0, 1.0e-9, "the click moves the playhead");
+            expectEquals(startOfView(), 0.0, "and the view stays where it is");
+            expect(! zoom.isFollowingPlayhead() && zoom.isFollowSuspended(), "held, as a view scrolled by hand");
+            doubleClick(emptyLane);
+            expectEquals(startOfView(), 0.0);
+            expectEquals((int) notes.getNotes().size(), 4, "a note is added");
+            expectEquals((int) selected().size(), 1);
+            if (selected().size() == 1) {
+                const auto added = noteOf(notes, selected()[0]);
+                expectWithinAbsoluteError(added.beats.getStart().inBeats(), 7.0, 1.0e-9, "under the pointer, at the grid's line");
+                expectEquals(added.key, 55);
+            }
+            doubleClick(emptyLane);
+            expectEquals((int) notes.getNotes().size(), 3, "and a double-click on it deletes it");
+            expectEquals(startOfView(), 0.0);
+            expect(undo.undo() && undo.undo() && ! undo.canUndo());
+
+            // A jump that is not the editor's lets the view follow again, as after a scroll by hand: to the
+            // playhead, a third of the view in. A press on a note holds it too, and so does one that is given up
+            transport.setPosition(6_tp);
+            expect(zoom.isFollowingPlayhead());
+            expectWithinAbsoluteError(startOfView(), 6.0 - 8.0 / 3.0, 0.02);
+            zoom.setRange({0_tp, 8_tp});
+            transport.setPosition(0_tp);
+            expect(zoom.isFollowingPlayhead());
+            click(onE4);
+            expect(! zoom.isFollowingPlayhead() && zoom.isFollowSuspended(), "a click on a note");
+            transport.setPosition(1_tp);
+            expect(zoom.isFollowingPlayhead());
+            press(emptyLane);
+            drag(emptyLane, onE4);
+            expect(editor.keyPressed(esc));
+            expect(! zoom.isFollowingPlayhead() && zoom.isFollowSuspended(), "a rectangle given up");
+            release(emptyLane, onE4);
+            expectEquals(startOfView(), 0.0);
+
+            // Stopped, a press holds nothing: the view follows when playback starts
+            transport.stop(false, false);
+            click(emptyLane);
+            expect(! zoom.isFollowSuspended());
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            expect(! undo.canUndo());
+        }
+
         beginTest("A drag on a note moves the selected notes when it is let go, and until then only draws them there");
         {
             click(onC4);
@@ -1670,6 +1725,9 @@ public:
         // own velocity, which is 100 for the fixture's
         beginTest("A pressed note is heard on its track from the press to its end; an empty lane is not");
         {
+            // From silence, however long ago an arrow key let a note be heard for a moment: a press's end ends it
+            click(onE4);
+            notes.deselectAll();
             TestHelpers::LiveNotes live(*track);
             const String none;
             press(onE4);

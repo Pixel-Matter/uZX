@@ -243,7 +243,7 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
 
     press.mouseDown(e);
     pressMods = e.mods;
-    zoom.beginDrag();  // playback does not scroll the notes away under the pointer
+    zoom.beginDrag();  // playback does not scroll the notes away under the pointer: see pressEnded()
     const auto note = noteAt(e.position);
     pressedOn = ! note ? PressedOn::lane : isOnEndOf(*note, e.position) ? PressedOn::noteEnd : PressedOn::note;
     if (! note)
@@ -289,7 +289,13 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
     const auto resize = pressedOn == PressedOn::noteEnd ? getDraggedResize() : NoteResize();
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
     const auto grabbed = std::exchange(grabbedNote, ValueTree());
-    zoom.endDrag();
+    // The view is let go when all is done: a click's seek is a jump, and a view that is not held follows a
+    // jump. In playback it then stays where it is, as one scrolled by hand: the next press, the second of a
+    // double-click, finds under the pointer what the first did
+    const ScopeGuard letViewGo {[this] {
+        zoom.suspendFollow();
+        zoom.endDrag();
+    }};
     audition.stop();  // the note the press let be heard
     repaint();        // a rectangle goes, and the notes are where they are
     if (notes == nullptr || how == DragGesture::End::cancel)

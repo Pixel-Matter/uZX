@@ -14,10 +14,16 @@ bool opensClip(const ModifierKeys& mods) {
     return mods.isLeftButtonDown() && ! mods.isPopupMenu();
 }
 
-bool open(EditViewState& view, tracktion::Clip& clip) {
+bool show(EditViewState& view, tracktion::Clip& clip) {
     if (! canEdit(clip))
         return false;
     view.clipEditorClip = clip.itemID;
+    return true;
+}
+
+bool open(EditViewState& view, tracktion::Clip& clip) {
+    if (! show(view, clip))
+        return false;
     if (! view.disableClipSelection)
         view.selectionManager.selectOnly(clip);
     return true;

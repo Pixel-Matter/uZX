@@ -97,7 +97,7 @@ public:
         };
         const ModifierKeys left {ModifierKeys::leftButtonModifier}, cmd {ModifierKeys::commandModifier};
 
-        beginTest("One place opens a clip: it writes the clip's id and selects the clip, if the panel can edit it");
+        beginTest("One place says which clip is open, if the panel can edit it: show writes its id, and open selects it too");
         {
             te::Clip::Ptr notes = track->insertMIDIClip("Notes", {3_tp, 1_td}, nullptr);
             te::Clip::Ptr audio = track->insertWaveClip("Audio", File(), {{4_tp, 1_td}, {}}, false);
@@ -115,6 +115,16 @@ public:
             expect(view.clipEditorClip.get() == chorus->itemID && selection.isSelected(verse.get()),
                    "where clips are not selected, the selection stays");
             view.disableClipSelection = false;
+
+            // Shown only: the open clip is another, and what is selected stays
+            selection.selectOnly(*track);
+            expect(! ClipEditor::show(view, *audio) && view.clipEditorClip.get() == chorus->itemID,
+                   "no editor shows an audio clip");
+            expect(ClipEditor::show(view, *notes));
+            expect(view.clipEditorClip.get() == notes->itemID, "show writes the clip's id");
+            expect(selection.isSelected(track) && selection.getNumObjectsSelected() == 1, "and selects nothing");
+            expect(ClipEditor::show(view, *verse) && view.clipEditorClip.get() == verse->itemID);
+            expect(selection.isSelected(track) && ! selection.isSelected(verse.get()));
             view.clipEditorClip = te::EditItemID();
             selection.deselectAll();
             notes->removeFromParent();

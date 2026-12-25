@@ -126,6 +126,23 @@ public:
             expectEquals(first->pluginList.size(), devices, String(device) + ": and it gets no chip");
         }
 
+        beginTest("A given track with an audio clip and no chip is left alone: the chip would silence the clip");
+        for (const bool hasChip : {false, true}) {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            auto* first = te::getAudioTracks(*edit).getFirst();
+            expect(first->insertWaveClip("Audio", File(), {{20_tp, 22_tp}, {}}, false) != nullptr);
+            if (hasChip)
+                Helpers::ensureAYPluginOnTrack(*first);
+
+            const auto clips = Helpers::importPsgFiles(*edit, {files[0]}, {}, first);
+            expectEquals(clips.size(), 1);
+            expectEquals(te::getAudioTracks(*edit).size(), hasChip ? 1 : 2);
+            if (clips.size() == 1)
+                expect((clips[0]->getTrack() == first) == hasChip, "on the track that has a chip already");
+            expect((first->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>() != nullptr) == hasChip,
+                   "the track without one gets none");
+        }
+
         beginTest("A tracker module comes in with its title, note table and row grid");
         {
             const File samples(UZX_ZXTUNE_REGRESSION_DIR);
@@ -796,19 +813,20 @@ public:
         beginTest("A PSG clip is heard through its chip alone: not behind the devices of MIDI clips");
         {
             const String synth = tracktion::FourOscPlugin::xmlTypeName;
-            // The devices in front of the chip, then those after it
-            const std::pair<StringArray, StringArray> chains[] = {
-                {{}, {}}, {{instrument}, {}}, {{converter}, {}}, {{instrument, converter}, {}}, {{}, {synth}}};
+            // The devices in front of the chip, then the one after it
+            const std::pair<String, String> chains[] = {
+                {"", ""}, {instrument, ""}, {converter, ""}, {instrument + " " + converter, ""}, {"", synth}};
             for (const auto& [before, after] : chains) {
                 auto edit = tracktion::Edit::createSingleTrackEdit(engine);
                 auto* track = tracktion::getAudioTracks(*edit)[0];
                 auto data = makePsgData();
                 expect(PsgClip::insertTo(*track, data, {{0_tp, 1_tp}, {}}) != nullptr);
                 Helpers::ensureAYPluginOnTrack(*track);
-                for (int i = 0; i < after.size(); ++i)
-                    insertDevice(*track, after[i].toRawUTF8(), 1 + i);
-                for (int i = 0; i < before.size(); ++i)
-                    insertDevice(*track, before[i].toRawUTF8(), i);
+                if (after.isNotEmpty())
+                    insertDevice(*track, after.toRawUTF8(), 1);
+                const auto inFront = StringArray::fromTokens(before, false);
+                for (int i = 0; i < inFront.size(); ++i)
+                    insertDevice(*track, inFront[i].toRawUTF8(), i);
 
                 const float peak = peakOf(engine, *edit, 0.0, 0.5);
                 if (before.isEmpty() && after.isEmpty())
@@ -846,7 +864,14 @@ public:
             tracktion::SelectionManager selection(engine);
             auto* track = tracktion::getAudioTracks(*edit)[0];
             expect(track->insertWaveClip("Sine", sine.getFile(), {{0_tp, 2_tp}, {}}, false) != nullptr);
-            expectGreaterThan(peakOf(engine, *edit, 0.0, 0.5), 0.1f, "as it is");
+            // The engine reads the file on a thread of its own, and plays silence until it has
+            float asItIs = 0.0f;
+            for (int attempt = 0; attempt < 100 && asItIs < 0.1f; ++attempt) {
+                asItIs = peakOf(engine, *edit, 0.0, 0.5);
+                if (asItIs < 0.1f)
+                    juce::Thread::sleep(20);
+            }
+            expectGreaterThan(asItIs, 0.1f, "as it is");
 
             // So the track gets no chip for a MIDI clip
             selection.selectOnly(track);

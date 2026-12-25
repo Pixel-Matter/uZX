@@ -56,9 +56,10 @@ bool canAddMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectio
 tracktion::MidiClip::Ptr addMidiClip(tracktion::Edit& edit, tracktion::SelectionManager& selectionManager);
 
 /** Adds each PSG file or tracker module at `start` on a new track named after it, the first one
-    on `firstTrack` instead when given, unless that track has the devices of MIDI clips, behind which a PSG
-    clip is not heard: μZX Instrument, MIDI to PSG or an instrument that is no AY chip. Skips unreadable
-    files with an error. A module adds a track
+    on `firstTrack` instead when given. Not on one with the devices of MIDI clips, behind which a PSG clip is
+    not heard: μZX Instrument, MIDI to PSG or an instrument that is no AY chip. Nor on one that holds an audio
+    clip and has no AY chip, which would silence the clip. Skips unreadable files with an error. A module adds
+    a track
     per AY chip (two for Turbo Sound) named after its title, else its file. The files play
     together as one tune (the chips of a Turbo Sound tune): their tempo is detected together (see
     PsgTempo::applyToEdit), and so are their tuning and key (see PsgClip::linkAsOneTune). A

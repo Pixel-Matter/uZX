@@ -174,8 +174,8 @@ tracktion::Track* getTrackOfSelection(tracktion::SelectionManager& selectionMana
     Instrument and MIDI to PSG to the chip, or through an instrument of another kind. Measured in offline
     playback, and held by the tests of Add > MIDI Clip:
     - Neither μZX Instrument nor MIDI to PSG passes a PSG clip's controllers on, so a PSG clip behind either is
-      not heard. The instrument takes them for its own notes' besides, and a MIDI clip played after is not
-      heard either.
+      not heard. The instrument reads them as controllers for its own notes besides, and a MIDI clip played
+      after the PSG clip is not heard either.
     - An AY chip hears no audio, and what it plays replaces what the track's audio clips play. So does
       another instrument that stands after the chip.
 
@@ -199,9 +199,16 @@ bool playsMidiClips(tracktion::AudioTrack& track) {
     return false;
 }
 
-/** Whether a PSG clip on the track would be heard: not behind the devices of MIDI clips. */
-bool playsPsgClips(tracktion::AudioTrack& track) {
-    return ! playsMidiClips(track) && ! hasDevice<uZX::ChipInstrumentPlugin>(track);
+bool hasAudioClips(tracktion::AudioTrack& track) {
+    return ! tracktion::getClipsOfType<tracktion::AudioClipBase>(track).isEmpty();
+}
+
+/** Whether a PSG clip can go on the track: it would be heard there, not behind the devices of MIDI clips, and
+    the chip it plays on would silence no audio clip. */
+bool takesPsgClips(tracktion::AudioTrack& track) {
+    if (playsMidiClips(track) || hasDevice<uZX::ChipInstrumentPlugin>(track))
+        return false;
+    return hasDevice<uZX::AYChipPlugin>(track) || ! hasAudioClips(track);
 }
 
 /** How many devices a track that does not play MIDI clips lacks of μZX Instrument, MIDI to PSG and AY chip. */
@@ -218,7 +225,7 @@ String getMidiClipRefusal(tracktion::AudioTrack& track) {
         return {};
 
     // The track is to get the devices
-    if (! hasDevice<uZX::AYChipPlugin>(track) && ! tracktion::getClipsOfType<tracktion::AudioClipBase>(track).isEmpty())
+    if (! hasDevice<uZX::AYChipPlugin>(track) && hasAudioClips(track))
         return "A MIDI clip plays on an AY chip, which would silence this track's audio clips. "
                "Add the MIDI clip to another track.";
     const int limit = track.edit.engine.getEngineBehaviour().getEditLimits().maxPluginsOnTrack;
@@ -335,7 +342,7 @@ Array<PsgClip*> importPsgFiles(te::Edit& edit, const Array<File>& files, te::Tim
                                te::AudioTrack* firstTrack,
                                const std::function<void(uZX::AYChipPlugin&)>& prepareChip) {
     Array<PsgClip*> clips;
-    if (firstTrack != nullptr && ! playsPsgClips(*firstTrack))
+    if (firstTrack != nullptr && ! takesPsgClips(*firstTrack))
         firstTrack = nullptr;
     const bool emptyProject =
         std::ranges::all_of(te::getAudioTracks(edit), [](const auto* track) { return track->getClips().isEmpty(); });

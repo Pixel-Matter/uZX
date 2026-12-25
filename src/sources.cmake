@@ -52,6 +52,7 @@ set(SHARED_SOURCES
     viewmodels/timeline/TrackPitchAxis.cpp
     viewmodels/timeline/MidiPitchAxis.cpp
     viewmodels/timeline/TrackNotes.cpp
+    viewmodels/timeline/NoteAudition.cpp
 
     plugins/uZX/aychip/aychip.cpp
     plugins/uZX/aychip/AYPlugin.cpp
@@ -207,6 +208,7 @@ set(TEST_SOURCES
     viewmodels/timeline/TrackPitchAxis.test.cpp
     viewmodels/timeline/MidiPitchAxis.test.cpp
     viewmodels/timeline/TrackNotes.test.cpp
+    viewmodels/timeline/NoteAudition.test.cpp
 
     gui/timeline/TimelineGrid.test.cpp
     gui/timeline/Ruler.test.cpp

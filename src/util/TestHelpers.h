@@ -33,6 +33,39 @@ inline void processBlocks(tracktion::Engine& engine, int numBlocks)
     }
 }
 
+/** The notes a track is sent live while this is there, as the engine's guide notes are sent: "on 60 ch1 v100"
+    and "off 60 ch1", in the order they came. */
+struct LiveNotes : tracktion::AudioTrack::Listener
+{
+    explicit LiveNotes(tracktion::AudioTrack& t) : track(t) { track.addListener(this); }
+    ~LiveNotes() override { track.removeListener(this); }
+
+    /** What came since this was last asked, joined by ", ": empty when nothing did. */
+    juce::String take()
+    {
+        const auto all = heard.joinIntoString(", ");
+        heard.clear();
+        return all;
+    }
+
+    void injectLiveMidiMessage(tracktion::AudioTrack&, const tracktion::MidiMessageWithSource& message, bool& wasUsed) override
+    {
+        const auto note = juce::String(message.getNoteNumber()) + " ch" + juce::String(message.getChannel());
+        if (message.isNoteOn())
+            heard.add("on " + note + " v" + juce::String(static_cast<int>(message.getVelocity())));
+        else if (message.isNoteOff())
+            heard.add("off " + note);
+        else
+            heard.add(message.getDescription());
+        wasUsed = true;
+    }
+
+    void recordedMidiMessageSentToPlugins(tracktion::AudioTrack&, const juce::MidiMessage&) override {}
+
+    tracktion::AudioTrack& track;
+    juce::StringArray heard;
+};
+
 /** The Player's demo tune (resources/demos) whose file name starts with `namePrefix`, such as "nq - Bad Apple";
     an empty File when there is none. */
 inline juce::File demoFile(const juce::String& namePrefix)

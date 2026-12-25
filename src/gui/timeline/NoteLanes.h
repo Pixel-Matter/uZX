@@ -30,17 +30,6 @@ enum class LaneDetail
 
 LaneDetail getLaneDetail(float noteHeight);
 
-/** Vertical mapping of a notes view: the row's pitch range over the height of its clips'
-    bodies, and the height of one semitone. */
-struct NotesLayout
-{
-    Range<float> pitchRange;  // normalized pitch, as NoteLane's
-    float noteHeight;
-    float height;
-
-    float normToY(float norm) const { return (pitchRange.getEnd() - norm) / pitchRange.getLength() * height; }
-};
-
 /** How a view `height` tall places the notes of a row that spans `pitchRange`. */
 NotesLayout makeNotesLayout(Range<float> pitchRange, float height);
 

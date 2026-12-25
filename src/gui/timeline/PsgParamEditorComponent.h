@@ -22,6 +22,7 @@ public:
     bool isActive(int idx) const;
     te::TimePosition getTime(int idx) const;
     float getValue(int idx) const;
+    /** What the parameter holds at `time`: the value of the last frame at or before it, else the first's. */
     float getValueAt(te::TimePosition time) const;
 
 private:
@@ -36,9 +37,11 @@ private:
 /** Shows one parameter of the PSG clips of a track as stepped lines, on the time axis of the grid it is
     given (TimelineGrid::getZoom), as wide as that zoom's view. The track is the one of the clip it is given,
     the open clip: that clip's line is lit, with its points, the same whatever is selected, and the lines of
-    the track's other PSG clips are dim. Each line is drawn within its clip's extent, which
-    paintTrackClipFrames() marks for every clip of the track. Display only: a click on the open clip's line
-    selects the clip, and a click in another PSG clip's extent opens that clip (ClipEditorPanel::open). */
+    the track's other PSG clips are dim. A line steps at each frame that sets the parameter and holds the last
+    value to the clip's end, as the register does; a parameter the clip never sets has no line. Each line is
+    drawn within its clip's extent, which paintTrackClipFrames() marks for every clip of the track. Display
+    only: a click on the open clip's line selects the clip, and a click in another PSG clip's extent opens
+    that clip (ClipEditorPanel::open). */
 class PsgParamEditorComponent: public Component,
                                private ZoomViewState::Listener,
                                private TimelineGrid::Listener,

@@ -126,18 +126,36 @@ public:
             };
             expect(NoteAudition::moment >= 100 && NoteAudition::moment <= 1000, "a moment a note can be heard in");
 
-            // How long ago, in ms. The waits here say how long at least a stop took to come, and none says
-            // that something has not happened yet a while later: a machine that stands still for a while
-            // makes every wait longer
-            const auto msSince = [](double then) { return Time::getMillisecondCounterHiRes() - then; };
-            const double almostAMoment = NoteAudition::moment * 0.9;
+            // A timer of the test's own marks a time before the stop that is to come, and says whether the note
+            // was heard then. No clock is read: JUCE counts its timers down together and calls them in the order
+            // they come to their ends, so a timer started before a longer one is called first on any machine,
+            // also one that stands still for a while. A timer may come up to 100 ms early, and they all do
+            struct Mark final : private Timer
+            {
+                explicit Mark(const NoteAudition& tried) : audition(tried) {}
+
+                void startIn(int ms) {
+                    came = heard = false;
+                    startTimer(ms);
+                }
+
+                void timerCallback() override {
+                    stopTimer();
+                    came = true;
+                    heard = audition.isPlaying();
+                }
+
+                const NoteAudition& audition;
+                bool came = false, heard = false;
+            };
+            Mark mark(audition);
 
             audition.play(*track, one, 60, 100);
-            auto asked = Time::getMillisecondCounterHiRes();
+            mark.startIn(NoteAudition::moment / 2);
             audition.stopSoon();
             expectEquals(live.take(), String("on 60 ch1 v100"), "not at once");
             expect(untilSilent(), "it stops by itself");
-            expect(msSince(asked) >= almostAMoment, "a moment later, and no sooner");
+            expect(mark.came && mark.heard, "a moment later, and no sooner: half a moment on it was heard still");
             expectEquals(live.take(), String("off 60 ch1"));
 
             // Struck again within the moment, the key is held: the stop that was to come does not
@@ -165,10 +183,11 @@ public:
             audition.stopSoon();
             waitFor(NoteAudition::moment * 3 / 5);
             if (audition.isPlaying()) {
-                asked = Time::getMillisecondCounterHiRes();
+                // Most of the first moment is over: a mark nearly a whole one off is past its stop
+                mark.startIn(NoteAudition::moment * 9 / 10);
                 audition.stopSoon();
                 expect(untilSilent());
-                expect(msSince(asked) >= almostAMoment, "the second call put the stop off");
+                expect(mark.came && mark.heard, "the second call put the stop off");
             } else {
                 logMessage("the first moment was over before the second call: not checked");
             }

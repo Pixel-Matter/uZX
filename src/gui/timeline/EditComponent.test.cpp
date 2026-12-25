@@ -1170,7 +1170,11 @@ private:
     }
 
     /** Presses and keys that JUCE itself routes to the note editor, from a window on the desktop: where there
-        is a display, and the window gets them. `studio` has a MIDI clip open in `noteEditor`, with one note. */
+        is a display, and the window gets them. `studio` has a MIDI clip open in `noteEditor`, with one note.
+
+        CI's Linux job runs the tests without a display, so this runs on its macOS and Windows runners, and
+        here under xvfb-run. That a press gives the editor the keyboard focus, and that a key goes through the
+        window to it and past it, is said nowhere else: the tests without a window call keyPressed themselves. */
     void runNoteEditorWindowTests(EditComponent& studio, EditViewState& view, NoteEditorComponent& noteEditor) {
         if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) {
             logMessage("no display: skipping");

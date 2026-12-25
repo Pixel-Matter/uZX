@@ -1360,6 +1360,27 @@ public:
             expectEquals(keyOf(c4), 60, "a note that is not selected stays");
             expect(undo.undo() && ! undo.canUndo(), "time and key in one step");
 
+            // The view does not go after a drag: a note taken over the top edge is written as many lanes up as the
+            // pointer went, out of sight. 120 px above its lane's middle, ten lanes
+            click(onE4);
+            press(onE4);
+            drag(onE4, {135.0f, -24.0f});
+            expectEquals(zoom.getViewY(), 52.5, "the keys stay where they are");
+            release(onE4, {135.0f, -24.0f});
+            expectEquals(keyOf(e4), 74, "ten keys up");
+            expectEquals(zoom.getViewY(), 52.5);
+            expect(undo.undo() && ! undo.canUndo());
+            // A wheel turned in a drag scrolls the keys under the pointer, and the grabbed note is in the lane
+            // the pointer is in then: two lanes on, with the pointer still in the lane it was pressed in
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(0.0f, 5.0f));
+            editor.mouseWheelMove(mouseEventFor(editor, onE4, onE4, left), wheel(0.0f, 0.12f));
+            expectEquals(zoom.getViewY(), 54.5);
+            release(onE4, onE4 + Point<float>(0.0f, 5.0f));
+            expectEquals(keyOf(e4), 66, "two keys up");
+            expect(undo.undo() && ! undo.canUndo());
+            zoom.setViewY(52.5);
+
             // The grabbed note's start goes to the grid's line nearest to where the pointer takes it: under half a
             // step of the grid it stays, and that is no step to undo
             expect(beginsNoStep([&] {

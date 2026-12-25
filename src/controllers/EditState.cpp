@@ -318,7 +318,7 @@ void ZoomViewState::scrollBy(double pixels) {
 
 void ZoomViewState::scrollByWheel(const MouseWheelDetails& wheel) {
     suspendFollow();
-    scrollBy(-200.0 * (std::abs(wheel.deltaY) >= std::abs(wheel.deltaX) ? wheel.deltaY : wheel.deltaX));
+    scrollBy(-wheelPixels * (std::abs(wheel.deltaY) >= std::abs(wheel.deltaX) ? wheel.deltaY : wheel.deltaX));
 }
 
 void ZoomViewState::beginDrag() {

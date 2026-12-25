@@ -125,10 +125,6 @@ public:
     void mouseDoubleClick(const MouseEvent& e) override;
     bool keyPressed(const KeyPress& key) override;
 
-    /** How many pixels the keys scroll for a wheel's delta of 1: as far as the time axis does
-        (ZoomViewState::scrollByWheel). */
-    static constexpr float wheelPixels = 200.0f;
-
 private:
     void viewRangeChanged() override { repaint(); }
     void gridChanged() override { repaint(); }

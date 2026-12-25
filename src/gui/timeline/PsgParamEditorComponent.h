@@ -86,7 +86,6 @@ private:
     void paintGrid(Graphics& g);
 
     static constexpr float pointRadius = 5.0f;
-    static constexpr float dimAlpha = 0.4f;  // of the line of a clip that is not the open one
 
     EditViewState& editViewState;  // for the selection
     TimelineGrid& grid;

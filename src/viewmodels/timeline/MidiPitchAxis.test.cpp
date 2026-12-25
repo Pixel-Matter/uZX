@@ -90,6 +90,36 @@ public:
             expect(! tall.keyAtY(0.0f).has_value(), "nothing at the top of a view taller than the keys");
         }
 
+        beginTest("A lane has its key's number, and the lanes are counted on past the highest key and the lowest");
+        {
+            const MidiPitchAxis axis(10 * keyHeight, 60.0);
+            for (const float y : {-30.0f, -1.0f, 0.0f, 5.5f, 11.0f, 12.0f, 119.0f, 120.0f, 500.0f})
+                expectEquals(axis.laneAtY(y), key(axis.keyAtY(y)), "where a key is, its number: y " + String(y));
+            expectEquals(axis.laneAtY(axis.yOfKey(64) + 6.0f) - 64, 0, "in a key's own lane: no lane from it");
+            expectEquals(axis.laneAtY(axis.yOfKey(64) - 1.0f) - 64, 1, "a pixel above its top edge: one up");
+            expectEquals(axis.laneAtY(axis.yOfKey(64) + static_cast<float>(keyHeight)) - 64, -1, "on its bottom edge: one down");
+            expectEquals(axis.laneAtY(axis.yOfKey(127) - 0.5f), 128, "above the highest key the count goes on");
+            expectEquals(axis.laneAtY(axis.yOfKey(127) - 2.5f * keyHeight), 130);
+            expectEquals(axis.laneAtY(axis.yOfKey(0) + static_cast<float>(keyHeight)), -1, "and under the lowest");
+            expectEquals(axis.laneAtY(axis.yOfKey(0) + 3.0f * keyHeight), -3);
+            expectEquals(axis.laneAtY(-std::numeric_limits<float>::infinity()), 2 * MidiPitchAxis::numKeys, "as far as two keyboards");
+            expectEquals(axis.laneAtY(std::numeric_limits<float>::infinity()), -2 * MidiPitchAxis::numKeys);
+            expectEquals(axis.laneAtY(std::numeric_limits<float>::quiet_NaN()), -2 * MidiPitchAxis::numKeys, "no number is far below");
+        }
+
+        beginTest("The keys a view spans are those from its bottom edge to its top");
+        {
+            const auto range = [](int height, double bottomKey) { return MidiPitchAxis(height, bottomKey).getKeyRange(); };
+            expect(range(10 * keyHeight, 60.0) == Range<double>(60.0, 70.0), "ten lanes from C4");
+            expect(range(10 * keyHeight, 60.5) == Range<double>(60.5, 70.5), "from the middle of C4's to the middle of the eleventh");
+            expect(range(10 * keyHeight + 6, 60.0) == Range<double>(60.0, 70.5), "a height that is no whole lanes");
+            expect(range(10 * keyHeight, 500.0) == Range<double>(118.0, 128.0), "kept on the keys, as the view is");
+            expect(range(0, 60.0) == Range<double>(60.0, 60.0), "a view without a height spans none");
+            const auto tall = range(2000, 50.0);
+            expectEquals(tall.getStart(), 0.0, "a view taller than all the keys stands on the lowest");
+            expectWithinAbsoluteError(tall.getEnd(), 2000.0 / keyHeight, 1.0e-9, "and spans past the highest");
+        }
+
         beginTest("The view stays on the keys");
         {
             expectEquals(MidiPitchAxis(120, -5.0).getBottomKey(), 0.0);

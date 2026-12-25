@@ -39,6 +39,10 @@ bool openFitted(EditViewState& view, tracktion::Clip& clip);
     all of it in the editor's view, where it is to get its notes. Null where no clip is added. */
 tracktion::MidiClip::Ptr addMidiClip(EditViewState& view);
 
+/** How much of its colour the editor leaves to what is a clip's that is not the open one: its notes, its
+    parameter's line, the edges of its extent. */
+constexpr float dimAlpha = 0.4f;
+
 /** Marks the extent of every clip of `track` on the time axis of `zoom`, which starts at the left edge of
     `area`: a band and its two edges in the clip's colour, lit for `openClip` and dim for the others. A clip
     that `isDrawn` says the caller draws nothing in is named in its band.

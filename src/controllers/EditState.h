@@ -91,6 +91,9 @@ public:
     void scrollBy(double pixels);
     /** Scrolls by a wheel or swipe, along its dominant axis, and suspends following. */
     void scrollByWheel(const MouseWheelDetails& wheel);
+    /** How many pixels a view scrolls for a wheel's delta of 1: along time here, and along whatever is
+        stacked in a view that scrolls its other axis by the wheel. */
+    static constexpr double wheelPixels = 200.0;
 
     static constexpr auto MinTimePerPixel = te::TimeDuration::fromSeconds(1.0/200.0/32.0);  // 1/200 is min frame
     static constexpr auto MaxTimePerPixel = te::TimeDuration::fromSeconds(2.0);

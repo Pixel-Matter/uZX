@@ -42,7 +42,7 @@ int PlayheadComponent::getLineWidth() const {
 }
 
 bool PlayheadComponent::hitTest(int x, int y) {
-    return std::abs(x - xPosition) <= 3 && ! noGrabArea.contains(x, y);
+    return std::abs(x - xPosition) <= 3 && ! noGrabArea.contains(x, y) && ! (givesWayAt && givesWayAt({x, y}));
 }
 
 void PlayheadComponent::mouseEnter(const MouseEvent&) {

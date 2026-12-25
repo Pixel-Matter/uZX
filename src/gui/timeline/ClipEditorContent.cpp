@@ -63,7 +63,7 @@ void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState&
         const auto colour = ClipHeader::getFill(clip.getColour(), isOpen);
         g.setColour(colour.withAlpha(isOpen ? 0.12f : 0.05f));
         g.fillRect(band);
-        g.setColour(colour.withAlpha(isOpen ? 1.0f : 0.4f));
+        g.setColour(colour.withAlpha(isOpen ? 1.0f : dimAlpha));
         for (const float edge : {std::floor(start), std::ceil(end) - 1.0f})
             if (edge >= (float) area.getX() && edge < (float) area.getRight())
                 g.fillRect(edge, band.getY(), 1.0f, band.getHeight());

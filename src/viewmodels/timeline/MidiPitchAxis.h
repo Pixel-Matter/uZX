@@ -46,6 +46,9 @@ public:
     /** The key at the view's bottom edge, the constructor's within its limits: the scroll to save. */
     double getBottomKey() const { return bottomKey_; }
     int getViewHeight() const { return viewHeight_; }
+    /** The keys the view spans, from the one at its bottom edge to the one at its top edge: 60 to 80 is the
+        lanes of C4 to G5, whole. */
+    juce::Range<double> getKeyRange() const;
 
     /** A lane for each key, lowest first, the same for every axis: key k's from k to k + 1, so a pitch on
         this axis is in keys, and named as getNoteName() names k. */
@@ -62,7 +65,14 @@ public:
         highest key and below the lowest. */
     std::optional<int> keyAtY(float y) const;
 
+    /** The lane that holds `y`, numbered as its key and counted on past the highest key and the lowest: how
+        many lanes a pointer is from a key's, wherever it is. No further than two keyboards' length either
+        way, which is where a y that is no number is put: below. */
+    int laneAtY(float y) const;
+
 private:
+    /** laneAtY() before its limits: no number for a y that is none. */
+    double getLaneNumber(float y) const;
     /** How far the bottom of the lowest key is under the view's bottom edge, in whole px. */
     int getBottomPx() const;
 

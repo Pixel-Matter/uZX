@@ -14,8 +14,6 @@ namespace MoTool {
 
 namespace {
 
-// Of a note in a clip that is not the open one: as the line of such a clip in the PSG parameters
-constexpr float dimAlpha = 0.4f;
 // A note narrower than this has no edge drawn: it would be all edge
 constexpr float minEdgedWidth = 3.0f;
 
@@ -136,7 +134,9 @@ void NoteEditorComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDe
         Component::mouseWheelMove(e, wheel);
         return;
     }
-    zoom.setViewY(getPitchAxis().scrolledBy(wheel.deltaY * wheelPixels).getBottomKey());
+    // As far for a wheel's delta as the time axis goes
+    const auto pixels = wheel.deltaY * static_cast<float>(ZoomViewState::wheelPixels);
+    zoom.setViewY(getPitchAxis().scrolledBy(pixels).getBottomKey());
     repaint();
 }
 
@@ -214,9 +214,7 @@ NoteEdits::NoteMove NoteEditorComponent::getDraggedMove() const {
     const auto& tempos = editViewState.edit.tempoSequence;
     const auto start = grabbed->beats.getStart();
     const auto landed = grid.snapDragged(tempos.toTime(start), getDraggedTime());
-    const float lanesDown = std::floor((press.getPosition().y - getPitchAxis().yOfKey(grabbed->key))
-                                       / static_cast<float>(MidiPitchAxis::keyHeight));
-    return {tempos.toBeats(landed) - start, -static_cast<int>(lanesDown)};
+    return {tempos.toBeats(landed) - start, getPitchAxis().laneAtY(press.getPosition().y) - grabbed->key};
 }
 
 NoteEditorComponent::NoteResize NoteEditorComponent::getDraggedResize() const {
@@ -479,12 +477,10 @@ bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
 
 void NoteEditorComponent::showKeys(int lowestKey, int highestKey) {
     const auto axis = getPitchAxis();
-    const double bottom = axis.getBottomKey();
-    const double keysShown = static_cast<double>(axis.getViewHeight()) / MidiPitchAxis::keyHeight;
-    const double scroll = getScrollToShow({bottom, bottom + keysShown},
-                                          {static_cast<double>(lowestKey), static_cast<double>(highestKey + 1)});
+    const auto shown = axis.getKeyRange();
+    const double scroll = getScrollToShow(shown, {static_cast<double>(lowestKey), static_cast<double>(highestKey + 1)});
     if (std::abs(scroll) > 0.0) {
-        zoom.setViewY(MidiPitchAxis(axis.getViewHeight(), bottom + scroll).getBottomKey());
+        zoom.setViewY(MidiPitchAxis(axis.getViewHeight(), shown.getStart() + scroll).getBottomKey());
         repaint();
     }
 }
@@ -558,7 +554,7 @@ void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, b
     if (! g.getClipBounds().toFloat().intersects(bounds))
         return;
 
-    const float alpha = isInOpenClip ? 1.0f : dimAlpha;
+    const float alpha = isInOpenClip ? 1.0f : ClipEditor::dimAlpha;
     g.setColour((note.selected ? Colors::Theme::primary : Colors::Theme::light).withAlpha(alpha));
     g.fillRect(bounds);
     // An edge parts notes that stand end to end on a key

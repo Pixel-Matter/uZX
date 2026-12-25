@@ -56,12 +56,27 @@ float MidiPitchAxis::yOfKey(int key) const {
     return static_cast<float>(viewHeight_ + getBottomPx() - (key + 1) * keyHeight);
 }
 
-std::optional<int> MidiPitchAxis::keyAtY(float y) const {
+juce::Range<double> MidiPitchAxis::getKeyRange() const {
+    return {bottomKey_, bottomKey_ + static_cast<double>(viewHeight_) / keyHeight};
+}
+
+double MidiPitchAxis::getLaneNumber(float y) const {
     // How far `y` is above the bottom of the lowest key. A lane holds its top edge and not its bottom one
     const double above = static_cast<double>(viewHeight_ + getBottomPx()) - static_cast<double>(y);
-    if (! (above > 0.0 && above <= allKeysHeight))
+    return std::ceil(above / keyHeight) - 1.0;
+}
+
+std::optional<int> MidiPitchAxis::keyAtY(float y) const {
+    const double lane = getLaneNumber(y);
+    if (! (lane >= NoteEdits::lowestKey && lane <= NoteEdits::highestKey))
         return std::nullopt;
-    return static_cast<int>(std::ceil(above / keyHeight)) - 1;
+    return static_cast<int>(lane);
+}
+
+int MidiPitchAxis::laneAtY(float y) const {
+    const double lane = getLaneNumber(y);
+    const double furthest = 2.0 * numKeys;
+    return std::isnan(lane) ? -static_cast<int>(furthest) : static_cast<int>(jlimit(-furthest, furthest, lane));
 }
 
 }  // namespace MoTool

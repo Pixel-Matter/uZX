@@ -332,7 +332,7 @@ void PsgParamEditorComponent::paintCurve(Graphics& g, const PsgClip& clip, bool 
 
     const float left = jmax(0.0f, timeToX(extent.getStart()));
     const float right = jmin((float) getWidth(), timeToX(extent.getEnd()));
-    const auto colour = isOpen ? Colors::Theme::light : Colors::Theme::light.withAlpha(dimAlpha);
+    const auto colour = isOpen ? Colors::Theme::light : Colors::Theme::light.withAlpha(ClipEditor::dimAlpha);
     // The last frame that sets the parameter at or before where the line starts, else the first frame
     const int start = params.findPrevActiveIndex(
         jmin(numPoints - 1, params.findIndex(jmax(view.getStart(), extent.getStart()))));

@@ -300,6 +300,10 @@ public:
             if (list != nullptr)
                 list->mouseWheelMove(mouseEventFor(*list), wheel(-0.5f, 0.0f));
             expectWithinAbsoluteError(zoom.getStart().inSeconds(), 0.0, 1.0e-9, "a sideways swipe over the parameter list");
+            if (list != nullptr)
+                list->mouseMagnify(mouseEventFor(*list), 2.0f);
+            expectWithinAbsoluteError(zoom.getTimePerPixel().inSeconds(), fitted, 1.0e-12, "nor does a pinch there zoom");
+            expectWithinAbsoluteError(zoom.getStart().inSeconds(), 0.0, 1.0e-9);
             expect(timelineStays());
         }
 
@@ -629,6 +633,65 @@ public:
             view.zoom.setRange({0_tp, 20_td});
         }
 
+        beginTest("A double-click on a clip shows it whole in an editor that was closed, whatever view was saved");
+        {
+            expect(findChild<ClipEditorPanel>(studio) == nullptr && savedView(view).hasProperty(IDs::viewTimePerPixel),
+                   "closed, with a view saved for it");
+            panel = doubleClick(*verse);
+            expect(panel != nullptr);
+            if (panel == nullptr)
+                return;
+            expectWithinAbsoluteError(panel->getZoom().getStart().inSeconds(), 0.0, 1.0e-9, "Verse from the project's start");
+            expectWithinAbsoluteError(panel->getZoom().timeToX(2_tp), (float) (axisWidth - 2 * margin), 0.01f, "across the width");
+            close();
+        }
+
+        beginTest("An editor is built with the timeline's Follow, on or off, and knows a timeline that is held");
+        {
+            view.zoom.setFollowsPlayback(false);  // the closed editor's saved view still says on
+            expect((bool) savedView(view).getProperty(IDs::followPlayback, false) && ! view.zoom.followsPlayback());
+            panel = openByID(*chorus);
+            expect(panel != nullptr);
+            if (panel == nullptr)
+                return;
+            expect(! panel->getZoom().followsPlayback(), "opened with Follow off, the editor does not follow either");
+            view.zoom.setFollowsPlayback(true);
+            expect(panel->getZoom().followsPlayback(), "and follows when it is turned on");
+            close();
+
+            // Built while the timeline is held: let go, the timeline takes this editor with it too
+            view.zoom.setRange({0_tp, 20_td});
+            transport.setPosition(6_tp);
+            transport.play(false);
+            timelineRuler->mouseWheelMove(mouseEventFor(*timelineRuler, {400.0f, 6.0f}, {400.0f, 6.0f}), wheel(0.0f, -0.5f));
+            TestHelpers::flushMessageQueue();
+            expect(view.zoom.isFollowSuspended());
+            panel = openByID(*chorus);
+            expect(panel != nullptr);
+            if (panel == nullptr)
+                return;
+            auto* heldCurves = findDescendant<PsgParamEditorComponent>(*panel);
+            heldCurves->mouseWheelMove(mouseEventFor(*heldCurves, {400.0f, 60.0f}, {400.0f, 60.0f}), wheel(0.0f, -0.5f));
+            expect(panel->getZoom().isFollowSuspended(), "the editor, scrolled by hand, is held as well");
+            view.zoom.resumeFollow();  // what the Follow command does for a timeline that is held
+            TestHelpers::flushMessageQueue();
+            expect(view.zoom.isFollowingPlayhead() && panel->getZoom().isFollowingPlayhead(), "both follow again");
+
+            // The Follow command reads the timeline alone. With only the editor held it finds nothing to let
+            // go and turns Follow off, for both views; pressed again it turns Follow on, and both follow
+            heldCurves->mouseWheelMove(mouseEventFor(*heldCurves, {400.0f, 60.0f}, {400.0f, 60.0f}), wheel(0.0f, -0.5f));
+            expect(panel->getZoom().isFollowSuspended() && ! view.zoom.isFollowSuspended());
+            view.zoom.setFollowsPlayback(false);
+            expect(! panel->getZoom().followsPlayback() && ! panel->getZoom().isFollowingPlayhead()
+                       && ! view.zoom.isFollowingPlayhead(), "off for both");
+            view.zoom.setFollowsPlayback(true);
+            expect(view.zoom.isFollowingPlayhead() && panel->getZoom().isFollowingPlayhead(), "and on for both");
+            transport.stop(false, false);
+            TestHelpers::flushMessageQueue();
+            close();
+            view.zoom.setRange({0_tp, 20_td});
+        }
+
         beginTest("Nothing of the editor takes the keyboard focus");
         {
             panel = openByID(*chorus);
@@ -819,7 +882,40 @@ public:
             undo.undo();
             TestHelpers::flushMessageQueue();
             expect(lineAt(shown(), 1.5, softRow), "and comes back with the clip");
+            // Cut at its start, Chorus keeps the frames before it: its second half is left, from 7 s
+            undo.beginNewTransaction();
+            chorus->setStart(7_tp, true, false);
+            expect(chorus->getEditTimeRange() == te::TimeRange(7_tp, 8_tp));
+            expect(! lineAt(shown(), 6.5, loudRow), "nothing is drawn before the clip's start");
+            expect(! trackCurves->hitTest(xAt(6.5), loudRow), "and nothing is clicked there");
+            expect(lineAt(shown(), 7.5, softRow), "its second half stays");
+            chorus->setStart(te::TimePosition::fromSeconds(7.5), true, false);
+            expect(lineAt(shown(), 7.75, softRow) && trackCurves->hitTest(xAt(7.75), softRow),
+                   "a value set before the start holds from it");
+            expect(! lineAt(shown(), 7.25, softRow));
+            undo.undo();
+            expect(lineAt(shown(), 6.5, loudRow), "whole again");
             trackCurves->setBufferedToImage(false);
+            undo.clearUndoHistory();
+        }
+
+        beginTest("A PSG clip without frames opens to the grid and the track's bands, with no line");
+        {
+            uZX::PsgData nothing {{}, {50.0, 1}};
+            te::Clip::Ptr silence = PsgClip::insertTo(*track, nothing, {{9_tp, 1_td}, {}}, "Silence");
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            expect(openByID(*silence) == panel && view.clipEditorClip.get() == silence->itemID);
+            const auto image = trackCurves->createComponentSnapshot(trackCurves->getLocalBounds(), true, 1.0f);
+            expect(! image.getPixelAt(xAt(8.5), 30).isTransparent(), "the grid's background is drawn");
+            expect(image.getPixelAt(xAt(9.5), 30) != image.getPixelAt(xAt(8.5), 30), "the open clip's band, lit");
+            expect(image.getPixelAt(xAt(7.0), 30) != image.getPixelAt(xAt(8.5), 30), "and the bands of the track's other clips");
+            for (const int volume : {0, 15})
+                expect(! trackCurves->hitTest(xAt(9.5), volumeY(volume, trackHeight)), "no line to click");
+            expect(trackCurves->hitTest(xAt(7.0), 30), "a neighbour is still opened by a click");
+            openByID(*chorus);
+            silence->removeFromParent();
+            TestHelpers::flushMessageQueue();
             undo.clearUndoHistory();
         }
 

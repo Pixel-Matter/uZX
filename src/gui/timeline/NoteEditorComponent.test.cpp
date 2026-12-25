@@ -1011,6 +1011,18 @@ public:
             doubleClick(onE4, rightButton);
             expectEquals((int) notes.getNotes().size(), 3, "nor does the menu's button");
             expect(! undo.canUndo());
+
+            // Shift held at the second press and let go before the button: the press left the other notes
+            // selected, and the double-click deletes the note it is on and no other
+            click(onC4);
+            click(onE4, withShift);
+            press(onE4, withShift, 2);
+            release(onE4, onE4, ModifierKeys::leftButtonModifier, 2);
+            editor.mouseDoubleClick(mouseEventFor(editor, onE4, onE4, ModifierKeys::leftButtonModifier, 2));
+            expect(! noteOf(notes, e4).state.isValid(), "the note under the two clicks goes");
+            expect(noteOf(notes, c4).state.isValid(), "the other selected note stays");
+            expect(undo.undo() && ! undo.canUndo());
+            expectEquals((int) notes.getNotes().size(), 3);
         }
 
         beginTest("A double-click is two clicks on one thing: a second click on something else, and every odd click of a run, is a click");

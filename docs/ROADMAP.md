@@ -40,7 +40,7 @@ Grouped by theme, not ordered.
 
 **Platforms**
 
-- [ ] Windows code signing, for the app and its installer. Signing through [SignPath Foundation](https://signpath.org), free for open-source projects: needs a published code signing policy, MFA for everyone, and a manual approval of each release
+- [ ] Windows code signing, for the app. Signing through [SignPath Foundation](https://signpath.org), free for open-source projects: needs a published code signing policy, MFA for everyone, and a manual approval of each release
 - [ ] Linux AppImage (CI ships a tar.gz)
 - [ ] iOS and Android: JUCE supports mobile platforms; the Player is a natural fit
 

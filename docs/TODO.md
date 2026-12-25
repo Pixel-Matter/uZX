@@ -55,6 +55,7 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
 - [ ] Device UIs register themselves from static objects (`REGISTER_PLUGIN_UI_ADAPTER`), which the linker drops from the `motool_common` static library unless each platform links all of it (`-force_load`, `/WHOLEARCHIVE`, `--whole-archive`; Linux lacked it until the level meter showed as a generic plugin). Replace the three flags with one of:
   - an OBJECT library: every object is always linked, no platform flags
   - an explicit `registerDeviceUIs()` called at startup: nothing depends on the linker, at the price of one central list
+- [ ] `Cmd` with the mouse flips playhead snapping, as in Ableton Live, Bitwig and Studio One: with **Snap Playhead to Grid** off it snaps to the grid, where it now does nothing (`TimelineGrid::playheadTimeAtX`)
 
 ## Windows
 

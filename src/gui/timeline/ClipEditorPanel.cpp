@@ -56,8 +56,10 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
     auto* midi = psg == nullptr ? dynamic_cast<tracktion::MidiClip*>(&clip) : nullptr;
     if (psg == nullptr)
         psgParameters.reset();
-    if (midi == nullptr)
+    if (midi == nullptr) {
         noteEditor.reset();
+        playhead.onDoubleClick = nullptr;  // every press on the line scrubs again
+    }
 
     if (psg != nullptr) {
         if (psgParameters == nullptr) {
@@ -71,6 +73,11 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
             noteEditor = std::make_unique<NoteEditorComponent>(editViewState, grid);
             noteEditor->setKeysWidth(leftColumnWidth);
             addContent(*noteEditor);
+            // The first click of a double-click on an empty lane moves the playhead there, and its line
+            // takes the second: the lane is what is under the line
+            playhead.onDoubleClick = [this](const MouseEvent& e) {
+                noteEditor->mouseDoubleClick(e.getEventRelativeTo(noteEditor.get()));
+            };
         }
         noteEditor->setClip(midi);
     }

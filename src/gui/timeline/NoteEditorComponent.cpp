@@ -34,6 +34,16 @@ bool addsToSelection(const ModifierKeys& mods) {
     return mods.isShiftDown() || mods.isCommandDown();
 }
 
+/** How much of a note's right end is for making it longer or shorter, in px. A note narrower than two of
+    them has its right half for that and its left half for moving it, so both can be done to any note that
+    is two pixels wide. */
+constexpr float endZone = 6.0f;
+
+/** Whether a change of beats that NoteEdits has limited is one: none is 0 there. */
+bool isChange(tracktion::BeatDuration limited) {
+    return std::abs(limited.inBeats()) >= NoteEdits::smallestChange.inBeats();
+}
+
 /** Whether what JUCE tells of as a double-click is the second click of a pair. It tells of every click of
     a run from the second on: the third is a click made soon after a double-click, near where that was, and
     is no double-click. */
@@ -159,6 +169,60 @@ NoteEditorComponent::NoteRange NoteEditorComponent::getNoteRange(Rectangle<float
             axis.keyAtY(rectangle.getY()).value_or(NoteEdits::highestKey)};
 }
 
+bool NoteEditorComponent::isOnEndOf(const TrackNotes::Note& note, Point<float> position) const {
+    const auto bounds = getNoteBounds(note);
+    return position.x >= bounds.getRight() - jmin(endZone, bounds.getWidth() / 2.0f);
+}
+
+MouseCursor NoteEditorComponent::getCursorAt(Point<float> position, const ModifierKeys& mods) const {
+    // With Shift or Cmd a press changes what is selected, on a note's end as anywhere on it
+    const auto note = addsToSelection(mods) ? std::nullopt : noteAt(position);
+    return note && isOnEndOf(*note, position) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor;
+}
+
+std::optional<TrackNotes::Note> NoteEditorComponent::getGrabbedNote() const {
+    if (notes == nullptr || ! grabbedNote.isValid())
+        return std::nullopt;
+    const auto all = notes->getNotes();
+    const auto found = std::ranges::find(all, grabbedNote, &TrackNotes::Note::state);
+    return found != all.end() ? std::optional(*found) : std::nullopt;
+}
+
+tracktion::TimeDuration NoteEditorComponent::getDraggedTime() const {
+    return zoom.getTimePerPixel() * static_cast<double>(press.getOffset().x);
+}
+
+NoteEdits::NoteMove NoteEditorComponent::getDraggedMove() const {
+    const auto grabbed = getGrabbedNote();
+    if (! grabbed)
+        return {};
+    // In time the grabbed note's start goes with the pointer onto the grid's lines, and in keys the note is in
+    // the lane the pointer is in. The others go as far: see NoteEdits::limitMove()
+    const auto& tempos = editViewState.edit.tempoSequence;
+    const auto start = grabbed->beats.getStart();
+    const auto landed = grid.snapDragged(tempos.toTime(start), getDraggedTime());
+    const float lanesDown = std::floor((press.getPosition().y - getPitchAxis().yOfKey(grabbed->key))
+                                       / static_cast<float>(MidiPitchAxis::keyHeight));
+    return {tempos.toBeats(landed) - start, -static_cast<int>(lanesDown)};
+}
+
+NoteEditorComponent::NoteResize NoteEditorComponent::getDraggedResize() const {
+    const auto grabbed = getGrabbedNote();
+    if (! grabbed)
+        return {};
+    // The grabbed note's end goes with the pointer onto the grid's lines: its own end, also where its clip
+    // hides it. No note of the group gets shorter than the grid's step where the grabbed one starts
+    const auto& tempos = editViewState.edit.tempoSequence;
+    const auto end = grabbed->beats.getEnd();
+    const auto landed = grid.snapDragged(tempos.toTime(end), getDraggedTime());
+    const auto step = grid.getVisibleGridStepAt(tempos.toTime(grabbed->beats.getStart()));
+    return {tempos.toBeats(landed) - end, tempos.toBeats(step.getEnd()) - tempos.toBeats(step.getStart())};
+}
+
+void NoteEditorComponent::mouseMove(const MouseEvent& e) {
+    setMouseCursor(getCursorAt(e.position, e.mods));
+}
+
 void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     press.cancel();  // one whose release never came
     // The notes' area has the presses so far: the keys have none
@@ -169,7 +233,7 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     pressMods = e.mods;
     zoom.beginDrag();  // playback does not scroll the notes away under the pointer
     const auto note = noteAt(e.position);
-    pressedOn = note ? PressedOn::note : PressedOn::lane;
+    pressedOn = ! note ? PressedOn::lane : isOnEndOf(*note, e.position) ? PressedOn::noteEnd : PressedOn::note;
     if (! note)
         return;  // an empty lane's press does nothing until it ends: see pressEnded()
 
@@ -182,7 +246,7 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
         if (! note->selected)
             notes->toggle(note->state);
     } else {
-        // A selected note keeps the others selected with it, unless this is a click
+        // A selected note keeps the others selected with it, unless this is a click: a drag is theirs too
         grabbedNote = note->state;
         if (! note->selected)
             notes->selectOnly(grabbedNote);
@@ -190,8 +254,8 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
 }
 
 void NoteEditorComponent::mouseDrag(const MouseEvent& e) {
-    if (press.mouseDrag(e) && pressedOn == PressedOn::lane)
-        repaint();  // the rectangle, and the notes it would select
+    if (press.mouseDrag(e) && (pressedOn == PressedOn::lane || grabbedNote.isValid()))
+        repaint();  // the rectangle and the notes it would select, or the notes where the drag has them
 }
 
 void NoteEditorComponent::mouseUp(const MouseEvent& e) {
@@ -199,16 +263,38 @@ void NoteEditorComponent::mouseUp(const MouseEvent& e) {
 }
 
 void NoteEditorComponent::pressEnded(DragGesture::End how) {
+    // What a drag asks of the notes, while the press still says what was grabbed
+    const auto move = pressedOn == PressedOn::note ? getDraggedMove() : NoteEdits::NoteMove();
+    const auto resize = pressedOn == PressedOn::noteEnd ? getDraggedResize() : NoteResize();
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
     const auto grabbed = std::exchange(grabbedNote, ValueTree());
     zoom.endDrag();
-    repaint();  // a rectangle goes
+    repaint();  // a rectangle goes, and the notes are where they are
     if (notes == nullptr || how == DragGesture::End::cancel)
-        return;  // given up: the selection is as it was
+        return;  // given up: the selection is as it was, and so are the notes
 
-    if (on == PressedOn::note) {
-        if (how == DragGesture::End::click && grabbed.isValid())
+    if (on == PressedOn::note || on == PressedOn::noteEnd) {
+        if (! grabbed.isValid())
+            return;  // with Shift or Cmd: the press changed what is selected
+        if (how == DragGesture::End::click) {
             notes->selectOnly(grabbed);
+            return;
+        }
+        // The drag is written here, once: a step to undo, and one restart of the playback. A drag that the
+        // group can't follow, or that came back to where it began, writes nothing and is no step
+        auto& undo = editViewState.edit.getUndoManager();
+        const auto clips = notes->getClips();
+        const auto selected = notes->getSelectedNotes();
+        if (on == PressedOn::note) {
+            const auto limited = NoteEdits::limitMove(clips, selected, move);
+            if (isChange(limited.beats) || limited.keys != 0) {
+                undo.beginNewTransaction("Move Notes");
+                NoteEdits::moveNotes(clips, selected, move, undo);
+            }
+        } else if (isChange(NoteEdits::limitResize(clips, selected, resize.wanted, resize.shortest))) {
+            undo.beginNewTransaction("Resize Notes");
+            NoteEdits::resizeNotes(clips, selected, resize.wanted, resize.shortest, undo);
+        }
     } else if (on == PressedOn::lane && how == DragGesture::End::commit) {
         const auto range = getNoteRange(getDraggedRectangle());
         notes->selectInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
@@ -223,14 +309,50 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
 }
 
 void NoteEditorComponent::mouseDoubleClick(const MouseEvent& e) {
-    // With Shift or Cmd its two clicks changed what is selected, and that is all they do
-    if (notes == nullptr || ! isSecondClickOfPair(e) || ! pressesNotes(e.mods) || addsToSelection(e.mods))
+    if (notes == nullptr || ! isSecondClickOfPair(e) || ! pressesNotes(e.mods))
         return;
-    if (const auto note = noteAt(e.position)) {
-        // As Delete deletes a note that is selected alone: one step, named there
+    const auto note = noteAt(e.position);
+    if (! note) {
+        addNoteAt(e.position, e.mods);
+    } else if (! addsToSelection(e.mods)) {
+        // As Delete deletes a note that is selected alone: one step, named there. With Shift or Cmd the two
+        // clicks changed what is selected, and that is all they do
         notes->selectOnly(note->state);
         editViewState.selectionManager.deleteSelected();
     }
+}
+
+void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& mods) {
+    const auto area = getLanesArea();
+    const auto key = getPitchAxis().keyAtY(position.y);
+    if (! key || ! area.toFloat().contains(position))
+        return;
+    // The clip under the pointer, the one drawn on top where two lie over each other
+    const int x = static_cast<int>(std::floor(position.x)) - area.getX();
+    const auto time = zoom.xToTime(x);
+    const auto clips = notes->getClips();
+    const auto under = std::ranges::find_if(clips.rbegin(), clips.rend(), [&](const auto& clip) {
+        return clip != nullptr && clip->getEditTimeRange().contains(time);
+    });
+    if (under == clips.rend())
+        return;
+    auto& clip = **under;
+
+    // From the grid's line at or before the pointer, the grid's step long. With Cmd from the frame nearest
+    // the pointer, off the grid, as the playhead goes there with Cmd
+    const auto& tempos = editViewState.edit.tempoSequence;
+    const auto step = grid.getVisibleGridStepAt(time);
+    const auto start = clip.getContentBeatAtTime(mods.isCommandDown() ? grid.timeAtX(x, true) : step.getStart());
+    const auto length = tempos.toBeats(step.getEnd()) - tempos.toBeats(step.getStart());
+    if (! NoteEdits::canAddNote(clip, start, length))
+        return;  // a looped clip, or no room for a note: nothing is written, and there is no step to undo
+
+    auto& undo = editViewState.edit.getUndoManager();
+    undo.beginNewTransaction("Add Note");
+    notes->selectOnly(NoteEdits::addNote(clip, *key, start, length, NoteEdits::defaultVelocity, undo));
+    // The open clip follows the work, as it does a press on a note
+    if (&clip != openClip.get())
+        ClipEditor::show(editViewState, clip);
 }
 
 bool NoteEditorComponent::keyPressed(const KeyPress& key) {
@@ -273,6 +395,12 @@ std::vector<TrackNotes::Note> NoteEditorComponent::getShownNotes() const {
     if (isDraggingRectangle()) {
         const auto range = getNoteRange(getDraggedRectangle());
         return notes->getNotesSelectedInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
+    }
+    if (isDraggingNotes() && pressedOn == PressedOn::note)
+        return notes->getNotesMovedBy(getDraggedMove());
+    if (isDraggingNotes() && pressedOn == PressedOn::noteEnd) {
+        const auto resize = getDraggedResize();
+        return notes->getNotesResizedBy(resize.wanted, resize.shortest);
     }
     return notes->getNotes();
 }

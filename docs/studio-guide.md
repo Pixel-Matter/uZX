@@ -72,7 +72,7 @@ A MIDI clip holds notes, which its track's devices play on an AY chip.
 - It is unavailable on a track with an audio clip and no AY chip, where the chip would silence the audio clip.
 - It is unavailable on a track with no room for the devices it lacks.
 - A clip editor that was used in the project before keeps the part of the tune it showed. Double-click the new clip to see all of it there.
-- A MIDI clip plays the notes it holds. The clip editor shows them, and can select and delete them: see [Note Editor](#note-editor).
+- A MIDI clip plays the notes it holds. Add and edit them in the clip editor: see [Note Editor](#note-editor).
 
 ### Ruler
 
@@ -140,7 +140,7 @@ Choose a register parameter in the list to inspect its values against the editor
 
 ### Note Editor
 
-A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [selected](#select-notes) and [deleted](#delete-notes). They can't be added, moved or resized.
+A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes) and [deleted](#delete-notes).
 
 - **Keys**: the column at the left is a piano's keys, one for each lane, with the white keys named. Middle C is `C4`.
 - The keys and the lanes are a piano's whatever **View → Keys** and **View → Note Lanes** are set to.
@@ -152,6 +152,19 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
 - Click an empty part of a lane to move the playhead there, as a click on the tracks does. It moves when you let the button go.
 - Where the playhead line crosses a note, a click is the note's. Drag the line above or below the note, or in the ruler, to scrub.
+- In playback, a note that is moved, cut short or deleted while it sounds keeps sounding. Stop playback or click the ruler to silence it.
+
+### Add Notes
+
+1. Double-click an empty part of a lane, inside the band of a MIDI clip. A note appears in that lane, and is selected alone.
+
+- The note starts at the grid line at or before the pointer and is one step of the grid long. Zoom the editor in for a finer grid.
+- Hold `Cmd` to start the note at the frame nearest the pointer instead, between the grid lines.
+- A double-click in the band of another MIDI clip of the track adds the note to that clip, which becomes the open one.
+- A note that would run past its clip's end is cut off there.
+- Nothing is added outside the MIDI clips' bands, or in a looped clip.
+- The first click of the double-click moves the playhead there, as any click on a lane does.
+- **Undo** takes the note away.
 
 ### Select Notes
 
@@ -167,6 +180,37 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Click an empty part of a lane to select no note. With `Shift` or `Cmd` held, the selected notes stay.
 - A click on a note of another MIDI clip of the track makes that clip the open one. Its name is at the editor's top left, and its notes are the bright ones.
 - Selecting a note deselects the clip or the track that was selected. [Track Devices](#track-devices) show the notes' track.
+
+### Move Notes
+
+1. [Select](#select-notes) the notes to move. For one note, skip this step.
+2. Drag one of them: sideways to move the notes in time, up or down to move them to other keys. All the selected notes are drawn where the drag has them.
+3. Let the button go. The notes stay there.
+
+- A note that was not selected is selected alone when you press it, and moves alone.
+- In time, the note you drag goes to the grid line nearest to where you take its start. The other notes keep their distance from it.
+- A note that starts between grid lines stays there in a drag straight up or down.
+- The selected notes move as one, and a note stays inside its clip. They all stop where one of them reaches its clip's start or end, or the highest or lowest key.
+- Notes selected in several clips move together, each inside its own clip.
+- Press `Esc` before you let the button go to leave the notes where they were.
+- **Undo** puts back the notes of one drag.
+- With `Cmd` or `Shift` held, a press changes the selection, and a drag moves nothing.
+- A selection with a note of a looped clip can't be moved.
+
+### Resize Notes
+
+1. Point at the right end of a note. The cursor turns into a double arrow.
+2. Drag the end right to make the note longer, or left to make it shorter. All the selected notes change by as much, and each keeps its start.
+3. Let the button go.
+
+- The end you drag goes to the grid line nearest to where you take it.
+- No note gets shorter than one step of the grid. A selection with a note that short already can only get longer.
+- The selected notes change as one. They stop getting longer where the last of them to end in a clip reaches that clip's end.
+- A note's end is its last 6 pixels. On a note narrower than 12 pixels it is the note's right half: zoom in to grab it.
+- A note that was not selected is selected alone when you press its end, and changes alone.
+- Press `Esc` before you let the button go to leave the lengths as they were.
+- **Undo** puts back the lengths of one drag.
+- A selection with a note of a looped clip can't be resized.
 
 ### Delete Notes
 
@@ -240,7 +284,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Delete` or `Backspace` | Delete the selected notes, clip, track, or device |
 | `Cmd+T` | Add track |
 | `Cmd+,` | **Audio Settings...**, with the MIDI ports |
-| `Esc` | Also closes the Plugins window. While a rectangle is dragged over the clip editor's notes, gives it up |
+| `Esc` | Also closes the Plugins window. While a rectangle, notes or a note's end are dragged in the clip editor, gives the drag up |
 
 ### Mouse and trackpad
 
@@ -261,6 +305,9 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Shift`+click | A note, in the clip editor | Add it to the selected notes |
 | Click | An empty part of a lane, in the clip editor's note area | Move the playhead there, and select no note. With `Shift` or `Cmd`, the selected notes stay |
 | Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |
+| Double-click | An empty part of a lane inside a MIDI clip, in the clip editor's note area | Add a note there, one grid step long. With `Cmd`, between the grid lines |
+| Drag | A note, in the clip editor | Move the selected notes in time and to other keys |
+| Drag | The right end of a note, in the clip editor | Make the selected notes longer or shorter |
 | Double-click | A note, in the clip editor | Delete it |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |

@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include "ComponentTestHelpers.h"
 #include "../../controllers/PlayWholeEdit.h"
 #include "../../models/EditUtilities.h"
 
@@ -14,22 +15,7 @@ namespace {
 /** An event at (x, y) of a press at (downX, y), with the left button unless `mods` says otherwise. */
 MouseEvent mouseAt(Component& c, float x, float y, float downX, int clicks = 1,
                    ModifierKeys mods = ModifierKeys::leftButtonModifier) {
-    const auto now = Time::getCurrentTime();
-    return {Desktop::getInstance().getMainMouseSource(),
-            {x, y},
-            mods,
-            MouseInputSource::defaultPressure,
-            MouseInputSource::defaultOrientation,
-            MouseInputSource::defaultRotation,
-            MouseInputSource::defaultTiltX,
-            MouseInputSource::defaultTiltY,
-            &c,
-            &c,
-            now,
-            {downX, y},
-            now,
-            clicks,
-            ! juce::approximatelyEqual(x, downX)};
+    return mouseEventFor(c, {x, y}, {downX, y}, mods, clicks);
 }
 
 }  // namespace
@@ -228,21 +214,16 @@ public:
             return std::abs(loop.getStart().inSeconds() - start) < 1.0e-6
                    && std::abs(loop.getEnd().inSeconds() - end) < 1.0e-6;
         };
-        const auto wheel = [](float deltaY) {
-            MouseWheelDetails w {};
-            w.deltaY = deltaY;
-            return w;
-        };
         const float strip = 18.0f, upperHalf = 6.0f;
         const ModifierKeys none, cmd {ModifierKeys::commandModifier}, right {ModifierKeys::rightButtonModifier};
 
         beginTest("Wheel, pinch and a drag over it scroll and zoom its own view, and leave the arrangement's");
-        ruler.mouseWheelMove(mouseAt(ruler, 400, upperHalf, 400, 1, none), wheel(-0.5f));
+        ruler.mouseWheelMove(mouseAt(ruler, 400, upperHalf, 400, 1, none), wheel(0.0f, -0.5f));
         expectGreaterThan(second.getStart().inSeconds(), 2.0, "the wheel scrolls");
         expect(arrangementStays());
 
         setUp();
-        ruler.mouseWheelMove(mouseAt(ruler, 400, upperHalf, 400, 1, cmd), wheel(0.1f));
+        ruler.mouseWheelMove(mouseAt(ruler, 400, upperHalf, 400, 1, cmd), wheel(0.0f, 0.1f));
         expectLessThan(second.getTimePerPixel().inSeconds(), 0.005, "with Cmd it zooms in");
         expectWithinAbsoluteError(second.xToTime(400).inSeconds(), 4.0, 1.0e-6, "around the pointer");
         expect(arrangementStays());

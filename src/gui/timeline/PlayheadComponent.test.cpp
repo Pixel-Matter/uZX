@@ -1,10 +1,10 @@
 #include <JuceHeader.h>
 
 #include "PlayheadComponent.h"
+#include "ComponentTestHelpers.h"
 #include "TimelineGrid.h"
 #include "../common/LookAndFeel.h"
 #include "../../models/EditUtilities.h"
-#include "../../util/TestHelpers.h"
 
 namespace MoTool::Tests {
 
@@ -58,19 +58,19 @@ public:
         expect(lineIsAt(100), "and stays as the arrangement does");
 
         beginTest("Dragged, it moves the playhead to the time its own zoom has under the pointer");
-        playhead.mouseDown(mouseAt(playhead, {100.0f, 50.0f}, {100.0f, 50.0f}, left));
-        playhead.mouseDrag(mouseAt(playhead, {300.0f, 50.0f}, {100.0f, 50.0f}, left));
+        playhead.mouseDown(mouseEventFor(playhead, {100.0f, 50.0f}, {100.0f, 50.0f}, left));
+        playhead.mouseDrag(mouseEventFor(playhead, {300.0f, 50.0f}, {100.0f, 50.0f}, left));
         expectWithinAbsoluteError(transport.getPosition().inSeconds(), 4.0, 1.0e-9);
         expect(lineIsAt(300));
 
         beginTest("Dragged past an edge, it scrolls its own view, and leaves the arrangement's");
-        playhead.mouseDrag(mouseAt(playhead, {850.0f, 50.0f}, {100.0f, 50.0f}, left));
+        playhead.mouseDrag(mouseEventFor(playhead, {850.0f, 50.0f}, {100.0f, 50.0f}, left));
         expectWithinAbsoluteError(second.getStart().inSeconds(), 2.5 + 51 * 0.005, 1.0e-9, "by the 51 pixels past the last one");
         expect(view.zoom.getStart() == 1_tp);
         expectWithinAbsoluteError(transport.getPosition().inSeconds(), second.xToTime(799).inSeconds(), 0.011,
                                   "the playhead is on the frame at the edge");
-        playhead.mouseDrag(mouseAt(playhead, {400.0f, 50.0f}, {100.0f, 50.0f}, left));  // back inside: no more scrolling
-        playhead.mouseUp(mouseAt(playhead, {400.0f, 50.0f}, {100.0f, 50.0f}, {}));
+        playhead.mouseDrag(mouseEventFor(playhead, {400.0f, 50.0f}, {100.0f, 50.0f}, left));  // back inside: no more scrolling
+        playhead.mouseUp(mouseEventFor(playhead, {400.0f, 50.0f}, {100.0f, 50.0f}, {}));
         expect(! transport.isUserDragging());
 
         beginTest("A press on the line holds its own view: while stopped only the other view jumps to a playhead moved away");
@@ -80,23 +80,14 @@ public:
         // The second press of a double-click that is for what lies under the line: it holds the view, and
         // does not scrub, which would hold every view
         playhead.onDoubleClick = [](const MouseEvent&) {};
-        playhead.mouseDown(mouseAt(playhead, {200.0f, 50.0f}, {200.0f, 50.0f}, left, 2));
+        playhead.mouseDown(mouseEventFor(playhead, {200.0f, 50.0f}, {200.0f, 50.0f}, left, 2));
         expect(! transport.isUserDragging());
         transport.setPosition(25_tp);
         expect(second.getStart() == 2_tp, "the view of the pressed line stays");
         expect(view.zoom.getRange().contains(25_tp), "the arrangement goes to the playhead");
-        playhead.mouseUp(mouseAt(playhead, {200.0f, 50.0f}, {200.0f, 50.0f}, {}, 2));
+        playhead.mouseUp(mouseEventFor(playhead, {200.0f, 50.0f}, {200.0f, 50.0f}, {}, 2));
         transport.setPosition(26_tp);
         expect(second.getRange().contains(26_tp), "released, it follows a stopped playhead again");
-    }
-
-private:
-    static MouseEvent mouseAt(Component& c, Point<float> pos, Point<float> downPos, ModifierKeys mods, int clicks = 1) {
-        const auto now = Time::getCurrentTime();
-        return {Desktop::getInstance().getMainMouseSource(), pos, mods,
-                MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
-                MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX, MouseInputSource::defaultTiltY,
-                &c, &c, now, downPos, now, clicks, pos != downPos};
     }
 };
 

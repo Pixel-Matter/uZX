@@ -35,8 +35,7 @@ public:
         return Colours::blue;
     }
 
-    /** Colour a new clip gets on the track at this index: hues rotate in
-        OKLCH at constant lightness and chroma. */
+    /** Colour a new clip gets on the track at this index: the track's, getTrackColour(). */
     static Colour colourForTrackIndex(int trackIndex);
 
     PsgList& getPsg() const noexcept {

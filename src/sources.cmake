@@ -21,6 +21,7 @@ set(SHARED_SOURCES
     models/PsgCC.cpp
     models/TimerCC.cpp
     models/TimerBank.cpp
+    models/TrackColour.cpp
     models/PsgList.cpp
     models/PsgRecorder.cpp
     models/PsgClip.cpp

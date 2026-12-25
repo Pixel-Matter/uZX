@@ -111,7 +111,7 @@ ClipHeader::Fit ClipHeader::fit(int width, int nameWidth, const std::vector<int>
 }
 
 Colour ClipHeader::getFill(Colour clipColour, bool selected) {
-    // L 0.72 is the palette's own, see PsgClip::colourForTrackIndex(); selection lifts it
+    // L 0.72 is the palette's own, see getTrackColour(); selection lifts it
     return atLightness(clipColour, selected ? 0.82f : 0.72f, 1.0f);
 }
 

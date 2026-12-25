@@ -4,8 +4,8 @@
 #include "PsgList.h"
 #include "PsgParameter.h"
 #include "EditUtilities.h"
+#include "TrackColour.h"
 #include "../formats/psg/PsgFile.h"
-#include "../util/Oklch.h"
 
 #include <cmath>
 #include <cstddef>
@@ -17,12 +17,7 @@ namespace te = tracktion;
 namespace MoTool {
 
 Colour PsgClip::colourForTrackIndex(int trackIndex) {
-    // Same OKLCH lightness and chroma for every track, so only the hue differs
-    // and no track's clips look brighter or duller than another's. C 0.12 is
-    // the largest chroma sRGB can show at L 0.72 for every hue.
-    constexpr int steps = 18;
-    const float hue = 140.0f + (float) (trackIndex % steps) * 360.0f / steps;
-    return Oklch::toColour({0.72f, 0.12f, std::fmod(hue, 360.0f)});
+    return getTrackColour(trackIndex);
 }
 
 void PsgClip::initialise() {
@@ -47,10 +42,7 @@ void PsgClip::initialise() {
     // guarantees framesPerBeat > 0, which frame timing relies on.
     psgList->migrateToFrameIndicesIfNeeded(*this, Helpers::getProjectFps(edit), um);
 
-    if (getColour() == getDefaultColour()) {
-        // TODO make clip colors use themed palette
-        setColour(colourForTrackIndex(getTrack()->getIndexInEditTrackList()));
-    }
+    applyTrackColour(*this);
     // Not sure we should have clip plugins yet
     // ensureHasAYPlugin();
 }

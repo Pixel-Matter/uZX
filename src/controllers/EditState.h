@@ -286,7 +286,7 @@ public:
     CachedValue<int> vizScopesShare;  // in Viz mode, the percent of a row's height the scopes take under its notes
     CachedValue<int> footersWidth;  // the Player's track devices; written only outside Viz mode
     /** The clip open in Studio's clip editor. The editor shows while the id finds a clip it has an editor
-        for (ClipEditorPanel::canEdit): an invalid id, the default, is a closed editor, and so is the id of
+        for (ClipEditor::canEdit): an invalid id, the default, is a closed editor, and so is the id of
         any other clip. The id of a deleted clip stays, for the undo, until the edit is opened again
         (forgetMissingOpenClip). */
     CachedValue<tracktion::EditItemID> clipEditorClip;

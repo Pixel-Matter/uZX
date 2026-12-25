@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "ClipEditorPanel.h"
+#include "ClipEditorContent.h"
 #include "ComponentTestHelpers.h"
 #include "EditComponent.h"
 #include "PsgClipComponent.h"
@@ -99,13 +100,13 @@ public:
         beginTest("One place opens a clip: it writes the clip's id and selects the clip, if the panel can edit it");
         {
             te::Clip::Ptr notes = track->insertMIDIClip("Notes", {3_tp, 1_td}, nullptr);
-            expect(ClipEditorPanel::canEdit(*verse) && ! ClipEditorPanel::canEdit(*notes));
-            expect(! ClipEditorPanel::open(view, *notes), "no editor for a MIDI clip yet");
+            expect(ClipEditor::canEdit(*verse) && ! ClipEditor::canEdit(*notes));
+            expect(! ClipEditor::open(view, *notes), "no editor for a MIDI clip yet");
             expect(view.clipEditorClip.get().isInvalid() && ! selection.isSelected(notes.get()), "which changes nothing");
-            expect(ClipEditorPanel::open(view, *verse));
+            expect(ClipEditor::open(view, *verse));
             expect(view.clipEditorClip.get() == verse->itemID && selection.isSelected(verse.get()));
             view.disableClipSelection = true;  // as in the Player
-            expect(ClipEditorPanel::open(view, *chorus));
+            expect(ClipEditor::open(view, *chorus));
             expect(view.clipEditorClip.get() == chorus->itemID && selection.isSelected(verse.get()),
                    "where clips are not selected, the selection stays");
             view.disableClipSelection = false;
@@ -116,7 +117,7 @@ public:
             undo.clearUndoHistory();
 
             const ModifierKeys right {ModifierKeys::rightButtonModifier};
-            expect(ClipEditorPanel::opensClip(left) && ! ClipEditorPanel::opensClip(right) && ! ClipEditorPanel::opensClip({}),
+            expect(ClipEditor::opensClip(left) && ! ClipEditor::opensClip(right) && ! ClipEditor::opensClip({}),
                    "by the left button, not by the menu's click");
         }
 
@@ -681,7 +682,7 @@ public:
             Image frames(Image::ARGB, trackWidth, 40, true);
             {
                 Graphics g(frames);
-                paintTrackClipFrames(g, frames.getBounds(), trackZoom, *track, chorus.get(), isPsg);
+                ClipEditor::paintTrackClipFrames(g, frames.getBounds(), trackZoom, *track, chorus.get(), isPsg);
             }
             const auto alphaAt = [&](double seconds, int y) { return (int) frames.getPixelAt(xAt(seconds), y).getAlpha(); };
             // Whether anything is drawn in the band of the clip that starts at `start`, 2 s long, but its fill

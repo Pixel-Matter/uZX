@@ -39,9 +39,9 @@ private:
     the open clip: that clip's line is lit, with its points, the same whatever is selected, and the lines of
     the track's other PSG clips are dim. A line steps at each frame that sets the parameter and holds the last
     value to the clip's end, as the register does; a parameter the clip never sets has no line. Each line is
-    drawn within its clip's extent, which paintTrackClipFrames() marks for every clip of the track. Display
-    only: a click on the open clip's line selects the clip, and a click in another PSG clip's extent opens
-    that clip (ClipEditorPanel::open). */
+    drawn within its clip's extent, which ClipEditor::paintTrackClipFrames() marks for every clip of the
+    track. Display only: a click on the open clip's line selects the clip, and a click in another PSG clip's
+    extent opens that clip (ClipEditor::open). */
 class PsgParamEditorComponent: public Component,
                                private ZoomViewState::Listener,
                                private TimelineGrid::Listener,

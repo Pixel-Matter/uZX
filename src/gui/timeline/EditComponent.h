@@ -54,7 +54,7 @@ private:
     void mouseDoubleClick(const MouseEvent&) override;
     void paint(Graphics& g) override;
 
-    /** Opens the clip whose body or header `c` is, or is part of (ClipEditorPanel::open). The editor then
+    /** Opens the clip whose body or header `c` is, or is part of (ClipEditor::open). The editor then
         shows the whole clip. */
     void openClipOf(Component* c);
     /** Builds the clip editor and its divider for the open clip, or removes them when none is open. True if

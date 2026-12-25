@@ -65,13 +65,15 @@ namespace MoTool {
     a click on a lane: the second click of a double-click finds what the first did. A press that is given up,
     by Esc or as DragGesture says, leaves the notes where they were and the selection as the press made it.
 
-    A double-click on a note deletes it, as Delete deletes it once it is selected alone. Delete itself is the
-    app's command, which finds the selected notes in the SelectionManager. A double-click on an empty lane
-    adds a note to the MIDI clip that is there, in one undo step: from the grid's line at or before the
-    pointer, or with Cmd from the frame nearest it, the grid's step long, on the lane's key, with
-    NoteEdits::defaultVelocity. The note is selected alone, and its clip becomes the open one. Where no clip
-    takes it (NoteEdits::canAddNote) nothing is written. The first click of the two moved the playhead under
-    the pointer: its line leaves every press here to the editor (ClipEditorPanel).
+    A double-click is two clicks on one thing: on one note, or both on a lane. A click that follows a
+    double-click, or a click on something else, is the first of the next pair. A double-click on a note
+    deletes it, as Delete deletes it once it is selected alone. Delete itself is the app's command, which
+    finds the selected notes in the SelectionManager. A double-click on an empty lane adds a note to the MIDI
+    clip that is there, in one undo step: from the grid's line at or before the pointer, or with Cmd from the
+    frame nearest it, the grid's step long, on the lane's key, with NoteEdits::defaultVelocity. The note is
+    selected alone, and its clip becomes the open one. Where no clip takes it (NoteEdits::canAddNote) nothing
+    is written. The first click of the two moved the playhead under the pointer: its line leaves every press
+    here to the editor (ClipEditorPanel).
 
     The editor takes the keyboard focus when it is pressed. Esc while a button is down gives the press up.
     While notes are selected the arrow keys move them, by the steps of getArrowNudge() where the first of them
@@ -233,6 +235,11 @@ private:
     /** The note the press took hold of: one pressed without Shift or Cmd. It is selected, with whatever was
         selected with it, and a click selects it alone. */
     ValueTree grabbedNote;
+    /** The clicks of a double-click. `pairStart` is what the last click was on, while a click that follows it
+        soon and near can make a pair with it: a note's state, or no tree for a lane. `pairMade` is the same
+        for the pair that the press that is down completes, until mouseDoubleClick() acts on it. Both are none
+        after a pair, a drag and a press that is not the notes': the next click starts a pair. */
+    std::optional<ValueTree> pairStart, pairMade;
     NoteAudition audition;  // the note that is heard
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteEditorComponent)

@@ -153,9 +153,11 @@ std::optional<TrackNotes::Note> NoteEditorComponent::noteAt(Point<float> positio
     const auto key = getPitchAxis().keyAtY(position.y);
     if (! key)
         return std::nullopt;
-    // The pixel the point is in: a note is drawn from the pixel of its start to the one before its end's
-    const int x = static_cast<int>(std::floor(position.x)) - getNotesArea().getX();
-    return notes->noteAt(zoom.xToTime(x), *key);
+    return notes->noteAt(zoom.xToTime(getAxisX(position.x)), *key);
+}
+
+int NoteEditorComponent::getAxisX(float x) const {
+    return static_cast<int>(std::floor(x)) - getNotesArea().getX();
 }
 
 Rectangle<float> NoteEditorComponent::getDraggedRectangle() const {
@@ -375,7 +377,7 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
     if (! key || ! area.toFloat().contains(position))
         return;
     // The clip under the pointer, the one drawn on top where two lie over each other
-    const int x = static_cast<int>(std::floor(position.x)) - area.getX();
+    const int x = getAxisX(position.x);
     const auto time = zoom.xToTime(x);
     const auto clips = notes->getClips();
     const auto under = std::ranges::find_if(clips.rbegin(), clips.rend(), [&](const auto& clip) {
@@ -539,14 +541,17 @@ std::vector<TrackNotes::Note> NoteEditorComponent::getShownNotes() const {
     return notes->getNotes();
 }
 
-void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, bool isInOpenClip) const {
+Rectangle<float> NoteEditorComponent::getDrawnBounds(const TrackNotes::Note& note) const {
     // On whole pixels, as the grid's lines are, and at least one wide. Under its lane's top row, where the
     // line between two lanes is: notes on neighbouring keys stay two
     const auto exact = getNoteBounds(note);
     const float left = std::round(exact.getX());
-    const auto bounds = Rectangle<float>::leftTopRightBottom(left, exact.getY() + 1.0f,
-                                                             jmax(left + 1.0f, std::round(exact.getRight())),
-                                                             exact.getBottom());
+    return Rectangle<float>::leftTopRightBottom(left, exact.getY() + 1.0f,
+                                                jmax(left + 1.0f, std::round(exact.getRight())), exact.getBottom());
+}
+
+void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, bool isInOpenClip) const {
+    const auto bounds = getDrawnBounds(note);
     if (! g.getClipBounds().toFloat().intersects(bounds))
         return;
 

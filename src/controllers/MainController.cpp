@@ -881,15 +881,11 @@ bool AppController::perform(const InvocationInfo& info) {
                 Helpers::addAndSelectAudioTrack(*edit, selectionManager_);
             break;
 
-        case MainAppCommands::addMidiClip: {
+        case MainAppCommands::addMidiClip:
             // The new clip is there to get notes: it opens in the clip editor
-            auto& arranger = MoToolApp::getArrangerController();
-            auto* view = arranger.getEditViewState();
-            if (auto* edit = arranger.getEdit(); edit != nullptr && view != nullptr)
-                if (auto clip = Helpers::addMidiClip(*edit, selectionManager_))
-                    ClipEditor::open(*view, *clip);
+            if (auto* view = MoToolApp::getArrangerController().getEditViewState())
+                ClipEditor::addMidiClip(*view);
             break;
-        }
 
         // Track commands
         case MainAppCommands::trackRenderToAudio:

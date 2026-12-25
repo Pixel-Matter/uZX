@@ -59,7 +59,7 @@ Click a clip's header to select it; a click in its body only moves the playhead.
 A MIDI clip holds notes, which its track's devices play on an AY chip.
 
 1. Click an empty part of a track, in the bar where the clip should start. The track is selected, and the playhead moves there.
-2. Choose **Add → MIDI Clip**. An empty clip named `MIDI` appears, four bars long from the start of that bar. It is selected, and opens in the [Clip Editor](#clip-editor).
+2. Choose **Add → MIDI Clip**. An empty clip named `MIDI` appears, four bars long from the start of that bar. It is selected, and opens in the [Clip Editor](#clip-editor) with the whole clip in view.
 
 - With a clip selected instead of a track, the new clip goes on that clip's track. With notes selected in the clip editor, it goes on their track.
 - With a loop range over a part of the project, the clip covers that range instead, also while looping is off. Right-click the ruler and choose **Clear Loop** to get four bars at the playhead again (see [Loop a Section](user-guide.md#loop-a-section)).
@@ -71,7 +71,6 @@ A MIDI clip holds notes, which its track's devices play on an AY chip.
 - It is unavailable too on a track that holds a PSG clip: the devices that play one of the two silence the other. Add the MIDI clip to another track.
 - It is unavailable on a track with an audio clip and no AY chip, where the chip would silence the audio clip.
 - It is unavailable on a track with no room for the devices it lacks.
-- A clip editor that was used in the project before keeps the part of the tune it showed. Double-click the new clip to see all of it there.
 - A MIDI clip plays the notes it holds. Add and edit them in the clip editor: see [Note Editor](#note-editor).
 
 ### Ruler

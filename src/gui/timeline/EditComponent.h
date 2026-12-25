@@ -54,11 +54,12 @@ private:
     void mouseDoubleClick(const MouseEvent&) override;
     void paint(Graphics& g) override;
 
-    /** Opens the clip whose body or header `c` is, or is part of (ClipEditor::open). The editor then
-        shows the whole clip. */
+    /** Opens the clip whose body or header `c` is, or is part of, with all of it in the editor's view
+        (ClipEditor::openFitted). */
     void openClipOf(Component* c);
     /** Builds the clip editor and its divider for the open clip, or removes them when none is open. True if
-        they came or went. Fits the editor's view to a clip that openClipOf() opened. */
+        they came or went. Fits the editor's view to the clip where that was asked for
+        (EditViewState::clipEditorFitRequested). */
     bool updateClipEditor();
     /** Track Devices follow the selection: the selected track, else the selected clip's, which an opened
         clip is. With neither they keep the track they showed last. */
@@ -100,7 +101,6 @@ private:
     void updateEmptyHint();
 
     bool updateSizes = false, updateEmpty = false, updateOpenClip = false;
-    bool fitOpenClip = false;  // the clip editor is to show all of the clip opened last, at the next update
     bool middleDragging = false;
 
     // The display's frame clock: the playhead, the view and everything drawn from them move once per frame

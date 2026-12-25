@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "EditComponent.h"
+#include "ClipEditorContent.h"
 #include "ClipEditorPanel.h"
 #include "ComponentTestHelpers.h"
 #include "EditStackLayout.h"
@@ -32,6 +33,7 @@ public:
         runLoopLinesTests(engine);
         runTrackKeysTests(engine);
         runClipEditorTests(engine);
+        runAddMidiClipTests(engine);
 
         auto edit = te::Edit::createSingleTrackEdit(engine);
         te::getAudioTracks(*edit)[0]->insertMIDIClip({0_tp, 10_tp}, nullptr);
@@ -1544,6 +1546,76 @@ private:
         expectEquals(view.clipEditorHeight.get(), before + 40, "and stays so after the release");
         view.clipEditorHeight = before;
         TestHelpers::flushMessageQueue();
+    }
+
+    void runAddMidiClipTests(te::Engine& engine) {
+        beginTest("Add > MIDI Clip opens the new clip in the clip editor, selected, with all of it in view");
+        auto edit = te::Edit::createSingleTrackEdit(engine);
+        auto* track = te::getAudioTracks(*edit)[0];
+        te::SelectionManager selectionManager(engine);
+        EditViewState view(*edit, selectionManager);
+        EditComponent studio(*edit, view, {});
+        studio.setSize(1000, 800);
+        TestHelpers::flushMessageQueue();
+        auto& undo = edit->getUndoManager();
+        auto& transport = edit->getTransport();
+        undo.clearUndoHistory();
+
+        // Four bars from the playhead on the selected track: 8 s at 120 bpm
+        transport.setPosition(te::TimePosition::fromSeconds(8.0));
+        selectionManager.selectOnly(track);
+        const auto first = ClipEditor::addMidiClip(view);
+        TestHelpers::flushMessageQueue();
+        expect(first != nullptr && track->getClips().size() == 1, "the command's clip");
+        if (first == nullptr)
+            return;
+        expect(view.clipEditorClip.get() == first->itemID, "is the open one");
+        expect(selectionManager.isSelected(first.get()) && selectionManager.getNumObjectsSelected() == 1, "and the selected one");
+        auto* panel = findChild<ClipEditorPanel>(studio);
+        expect(panel != nullptr && panel->isVisible() && findDescendant<NoteEditorComponent>(studio) != nullptr,
+               "in the clip editor, on its lanes");
+        if (panel == nullptr)
+            return;
+        expect(! view.clipEditorFitRequested, "what was asked of the editor is done");
+
+        // The editor has a view by now, of the first clip. A clip added elsewhere is fitted all the same: its
+        // start and its end 16 px in from the edges of the editor's time axis
+        const auto inView = [&](te::TimeRange extent) {
+            const auto& zoom = panel->getZoom();
+            return std::abs(zoom.timeToX(extent.getStart()) - (float) ClipEditorPanel::fitMargin) < 1.0f
+                   && std::abs(zoom.timeToX(extent.getEnd()) - (float) (zoom.getViewWidthPx() - ClipEditorPanel::fitMargin)) < 1.0f;
+        };
+        expect(inView(first->getEditTimeRange()), "all of it in the editor's view");
+        transport.setPosition(te::TimePosition::fromSeconds(32.0));
+        selectionManager.selectOnly(track);
+        const auto second = ClipEditor::addMidiClip(view);
+        TestHelpers::flushMessageQueue();
+        expect(second != nullptr && second != first);
+        if (second == nullptr)
+            return;
+        expectWithinAbsoluteError(second->getPosition().getStart().inSeconds(), 32.0, 1.0e-6);
+        expect(view.clipEditorClip.get() == second->itemID && selectionManager.isSelected(second.get()));
+        expect(findChild<ClipEditorPanel>(studio) == panel, "the next one, in the editor that is open");
+        expect(inView(second->getEditTimeRange()), "which goes to it");
+        expect(! inView(first->getEditTimeRange()));
+
+        // One step to undo, which takes the clip and closes its editor
+        expectEquals(undo.getUndoDescription(), String("Add MIDI Clip"));
+        expect(undo.undo());
+        TestHelpers::flushMessageQueue();
+        expectEquals(track->getClips().size(), 1);
+        expect(findChild<ClipEditorPanel>(studio) == nullptr, "undone, the clip and its editor go");
+        expectEquals(undo.getUndoDescription(), String("Add MIDI Clip"), "the first clip's step is the next");
+
+        // Where no clip is added nothing opens: the first clip is in the way at the playhead
+        transport.setPosition(te::TimePosition::fromSeconds(10.0));
+        selectionManager.selectOnly(track);
+        expect(! Helpers::canAddMidiClip(*edit, selectionManager));
+        const auto open = view.clipEditorClip.get();
+        expect(ClipEditor::addMidiClip(view) == nullptr);
+        TestHelpers::flushMessageQueue();
+        expect(view.clipEditorClip.get() == open && ! view.clipEditorFitRequested && selectionManager.isSelected(track));
+        expectEquals(track->getClips().size(), 1);
     }
 
     void runLoopLinesTests(te::Engine& engine) {

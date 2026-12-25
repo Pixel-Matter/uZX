@@ -167,6 +167,11 @@ private:
         tracktion::BeatDuration wanted, shortest;
     };
     NoteResize getDraggedResize() const;
+    /** Writes a move of the selected notes, or a change of their lengths, once: a step to undo, and one
+        restart of the playback. What the group can't make, and a change of nothing, writes nothing and is no
+        step. */
+    void moveSelectedNotes(NoteEdits::NoteMove wanted);
+    void resizeSelectedNotes(NoteResize wanted);
     /** Adds a note where a lane was double-clicked, if a clip is there that takes one. */
     void addNoteAt(Point<float> position, const ModifierKeys& mods);
     /** The rectangle of the press on a lane, from where it went down to the pointer. */

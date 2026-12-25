@@ -19,6 +19,7 @@
 | Design | [design/midi-ay-pipeline.md](design/midi-ay-pipeline.md) | Partly implemented: note domain and PSG domain, instrument → chip effects → chip mixer → chip, the PSG controller wire, running on real hardware |
 | Design | [design/chip-patch.md](design/chip-patch.md) | Partly implemented: a chip instrument's patch as a list of lines, each a modifier (ADSR, LFO, steps) on one field of a voice, played by one function in instruments and chip effects |
 | Design | [design/midi-editor.md](design/midi-editor.md) | Partly implemented: a clip editor panel between the tracks and Track Devices, which is in the code, editing notes in it, an instrument per note as its colour, the project's instrument palette and its selector controller |
+| Design | [design/track-types.md](design/track-types.md) | Not implemented: three track types (PSG, MIDI, audio), several MIDI tracks nested in a PSG track that owns one chip, Track Devices over both tracks, and the order of work |
 | Design | [design/module-import.md](design/module-import.md) | Not implemented: a tracker module opened as notes, a MIDI track per AY channel with a clip per pattern, samples and ornaments as palette instruments, and the order of work |
 | Design | [design/parameter-binding.md](design/parameter-binding.md) | Parameter definitions, automation bridge, widget bindings |
 | Design | [design/timer-fx.md](design/timer-fx.md) | TAYM's timers in the AY chip: timed register writes between frames, their controllers on the PSG wire, timers in a clip |

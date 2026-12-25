@@ -1,6 +1,7 @@
 #include "TrackNotes.h"
 
 #include <algorithm>
+#include <ranges>
 
 namespace MoTool {
 
@@ -77,6 +78,14 @@ void TrackNotes::update() {
 NoteEdits::Clips TrackNotes::getClips() {
     update();
     return clips_;
+}
+
+tracktion::MidiClip::Ptr TrackNotes::getClipAt(tracktion::TimePosition time) {
+    update();
+    for (const auto& clip : clips_ | std::views::reverse)
+        if (clip->getEditTimeRange().contains(time))
+            return clip;
+    return {};
 }
 
 /** Every note of the clips, after update(). */

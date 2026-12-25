@@ -58,6 +58,10 @@ public:
         of the project. */
     NoteEdits::Clips getClips();
 
+    /** The clip a new note at `time` goes to: the last of getClips() that is there, whose notes are drawn over
+        those of the clips before it. Null where the track has no MIDI clip. */
+    tracktion::MidiClip::Ptr getClipAt(tracktion::TimePosition time);
+
     /** The notes of every clip, clip by clip in getClips()'s order and by start in a clip: the order to draw
         them in. A note wholly outside its clip is not one. Of a looped clip, the notes of its first pass.
 

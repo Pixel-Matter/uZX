@@ -26,10 +26,10 @@ public:
         auto root = File::getSpecialLocation(File::tempDirectory).getNonexistentChildFile("uzx-import", "", false);
         root.createDirectory();
         Array<File> files;
-        for (auto name : {"tune_1.psg", "tune_2.psg"}) {
+        for (auto fileName : {"tune_1.psg", "tune_2.psg"}) {
             const std::vector<uint8> bytes {'P', 'S', 'G', 0x1A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                             0xFF, 0x08, 0x0F, 0xFF, 0x08, 0x00};
-            auto file = root.getChildFile(name);
+            auto file = root.getChildFile(fileName);
             file.replaceWithData(bytes.data(), bytes.size());
             files.add(file);
         }

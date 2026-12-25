@@ -30,6 +30,9 @@ ZoomViewState::ZoomViewState(te::Edit& e, ValueTree s)
     // Saved with the edit, but kept out of undo: scrolling and zooming are not edits
     viewStartTime.referTo(state, IDs::viewStartTime, nullptr, 0s);
     viewTimePerPixel.referTo(state, IDs::viewTimePerPixel, nullptr, 60s / (double) viewWidthPx.load());
+    // No time fits a pixel of a scale that is zero, negative or not a number: a damaged file's, taken as none
+    if (const auto scale = viewTimePerPixel.get().inSeconds(); ! std::isfinite(scale) || scale <= 0.0)
+        viewTimePerPixel.resetToDefault();
     viewY.referTo(state, IDs::viewY, nullptr, 0);
     followPlayback.referTo(state, IDs::followPlayback, nullptr, true);
     edit.getTransport().state.addListener(this);
@@ -61,6 +64,10 @@ void ZoomViewState::removeListener(Listener* l) {
 
 bool ZoomViewState::isZoomProperty(const juce::Identifier& id) {
     return id == IDs::viewStartTime || id == IDs::viewTimePerPixel;
+}
+
+bool ZoomViewState::hasSavedView() const {
+    return state.hasProperty(IDs::viewTimePerPixel);
 }
 
 te::TimeRange ZoomViewState::getRange() const {

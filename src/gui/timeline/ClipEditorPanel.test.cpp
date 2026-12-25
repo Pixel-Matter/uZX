@@ -236,6 +236,11 @@ public:
             expect(! drawsVolumeAt(*curves, inFirstSecond, soft), "and no line lower down there");
             expect(curves->hitTest(inFirstSecond, loud) && ! curves->hitTest(inFirstSecond, soft),
                    "the line is hit where it is drawn");
+            curves->setCurrentParam(PsgParamType::VolumeC);
+            for (const int volume : {0, 8, 15})
+                expect(! curves->hitTest(inFirstSecond, volumeY(volume, height)),
+                       "a parameter the clip never sets has no line to click, at " + String(volume));
+            curves->setCurrentParam(PsgParamType::VolumeA);
             // The timeline shows other times, and the curve stays
             view.zoom.setRange({40_tp, 5_td});
             expect(drawsVolumeAt(*curves, inFirstSecond, loud) && curves->hitTest(inFirstSecond, loud));
@@ -527,13 +532,9 @@ public:
                 }
             }
 
-            beginTest("A project saved before the editor had a view of its own opens with its clip shown whole");
-            auto old = ValueTree::fromXml(file);
-            auto oldSettings = old.getChildWithName(IDs::EDITVIEWSTATE);
-            expect(oldSettings.getChildWithName(IDs::CLIPEDITORZOOM).isValid());
-            oldSettings.removeChild(oldSettings.getChildWithName(IDs::CLIPEDITORZOOM), nullptr);
-            {
-                auto reopened = reopen(old.toXmlString());
+            // Whether the project opens with Chorus, the clip it was saved with, across the editor's width
+            const auto opensWithChorusWhole = [&](const ValueTree& project) {
+                auto reopened = reopen(project.toXmlString());
                 EditViewState reopenedView(*reopened, selection);
                 expect(reopenedView.clipEditorClip.get() == chorus->itemID);
                 EditComponent reopenedStudio(*reopened, reopenedView, {});
@@ -547,6 +548,21 @@ public:
                     expectWithinAbsoluteError(fitted.timeToX(8_tp), (float) (axisWidth - margin), 0.01f);
                 }
                 expect(! reopened->getUndoManager().canUndo());
+            };
+
+            beginTest("A project saved before the editor had a view of its own opens with its clip shown whole");
+            auto old = ValueTree::fromXml(file);
+            auto oldSettings = old.getChildWithName(IDs::EDITVIEWSTATE);
+            expect(oldSettings.getChildWithName(IDs::CLIPEDITORZOOM).isValid());
+            oldSettings.removeChild(oldSettings.getChildWithName(IDs::CLIPEDITORZOOM), nullptr);
+            opensWithChorusWhole(old);
+
+            beginTest("So does one whose saved editor view has a scale that can show nothing, as a damaged file has");
+            for (const char* scale : {"0", "-0.01", "nan"}) {
+                auto damaged = ValueTree::fromXml(file);
+                damaged.getChildWithName(IDs::EDITVIEWSTATE).getChildWithName(IDs::CLIPEDITORZOOM)
+                    .setProperty(IDs::viewTimePerPixel, scale, nullptr);
+                opensWithChorusWhole(damaged);
             }
 
             beginTest("The Player makes no editor view in a project it opens, and keeps one that Studio saved");

@@ -158,6 +158,13 @@ bool PsgParamList::isActive(int idx) const {
     return frames[idx]->getData().isSet(paramType);
 }
 
+bool PsgParamList::isSetAnywhere() const {
+    for (const auto* frame : frames)
+        if (frame->getData().isSet(paramType))
+            return true;
+    return false;
+}
+
 te::TimePosition PsgParamList::getTime(int idx) const {
     if (idx < 0 || idx >= frames.size())
         return te::TimePosition {};
@@ -424,6 +431,8 @@ bool PsgParamEditorComponent::hitTest(int x, int y) {
         return false;  // the open clip's line ends with the clip
 
     const PsgParamList params(*clip, currentParam);
+    if (! params.isSetAnywhere())
+        return false;  // no line is drawn
     auto py1 = valueToY(params.getValueAt(zoom.xToTime(x - 3)));
     auto py2 = valueToY(params.getValueAt(zoom.xToTime(x + 3)));
 

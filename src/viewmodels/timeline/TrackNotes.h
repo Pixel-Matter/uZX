@@ -84,8 +84,12 @@ public:
     void toggle(const juce::ValueTree& note);
 
     /** Selects the notes of getNotes() that sound in a range of time on the keys from `lowestKey` to
-        `highestKey`, and no others. */
-    void selectInRect(tracktion::TimeRange, int lowestKey, int highestKey);
+        `highestKey`: those and no others, or with `addToSelected` those and the notes selected already. */
+    void selectInRect(tracktion::TimeRange, int lowestKey, int highestKey, bool addToSelected = false);
+
+    /** getNotes() as that selectInRect() would leave it selected, in the order of now: what a rectangle
+        shows until it is let go. Nothing is selected. */
+    std::vector<Note> getNotesSelectedInRect(tracktion::TimeRange, int lowestKey, int highestKey, bool addToSelected);
 
     /** Selects no note. Whatever else the SelectionManager holds stays. */
     void deselectAll();

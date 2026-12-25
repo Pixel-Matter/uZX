@@ -514,6 +514,73 @@ public:
             expectStep(0.5, 0.5, 0.62);
         }
 
+        beginTest("A step of the grid takes a time on by the step that holds it, and back by the step before that one");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);
+            Helpers::setProjectFps(*edit, 50.0);
+            Helpers::setGridSubdivisionPattern(*edit, {6, 6, 6, 7});
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            view.zoom.setViewWidthPx(1000);
+            TimelineGrid grid(view);
+            const auto stepFrom = [&](double from, bool forward) {
+                return grid.getGridStepFrom(te::TimePosition::fromSeconds(from), forward).inSeconds();
+            };
+
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::beats);  // a grid line each half second
+            expectWithinAbsoluteError(stepFrom(1.0, true), 0.5, 1e-9, "from a line to the next");
+            expectWithinAbsoluteError(stepFrom(1.0, false), -0.5, 1e-9, "and to the one before, a negative length");
+            expectWithinAbsoluteError(stepFrom(1.2, true), 0.5, 1e-9, "between two lines: as far, keeping its place between them");
+            expectWithinAbsoluteError(stepFrom(1.2, false), -0.5, 1e-9);
+            expectWithinAbsoluteError(stepFrom(0.0, false), -0.5, 1e-9, "back from the first step: its own length");
+            expectWithinAbsoluteError(stepFrom(0.2, false), -0.5, 1e-9);
+
+            // A beat's rows of 6, 6, 6 and 7 frames, with lines at 0.12, 0.24, 0.36 and 0.5 s: what stands on a
+            // line lands on a line both ways, though the steps on its two sides differ
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::rows);
+            expectWithinAbsoluteError(stepFrom(0.36, true), 0.14, 1e-9, "on by the long row it starts");
+            expectWithinAbsoluteError(stepFrom(0.36, false), -0.12, 1e-9, "back by the short row before it");
+            expectWithinAbsoluteError(stepFrom(0.5, true), 0.12, 1e-9);
+            expectWithinAbsoluteError(stepFrom(0.5, false), -0.14, 1e-9, "back over the long row");
+            expectWithinAbsoluteError(stepFrom(0.4, true), 0.14, 1e-9, "inside the long row: on by it");
+            expectWithinAbsoluteError(stepFrom(0.4, false), -0.12, 1e-9, "and back by the row before it, which undoes a step on from there");
+            expectWithinAbsoluteError(stepFrom(0.05, false), -0.12, 1e-9, "the first row");
+        }
+
+        beginTest("A bar takes a time on by the bar that holds it, and back by the bar before that one, in every timecode mode");
+        {
+            auto edit = te::Edit::createSingleTrackEdit(engine);
+            edit->tempoSequence.getTempo(0)->setBpm(120.0);  // a bar of four beats is two seconds
+            Helpers::setProjectFps(*edit, 50.0);
+            te::SelectionManager selectionManager(engine);
+            EditViewState view(*edit, selectionManager);
+            view.zoom.setViewWidthPx(1000);
+            TimelineGrid grid(view);
+            const auto barFrom = [&](double from, bool forward) {
+                return grid.getBarFrom(te::TimePosition::fromSeconds(from), forward).inSeconds();
+            };
+
+            for (auto mode : {TimecodeDisplayMode::barsBeatsFrames, TimecodeDisplayMode::seconds}) {
+                Helpers::setTimecodeDisplayMode(*edit, mode);
+                view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::frames);  // whatever the grid's own steps are
+                expectWithinAbsoluteError(barFrom(2.0, true), 2.0, 1e-9, "from a bar's line to the next");
+                expectWithinAbsoluteError(barFrom(2.0, false), -2.0, 1e-9, "and to the one before");
+                expectWithinAbsoluteError(barFrom(2.0 - 1e-9, true), 2.0, 1e-9, "a float's noise before a line is on it");
+                expectWithinAbsoluteError(barFrom(2.7, true), 2.0, 1e-9, "inside a bar: as far");
+                expectWithinAbsoluteError(barFrom(0.7, false), -2.0, 1e-9, "back from the first bar: its own length");
+            }
+
+            // Three beats a bar from the third bar on, at 4 s: bars of a second and a half
+            edit->tempoSequence.insertTimeSig(te::TimePosition::fromSeconds(4.0))->setStringTimeSig("3/4");
+            expectWithinAbsoluteError(barFrom(3.0, true), 2.0, 1e-9);
+            expectWithinAbsoluteError(barFrom(4.0, true), 1.5, 1e-9, "on by the short bar it starts");
+            expectWithinAbsoluteError(barFrom(4.0 - 1e-9, true), 1.5, 1e-9, "also read back a hair before its line");
+            expectWithinAbsoluteError(barFrom(4.0, false), -2.0, 1e-9, "back by the long bar before it");
+            expectWithinAbsoluteError(barFrom(5.5, false), -1.5, 1e-9);
+            expectWithinAbsoluteError(barFrom(6.0, false), -1.5, 1e-9);
+        }
+
         beginTest("A dragged time lands on the grid's line nearest to where the pointer takes it, or stays in its own place");
         {
             auto edit = te::Edit::createSingleTrackEdit(engine);

@@ -119,6 +119,7 @@ set(GUI_SOURCES
     gui/timeline/PsgParamEditorComponent.cpp
     gui/timeline/DragGesture.cpp
     gui/timeline/SelectionRectangle.cpp
+    gui/timeline/ArrowNudge.cpp
     gui/timeline/NoteEditorComponent.cpp
     gui/timeline/Ruler.cpp
     gui/timeline/TimeScrollBar.cpp
@@ -221,6 +222,7 @@ set(TEST_SOURCES
     gui/timeline/PsgParamEditorComponent.test.cpp
     gui/timeline/DragGesture.test.cpp
     gui/timeline/SelectionRectangle.test.cpp
+    gui/timeline/ArrowNudge.test.cpp
     gui/timeline/NoteEditorComponent.test.cpp
     gui/timeline/PsgClipTestHelpers.h
     gui/timeline/ComponentTestHelpers.h

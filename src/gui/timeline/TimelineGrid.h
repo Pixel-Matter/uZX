@@ -55,6 +55,15 @@ public:
         until the pointer takes it nearer to a line, so a drag across the axis moves nothing along it. What
         is dragged with it goes by the difference, and so keeps its shape. */
     te::TimePosition snapDragged(te::TimePosition grabbed, te::TimeDuration travel) const;
+    /** How far a step of the visible grid takes what stands at `time`: on by the length of the step that
+        holds it, or back, as a negative length, by that of the step before that one. So what stands on a
+        line lands on the next line or on the one before, also where the grid's steps differ in length, and
+        what stands between two lines keeps its place between them. Back from the grid's first step it is
+        that step's length. */
+    te::TimeDuration getGridStepFrom(te::TimePosition time, bool forward) const;
+    /** The same by a bar of the project: on by the length of the bar that holds `time`, back by that of the
+        bar before it. In every timecode mode: a project has bars also where its ruler counts seconds. */
+    te::TimeDuration getBarFrom(te::TimePosition time, bool forward) const;
 
     void addListener(Listener* l);
     void removeListener(Listener* l);

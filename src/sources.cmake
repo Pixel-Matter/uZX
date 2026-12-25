@@ -91,6 +91,7 @@ set(GUI_SOURCES
     controllers/App.cpp
     controllers/BatchRender.cpp
     controllers/EditState.cpp
+    controllers/EndEditedNotes.cpp
     controllers/PlayheadClock.cpp
     controllers/RememberedStereo.cpp
 
@@ -196,6 +197,7 @@ set(TEST_SOURCES
 
     controllers/BatchRender.test.cpp
     controllers/EditState.test.cpp
+    controllers/EndEditedNotes.test.cpp
     controllers/MainCommands.test.cpp
     controllers/PlayHeadLoop.test.cpp
     controllers/PlayheadClock.test.cpp

@@ -78,6 +78,10 @@ Fixes in upstream [Tracktion Engine](https://github.com/Tracktion/tracktion_engi
 - [ ] [#493](https://github.com/Tracktion/tracktion_engine/pull/493): a clip's offset in beats was wrong in time signatures not in quarter notes
 - [ ] [#485](https://github.com/Tracktion/tracktion_engine/pull/485): a Release build with GCC 15 fails, and with it the fork's Linux Release CI jobs
 
+Not upstream either, to fix in the fork:
+
+- [ ] A note that sounds while its MIDI clip is written hangs. Every write rebuilds the playback graph, and a `MidiNode` that replaces one of the old graph neither strikes what sounds nor ends what the old node struck (`tracktion_MidiNode.cpp`, `prepareToPlay`: `shouldCreateMessagesForTime`). An MPE clip also hands its notes other channels after a write. The fix: the new node ends the notes its sequence no longer holds, on the channels the old one played them on. `LoopingMidiNode` does end them, but reads an MPE sequence, which `MidiList` writes in seconds, as beats. Until then `EndEditedNotes` (`src/controllers/`) sends the clip's track an all-notes-off after each write in playback, which also cuts the clip's notes that should sound on; remove it with the fix
+
 ## ChipInstrument plugin
 
 - [ ] UI

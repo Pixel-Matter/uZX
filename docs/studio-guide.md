@@ -153,7 +153,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A note sounds while you hold the button on it, through the devices of its track (see [Track Devices](#track-devices)). It sounds while the tune is stopped too, and playback goes on beside it.
 - Click an empty part of a lane to move the playhead there, as a click on the tracks does. It moves when you let the button go.
 - Where the playhead line crosses a note, a click is the note's. Drag the line above or below the note, or in the ruler, to scrub.
-- In playback, a note that is moved, cut short or deleted while it sounds keeps sounding. Stop playback or click the ruler to silence it.
+- In playback, a change to a clip's notes ends the notes of that clip that sound. Each plays again from its next start.
 
 ### Add Notes
 

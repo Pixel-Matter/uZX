@@ -20,9 +20,14 @@ bool canEdit(const tracktion::Clip&);
     is the menu's click, which is the right button and, on a Mac, the left one with Ctrl. */
 bool opensClip(const ModifierKeys& mods);
 
-/** Makes `clip` the view's open clip, if the editor canEdit() it, and selects it, as a click on its header
-    does, so Track Devices show its track. The one place that opens a clip: the view's owner hears of the
-    id and builds the editor's panel. False, and nothing changes, for a clip that can't be edited. */
+/** Makes `clip` the view's open clip, if the editor canEdit() it, and leaves the selection as it is: for a
+    clip the editor shows already among its track's, whose turn it is to be the open one. The one place that
+    says which clip is open: the view's owner hears of the id and builds the editor's panel, or gives the
+    panel it has the clip. False, and nothing changes, for a clip that can't be edited. */
+bool show(EditViewState& view, tracktion::Clip& clip);
+
+/** show(), and selects the clip, as a click on its header does, so Track Devices show its track: how a
+    clip is opened from outside the editor. False, and nothing changes, for a clip that can't be edited. */
 bool open(EditViewState& view, tracktion::Clip& clip);
 
 /** Marks the extent of every clip of `track` on the time axis of `zoom`, which starts at the left edge of

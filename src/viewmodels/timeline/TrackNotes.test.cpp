@@ -1,0 +1,664 @@
+#include <JuceHeader.h>
+
+#include "TrackNotes.h"
+
+#include "../../models/NoteEdits.h"
+#include "../../models/PsgClip.h"
+#include "../../util/Helpers.h"
+#include "../../util/TestHelpers.h"
+
+#include <utility>
+
+namespace MoTool::Tests {
+
+/** A track's notes for the note editor: its rows, its selection, and that the selection outlives no note. */
+class TrackNotesTests : public juce::UnitTest
+{
+public:
+    TrackNotesTests() : juce::UnitTest("TrackNotes", "MoTool") {}
+
+    using Tree = juce::ValueTree;
+    using Trees = std::vector<juce::ValueTree>;
+
+    static tracktion::BeatPosition at(double beat) { return tracktion::BeatPosition::fromBeats(beat); }
+    static tracktion::BeatDuration beats(double count) { return tracktion::BeatDuration::fromBeats(count); }
+
+    /** An edit with one track, and a SelectionManager that knows of no edit, as the app's does. */
+    struct Song
+    {
+        explicit Song(tracktion::Engine& engine)
+            : edit(tracktion::Edit::createSingleTrackEdit(engine)),
+              track(tracktion::getAudioTracks(*edit)[0]),
+              undo(edit->getUndoManager()),
+              selection(engine) {
+            ready();
+        }
+
+        /** The project's time of one of its beats. */
+        tracktion::TimePosition time(double beat) const { return edit->tempoSequence.toTime(at(beat)); }
+        tracktion::TimeRange time(double fromBeat, double toBeat) const { return {time(fromBeat), time(toBeat)}; }
+
+        tracktion::MidiClip::Ptr addClip(tracktion::AudioTrack& to, double startBeat, double lengthInBeats) {
+            return to.insertMIDIClip("notes", time(startBeat, startBeat + lengthInBeats), nullptr);
+        }
+        tracktion::MidiClip::Ptr addClip(double startBeat, double lengthInBeats) {
+            return addClip(*track, startBeat, lengthInBeats);
+        }
+
+        void addPsgClip(double startBeat, double lengthInBeats) {
+            const uZX::PsgRegsFrame tone {{uZX::PsgRegType::VolumeA, 15}};
+            uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
+            PsgClip::insertTo(*track, data, {time(startBeat, startBeat + lengthInBeats), {}}, "PSG");
+        }
+
+        /** A note at a beat of its clip, written as the fixture's own, outside undo. */
+        Tree put(tracktion::MidiClip& clip, int key, double start, double length) {
+            return clip.getSequence().addNote(key, at(start), beats(length), 100, 0, nullptr)->state;
+        }
+
+        /** What was set up is not to undo. */
+        void ready() { undo.clearUndoHistory(); }
+
+        /** The notes the SelectionManager holds, if it holds any. */
+        tracktion::SelectedMidiEvents* selectedEvents() const {
+            return selection.getFirstItemOfType<tracktion::SelectedMidiEvents>();
+        }
+        int numSelectedInManager() const {
+            const auto* events = selectedEvents();
+            return events != nullptr ? events->getNumSelected() : 0;
+        }
+
+        std::unique_ptr<tracktion::Edit> edit;
+        tracktion::AudioTrack::Ptr track;
+        juce::UndoManager& undo;
+        tracktion::SelectionManager selection;
+    };
+
+    void expectTime(tracktion::TimeRange actual, tracktion::TimeRange expected, const String& what) {
+        const double start = expected.getStart().inSeconds(), end = expected.getEnd().inSeconds();
+        expectWithinAbsoluteError(actual.getStart().inSeconds(), start, 1.0e-9, what + ": start");
+        expectWithinAbsoluteError(actual.getEnd().inSeconds(), end, 1.0e-9, what + ": end");
+    }
+
+    void expectSelected(TrackNotes& notes, const Trees& expected, const String& what) {
+        const auto selected = notes.getSelectedNotes();
+        expect(selected == expected, what + ": " + String(selected.size()) + " selected");
+        int rows = 0;
+        for (const auto& note : notes.getNotes())
+            if (note.selected)
+                ++rows;
+        expectEquals(rows, (int) expected.size(), what + ": the rows say the same");
+    }
+
+    void runTest() override {
+        auto& engine = *tracktion::Engine::getEngines()[0];
+
+        beginTest("The rows are the notes of every MIDI clip, in the project's time, and of no PSG clip");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            song.addPsgClip(24.0, 4.0);
+            const Trees inFirst {song.put(*first, 60, 1.0, 0.5), song.put(*first, 64, 2.0, 1.0)};
+            const auto inSecond = song.put(*second, 67, 0.0, 2.0);
+            if (auto* loud = second->getSequence().getNoteFor(inSecond))
+                loud->setVelocity(31, nullptr);
+
+            TrackNotes notes(*song.track, song.selection);
+            expectEquals((int) song.track->getClips().size(), 3, "the track has a PSG clip too");
+            expectEquals((int) notes.getClips().size(), 2);
+            expect(notes.getClips()[0] == first && notes.getClips()[1] == second, "in the track's order");
+
+            const auto rows = notes.getNotes();
+            expectEquals((int) rows.size(), 3);
+            if (rows.size() == 3) {
+                expect(rows[0].clip == first && rows[0].state == inFirst[0]);
+                expectEquals(rows[0].key, 60);
+                expectEquals(rows[0].velocity, 100);
+                expectTime(rows[0].time, song.time(5.0, 5.5), "a beat into the clip at beat 4");
+                expect(! rows[0].selected);
+                expect(rows[1].clip == first && rows[1].state == inFirst[1]);
+                expectEquals(rows[1].key, 64);
+                expectTime(rows[1].time, song.time(6.0, 7.0), "second");
+                expect(rows[2].clip == second && rows[2].state == inSecond);
+                expectEquals(rows[2].key, 67);
+                expectEquals(rows[2].velocity, 31);
+                expectTime(rows[2].time, song.time(16.0, 18.0), "at the start of the clip at beat 16");
+            }
+        }
+
+        beginTest("A track without a MIDI clip has no notes, and nothing to select");
+        {
+            Song song(engine);
+            song.addPsgClip(0.0, 4.0);
+            TrackNotes notes(*song.track, song.selection);
+            expect(notes.getClips().empty());
+            expect(notes.getNotes().empty());
+            expect(! notes.noteAt(song.time(1.0), 60).has_value());
+            notes.selectOnly(Tree());
+            notes.toggle(Tree());
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            notes.deselectAll();
+            expect(notes.getSelectedNotes().empty());
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+        }
+
+        beginTest("A row is the part of a note inside its clip");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            // The clip's content starts two beats before the clip: the clip is its own beats 2 to 10
+            clip->setOffset(clip->getPosition().getStart() - song.time(2.0));
+            song.put(*clip, 60, 1.0, 0.5);    // wholly before the clip's start
+            song.put(*clip, 61, 1.5, 1.0);    // over its start
+            song.put(*clip, 64, 5.0, 1.0);    // inside
+            song.put(*clip, 62, 9.5, 2.0);    // over its end
+            song.put(*clip, 63, 10.0, 1.0);   // wholly past its end
+
+            TrackNotes notes(*song.track, song.selection);
+            const auto rows = notes.getNotes();
+            expectEquals((int) rows.size(), 3);
+            if (rows.size() == 3) {
+                expectEquals(rows[0].key, 61);
+                expectTime(rows[0].time, song.time(4.0, 4.5), "cut at the clip's start");
+                expectEquals(rows[1].key, 64);
+                expectTime(rows[1].time, song.time(7.0, 8.0), "inside, two beats later than in the clip");
+                expectEquals(rows[2].key, 62);
+                expectTime(rows[2].time, song.time(11.5, 12.0), "cut at the clip's end");
+            }
+            expect(! notes.noteAt(song.time(3.75), 61).has_value(), "no note before its clip");
+            expect(notes.noteAt(song.time(4.25), 61).has_value());
+
+            // A rectangle selects what is shown
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectEquals((int) notes.getSelectedNotes().size(), 3);
+        }
+
+        beginTest("noteAt finds the note on a key at a time, and the one drawn last when two are there");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const auto lower = song.put(*clip, 60, 1.0, 2.0);  // beats 5 to 7 of the project
+            const auto upper = song.put(*clip, 60, 2.0, 2.0);  // beats 6 to 8
+            const auto other = song.put(*clip, 72, 1.0, 1.0);
+            TrackNotes notes(*song.track, song.selection);
+
+            const auto found = [&](double beat, int key) {
+                const auto note = notes.noteAt(song.time(beat), key);
+                return note.has_value() ? note->state : Tree();
+            };
+            expect(found(5.0, 60) == lower, "a note has its start");
+            expect(found(5.5, 60) == lower);
+            expect(found(6.5, 60) == upper, "the later row is on top");
+            expect(found(7.5, 60) == upper);
+            expect(! found(8.0, 60).isValid(), "a note does not have its end");
+            expect(! found(4.5, 60).isValid(), "before the notes");
+            expect(! found(5.5, 61).isValid(), "another key");
+            expect(found(5.5, 72) == other);
+            expect(! found(20.0, 60).isValid(), "outside every clip");
+
+            const auto note = notes.noteAt(song.time(5.5), 60);
+            expect(note.has_value() && note->clip == clip && note->key == 60 && ! note->selected);
+        }
+
+        beginTest("Selected notes are in the SelectionManager, alone");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const Trees made {song.put(*clip, 60, 1.0, 1.0), song.put(*clip, 64, 2.0, 1.0),
+                              song.put(*clip, 67, 3.0, 1.0)};
+            TrackNotes notes(*song.track, song.selection);
+            expectSelected(notes, {}, "at first");
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+
+            song.selection.selectOnly(*clip);
+            notes.selectOnly(made[1]);
+            expectSelected(notes, {made[1]}, "one note");
+            expectEquals(song.selection.getNumObjectsSelected(), 1, "the clip is not selected any more");
+            expectEquals(song.numSelectedInManager(), 1);
+            const auto row = notes.noteAt(song.time(6.5), 64);
+            expect(row.has_value() && row->selected, "noteAt says so too");
+
+            notes.selectOnly(made[2]);
+            expectSelected(notes, {made[2]}, "another, alone");
+
+            notes.selectOnly(Tree());
+            notes.selectOnly(clip->state);
+            expectSelected(notes, {made[2]}, "a tree that is no note changes nothing");
+
+            notes.deselectAll();
+            expectSelected(notes, {}, "none");
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+
+            // With no note selected, what else is selected stays
+            song.selection.selectOnly(*clip);
+            notes.deselectAll();
+            expect(song.selection.isSelected(*clip));
+        }
+
+        beginTest("toggle adds a note to the selected ones, or takes it out");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const Trees made {song.put(*clip, 60, 1.0, 1.0), song.put(*clip, 64, 2.0, 1.0),
+                              song.put(*clip, 67, 3.0, 1.0)};
+            TrackNotes notes(*song.track, song.selection);
+
+            notes.toggle(made[2]);
+            expectSelected(notes, {made[2]}, "the first");
+            notes.toggle(made[0]);
+            expectSelected(notes, {made[0], made[2]}, "a second, in the notes' order");
+            notes.toggle(Tree());
+            expectSelected(notes, {made[0], made[2]}, "a tree that is no note changes nothing");
+            notes.toggle(made[2]);
+            expectSelected(notes, {made[0]}, "one taken out");
+            expectEquals(song.numSelectedInManager(), 1);
+            notes.toggle(made[0]);
+            expectSelected(notes, {}, "the last taken out");
+            expectEquals(song.selection.getNumObjectsSelected(), 0, "and with it the selection from its manager");
+        }
+
+        beginTest("selectInRect selects the notes that sound in a time range on a range of keys");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const Trees made {song.put(*first, 60, 1.0, 1.0),    // beats 5 to 6
+                              song.put(*first, 64, 2.0, 2.0),    // beats 6 to 8
+                              song.put(*first, 72, 2.0, 1.0),    // beats 6 to 7, high
+                              song.put(*second, 62, 0.0, 1.0),   // beats 16 to 17
+                              song.put(*second, 65, 2.0, 1.0)};  // beats 18 to 19
+            TrackNotes notes(*song.track, song.selection);
+
+            notes.selectInRect(song.time(5.5, 16.5), 60, 64);
+            expectSelected(notes, {made[0], made[1], made[3]}, "in two clips, the high note left out");
+            expectEquals(song.numSelectedInManager(), 3);
+
+            notes.selectInRect(song.time(6.0, 7.0), 61, 127);
+            expectSelected(notes, {made[1], made[2]}, "anew; a note that ends at the rectangle's start is out");
+
+            notes.selectInRect(song.time(18.5, 30.0), 65, 65, true);
+            expectSelected(notes, {made[1], made[2], made[4]}, "added to the selected ones");
+            notes.selectInRect(song.time(6.0, 7.0), 64, 64, true);
+            expectSelected(notes, {made[1], made[2], made[4]}, "a note is selected once");
+            notes.selectInRect(song.time(40.0, 50.0), 0, 127, true);
+            expectSelected(notes, {made[1], made[2], made[4]}, "an empty rectangle adds nothing");
+
+            notes.selectInRect(song.time(40.0, 50.0), 0, 127);
+            expectSelected(notes, {}, "and alone it selects nothing");
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, made, "every note");
+        }
+
+        beginTest("Selecting something else leaves no note selected");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const Trees made {song.put(*clip, 60, 1.0, 1.0), song.put(*clip, 64, 2.0, 1.0)};
+            TrackNotes notes(*song.track, song.selection);
+
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, made, "both");
+            song.selection.selectOnly(*song.track);
+            expectSelected(notes, {}, "the track is selected");
+            expect(song.selectedEvents() == nullptr);
+
+            // The selection is used again, and holds nothing of before
+            notes.toggle(made[1]);
+            expectSelected(notes, {made[1]}, "one, and not the two of before");
+            expect(! song.selection.isSelected(*song.track));
+
+            song.selection.deselectAll();
+            expectSelected(notes, {}, "nothing is selected");
+        }
+
+        beginTest("A selected note that goes leaves the selection, by a delete or an undo");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const auto kept = song.put(*clip, 60, 1.0, 1.0);
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+
+            song.undo.beginNewTransaction("Add Note");
+            const auto added = NoteEdits::addNote(*clip, 64, at(2.0), beats(1.0), 100, song.undo);
+            notes.toggle(kept);
+            notes.toggle(added);
+            expectSelected(notes, {kept, added}, "both");
+
+            song.undo.undo();
+            expectEquals((int) notes.getNotes().size(), 1);
+            expectSelected(notes, {kept}, "the note that was added is no note any more");
+            expectEquals(song.numSelectedInManager(), 1, "nor has the manager an entry for it");
+
+            song.undo.redo();
+            expectEquals((int) notes.getNotes().size(), 2);
+            expectSelected(notes, {kept}, "it is back, and not selected");
+            notes.toggle(added);
+            expectSelected(notes, {kept, added}, "and can be selected, by the tree it had");
+
+            song.undo.beginNewTransaction("Delete Notes");
+            NoteEdits::deleteNotes(*clip, {added}, song.undo);
+            expectSelected(notes, {kept}, "deleted");
+            NoteEdits::deleteNotes(*clip, {kept}, song.undo);
+            expectSelected(notes, {}, "the last one deleted");
+            expectEquals(song.selection.getNumObjectsSelected(), 0, "the manager holds no empty selection");
+
+            song.undo.undo();
+            expectEquals((int) notes.getNotes().size(), 2);
+            expectSelected(notes, {}, "brought back, not selected");
+        }
+
+        beginTest("Moved and resized notes stay selected");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const Trees made {song.put(*clip, 60, 1.0, 1.0), song.put(*clip, 64, 2.0, 1.0)};
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+
+            song.undo.beginNewTransaction("Move Notes");
+            for (const auto& each : notes.getClips())
+                NoteEdits::moveNotes(*each, notes.getSelectedNotes(), {beats(1.0), 2}, song.undo);
+            NoteEdits::resizeNotes(*clip, notes.getSelectedNotes(), beats(0.5), beats(0.25), song.undo);
+            expectSelected(notes, made, "after the edits");
+            const auto rows = notes.getNotes();
+            expectEquals((int) rows.size(), 2);
+            if (rows.size() == 2) {
+                expectEquals(rows[0].key, 62);
+                expectTime(rows[0].time, song.time(6.0, 7.5), "moved a beat and made longer");
+            }
+            song.undo.undo();
+            expectSelected(notes, made, "after their undo");
+        }
+
+        beginTest("A clip added to the track or taken from it starts the selection anew, empty");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            const auto inFirst = song.put(*first, 60, 1.0, 1.0);
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectOnly(inFirst);
+            expectEquals(song.numSelectedInManager(), 1);
+
+            song.undo.beginNewTransaction("Add Clip");
+            auto second = song.addClip(16.0, 4.0);
+            expect(song.selectedEvents() == nullptr, "the manager lost the selection with the clip's arrival");
+            expectSelected(notes, {}, "after a clip was added");
+            expectEquals((int) notes.getClips().size(), 2);
+
+            const auto inSecond = song.put(*second, 62, 0.0, 1.0);
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, {inFirst, inSecond}, "the new selection knows both clips");
+
+            song.undo.beginNewTransaction("Delete Clip");
+            second->removeFromParent();
+            expect(song.selectedEvents() == nullptr, "the manager lost the selection with the clip");
+            expectSelected(notes, {}, "after a clip was deleted");
+            expectEquals((int) notes.getClips().size(), 1);
+            expectEquals((int) notes.getNotes().size(), 1, "the deleted clip's notes are no rows");
+            notes.selectOnly(inSecond);
+            expectSelected(notes, {}, "nor to select");
+            notes.selectOnly(inFirst);
+            expectSelected(notes, {inFirst}, "the other clip's are");
+
+            song.undo.undo();
+            expectSelected(notes, {}, "after the delete was undone");
+            expectEquals((int) notes.getClips().size(), 2);
+            expectEquals((int) notes.getNotes().size(), 2);
+            notes.selectOnly(inSecond);
+            expectSelected(notes, {inSecond}, "the clip's notes are its own again");
+
+            // A PSG clip is none of the selection's clips
+            song.addPsgClip(24.0, 4.0);
+            expectSelected(notes, {inSecond}, "after a PSG clip was added");
+            expectEquals((int) notes.getClips().size(), 2);
+        }
+
+        beginTest("Clips that change places start the selection anew too");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const auto inFirst = song.put(*first, 60, 1.0, 1.0);
+            const auto inSecond = song.put(*second, 62, 0.0, 1.0);
+            TestHelpers::flushMessageQueue();
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, {inFirst, inSecond}, "both");
+
+            // The engine sorts a track's clips by their starts, a moment after one moved
+            first->setStart(song.time(32.0), false, true);
+            TestHelpers::flushMessageQueue();
+            const auto clips = notes.getClips();
+            expect(clips.size() == 2 && clips[0] == second && clips[1] == first, "in the track's new order");
+            expectSelected(notes, {}, "after the clips changed places");
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, {inSecond, inFirst}, "both, in the new order");
+        }
+
+        beginTest("A clip that loses its sequence takes the selection with it, at once");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const Trees made {song.put(*clip, 60, 1.0, 1.0), song.put(*clip, 64, 2.0, 1.0)};
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectEquals(song.numSelectedInManager(), 2);
+
+            // The sequence frees its notes and tells no selection: one left in the manager would point at them,
+            // for Delete to read
+            song.undo.beginNewTransaction("Remove Sequence");
+            clip->state.removeChild(clip->state.getChildWithName(tracktion::IDs::SEQUENCE), &song.undo);
+            expect(song.selectedEvents() == nullptr, "before TrackNotes is asked anything");
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+            song.selection.deleteSelected();
+            expect(notes.getClips().empty(), "a clip without a sequence has no notes to edit");
+            expect(notes.getNotes().empty());
+            notes.selectOnly(made[0]);
+            expectSelected(notes, {}, "nothing to select");
+
+            song.undo.undo();
+            expectEquals((int) notes.getNotes().size(), 2, "the sequence is back, with its notes");
+            expectSelected(notes, {}, "not selected");
+            notes.selectOnly(made[1]);
+            expectSelected(notes, {made[1]}, "and selected again");
+        }
+
+        beginTest("Delete removes the selected notes of every clip, as one undo step named Delete Notes");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const Trees made {song.put(*first, 60, 1.0, 1.0), song.put(*first, 64, 2.0, 2.0),
+                              song.put(*second, 62, 0.0, 1.0), song.put(*second, 65, 2.0, 1.0)};
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectInRect(song.time(5.5, 16.5), 0, 127);
+            expectSelected(notes, {made[0], made[1], made[2]}, "three of the four, in two clips");
+
+            song.selection.deleteSelected();
+            expectEquals(first->getSequence().getNumNotes(), 0);
+            expectEquals(second->getSequence().getNumNotes(), 1);
+            expect(second->getSequence().getNoteFor(made[3]) != nullptr, "the note that was not selected stays");
+            expectSelected(notes, {}, "after the delete");
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+            expectEquals(song.undo.getUndoDescription(), String("Delete Notes"));
+
+            song.undo.undo();
+            expectEquals(first->getSequence().getNumNotes(), 2, "one undo brings the notes of both clips back");
+            expectEquals(second->getSequence().getNumNotes(), 2);
+            expect(! song.undo.canUndo(), "it was one step");
+            expectEquals((int) notes.getNotes().size(), 4);
+            expectSelected(notes, {}, "the notes that are back are not selected");
+
+            song.undo.redo();
+            expectEquals(first->getSequence().getNumNotes(), 0);
+            expectEquals(second->getSequence().getNumNotes(), 1);
+
+            // Without selected notes Delete is the selected thing's, and the notes stay
+            song.undo.undo();
+            song.ready();
+            song.selection.deselectAll();
+            song.selection.deleteSelected();
+            expectEquals((int) notes.getNotes().size(), 4);
+            expect(! song.undo.canUndo());
+        }
+
+        beginTest("The selection does not outlive a clip whose making is undone");
+        {
+            Song song(engine);
+            auto kept = song.addClip(4.0, 8.0);
+            const auto inKept = song.put(*kept, 60, 1.0, 1.0);
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+
+            // The undo takes the clip's sequence first, and the sequence frees its notes unheard by the selection
+            song.undo.beginNewTransaction("Add Clip");
+            auto made = song.addClip(16.0, 4.0);
+            const Trees inMade {song.put(*made, 62, 0.0, 1.0), song.put(*made, 65, 2.0, 1.0)};
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, {inKept, inMade[0], inMade[1]}, "three, in two clips");
+
+            song.undo.undo();
+            expect(song.selectedEvents() == nullptr, "the manager holds no selection");
+            expectEquals((int) notes.getClips().size(), 1);
+            expectEquals((int) notes.getNotes().size(), 1);
+            expectSelected(notes, {}, "after the undo");
+            notes.selectOnly(inMade[0]);
+            notes.toggle(inMade[1]);
+            expectSelected(notes, {}, "the trees of the clip that is gone select nothing");
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, {inKept}, "what is left is selected as ever");
+
+            song.undo.redo();
+            expectEquals((int) notes.getClips().size(), 2);
+            expectEquals((int) notes.getNotes().size(), 3, "the clip is back with its notes");
+            expectSelected(notes, {}, "after the redo");
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, {inKept, inMade[0], inMade[1]}, "and they are selected again");
+
+            // Once more with them selected, and a delete for the same clip
+            song.undo.undo();
+            expectSelected(notes, {}, "undone again");
+            song.undo.redo();
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            made->removeFromParent();
+            expectSelected(notes, {}, "deleted");
+            expectEquals((int) notes.getNotes().size(), 1);
+        }
+
+        beginTest("The selection does not outlive its track");
+        for (const bool managerKnowsEdit : {false, true}) {
+            Song song(engine);
+            if (managerKnowsEdit)
+                song.selection.edit = song.edit.get();  // Edit::deleteTrack then deselects for itself
+            const String what = managerKnowsEdit ? "known to the edit" : "as in the app";
+
+            song.undo.beginNewTransaction("Add Track");
+            tracktion::AudioTrack::Ptr added = Helpers::addAudioTrackAfter(*song.edit, song.track.get());
+            auto clip = song.addClip(*added, 4.0, 8.0);
+            const Trees made {song.put(*clip, 60, 1.0, 1.0), song.put(*clip, 64, 2.0, 1.0)};
+            TrackNotes notes(*added, song.selection);
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, made, what + ": both");
+
+            // The undo takes the clip out of the track, and the track's tree out of the edit's
+            song.undo.undo();
+            expect(song.selectedEvents() == nullptr, what + ": the manager holds no selection");
+            expect(notes.getClips().empty(), what + ": a track out of the project has no clips to edit");
+            expect(notes.getNotes().empty());
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            notes.selectOnly(made[0]);
+            notes.toggle(made[1]);
+            expectSelected(notes, {}, what + ": nor notes to select");
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+
+            song.undo.redo();
+            expectEquals((int) notes.getClips().size(), 1, what + ": the track is back");
+            expectEquals((int) notes.getNotes().size(), 2);
+            expectSelected(notes, {}, what + ": with nothing selected");
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, made, what + ": both again");
+
+            song.undo.beginNewTransaction("Delete Track");
+            song.edit->deleteTrack(added.get());
+            expect(song.selectedEvents() == nullptr, what + ": deleted with its notes selected");
+            expect(notes.getClips().empty());
+            expectSelected(notes, {}, what + ": deleted");
+
+            song.undo.undo();
+            expectEquals((int) notes.getNotes().size(), 2, what + ": the delete undone");
+            notes.selectOnly(made[1]);
+            expectSelected(notes, {made[1]}, what + ": and a note selected");
+        }
+
+        beginTest("The selection goes with its TrackNotes");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const auto made = song.put(*clip, 60, 1.0, 1.0);
+            {
+                TrackNotes notes(*song.track, song.selection);
+                notes.selectOnly(made);
+                expectEquals(song.selection.getNumObjectsSelected(), 1);
+            }
+            expectEquals(song.selection.getNumObjectsSelected(), 0);
+
+            // Two on one track, as while a panel is made anew: each selects for itself
+            TrackNotes one(*song.track, song.selection), other(*song.track, song.selection);
+            one.selectOnly(made);
+            expectSelected(one, {made}, "the one that selected");
+            expectSelected(other, {}, "the other");
+            other.selectOnly(made);
+            expectSelected(one, {}, "the one, after the other selected");
+            expectSelected(other, {made}, "the other");
+        }
+
+        beginTest("onChange tells of the clips, the notes and the selection, and of nothing else on the track");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const auto made = song.put(*clip, 60, 1.0, 1.0);
+            TrackNotes notes(*song.track, song.selection);
+            int changes = 0;
+            notes.onChange = [&changes] { ++changes; };
+            const auto changed = [&] {
+                TestHelpers::flushMessageQueue();
+                return std::exchange(changes, 0) > 0;
+            };
+            changed();  // the engine sorts the track's children, and tells of it, a moment after a clip is added
+            expect(! changed(), "nothing happened yet");
+
+            const auto added = song.put(*clip, 64, 2.0, 1.0);
+            expect(changed(), "a note was added");
+            NoteEdits::moveNotes(*clip, {added}, {beats(1.0), 1}, song.undo);
+            expect(changed(), "a note moved");
+            notes.selectOnly(made);
+            expect(changed(), "a note was selected");
+            song.selection.selectOnly(*song.track);
+            expect(changed(), "something else was selected");
+            NoteEdits::deleteNotes(*clip, {added}, song.undo);
+            expect(changed(), "a note was deleted");
+            clip->setStart(song.time(5.0), false, true);
+            expect(changed(), "the clip moved");
+            auto second = song.addClip(16.0, 4.0);
+            expect(changed(), "a clip was added");
+            second->removeFromParent();
+            expect(changed(), "a clip was deleted");
+
+            song.track->setName("Lead");
+            song.addPsgClip(24.0, 4.0);
+            song.track->pluginList.insertPlugin(tracktion::VolumeAndPanPlugin::create(), 0);
+            expect(! changed(), "the track's name, a PSG clip and a device are not its notes");
+        }
+    }
+};
+
+static TrackNotesTests trackNotesTests;
+
+}  // namespace MoTool::Tests

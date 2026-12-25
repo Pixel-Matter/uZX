@@ -20,6 +20,10 @@ PlayheadComponent::PlayheadComponent(te::Edit& e, EditViewState& evs, TimelineGr
 }
 
 PlayheadComponent::~PlayheadComponent() {
+    // Taken away with the button down, as the clip editor's line is when its clip is deleted: no release
+    // comes, and the transport would stay dragged and the view held
+    if (isPressed)
+        endPress();
     // edit.getTransport().state.removeListener(this);
     zoom.removeListener(this);
 }
@@ -47,6 +51,7 @@ void PlayheadComponent::mouseEnter(const MouseEvent&) {
 }
 
 void PlayheadComponent::mouseDown(const MouseEvent& e) {
+    isPressed = true;
     zoom.beginDrag();  // the view does not follow the playhead being dragged
     // The second press of a double-click that is for what lies under the line does not grab the line: the
     // first click put the line here, and the tune plays on
@@ -63,7 +68,11 @@ void PlayheadComponent::beginScrub() {
 }
 
 void PlayheadComponent::mouseUp(const MouseEvent&) {
-    pressedToOpen = false;
+    endPress();
+}
+
+void PlayheadComponent::endPress() {
+    isPressed = pressedToOpen = false;
     edit.getTransport().setUserDragging(false);
     zoom.endDrag();
 }

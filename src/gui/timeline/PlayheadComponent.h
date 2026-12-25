@@ -46,6 +46,8 @@ private:
 
     void checkRepaint();
     void beginScrub();
+    /** What a release does: the scrub ends and the view is let go. */
+    void endPress();
     int getLineWidth() const;  // 2 pixels on screen
     Component* getSiblingUnder(const MouseEvent&) const;
 
@@ -55,6 +57,7 @@ private:
     ZoomViewState& zoom;  // the grid's
 
     int xPosition = 0;
+    bool isPressed = false;  // the button is down on the line
     /** The button is down from the second press of a double-click, which has not grabbed the line. */
     bool pressedToOpen = false;
     // bool firstTimer = true;

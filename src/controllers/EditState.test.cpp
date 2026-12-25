@@ -877,6 +877,22 @@ public:
         play(40);
         expectWithinAbsoluteError(playhead(), heard(), 1.0e-9);
 
+        beginTest("A view made while the tune plays has the playhead where it is heard, from its first frame");
+        {
+            // As the clip editor's view, made when a clip is opened: the transport tells it nothing before its first frame
+            ZoomViewState second {*edit, ValueTree(IDs::CLIPEDITORZOOM)};
+            second.setViewWidthPx(1000);
+            const auto start = te::TimePosition::fromSeconds(heard() - 1.0);
+            second.setRange({start, 10_td});  // the playhead in its left third: Follow has nothing to scroll
+            expect(second.isFollowingPlayhead());
+            second.advanceFrame(3.0);
+            const auto latched = second.getPlayheadPosition().inSeconds();
+            expectGreaterOrEqual(latched, heard() - 0.02, "not at the project's start");
+            expectLessThan(latched, heard() + PlayheadClock::maxExtrapolationMs / 1000.0
+                                        + ZoomViewState::frameLead / 60.0 + 0.01);
+            expect(second.getStart() == start, "and its view stays: " + String(second.getStart().inSeconds()));
+        }
+
         beginTest("Stop: the playhead returns to the transport position and is redrawn");
         PosListener listener;
         zoom.addListener(&listener);

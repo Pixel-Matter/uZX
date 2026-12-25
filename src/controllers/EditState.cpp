@@ -35,6 +35,14 @@ ZoomViewState::ZoomViewState(te::Edit& e, ValueTree s)
     edit.getTransport().state.addListener(this);
     edit.getTransport().addListener(this);
     state.addListener(this);
+
+    // A view made while the tune plays, as the clip editor's is for a clip opened then, missed playback's
+    // start: its playhead is where the tune is heard now, from its first frame
+    if (auto& transport = edit.getTransport(); transport.isPlaying() || transport.isRecording()) {
+        lastTransportPosition = transport.getPosition();
+        lastJumpPosition = jmax(te::TimePosition(), Helpers::getHeardPosition(edit));
+        reportHeardPosition();
+    }
 }
 
 ZoomViewState::~ZoomViewState() {

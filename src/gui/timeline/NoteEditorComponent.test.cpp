@@ -497,6 +497,13 @@ public:
             release(point, point, mods, 2);
             editor.mouseDoubleClick(mouseEventFor(editor, point, point, mods, 2));
         };
+        // A click that JUCE counts as one of a run: made soon after the click before it and within 8 px of it,
+        // whatever the two are on. JUCE tells of each as of a double-click, and counts to four and no further
+        const auto clickAgain = [&](Point<float> point, int clicks, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            press(point, mods, clicks);
+            release(point, point, mods, clicks);
+            editor.mouseDoubleClick(mouseEventFor(editor, point, point, mods, clicks));
+        };
         const auto rectangle = [&](Point<float> from, Point<float> to, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
             press(from, mods);
             drag(from, to, mods);
@@ -915,11 +922,6 @@ public:
 
             // A click made soon after a double-click, near it, is a third click to JUCE, which tells of it as
             // of a double-click too. It is a click, and the fourth the second of a pair again
-            const auto clickAgain = [&](Point<float> point, int clicks) {
-                press(point, left, clicks);
-                release(point, point, left, clicks);
-                editor.mouseDoubleClick(mouseEventFor(editor, point, point, left, clicks));
-            };
             doubleClick(onE4);
             clickAgain(onC4, 3);
             expect(noteOf(notes, c4).state.isValid() && selected() == Trees {c4}, "the third click selects, and deletes nothing");
@@ -936,6 +938,90 @@ public:
             doubleClick(onE4, rightButton);
             expectEquals((int) notes.getNotes().size(), 3, "nor does the menu's button");
             expect(! undo.canUndo());
+        }
+
+        beginTest("A double-click is two clicks on one thing: a second click on something else, and every odd click of a run, is a click");
+        {
+            // Two notes, or a note and a lane, clicked one soon after the other and near it
+            click(onC4);
+            clickAgain(onE4, 2);
+            expect(noteOf(notes, e4).state.isValid() && selected() == Trees {e4}, "a click on another note selects it");
+            clickAgain(onE4, 3);
+            expect(! noteOf(notes, e4).state.isValid(), "and one more on that note is its double-click");
+            expect(undo.undo() && ! undo.canUndo());
+            click(emptyLane);
+            clickAgain(onE4, 2);
+            expect(noteOf(notes, e4).state.isValid() && selected() == Trees {e4}, "a lane, then a note: nothing is deleted");
+            click(onE4);
+            clickAgain(emptyLane, 2);
+            expectEquals((int) notes.getNotes().size(), 3, "a note, then a lane: nothing is added");
+            expect(selected().empty() && ! undo.canUndo(), "it is a click on a lane");
+
+            // A run of clicks at one place acts at every second click, also past the fourth, where JUCE's
+            // count stops: the note is added, deleted and added again
+            doubleClick(emptyLane);
+            expectEquals((int) notes.getNotes().size(), 4);
+            clickAgain(emptyLane, 3);
+            expectEquals((int) notes.getNotes().size(), 4, "the third click is on the new note");
+            clickAgain(emptyLane, 4);
+            expectEquals((int) notes.getNotes().size(), 3, "the fourth deletes it");
+            clickAgain(emptyLane, 4);
+            expectEquals((int) notes.getNotes().size(), 3, "the fifth is a click on the lane");
+            clickAgain(emptyLane, 4);
+            expectEquals((int) notes.getNotes().size(), 4, "the sixth adds a note");
+            clickAgain(emptyLane, 4);
+            expectEquals((int) notes.getNotes().size(), 4, "and the seventh selects it");
+            expectEquals((int) selected().size(), 1);
+            expect(undo.undo() && undo.undo() && undo.undo() && ! undo.canUndo());
+
+            // Two double-clicks delete two notes, and a click on a third, soon and near, deletes nothing
+            doubleClick(onC4);
+            clickAgain(onE4, 3);
+            clickAgain(onE4, 4);
+            expectEquals((int) notes.getNotes().size(), 1);
+            clickAgain(onG4, 4);
+            expect(noteOf(notes, g4).state.isValid() && selected() == Trees {g4}, "a click after two double-clicks");
+            expect(undo.undo() && undo.undo() && ! undo.canUndo());
+            expect(ClipEditor::show(view, *verse));
+
+            // A press that is dragged, and one that is not the notes', is no click of a pair
+            click(onC4);
+            press(onC4, left, 2);
+            drag(onC4, onC4.translated(25.0f, 0.0f));
+            release(onC4, onC4.translated(25.0f, 0.0f), left, 2);
+            editor.mouseDoubleClick(mouseEventFor(editor, onC4.translated(25.0f, 0.0f), onC4, left, 2));
+            expectEquals((int) notes.getNotes().size(), 3, "a drag after a click moves the note, and deletes none");
+            expectEquals(undo.getUndoDescription(), String("Move Notes"));
+            expect(undo.undo() && ! undo.canUndo());
+            press(onC4);
+            drag(onC4, onC4.translated(25.0f, 0.0f));
+            release(onC4, onC4.translated(25.0f, 0.0f));
+            clickAgain(onC4.translated(25.0f, 0.0f), 2);
+            expectEquals((int) notes.getNotes().size(), 3, "nor does a click after a drag");
+            expect(undo.undo() && ! undo.canUndo());
+            click(onC4);
+            clickAgain(onC4, 2, rightButton);
+            clickAgain(onC4, 3);
+            expectEquals((int) notes.getNotes().size(), 3, "a click after the menu's is the first of a pair");
+            // With Shift the pair deletes nothing, and is a pair all the same: the click after it starts the next
+            clickAgain(onC4, 4, withShift);
+            clickAgain(onC4, 4);
+            expectEquals((int) notes.getNotes().size(), 3, "a click after a double-click with Shift");
+            clickAgain(onC4, 4);
+            expectEquals((int) notes.getNotes().size(), 2, "and the next is its second");
+            expect(undo.undo() && ! undo.canUndo());
+
+            // The second click of a pair on a lane, let go on a note beside it: no note is added over that one
+            const Point<float> beforeE4 {108.0f, 96.0f};  // E4 starts at 110 px
+            click(beforeE4);
+            press(beforeE4, left, 2);
+            release(beforeE4, beforeE4.translated(3.0f, 0.0f), left, 2);
+            editor.mouseDoubleClick(mouseEventFor(editor, beforeE4.translated(3.0f, 0.0f), beforeE4, left, 2));
+            expectEquals((int) notes.getNotes().size(), 3);
+            expect(! undo.canUndo());
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
         }
 
         // What the gestures below write: where a note starts, how long it is and its key, as the edit has it

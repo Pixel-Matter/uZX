@@ -55,13 +55,6 @@ double getScrollToShow(Range<double> view, Range<double> wanted) {
     return jmax(0.0, wanted.getEnd() - view.getEnd());
 }
 
-/** Whether what JUCE tells of as a double-click is the second click of a pair. It tells of every click of
-    a run from the second on: the third is a click made soon after a double-click, near where that was, and
-    is no double-click. */
-bool isSecondClickOfPair(const MouseEvent& e) {
-    return e.getNumberOfClicks() % 2 == 0;
-}
-
 }  // namespace
 
 NoteEditorComponent::NoteEditorComponent(EditViewState& evs, TimelineGrid& g)
@@ -237,6 +230,8 @@ void NoteEditorComponent::mouseMove(const MouseEvent& e) {
 
 void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     press.cancel();  // one whose release never came
+    const auto pairedWith = std::exchange(pairStart, std::nullopt);
+    pairMade.reset();
     // The notes' area has the presses so far: the keys have none
     if (notes == nullptr || ! pressesNotes(e.mods) || ! getLanesArea().toFloat().contains(e.position))
         return;
@@ -246,6 +241,13 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     zoom.beginDrag();  // playback does not scroll the notes away under the pointer: see pressEnded()
     const auto note = noteAt(e.position);
     pressedOn = ! note ? PressedOn::lane : isOnEndOf(*note, e.position) ? PressedOn::noteEnd : PressedOn::note;
+    // A double-click is two clicks on one thing. JUCE counts a press that comes soon after another and near
+    // it, whatever the two are on, and counts no further than four: so the pairs are kept here
+    const auto on = note ? note->state : ValueTree();
+    if (e.getNumberOfClicks() > 1 && pairedWith == on)
+        pairMade = on;
+    else
+        pairStart = on;
     if (! note)
         return;  // an empty lane's press does nothing until it ends: see pressEnded()
 
@@ -289,6 +291,10 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
     const auto resize = pressedOn == PressedOn::noteEnd ? getDraggedResize() : NoteResize();
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
     const auto grabbed = std::exchange(grabbedNote, ValueTree());
+    if (how != DragGesture::End::click) {
+        pairStart.reset();  // no click, and so no part of a double-click
+        pairMade.reset();
+    }
     // The view is let go when all is done: a click's seek is a jump, and a view that is not held follows a
     // jump. In playback it then stays where it is, as one scrolled by hand: the next press, the second of a
     // double-click, finds under the pointer what the first did
@@ -348,12 +354,14 @@ void NoteEditorComponent::resizeSelectedNotes(NoteResize wanted) {
 }
 
 void NoteEditorComponent::mouseDoubleClick(const MouseEvent& e) {
-    if (notes == nullptr || ! isSecondClickOfPair(e) || ! pressesNotes(e.mods))
+    // JUCE tells of every click of a run from the second on. A double-click is one whose press made a pair
+    const auto on = std::exchange(pairMade, std::nullopt);
+    if (notes == nullptr || ! on)
         return;
-    const auto note = noteAt(e.position);
-    if (! note) {
-        addNoteAt(e.position, e.mods);
-    } else if (! addsToSelection(e.mods)) {
+    if (! on->isValid()) {
+        if (! noteAt(e.position))
+            addNoteAt(e.position, e.mods);
+    } else if (const auto note = getNote(*on); note && ! addsToSelection(e.mods)) {
         // As Delete deletes a note that is selected alone: one step, named there. With Shift or Cmd the two
         // clicks changed what is selected, and that is all they do
         notes->selectOnly(note->state);

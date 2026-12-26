@@ -93,10 +93,13 @@ Not upstream either, to fix in the fork:
   - [ ] ampVelocity
   - [ ] Snap to envelope period (tune2env)
   - [ ] LFO for noise, shape (pitch and amp are the vibrato and the tremolo)
-- [ ] Tests on the instrument's plugin and its controls (the voice and its patch are tested)
+- [ ] Tests on the instrument's knobs and their groups (the voice, its patch, the plugin's MPE switch and its button are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
 - [ ] Pitch bend sensitivity (RPN 0) at μZX Instrument: as MPE, one sent on the channels 2 to 16 is not followed, so an MPE controller must bend 48 semitones a note, as a clip's bends are written. Following it needs the instrument to tell a controller's notes from a clip's. No depth is saved with the project
+- [ ] A pitch wheel at μZX Instrument reaches held notes only: a note in its release keeps the bend it was let go with. A wheel of a whole channel (channel 1 as MPE, any channel with MPE off) could bend the tails too; a wheel of the channels 2 to 16 as MPE must not, as a clip sends the next note's wheel before its note on
+- [ ] Nothing returns a pitch wheel at μZX Instrument to its middle: not controller 121, an all-notes-off, a stop or the MPE button. A wheel that a clip's bent note left on a channel bends what plays there next without a wheel of its own
+- [ ] Polyphonic aftertouch at μZX Instrument is ignored (JUCE reads it on the first channel of its own MPE zone alone), while MIDI to PSG reads it as a note's level
 - [ ] MPE's first channel at μZX Instrument beyond its wheel: its pressure, its pedals and its all-notes-off act on the notes of channel 1 alone, where the standard has them act on every note of the zone, and an MPE configuration message is ignored. Why JUCE's own zone is not used is in [midi-ay-pipeline.md](design/midi-ay-pipeline.md#the-wires)
 - [ ] Controllers 70 and 102 at the instrument: JUCE's `MPEInstrument` reads 70 as pressure and 102 as its fine part, while the note wire has 70 as the envelope shape and [midi-editor.md](design/midi-editor.md) plans 102 as the palette's selector. Read in the code, not measured
 - [ ] Modifiers: Steps, Random, MIDI CC, Keyfollow, Sidechain, and targets beyond pitch and level (ADSR and LFO are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)

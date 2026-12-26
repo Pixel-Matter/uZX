@@ -418,8 +418,10 @@ bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
     const auto nudge = getArrowNudge(key, grid, start);
     if (! nudge)
         return false;
-    if (press.isPressed())
-        return true;  // a button is down: its press has the notes, as it has them from Delete
+    // A button is down, here or on one of the notes beside the editor: its press has the notes, as it has
+    // them from Delete
+    if (press.isPressed() || (isPressedBeside != nullptr && isPressedBeside()))
+        return true;
 
     // Each press of a key is a step to undo, also those of a key that is held down
     const auto& tempos = editViewState.edit.tempoSequence;

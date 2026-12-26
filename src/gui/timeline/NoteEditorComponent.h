@@ -82,8 +82,9 @@ namespace MoTool {
     press of a key is one undo step, by TrackNotes::moveSelectedNotes as a drag's, and so is each repeat of a
     key held down. The group goes as far as it can, and a press it can't follow writes nothing. The view then
     scrolls the least that shows the selected notes again, along the axis they went; not where they are more
-    than it holds, nor in time while it follows the playhead. With a button down the arrows do nothing. Every
-    other key goes on to the app's commands, and so do the arrows while no note is selected.
+    than it holds, nor in time while it follows the playhead. With a button down the arrows do nothing: one
+    down here, or on one of the notes where they are shown beside the editor (isPressedBeside). Every other
+    key goes on to the app's commands, and so do the arrows while no note is selected.
 
     A note is heard through its track's devices (NoteAudition) while a button is down on it: from the press,
     unless the press took it out of the selection, to the press's end, however it ends. A drag lets the
@@ -123,6 +124,10 @@ public:
         that is heard: a note that no button holds, as one just added. The editor's own notes are heard so,
         and what shows the same notes beside the editor asks here: one note is heard at a time. */
     void soundForAMoment(int key, int velocity);
+    /** Whether a button is down on one of the editor's notes where they are shown beside it, as on a bar of
+        the lane under them. The editor asks for the arrow keys, which move nothing then, as with a button
+        down here. Set by what has the two; unset, nothing beside the editor is pressed. */
+    std::function<bool()> isPressedBeside;
 
     void paint(Graphics& g) override;
     void resized() override;

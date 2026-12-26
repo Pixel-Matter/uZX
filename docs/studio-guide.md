@@ -223,7 +223,7 @@ The arrow keys move the selected notes too, after a press in the note area or th
 - The editor scrolls after notes that a key takes out of view, by as little as shows all the selected notes again.
 - It stays where it is when the selected notes span more keys, or more time, than it shows.
 - While the editor [follows](user-guide.md#follow-the-playhead) the playhead, it scrolls its keys after the notes and leaves the time to the playhead.
-- While you hold a press in the note area, the arrow keys move nothing.
+- While you hold a press in the note area or on a bar of the **Velocity** lane, the arrow keys move nothing.
 
 ### Resize Notes
 

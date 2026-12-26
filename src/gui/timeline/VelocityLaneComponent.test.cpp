@@ -562,6 +562,48 @@ public:
             notes.deselectAll();
         }
 
+        beginTest("With Cmd or Shift a press takes the bar whose head is nearest, selected or not: a chord's notes are added and taken out one by one");
+        {
+            // The chord at 3 s again, on the columns 210 to 214: B4 with velocity 40, its head on the rows 38 to
+            // 40, and D5 with 90, on the rows 19 to 21
+            const auto quiet = put(*verse, 71, 6.0, 1.0, 40);
+            const auto loud = put(*verse, 74, 6.0, 1.0, 90);
+            TestHelpers::flushMessageQueue();
+            const Point<float> onQuiet {212.0f, 39.0f}, onLoud {212.0f, 20.0f};
+            const auto isSelected = [&](const ValueTree& state) { return noteOf(state).selected; };
+            const auto count = [&] { return static_cast<int>(selected().size()); };
+
+            click(onQuiet);
+            expect(isSelected(quiet) && count() == 1);
+            click(onLoud, withShift);
+            expect(isSelected(quiet) && isSelected(loud) && count() == 2, "Shift on the other note's head adds that note");
+            click(onLoud, withCmd);
+            expect(isSelected(quiet) && ! isSelected(loud) && count() == 1, "Cmd on it takes that note out, and leaves the other");
+            click(onLoud, withCmd);
+            expect(isSelected(quiet) && isSelected(loud) && count() == 2, "and adds it again");
+            click(onQuiet, withCmd);
+            expect(! isSelected(quiet) && isSelected(loud) && count() == 1, "Cmd on the first note's head takes the first out");
+            click(onQuiet, withShift);
+            expect(isSelected(quiet) && isSelected(loud) && count() == 2);
+            click(onLoud, withShift);
+            expect(isSelected(quiet) && isSelected(loud) && count() == 2, "Shift on a selected note's head leaves both");
+
+            // Without either, a selected note's bar is taken wherever its head is: the drag is the selection's
+            notes.selectOnly(quiet);
+            expect(lane.barAt(onLoud)->state == quiet && lane.barAt(onLoud, true)->state == quiet, "a selected one first, unless asked");
+            expect(lane.barAt(onLoud, false)->state == loud && lane.barAt(onQuiet, false)->state == quiet,
+                   "asked not to, the nearest head whatever is selected");
+            press(onLoud);
+            expect(isSelected(quiet) && count() == 1, "a plain press on the other head has the selected note's bar");
+            release(onLoud, onLoud);
+            expect(isSelected(quiet) && count() == 1);
+            expect(! undo.canUndo());
+            notes.deselectAll();
+            for (const auto& state : {quiet, loud})
+                verse->getSequence().removeNote(*verse->getSequence().getNoteFor(state), nullptr);
+            TestHelpers::flushMessageQueue();
+        }
+
         beginTest("A press on a selected note's bar keeps the others selected, until it is let go as a click; Esc gives it up");
         {
             click(onC4);

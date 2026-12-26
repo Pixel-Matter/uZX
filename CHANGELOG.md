@@ -7,7 +7,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 ### Studio
 - Double-click a PSG clip to open it in the new clip editor under the tracks, among its track's clips, with its own ruler and zoom
 - MIDI clips open in the clip editor as notes on piano keys: add, select, move, resize, delete and hear them. See [Note Editor](docs/studio-guide.md#note-editor)
-- The note editor has a **Velocity** lane under the notes: drag a note's bar up or down to change the velocity of the selected notes
+- The note editor has a **Velocity** lane under the notes: drag a note's bar to change the selected notes' velocity, which new notes then take
 - Track Devices are always shown at the bottom of the window, and show the track of a selected clip or of selected notes too
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
 - Fixed: a PSG file imported onto a track with **MIDI to PSG** or **μZX Instrument** was silent; it now goes on a new track

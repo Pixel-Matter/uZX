@@ -179,16 +179,18 @@ void VelocityLaneComponent::pressEnded(DragGesture::End how) {
         else
             shown->changeSelectedVelocities(change);  // the drag is written here, once
     }
-    // The bar's note is heard for a moment, as it now is: the button is up. Not one that the press took out
-    // of the selection, as a press on the note lets none be heard
-    if (pressedAs == NotePress::Outcome::deselected || soundNote == nullptr)
+    // The bar's note as it now is, unless it went from under the press
+    const auto rows = shown->getNotes();
+    const auto note = std::ranges::find_if(rows, [&](const TrackNotes::Note& row) { return row.state == pressed; });
+    if (note == rows.end())
         return;
-    for (const auto& note : shown->getNotes()) {
-        if (note.state == pressed) {
-            soundNote(note.key, note.velocity);
-            return;
-        }
-    }
+    // A bar dragged and let go leaves its note's velocity to the notes that are added next
+    if (pressedAs == NotePress::Outcome::held && how == DragGesture::End::commit)
+        editViewState.clipEditorNewNoteVelocity = note->velocity;
+    // The note is heard for a moment: the button is up. Not one that the press took out of the selection, as
+    // a press on the note lets none be heard
+    if (pressedAs != NotePress::Outcome::deselected && soundNote != nullptr)
+        soundNote(note->key, note->velocity);
 }
 
 //==============================================================================

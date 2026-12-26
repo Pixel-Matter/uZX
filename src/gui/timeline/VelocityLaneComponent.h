@@ -56,6 +56,10 @@ namespace MoTool {
     go, the bar's note is heard for a moment as it then is, through soundNote: the lane sounds nothing
     itself. Not a note that the press took out of the selection, and nothing when the press is given up.
 
+    A bar dragged and let go also leaves the velocity its note then has to the notes added next
+    (EditViewState::clipEditorNewNoteVelocity), whether or not the drag changed it. A click leaves that as it
+    is, and so do a press with Cmd or Shift and a drag given up.
+
     From the press to its end the view is held, as by a press in the note editor: playback does not scroll
     the bars away under the pointer (ZoomViewState::beginDrag), and after a press in playback the view stays
     where it is (ZoomViewState::suspendFollow). A press that is given up, by Esc or as DragGesture says,

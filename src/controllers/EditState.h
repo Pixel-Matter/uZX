@@ -359,7 +359,8 @@ public:
     /** Whether the clip editor is to show all of its open clip, once: ClipEditor::openFitted() asks, and the
         view's owner fits the editor at its next update and clears this. Not saved. */
     bool clipEditorFitRequested = false;
-    /** The velocity of a note added in Studio's clip editor: NoteEdits::defaultVelocity until another is set.
+    /** The velocity of a note added in Studio's clip editor: NoteEdits::defaultVelocity until another is set,
+        which the editor's velocity lane does with the velocity of a bar that is dragged and let go.
         Not saved: it lasts while the edit is open, with the editor open or closed. */
     int clipEditorNewNoteVelocity = NoteEdits::defaultVelocity;
 

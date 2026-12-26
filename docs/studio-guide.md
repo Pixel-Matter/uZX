@@ -171,6 +171,8 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Hold `Cmd` to start the note at the frame nearest the pointer instead, between the grid lines.
 - A double-click in the band of another MIDI clip of the track adds the note to that clip, which becomes the open one.
 - A note that would run past its clip's end is cut off there.
+- A new note has velocity 100. After you [drag a bar](#change-a-notes-velocity) in the **Velocity** lane, new notes get the velocity of the note you dragged.
+- That velocity lasts while the project is open. It is not saved with the project.
 - Nothing is added outside the MIDI clips' bands, or in a looped clip.
 - The first click of the double-click moves the playhead there, as any click on a lane does.
 - **Undo** takes the note away.
@@ -251,6 +253,7 @@ The arrow keys move the selected notes too, after a press in the note area or th
 - Only the way up or down counts. A drag sideways changes nothing.
 - Press `Esc` before you let the button go to leave the velocities as they were. No note sounds then.
 - **Undo** puts back the velocities of one drag.
+- Notes you [add](#add-notes) next get the velocity of the note you dragged.
 - With `Cmd` or `Shift` held, a press changes the selection, and a drag changes nothing.
 
 ### Delete Notes

@@ -324,6 +324,51 @@ public:
             rig.play(1, {{0, controller(5, 6, 7)}, {0, controller(5, 38, 50)}});
             expectEquals(rig.take(), String("2880 Pitch wheel 9471 Channel 2"), "seven and a half, at once");
         }
+
+        beginTest("A depth a keyboard has sent lasts through an all-notes-off and a reset of its channel's controllers");
+        {
+            const auto controller = [](int channel, int number, int value) {
+                return MidiMessage::controllerEvent(channel, number, value);
+            };
+            Rig rig;
+            rig.state.setProperty(uZX::IDs::mpe, false, nullptr);
+            rig.play(1, {{0, controller(5, 101, 0)}, {0, controller(5, 100, 0)}, {0, controller(5, 6, 12)}});
+            rig.play(1, {}, true);  // what a block has when the transport stops or jumps
+            rig.play(1, {{0, MidiMessage::allNotesOff(5)}, {0, MidiMessage::allControllersOff(5)}});
+            expectEquals(rig.take(), String());
+            rig.play(1, {{0, MidiMessage::pitchWheel(5, 16383)}, {0, on(60, 5)}});
+            expectEquals(rig.take(), start(2880, 2, 5) + "2880 Pitch wheel 10239 Channel 2; 2880 Note on C3 Velocity 100 Channel 2",
+                         "twelve semitones up still: the keyboard does not send its depth again");
+        }
+
+        beginTest("A note that is let go keeps its bend through its release, where a wheel no longer reaches it");
+        {
+            Rig rig;
+            rig.fx.oscParams.ampRelease.setStoredValue(0.1f);  // five frames
+            rig.play(1, {{0, MidiMessage::pitchWheel(3, 8362)}, {0, on(60, 3)}});
+            expectEquals(rig.take(), start(0, 2, 3) + "0 Pitch wheel 8362 Channel 2; 0 Note on C3 Velocity 100 Channel 2");
+            rig.play(2, {{0, off(60, 3)}});
+            const auto released = rig.take();
+            expect(released.contains("Channel pressure"), "the note fades: " + released);
+            expect(! released.contains("Pitch wheel"), "at the pitch it was let go at: " + released);
+            rig.play(1, {{0, MidiMessage::pitchWheel(3, 16383)}});
+            const auto moved = rig.take();
+            expect(moved.contains("Channel pressure"), "it fades still: " + moved);
+            expect(! moved.contains("Pitch wheel"), "a wheel bends the notes that are held: " + moved);
+        }
+
+        beginTest("As MPE, a note bent by its own wheel and by channel 1's goes out no further than the 48 semitones of a voice's wheel");
+        {
+            Rig rig;
+            rig.play(1, {{0, on(60, 3)}});
+            rig.take();
+            rig.play(1, {{0, MidiMessage::pitchWheel(3, 16383)}});
+            expectEquals(rig.take(), String("960 Pitch wheel 16383 Channel 2"));
+            rig.play(1, {{0, MidiMessage::pitchWheel(1, 16383)}});
+            expectEquals(rig.take(), String("1920 Pitch wheel 16383 Channel 2"), "50 semitones up goes out as 48");
+            rig.play(1, {{0, MidiMessage::pitchWheel(3, 0)}, {0, MidiMessage::pitchWheel(1, 0)}});
+            expectEquals(rig.take(), String("2880 Pitch wheel 0 Channel 2"), "and 50 down as 48 down");
+        }
     }
 
 private:

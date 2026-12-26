@@ -8,6 +8,7 @@
 #include "../../controllers/EditState.h"
 #include "../../viewmodels/timeline/TrackNotes.h"
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -51,6 +52,10 @@ namespace MoTool {
     While a button is down on a bar the left column reads the velocity of the bar's note, as the lane draws
     it, in place of the lane's name (getLabelText).
 
+    Nothing is heard while a button is down. When a press on a bar ends as a click, or as a drag that is let
+    go, the bar's note is heard for a moment as it then is, through soundNote: the lane sounds nothing
+    itself. Not a note that the press took out of the selection, and nothing when the press is given up.
+
     From the press to its end the view is held, as by a press in the note editor: playback does not scroll
     the bars away under the pointer (ZoomViewState::beginDrag), and after a press in playback the view stays
     where it is (ZoomViewState::suspendFollow). A press that is given up, by Esc or as DragGesture says,
@@ -74,6 +79,10 @@ public:
     /** The width of the left column. The bars take the rest, so the owner gives the width of the note
         editor's keys: the lane's time axis then begins where the notes' does. 0 until set. */
     void setLabelWidth(int width);
+    /** Lets a key be heard for a moment, at a velocity: what the lane asks when a press on a bar ends, for
+        the bar's note. Its owner has the note editor do it (NoteEditorComponent::soundForAMoment), so the
+        editor and its lane let one note be heard at a time. */
+    std::function<void(int key, int velocity)> soundNote;
 
     /** The left column, where the lane is named. */
     Rectangle<int> getLabelArea() const { return getLocalBounds().withWidth(jmin(labelWidth, getWidth())); }

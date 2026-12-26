@@ -172,12 +172,23 @@ void VelocityLaneComponent::pressEnded(DragGesture::End how) {
     auto* shown = notes.get();
     if (shown == nullptr || how == DragGesture::End::cancel)
         return;  // given up: the selection is as the press made it, and the velocities as they were
-    if (pressedAs != NotePress::Outcome::held)
-        return;  // with Shift or Cmd: the press changed what is selected
-    if (how == DragGesture::End::click)
-        NotePress::endAsClick(*shown, pressed);
-    else
-        shown->changeSelectedVelocities(change);  // the drag is written here, once
+    // With Shift or Cmd the press changed what is selected, and that is all it does to the notes
+    if (pressedAs == NotePress::Outcome::held) {
+        if (how == DragGesture::End::click)
+            NotePress::endAsClick(*shown, pressed);
+        else
+            shown->changeSelectedVelocities(change);  // the drag is written here, once
+    }
+    // The bar's note is heard for a moment, as it now is: the button is up. Not one that the press took out
+    // of the selection, as a press on the note lets none be heard
+    if (pressedAs == NotePress::Outcome::deselected || soundNote == nullptr)
+        return;
+    for (const auto& note : shown->getNotes()) {
+        if (note.state == pressed) {
+            soundNote(note.key, note.velocity);
+            return;
+        }
+    }
 }
 
 //==============================================================================

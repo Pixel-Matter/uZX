@@ -1562,6 +1562,39 @@ public:
                 TestHelpers::flushMessageQueue();
             }
 
+            beginTest("A click on a bar of the velocity lane is heard through the note editor: one note at a time for the two");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                auto* trackNotes = noteEditor->getTrackNotes();
+                auto* bridgeTrack = dynamic_cast<te::AudioTrack*>(bridge->getTrack());
+                expect(velocityLane != nullptr && bridgeTrack != nullptr);
+                if (velocityLane == nullptr || bridgeTrack == nullptr)
+                    return;
+                const auto onBar = Point<float>((float) left0 + notesPanel->getZoom().timeToX(3_tp) + 2.0f, 20.0f);
+                const auto onNote = noteBounds(*noteEditor).getCentre();
+                // The note that the clicks on its bar above let be heard is ended first, as a press in the note
+                // editor ends what is heard when it ends
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onNote, onNote, left));
+                expect(noteEditor->keyPressed(KeyPress(KeyPress::escapeKey)));
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onNote, onNote, left));
+                trackNotes->deselectAll();
+
+                TestHelpers::LiveNotes live(*bridgeTrack);
+                velocityLane->mouseDown(mouseEventFor(*velocityLane, onBar, onBar, left));
+                expect(live.take().isEmpty(), "nothing is heard while the button is down on a bar");
+                velocityLane->mouseUp(mouseEventFor(*velocityLane, onBar, onBar, left));
+                expectEquals(live.take(), String("on 48 ch1 v100"), "let go, its note is heard: through the note editor, on the clip's track");
+                // A press on the note takes over the one that is heard, which is on its key, and ends it when
+                // the press ends
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onNote, onNote, left));
+                expect(live.take().isEmpty(), "the note goes on");
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onNote, onNote, left));
+                expectEquals(live.take(), String("off 48 ch1"), "and ends with the press on it");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3} && ! undo.canUndo());
+                trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+            }
+
             beginTest("Over the velocity lane a wheel is time's: it scrolls the editor, and with Cmd or a pinch zooms it");
             {
                 auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);

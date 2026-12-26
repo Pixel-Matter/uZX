@@ -974,6 +974,105 @@ public:
             undo.clearUndoHistory();
         }
 
+        beginTest("When a press on a bar ends as a click or a drag let go, its note is heard for a moment as it then is; nothing is heard before");
+        {
+            // What the lane asks for, and what is then heard through the note editor, as the panel has the two
+            struct Asked
+            {
+                int key, velocity;
+                bool operator==(const Asked&) const = default;
+            };
+            std::vector<Asked> asked;
+            lane.soundNote = [&](int key, int velocity) {
+                asked.push_back({key, velocity});
+                editor.soundForAMoment(key, velocity);
+            };
+            const ScopeGuard unwired {[&] { lane.soundNote = nullptr; }};
+            TestHelpers::LiveNotes live(*track);
+            const auto take = [&] { return std::exchange(asked, {}); };
+            const auto afterAMoment = [&] {
+                for (int i = 0; i < 100 && ! live.heard.joinIntoString(",").contains("off"); ++i)
+                    MessageManager::getInstance()->runDispatchLoopUntil(NoteAudition::moment / 5);
+                return live.take();
+            };
+            undo.clearUndoHistory();
+
+            press(onE4);
+            expect(take().empty() && live.take().isEmpty(), "nothing while the button is down");
+            release(onE4, onE4);
+            expect(take() == std::vector<Asked> {{64, 64}}, "a click: the bar's note, at its velocity");
+            expectEquals(live.take(), String("on 64 ch1 v64"), "heard through the note editor, on the clip's track");
+            expectEquals(afterAMoment(), String("off 64 ch1"), "for a moment");
+
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            drag(onE4, onE4 + Point<float>(0.0f, -20.0f));
+            drag(onE4, onE4 + up10);
+            expect(take().empty() && live.take().isEmpty(), "nothing while a bar is dragged");
+            release(onE4, onE4 + up10);
+            expect(take() == std::vector<Asked> {{64, 90}}, "a drag let go: at the velocity the note now has");
+            expectEquals(live.take(), String("on 64 ch1 v90"));
+            expectEquals(afterAMoment(), String("off 64 ch1"));
+            expect(undo.undo() && ! undo.canUndo());
+
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            expect(lane.keyPressed(esc));
+            release(onE4, onE4 + up10);
+            expect(take().empty() && live.take().isEmpty(), "a drag given up: nothing");
+            press(onE4);
+            expect(lane.keyPressed(esc));
+            release(onE4, onE4);
+            expect(take().empty(), "nor a press given up");
+            click(noBar);
+            click({10.0f, 20.0f});
+            click(onE4, rightButton);
+            expect(take().empty() && live.take().isEmpty(), "nor a press where no bar is, or with the menu's button");
+
+            // With Cmd or Shift, as a press on the note: a note that is added is heard, one taken out is not
+            click(onG4, withCmd);
+            expect(take() == std::vector<Asked> {{67, 1}}, "Cmd adds a note: heard");
+            click(onG4, withCmd);
+            expect(take().empty(), "Cmd takes it out: not heard");
+            click(onC4, withShift);
+            click(onC4, withShift);
+            expect(take() == std::vector<Asked> {{60, 127}, {60, 127}}, "Shift, which never takes one out");
+            live.take();
+
+            // A group: the note of the dragged bar, though it is the others that change; and a drag that
+            // changes none
+            expect(selected() == Trees {c4, e4});
+            press(onC4);
+            drag(onC4, onC4 + up10);
+            release(onC4, onC4 + up10);
+            expect(velocityOf(e4) == 90 && take() == std::vector<Asked> {{60, 127}}, "the note of the dragged bar");
+            expect(undo.undo() && ! undo.canUndo());
+            press(onE4);
+            drag(onE4, onE4 + alongLane);
+            release(onE4, onE4 + alongLane);
+            expect(take() == std::vector<Asked> {{64, 64}} && ! undo.canUndo(), "a drag along the lane is let go too");
+            live.take();
+            expectEquals(afterAMoment(), String("off 64 ch1"));
+
+            // A note that went from under the press is not heard
+            press(onE4);
+            undo.beginNewTransaction();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(e4), &undo);
+            TestHelpers::flushMessageQueue();
+            release(onE4, onE4);
+            expect(take().empty(), "a note that is gone");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+
+            // Without anyone to sound it, a press ends as it does
+            lane.soundNote = nullptr;
+            click(onE4);
+            expect(selected() == Trees {e4} && live.take().isEmpty());
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
         beginTest("After a click on a bar, an arrow key and Delete's command act on the bar's note, as after a click on the note");
         {
             click(onE4);

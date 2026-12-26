@@ -706,6 +706,70 @@ public:
             expectSameRows(notes.getNotesResizedBy(beats(1.0), grid), notes.getNotes(), "nothing to resize");
         }
 
+        beginTest("A move and a resize of the selected notes are each one named undo step, and none for nothing");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const auto inFirst = song.put(*first, 64, 5.0, 1.0);    // beats 9 to 10 of the project
+            const auto inSecond = song.put(*second, 67, 1.0, 0.5);  // beats 17 to 17.5
+            song.put(*second, 72, 2.0, 1.0);
+            TestHelpers::flushMessageQueue();
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            notes.toggle(inFirst);
+            notes.toggle(inSecond);
+            const auto before = notes.getNotes();
+            const auto grid = beats(0.25);
+
+            // The second clip's end stops the group after two and a half beats
+            const NoteEdits::NoteMove wanted {beats(3.0), 2};
+            const auto moved = notes.getNotesMovedBy(wanted);
+            notes.moveSelectedNotes(wanted);
+            expectSameRows(moved, notes.getNotes(), "moved as the preview told");
+            expect(! moved.empty() && moved[0].key == 66, "which is a move");
+            expectEquals(song.undo.getUndoDescription(), String("Move Notes"));
+            expectSelected(notes, {inFirst, inSecond}, "moved, and still selected");
+            expect(song.undo.undo());
+            expectSameRows(before, notes.getNotes(), "one undo takes the notes of both clips back");
+            expect(! song.undo.canUndo(), "the move was one step");
+            expect(song.undo.redo());
+            expectSameRows(moved, notes.getNotes(), "moved again");
+            expect(song.undo.undo());
+
+            const auto resized = notes.getNotesResizedBy(beats(-1.0), grid);
+            notes.resizeSelectedNotes(beats(-1.0), grid);
+            expectSameRows(resized, notes.getNotes(), "resized as the preview told");
+            if (! resized.empty())
+                expectBeats(resized[0].beats, 9.0, 9.75, "a quarter shorter, as the shortest note allows");
+            expectEquals(song.undo.getUndoDescription(), String("Resize Notes"));
+            expectSelected(notes, {inFirst, inSecond}, "resized, and still selected");
+            expect(song.undo.undo());
+            expectSameRows(before, notes.getNotes(), "one undo takes both lengths back");
+            expect(! song.undo.canUndo(), "the resize was one step");
+
+            // No step is begun for nothing: a change of nothing, and one the group can't make
+            song.ready();
+            song.undo.beginNewTransaction("Before");
+            notes.moveSelectedNotes({});
+            notes.resizeSelectedNotes({}, grid);
+            notes.resizeSelectedNotes(beats(-1.0), beats(0.5));  // the shortest note is that short already
+            expect(! song.undo.canUndo(), "nothing was written");
+            expectEquals(song.undo.getCurrentTransactionName(), String("Before"), "and no step begun");
+
+            // Nor for a note at its clip's end, and for no note at all
+            notes.selectOnly(inSecond);
+            notes.moveSelectedNotes({beats(2.5), 0});
+            song.ready();
+            song.undo.beginNewTransaction("Before");
+            notes.moveSelectedNotes({beats(1.0), 0});
+            notes.deselectAll();
+            notes.moveSelectedNotes(wanted);
+            notes.resizeSelectedNotes(beats(1.0), grid);
+            expect(! song.undo.canUndo(), "nothing was written at the clip's end, or with no note selected");
+            expectEquals(song.undo.getCurrentTransactionName(), String("Before"), "and no step begun there");
+        }
+
         beginTest("The selection does not outlive a clip whose making is undone");
         {
             Song song(engine);

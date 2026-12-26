@@ -14,7 +14,7 @@ namespace MoTool {
 //==============================================================================
 /**
     The notes of one track, for the note editor: the track's MIDI clips, their notes in the project's beats and
-    time, and which of them are selected. A PSG clip is not one of them.
+    time, which of them are selected, and the edits of the selected ones. A PSG clip is not one of them.
 
     A note is named by its state tree, as NoteEdits names it. No tracktion::MidiNote* leaves this class.
 
@@ -98,6 +98,14 @@ public:
     /** The selected notes of every clip, in getNotes()'s order and with those outside their clips: the notes
         of a NoteEdits call, with getClips(). */
     std::vector<juce::ValueTree> getSelectedNotes();
+
+    //==============================================================================
+    /** Moves the selected notes as NoteEdits::moveNotes() moves them by `wanted`: written once, as the undo
+        step "Move Notes". What the group can't make, and a move of nothing, writes nothing and is no step. */
+    void moveSelectedNotes(NoteEdits::NoteMove wanted);
+
+    /** The same for NoteEdits::resizeNotes() of the selected notes, as the step "Resize Notes". */
+    void resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
 
     /** Called on the message thread, some time after the clips, a note or the selection changed, and after a
         change of the project's tempos, which moves the rows in time: the engine tells each MIDI clip's tree

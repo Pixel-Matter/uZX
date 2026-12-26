@@ -41,14 +41,13 @@ namespace MoTool {
       TimelineGrid::snapDragged makes of the pressed note's start and the pointer's travel, and in keys by
       the lanes from the pressed note's to the one the pointer is in. While it is dragged the notes are drawn
       where the release would put them (TrackNotes::getNotesMovedBy), all of them no further than the group
-      can go, and nothing is written. Let go, they are moved in one undo step, by one NoteEdits::moveNotes()
-      of the track's clips and the selected notes. A drag the group can't follow writes nothing and is no
-      step.
+      can go, and nothing is written. Let go, they are moved in one undo step, by
+      TrackNotes::moveSelectedNotes. A drag the group can't follow writes nothing and is no step.
     - On a note's end, dragged: the selected notes get longer or shorter, by what snapDragged makes of the
       pressed note's own end, also where its clip hides it. None gets shorter than the grid's step where the
-      pressed note starts. Drawn and written as a move is, by TrackNotes::getNotesResizedBy and one
-      NoteEdits::resizeNotes(). The end is the last pixels of a note (isOnEndOf), where the cursor is the
-      one for resizing.
+      pressed note starts. Drawn and written as a move is, by TrackNotes::getNotesResizedBy and
+      resizeSelectedNotes. The end is the last pixels of a note (isOnEndOf), where the cursor is the one for
+      resizing.
     - On an empty lane, let go as a click: the playhead moves there, as by a click on the tracks
       (TimelineGrid::playheadTimeAtX), and no note is selected any more. At the release and not at the press,
       so a press that becomes a drag in playback does not jump the tune. With Shift or Cmd the selected
@@ -78,8 +77,8 @@ namespace MoTool {
     The editor takes the keyboard focus when it is pressed. Esc while a button is down gives the press up.
     While notes are selected the arrow keys move them, by the steps of getArrowNudge() where the first of them
     starts: Left and Right a step of the grid, with Shift a bar; Up and Down a key, with Shift an octave. Each
-    press of a key is one undo step, by one NoteEdits::moveNotes() as a drag's, and so is each repeat of a key
-    held down. The group goes as far as it can, and a press it can't follow writes nothing. The view then
+    press of a key is one undo step, by TrackNotes::moveSelectedNotes as a drag's, and so is each repeat of a
+    key held down. The group goes as far as it can, and a press it can't follow writes nothing. The view then
     scrolls the least that shows the selected notes again, along the axis they went; not where they are more
     than it holds, nor in time while it follows the playhead. With a button down the arrows do nothing. Every
     other key goes on to the app's commands, and so do the arrows while no note is selected.
@@ -186,11 +185,6 @@ private:
         tracktion::BeatDuration wanted, shortest;
     };
     NoteResize getDraggedResize() const;
-    /** Writes a move of the selected notes, or a change of their lengths, once: a step to undo, and one
-        restart of the playback. What the group can't make, and a change of nothing, writes nothing and is no
-        step. */
-    void moveSelectedNotes(NoteEdits::NoteMove wanted);
-    void resizeSelectedNotes(NoteResize wanted);
     /** Adds a note where a lane was double-clicked, if a clip is there that takes one. */
     void addNoteAt(Point<float> position, const ModifierKeys& mods);
     /** Lets a key be heard through the track's devices, in place of the one that is heard: until the press

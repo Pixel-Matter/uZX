@@ -1,6 +1,7 @@
 #include "TrackNotes.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ranges>
 
 namespace MoTool {
@@ -25,6 +26,11 @@ tracktion::TimeRange getSoundingTime(const tracktion::MidiClip& clip, tracktion:
     sounds there at all, however little of it. */
 bool isInRect(tracktion::TimeRange sounding, int key, tracktion::TimeRange time, int lowestKey, int highestKey) {
     return ! sounding.isEmpty() && sounding.intersects(time) && key >= lowestKey && key <= highestKey;
+}
+
+/** Whether a change of beats that NoteEdits has limited is one: none is 0 there. */
+bool isChange(tracktion::BeatDuration limited) {
+    return std::abs(limited.inBeats()) >= NoteEdits::smallestChange.inBeats();
 }
 
 }  // namespace
@@ -162,6 +168,30 @@ std::vector<juce::ValueTree> TrackNotes::getSelectedNotes() {
                 notes.push_back(note.state);
         });
     return notes;
+}
+
+//==============================================================================
+/** Edits of the selected notes */
+
+void TrackNotes::moveSelectedNotes(NoteEdits::NoteMove wanted) {
+    const auto clips = getClips();
+    const auto selected = getSelectedNotes();
+    const auto limited = NoteEdits::limitMove(clips, selected, wanted);
+    if (! isChange(limited.beats) && limited.keys == 0)
+        return;
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Move Notes");
+    NoteEdits::moveNotes(clips, selected, wanted, undo);
+}
+
+void TrackNotes::resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest) {
+    const auto clips = getClips();
+    const auto selected = getSelectedNotes();
+    if (! isChange(NoteEdits::limitResize(clips, selected, wanted, shortest)))
+        return;
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Resize Notes");
+    NoteEdits::resizeNotes(clips, selected, wanted, shortest, undo);
 }
 
 //==============================================================================

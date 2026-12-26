@@ -2289,6 +2289,39 @@ public:
             undo.clearUndoHistory();
         }
 
+        beginTest("A new note has the velocity the view keeps for one, which is 100 until another is set");
+        {
+            TestHelpers::LiveNotes live(*track);
+            const auto wasAt = transport.getPosition();
+            const auto addedVelocity = [&] { return selected().size() == 1 ? noteOf(notes, selected()[0]).velocity : -1; };
+            expectEquals(NoteEdits::defaultVelocity, 100);
+            expectEquals(view.clipEditorNewNoteVelocity, NoteEdits::defaultVelocity, "in a view made new");
+
+            view.clipEditorNewNoteVelocity = 73;
+            doubleClick(emptyLane);  // in G3's lane
+            expectEquals(addedVelocity(), 73, "added with it");
+            expectEquals(live.take(), String("on 55 ch1 v73"), "and heard with it");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+
+            // What no note can have is brought to what one can, as NoteEdits::addNote has it
+            view.clipEditorNewNoteVelocity = 0;
+            doubleClick(emptyLane);
+            expectEquals(addedVelocity(), NoteEdits::lowestVelocity);
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+
+            view.clipEditorNewNoteVelocity = NoteEdits::defaultVelocity;
+            doubleClick(emptyLane);
+            expectEquals(addedVelocity(), 100, "and 100 again");
+            expect(undo.undo());
+            click(onC4);  // ends the note that is heard for its moment
+            transport.setPosition(wasAt);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
         beginTest("Delete's command finds the notes selected here, and with none selected the selected clip, as before");
         {
             click(onC4);

@@ -24,7 +24,8 @@ void setUpPerformanceInput(juce::MPEInstrument& instrument);
 //==============================================================================
 /**
     The pitch wheels of performance MIDI: where the wheel of each channel is, and how far it bends which notes.
-    The one place that knows the two ways an instrument reads its channels:
+    The one place that knows what the two ways an instrument reads its channels are to a wheel; what they are
+    to a note's priority is performancePriority's to say, below:
 
     - As MPE, the lower zone that the stream is too (notePitchBendRange). On the channels 2 to 16, where a clip
       in MPE mode and an MPE controller play a note each, a wheel bends the notes of its own channel, by up to
@@ -65,5 +66,20 @@ private:
     std::array<double, 16> depths_{};  // the semitones of a wheel at full throw, by channel
     juce::MidiRPNDetector parameters_;  // which parameter each channel has chosen
 };
+
+//==============================================================================
+/** The priority of a note played on a channel, 1 to 16, until controller 86 on that channel sets another: who
+    plays when more notes sound than the chip has channels. The one place that knows what the two ways an
+    instrument reads its channels are to it:
+
+    - As MPE, the same for every note. A channel is where a note landed, not its rank: a clip's notes are dealt
+      the channels 2 to 16 by the keys that came before them, and a keyboard and a click on a note play on
+      channel 1. The value is the middle of the controller's range, so controller 86 can put a channel's notes
+      over the others or under them.
+    - With every channel an ordinary one, the channel's number: the higher channel plays first.
+*/
+constexpr int performancePriority(bool mpe, int channel) noexcept {
+    return mpe ? 64 : channel;
+}
 
 }  // namespace MoTool::uZX

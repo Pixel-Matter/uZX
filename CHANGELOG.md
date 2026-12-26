@@ -15,6 +15,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **μZX Instrument** takes the depth of a keyboard's pitch wheel from the pitch bend sensitivity (RPN 0) the keyboard sends
 - Fixed: **μZX Instrument** bent only the last note of a chord with the pitch wheel, and played MPE bends 24 times too small
 - Fixed: **μZX Instrument** sometimes left a note silent or sounding on after its end, the same note on every playback from the same place
+- Fixed: **μZX Instrument** left some notes of a MIDI clip silent while three others sounded; now the newest notes play. See [Track Devices](docs/studio-guide.md#track-devices)
 - Fixed: a PSG parameter's curve stopped at its last change, and a parameter set only once had none
 
 ### Notes view

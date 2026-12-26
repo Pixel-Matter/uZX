@@ -9,6 +9,7 @@
 
 #include "../models/NoteEdits.h"
 #include "../plugins/uZX/aychip/AYPlugin.h"
+#include "../plugins/uZX/instrument/ChipInstrumentPlugin.h"
 #include "../plugins/uZX/midi_effects/NoteFrame.h"
 #include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 #include "../util/Helpers.h"
@@ -37,9 +38,9 @@ namespace MoTool::Tests::SoundingNotes {
     A stray is the other fault: a tone the chip plays that no note of the clip explains at that time, as a
     note that hangs.
 
-    Which notes sound of more than three at once is the mixer's rule. A test that asks only whether a note
-    was lost on its way to the chip counts a silent note where no more than three sound at its start
-    (Report::describeFaults(3)).
+    Of more than three notes at once the chip plays the newest, so every note is heard at its start. Only of
+    more than three that start together must one be silent, and which is the order they reach the mixer in:
+    such a note is not counted as a fault (Report::describeFaults()).
 */
 
 inline tracktion::BeatPosition at(double beat) {
@@ -82,6 +83,7 @@ struct Heard
     double start = 0.0, end = 0.0;  // seconds of the edit, the part inside the clip
     int period = 0;                 // the tone period its key has
     int soundingAtStart = 0;        // the clip's notes that sound at its start, itself among them
+    int startingAtOnce = 0;         // those of them that start with it, within a frame of the instrument
     bool asked = true;              // whether the playback checked can say that it sounds: see Song::check()
     bool sounds = false;
     double firstHeard = -1.0;  // when the chip first played its period inside the note, -1 if never
@@ -126,13 +128,13 @@ struct Report
                 return &note;
         return nullptr;
     }
-    /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. With
-        `mostAtOnce`, a silent note counts only where no more notes than that sound at its start: with 3, where
-        the chip has a channel for it whichever notes the mixer chooses. */
-    String describeFaults(int mostAtOnce = 16) const {
+    /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. A silent
+        note counts where no more than three start at once: the chip has three channels, and a note that starts
+        is the newest. */
+    String describeFaults() const {
         StringArray lines;
         for (const auto& note : getSilent())
-            if (note.soundingAtStart <= mostAtOnce)
+            if (note.startingAtOnce <= 3)
                 lines.add(note.toString());
         for (const auto& stray : strays)
             lines.add(stray.toString());
@@ -158,11 +160,7 @@ struct Song
             transport().setLoopRange({tracktion::TimePosition(), edit->tempoSequence.toTime(at(4.0 * bars))});
         clip = Helpers::addMidiClip(*edit, selection);
         TestHelpers::flushMessageQueue();
-        if (track != nullptr) {
-            toPsg = track->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
-            ay = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>();
-            notes = std::make_unique<TrackNotes>(*track, selection);
-        }
+        findDevices();
         settle();
     }
     ~Song() {
@@ -171,7 +169,7 @@ struct Song
         stop();
     }
 
-    bool isWhole() const { return clip != nullptr && toPsg != nullptr && ay != nullptr; }
+    bool isWhole() const { return clip != nullptr && instrument != nullptr && toPsg != nullptr && ay != nullptr; }
 
     double getBlockSeconds() const { return blockSize / engine.getDeviceManager().getSampleRate(); }
     double getClipEnd() const { return clip->getPosition().getEnd().inSeconds(); }
@@ -362,9 +360,12 @@ struct Song
             report.notes.push_back(heard);
         }
         for (auto& heard : report.notes) {
-            for (const auto& other : report.notes)
+            for (const auto& other : report.notes) {
                 if (other.start <= heard.start + 1.0e-9 && heard.start < other.end - 1.0e-4)
                     ++heard.soundingAtStart;
+                if (std::abs(other.start - heard.start) < frame - 1.0e-9)
+                    ++heard.startingAtOnce;
+            }
 
             // The first frame of the instrument at or after the start: there the note reaches the chip
             const double tick = std::ceil(heard.start / frame - 1.0e-9) * frame;
@@ -405,16 +406,73 @@ struct Song
     /** Stopped, played from the top and checked: the notes as they are. */
     Report hear() { return check(playFromTop()); }
 
+    /** The keys the chip plays at a time of a playback, one for each of its channels that sounds, lowest
+        first: "60 64 67". A tone that is no key's is "?". */
+    String keysAt(const std::vector<ChipState>& states, double seconds) const {
+        StringArray keys;
+        for (const auto& state : states) {
+            if (state.time < seconds)
+                continue;
+            for (const int period : state.getPeriods()) {
+                String name("?");
+                for (int key = 0; key < 128 && name == "?"; ++key)
+                    if (periodOf(key) == period)
+                        name = String(key);
+                keys.add(name);
+            }
+            break;
+        }
+        keys.sortNatural();
+        return keys.joinIntoString(" ");
+    }
+
+    /** The same project from its file: saved as text, opened as another edit and played from the top there. */
+    std::vector<ChipState> playReopenedFromTop() const {
+        edit->flushState();
+        Song reopened(engine, edit->state.toXmlString());
+        return reopened.isWhole() ? reopened.playFromTop() : std::vector<ChipState>();
+    }
+
     tracktion::Engine& engine;
     std::unique_ptr<tracktion::Edit> edit = tracktion::Edit::createSingleTrackEdit(engine);
     tracktion::SelectionManager selection {engine};
     tracktion::AudioTrack* track = nullptr;
     tracktion::MidiClip::Ptr clip;
+    uZX::ChipInstrumentPlugin* instrument = nullptr;
     uZX::NotesToPsgPlugin* toPsg = nullptr;
     uZX::AYChipPlugin* ay = nullptr;
     std::unique_ptr<TrackNotes> notes;  // the note editor's model of the track's notes, which selects them
     NoteAudition audition;              // a note tried by hand, as a click on a note is
     EndEditedNotes endEditedNotes {*edit};
+
+private:
+    /** A project's file, opened: the track with the instrument, and its MIDI clip. */
+    Song(tracktion::Engine& e, const String& fileXml)
+        : engine(e),
+          edit(tracktion::Edit::createEdit(
+              {e, juce::ValueTree::fromXml(fileXml), tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))})) {
+        for (auto* candidate : tracktion::getAudioTracks(*edit))
+            if (candidate->pluginList.findFirstPluginOfType<uZX::ChipInstrumentPlugin>() != nullptr)
+                track = candidate;
+        if (track != nullptr)
+            for (auto* candidate : track->getClips())
+                if (auto* midi = dynamic_cast<tracktion::MidiClip*>(candidate))
+                    clip = midi;
+        TestHelpers::flushMessageQueue();
+        findDevices();
+        edit->playInStopEnabled = true;
+        transport().ensureContextAllocated();
+        settle();
+    }
+
+    void findDevices() {
+        if (track == nullptr)
+            return;
+        instrument = track->pluginList.findFirstPluginOfType<uZX::ChipInstrumentPlugin>();
+        toPsg = track->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
+        ay = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>();
+        notes = std::make_unique<TrackNotes>(*track, selection);
+    }
 };
 
 }  // namespace MoTool::Tests::SoundingNotes

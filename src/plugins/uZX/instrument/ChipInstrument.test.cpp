@@ -22,9 +22,10 @@ public:
         const auto on = [](int key, int channel = 1) { return MidiMessage::noteOn(channel, key, (uint8) 100); };
         const auto off = [](int key, int channel = 1) { return MidiMessage::noteOff(channel, key); };
 
-        // What a note starts with on its own channel: the channel's controllers reset, then its priority,
-        // which is the number of the channel it was played on
-        const auto start = [](int sample, int channel, int priority = 1) {
+        // What a note starts with on its own channel: the channel's controllers reset, then its priority.
+        // As MPE, which a new instrument reads its MIDI as, that is the same for every note, whatever channel
+        // it was played on
+        const auto start = [](int sample, int channel, int priority = 64) {
             const auto controller = String(sample) + " Controller ";
             const auto onChannel = " Channel " + String(channel) + "; ";
             return controller + "All Controllers Off: 0" + onChannel + controller + "86: " + String(priority) + onChannel;
@@ -112,7 +113,7 @@ public:
             expectEquals(rig.take(), String("1920 Note off C3 Velocity 0 Channel 2; 1920 Pitch wheel 8192 Channel 3"));
         }
 
-        beginTest("A note's priority is the channel it is played on, and that channel's controllers go with the note");
+        beginTest("The controllers of the channel a note is played on go with the note");
         {
             Rig rig;
             rig.play(1, {{0, MidiMessage::controllerEvent(5, 81, 127)}, {0, MidiMessage::controllerEvent(5, 10, 0)},
@@ -120,9 +121,9 @@ public:
             expectEquals(rig.take(),
                          String("0 Controller All Controllers Off: 0 Channel 2; "
                                 "0 Controller General Purpose Button 2 (on/off): 127 Channel 2; "
-                                "0 Controller 86: 5 Channel 2; 0 Controller Pan position (coarse): 0 Channel 2; "
+                                "0 Controller 86: 64 Channel 2; 0 Controller Pan position (coarse): 0 Channel 2; "
                                 "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 100 Channel 2; ")
-                             + start(0, 3, 1) + "0 Pitch wheel 8192 Channel 3; 0 Note on E3 Velocity 100 Channel 3",
+                             + start(0, 3) + "0 Pitch wheel 8192 Channel 3; 0 Note on E3 Velocity 100 Channel 3",
                          "the note of channel 5 has the noise on and a pan; the note of channel 1 has neither");
             rig.play(1, {{0, MidiMessage::controllerEvent(5, 80, 0)}, {0, MidiMessage::controllerEvent(5, 83, 127)}});
             expectEquals(rig.take(),
@@ -185,8 +186,8 @@ public:
             Rig rig;
             rig.play(1, {{0, soft(60, 3)}, {0, soft(64, 4)}});
             expectEquals(rig.take(),
-                         start(0, 2, 3) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 50 Channel 2; "
-                             + start(0, 3, 4) + "0 Pitch wheel 8192 Channel 3; 0 Note on E3 Velocity 50 Channel 3");
+                         start(0, 2) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 50 Channel 2; "
+                             + start(0, 3) + "0 Pitch wheel 8192 Channel 3; 0 Note on E3 Velocity 50 Channel 3");
             rig.play(1, {{0, MidiMessage::channelPressureChange(3, 60)}});
             expectEquals(rig.take(), String("960 Channel pressure 109 Channel 2"),
                          "the note of channel 3, and not the other");
@@ -196,7 +197,7 @@ public:
             // A clip in MPE mode sends a note's pressure before its note on
             rig.play(1, {{0, MidiMessage::channelPressureChange(5, 60)}, {0, soft(67, 5)}});
             expectEquals(rig.take(),
-                         start(2880, 4, 5) + "2880 Pitch wheel 8192 Channel 4; 2880 Note on G3 Velocity 109 Channel 4",
+                         start(2880, 4) + "2880 Pitch wheel 8192 Channel 4; 2880 Note on G3 Velocity 109 Channel 4",
                          "a note starts at its velocity and the pressure its channel has");
         }
 
@@ -208,6 +209,39 @@ public:
             rig.play(1, {{0, MidiMessage::controllerEvent(3, 86, 99)}, {0, MidiMessage::controllerEvent(3, 10, 127)}});
             expectEquals(rig.take(), String("960 Controller 86: 99 Channel 2; "
                                             "960 Controller Pan position (coarse): 127 Channel 2"));
+        }
+
+        beginTest("As MPE every note has one priority, whatever channel it is played on, until controller 86 gives its channel one");
+        {
+            // A voice's priority goes out as controller 86 on its own channel
+            const auto priorities = [](const String& sent) {
+                StringArray values;
+                for (const auto& message : StringArray::fromTokens(sent, ";", ""))
+                    if (message.contains("Controller 86: "))
+                        values.add(message.fromFirstOccurrenceOf("86: ", false, false).upToFirstOccurrenceOf(" ", false, false));
+                return values.joinIntoString(" ");
+            };
+            Rig rig;
+            rig.play(1, {{0, MidiMessage::controllerEvent(7, 86, 100)}, {0, on(60, 1)}, {0, on(62, 2)}, {0, on(64, 16)},
+                         {0, on(65, 7)}});
+            expectEquals(priorities(rig.take()), String("64 64 64 100"),
+                         "the first channel, where a keyboard plays, as the channels a clip's notes land on");
+            // A reset of a channel's controllers ends the notes of the channel
+            rig.play(1, {{0, MidiMessage::allControllersOff(7)}, {0, on(67, 7)}});
+            expectEquals(priorities(rig.take()), String("64"), "a note played after a reset of its channel's controllers");
+        }
+
+        beginTest("With every channel an ordinary one, a note's priority is the number of the channel it is played on");
+        {
+            Rig rig;
+            rig.state.setProperty(uZX::IDs::mpe, false, nullptr);
+            rig.play(1, {{0, on(60, 1)}, {0, on(62, 5)}, {0, on(64, 16)}});
+            expectEquals(rig.take(),
+                         start(0, 2, 1) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 100 Channel 2; "
+                             + start(0, 3, 5) + "0 Pitch wheel 8192 Channel 3; 0 Note on D3 Velocity 100 Channel 3; "
+                             + start(0, 4, 16) + "0 Pitch wheel 8192 Channel 4; 0 Note on E3 Velocity 100 Channel 4");
+            rig.play(1, {{0, MidiMessage::controllerEvent(5, 86, 100)}});
+            expectEquals(rig.take(), String("960 Controller 86: 100 Channel 3"), "until controller 86 gives the channel one");
         }
 
         beginTest("Controller 74 and a program change send nothing, and the note sounds on");
@@ -231,10 +265,10 @@ public:
             expectEquals(semitoneUp, 8362);
             Rig rig;
             rig.play(1, {{0, MidiMessage::pitchWheel(3, semitoneUp)}, {0, on(60, 3)}});
-            expectEquals(rig.take(), start(0, 2, 3) + "0 Pitch wheel 8362 Channel 2; 0 Note on C3 Velocity 100 Channel 2",
+            expectEquals(rig.take(), start(0, 2) + "0 Pitch wheel 8362 Channel 2; 0 Note on C3 Velocity 100 Channel 2",
                          "the wheel as it came");
             rig.play(1, {{0, MidiMessage::pitchWheel(3, 16383)}, {0, on(64, 4)}});
-            expectEquals(rig.take(), String("960 Pitch wheel 16383 Channel 2; ") + start(960, 3, 4)
+            expectEquals(rig.take(), String("960 Pitch wheel 16383 Channel 2; ") + start(960, 3)
                                          + "960 Pitch wheel 8192 Channel 3; 960 Note on E3 Velocity 100 Channel 3",
                          "48 semitones up at full throw, and the note of another channel is not bent");
         }
@@ -297,8 +331,8 @@ public:
             expect(! rig.allNotesOffSent, "the notes ended one by one");
 
             rig.play(1, {{0, on(67)}});
-            expectEquals(rig.take(), start(9600, 4) + "9600 Pitch wheel 8533 Channel 4; 9600 Note on G3 Velocity 100 Channel 4",
-                         "the next note plays, bent as the wheel was left");
+            expectEquals(rig.take(), start(9600, 4, 1) + "9600 Pitch wheel 8533 Channel 4; 9600 Note on G3 Velocity 100 Channel 4",
+                         "the next note plays, bent as the wheel was left, at the priority of its channel's number");
             rig.state.setProperty(uZX::IDs::mpe, true, nullptr);
             rig.play(1);
             expectEquals(rig.take(), String("10560 Note off G3 Velocity 0 Channel 4"), "and back");
@@ -346,7 +380,7 @@ public:
             Rig rig;
             rig.fx.oscParams.ampRelease.setStoredValue(0.1f);  // five frames
             rig.play(1, {{0, MidiMessage::pitchWheel(3, 8362)}, {0, on(60, 3)}});
-            expectEquals(rig.take(), start(0, 2, 3) + "0 Pitch wheel 8362 Channel 2; 0 Note on C3 Velocity 100 Channel 2");
+            expectEquals(rig.take(), start(0, 2) + "0 Pitch wheel 8362 Channel 2; 0 Note on C3 Velocity 100 Channel 2");
             rig.play(2, {{0, off(60, 3)}});
             const auto released = rig.take();
             expect(released.contains("Channel pressure"), "the note fades: " + released);

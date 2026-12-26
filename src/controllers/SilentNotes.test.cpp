@@ -351,7 +351,7 @@ struct FirstFault
 {
     void add(const String& where, const Report& report) {
         ++checks;
-        if (const auto faults = report.describeFaults(3); faults.isNotEmpty() && first.isEmpty())
+        if (const auto faults = report.describeFaults(); faults.isNotEmpty() && first.isEmpty())
             first = where + ": " + faults;
     }
 
@@ -363,9 +363,10 @@ struct FirstFault
 
 //==============================================================================
 /** The search for what no case above names: seeded walks of the editor's edits, with every note checked
-    after. At 125 bpm, where a sixteenth is six frames, a step of the editor's grid. A walk passes when no note
-    is silent that the chip has a channel for, and no tone sounds that no note explains; which notes sound of
-    more than three is not asked. These are the seeds that found a silent or a hanging note. */
+    after. At 125 bpm, where a sixteenth is six frames, a step of the editor's grid. A walk passes when every
+    note is heard at its start, however many sound there, and no tone sounds that no note explains; only of
+    more than three notes that start at once is one not asked. These are the seeds that found a silent or a
+    hanging note. */
 class SilentNotesWalkTests : public juce::UnitTest
 {
 public:

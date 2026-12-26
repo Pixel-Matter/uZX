@@ -196,6 +196,14 @@ public:
             expectEquals(bends.getBend(1), 2.0);
             expectEquals(bends.getBend(5), 2.0);
         }
+
+        beginTest("As MPE a note's priority is the same on every channel; with every channel an ordinary one it is the channel's number");
+        {
+            for (int channel = 1; channel <= 16; ++channel) {
+                expectEquals(performancePriority(true, channel), 64, "the middle of what controller 86 can set");
+                expectEquals(performancePriority(false, channel), channel);
+            }
+        }
     }
 };
 

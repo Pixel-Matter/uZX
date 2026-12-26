@@ -206,6 +206,7 @@ set(TEST_SOURCES
     controllers/SoundingNotesTestHelpers.h
     controllers/SoundingNotes.test.cpp
     controllers/SilentNotes.test.cpp
+    controllers/NotePriority.test.cpp
     controllers/MainCommands.test.cpp
     controllers/PlayHeadLoop.test.cpp
     controllers/PlayheadClock.test.cpp

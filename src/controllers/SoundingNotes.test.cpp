@@ -91,9 +91,10 @@ public:
             expectEquals(report.describeFaults(), none);
         }
 
-        beginTest("Of four notes held at once the chip plays three, each of them one of the four");
+        beginTest("Of four notes held at once the chip plays three: the one struck last, and two of the chord under it");
         {
-            // Which of the four gives way is the mixer's rule, and not asked here
+            // Which note of the chord gives way, where the three start at once, is the order they reach the
+            // mixer in, and not asked here
             Song song(engine, 120.0, 2);
             std::vector<int> chord, four;
             for (const int key : {65, 67, 69}) {
@@ -118,12 +119,12 @@ public:
                 if (state.time > 1.1 && state.time <= 1.5)
                     take(0, played == chord);
                 else if (state.time > 1.6 && state.time <= 1.75)
-                    take(1, played.size() == 3 && std::ranges::includes(four, played));
+                    take(1, played.size() == 3 && std::ranges::includes(four, played) && state.plays(song.periodOf(60)));
                 else if (state.time > 1.85 && state.time <= 2.0)
                     take(2, played == chord);
             }
             expect(readings[0] > 10 && readings[1] > 10 && readings[2] > 10, "readings of each part");
-            expectEquals(wrong, 0, "readings with other tones than the chord, three of the four, and the chord again");
+            expectEquals(wrong, 0, "readings with other tones than the chord, C4 with two of its notes, and the chord again");
         }
     }
 };

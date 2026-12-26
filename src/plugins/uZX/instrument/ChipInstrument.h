@@ -27,6 +27,7 @@ namespace IDs {
     DECLARE_ID(vibratoDelay)
     DECLARE_ID(tremoloRate)
     DECLARE_ID(tremoloDepth)
+    DECLARE_ID(mpe)
     #undef DECLARE_ID
 }
 
@@ -125,6 +126,21 @@ public:
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OscParameters)
     };
 
+    /** What the instrument keeps in its state and has no automation for. */
+    class StaticParams : public ParamsBase<StaticParams> {
+    public:
+        /** Whether the channels of the MIDI it is played are read as MPE, or each as an ordinary channel: see
+            PerformanceBends. A state without it, as of a project saved before it, reads as MPE. A write is an
+            undo step where the state has an undo manager, and ends the notes that sound. */
+        ParameterValue<bool> mpe {{"mpe", IDs::mpe, "MPE",
+                                   "Read MIDI channels 2 to 16 as MPE: a note each, with its own pitch bend", true}};
+
+        template<typename Visitor>
+        void visit(Visitor&& visitor) {
+            visitor(mpe);
+        }
+    };
+
     // void updateParams();
     void restoreStateFromValueTree(const ValueTree& v);
 
@@ -132,11 +148,13 @@ public:
     ValueTree state;
     UndoManager* undoManager = nullptr;
     OscParameters oscParams;
+    StaticParams staticParams;
 
     // TODO multi-oscillator support
     // OwnedArray<OscParameters> oscParams; // Parameter sets for all four oscillators, indexed 0-3
 
 private:
+    void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentFx)
 };

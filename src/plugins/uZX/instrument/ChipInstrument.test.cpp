@@ -220,6 +220,89 @@ public:
             rig.play(1, {{0, off(60, 3)}});
             expectEquals(rig.take(), String("2880 Note off C3 Velocity 0 Channel 2"), "the note was sounding still");
         }
+
+        // How the channels are read: as MPE until the instrument's state says otherwise. What goes out is the
+        // pitch wheel of a voice's own channel, of 48 semitones: two semitones up is a wheel at 8533
+
+        beginTest("As MPE, a note of the channels 2 to 16 goes out bent as its channel's wheel says, of 48 semitones");
+        {
+            // What a clip in MPE mode sends for a note a semitone up: the wheel, then the note on
+            const int semitoneUp = MidiMessage::pitchbendToPitchwheelPos(1.0f, 48.0f);
+            expectEquals(semitoneUp, 8362);
+            Rig rig;
+            rig.play(1, {{0, MidiMessage::pitchWheel(3, semitoneUp)}, {0, on(60, 3)}});
+            expectEquals(rig.take(), start(0, 2, 3) + "0 Pitch wheel 8362 Channel 2; 0 Note on C3 Velocity 100 Channel 2",
+                         "the wheel as it came");
+            rig.play(1, {{0, MidiMessage::pitchWheel(3, 16383)}, {0, on(64, 4)}});
+            expectEquals(rig.take(), String("960 Pitch wheel 16383 Channel 2; ") + start(960, 3, 4)
+                                         + "960 Pitch wheel 8192 Channel 3; 960 Note on E3 Velocity 100 Channel 3",
+                         "48 semitones up at full throw, and the note of another channel is not bent");
+        }
+
+        beginTest("As MPE, the wheel of channel 1 bends a chord whole, and the notes of the other channels with it");
+        {
+            Rig rig;
+            rig.play(1, {{0, on(60)}, {0, on(64)}, {0, on(67)}, {0, on(72, 5)}});
+            rig.take();
+            rig.play(1, {{0, MidiMessage::pitchWheel(1, 16383)}});
+            expectEquals(rig.take(), String("960 Pitch wheel 8533 Channel 2; 960 Pitch wheel 8533 Channel 3; "
+                                            "960 Pitch wheel 8533 Channel 4; 960 Pitch wheel 8533 Channel 5"),
+                         "two semitones up, all four");
+        }
+
+        beginTest("With every channel an ordinary one, a wheel bends the notes of its channel two semitones, and no other's");
+        {
+            Rig rig;
+            rig.state.setProperty(uZX::IDs::mpe, false, nullptr);
+            rig.play(1, {{0, on(60, 5)}, {0, on(64, 5)}, {0, on(67, 6)}, {0, on(72)}});
+            rig.take();
+            rig.play(1, {{0, MidiMessage::pitchWheel(5, 16383)}});
+            expectEquals(rig.take(), String("960 Pitch wheel 8533 Channel 2; 960 Pitch wheel 8533 Channel 3"),
+                         "the chord of channel 5");
+            rig.play(1, {{0, MidiMessage::pitchWheel(1, 0)}});
+            expectEquals(rig.take(), String("1920 Pitch wheel 7850 Channel 5"), "channel 1 is one more channel");
+        }
+
+        beginTest("The way the channels are read is in the instrument's state, where none reads as MPE");
+        {
+            Rig rig;
+            expect(rig.fx.isMpe());
+            expect(rig.fx.staticParams.mpe.getStoredValue());
+
+            juce::ValueTree saved {"instrument"};
+            saved.setProperty(uZX::IDs::mpe, false, nullptr);
+            ChipInstrumentFx savedOff {saved};
+            expect(! savedOff.isMpe(), "as its state had it when it was made");
+            expect(! savedOff.staticParams.mpe.getStoredValue());
+
+            rig.fx.staticParams.mpe.setStoredValue(false);
+            expect(! rig.fx.isMpe(), "and as it is written");
+            expect(! static_cast<bool>(rig.state[uZX::IDs::mpe]));
+            rig.fx.restoreStateFromValueTree(juce::ValueTree {"instrument"});
+            expect(rig.fx.isMpe(), "a state restored from one that has none");
+        }
+
+        beginTest("A change of the way the channels are read ends the notes that sound, and nothing more is sent for them");
+        {
+            Rig rig;
+            rig.fx.oscParams.ampRelease.setStoredValue(0.1f);  // which a note that is let go takes to end
+            rig.play(1, {{0, on(60)}, {0, on(64, 2)}});
+            rig.take();
+            rig.state.setProperty(uZX::IDs::mpe, false, nullptr);
+            rig.play(1);
+            expectEquals(rig.take(), String("960 Note off C3 Velocity 0 Channel 2; 960 Note off E3 Velocity 0 Channel 3"),
+                         "at the next frame, without their release");
+            rig.play(8, {{0, MidiMessage::pitchWheel(1, 16383)}, {0, MidiMessage::channelPressureChange(2, 90)}});
+            expectEquals(rig.take(), String());
+            expect(! rig.allNotesOffSent, "the notes ended one by one");
+
+            rig.play(1, {{0, on(67)}});
+            expectEquals(rig.take(), start(9600, 4) + "9600 Pitch wheel 8533 Channel 4; 9600 Note on G3 Velocity 100 Channel 4",
+                         "the next note plays, bent as the wheel was left");
+            rig.state.setProperty(uZX::IDs::mpe, true, nullptr);
+            rig.play(1);
+            expectEquals(rig.take(), String("10560 Note off G3 Velocity 0 Channel 4"), "and back");
+        }
     }
 
 private:

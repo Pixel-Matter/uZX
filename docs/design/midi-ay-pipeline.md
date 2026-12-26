@@ -62,7 +62,7 @@ The decoder and encoder own everything that is about MIDI: held notes and their 
 
 `NoteFrame` and `NoteVoice` live in `src/chip/NoteFrame.h`. Their MIDI codecs `NoteEncoder` and `NoteDecoder` live in `src/plugins/uZX/midi_effects/NoteFrame.*`; `PsgEncoder`, which remembers what the chip was last sent, is in `src/models/PsgCC.*`. Two stages have this shape today:
 
-- `MPEInstrumentFx`, an instrument, whose input is performance MIDI: JUCE's `MPEInstrument` and `VoiceManager` decode the notes, each voice's `renderFrame` adds itself to the frame, `NoteControllers` gives each voice the timbre, pan and priority of the channel it was played on, and `NoteEncoder` sends what changed.
+- `MPEInstrumentFx`, an instrument, whose input is performance MIDI: JUCE's `MPEInstrument` and `VoiceManager` decode the notes, `PerformanceBends` gives each note the bend of the pitch wheels, each voice's `renderFrame` adds itself to the frame, `NoteControllers` gives each voice the timbre, pan and priority of the channel it was played on, and `NoteEncoder` sends what changed.
 - `NotesToPsgMapper`, the mixer: `NoteDecoder` reads the stream, `ChipMixer` turns a frame into the chip's parameters, and `PsgEncoder` sends what changed.
 
 The chip-note stream carries its own frame grid: a frame is wherever the stream has messages, so a reader takes one after the messages of each time and adds no delay of its own.
@@ -95,6 +95,17 @@ The mixer takes the chip-note stream on all channels and produces one `PsgPatch`
 
 ## The wires
 
+**Performance MIDI, into the instrument.** A keyboard, a clip or an MPE controller plays the instrument on any of the sixteen channels. A note keeps the channel it was played on: with its key it is the note's name, and it gives the note its priority and its controllers. How the pitch wheels are read is a switch in the instrument's state, `mpe` on the plugin, where a state without it reads as MPE (`PerformanceBends` in `src/plugins/uZX/midi_effects/PerformanceInput.*`):
+
+| A wheel | As MPE | With MPE off |
+| --- | --- | --- |
+| On channels 2 to 16 | Bends the notes of its own channel, by up to 48 semitones | Bends the notes of its own channel, by up to 2 semitones |
+| On channel 1 | Bends every note by up to 2 semitones, the notes of the other channels on top of their own bend | Bends the notes of channel 1, by up to 2 semitones |
+
+As MPE the instrument reads the lower zone that the note wire is, and that the engine writes a clip in MPE mode for: a note's bend as a wheel of 48 semitones on a channel from 2 to 16 (`tracktion_MidiList.cpp`). A clip's bends, an MPE controller and a keyboard on channel 1 then need no setting. With MPE off every channel is an ordinary one, for a keyboard on another channel or several of them. A wheel bends all the notes it reaches alike, and a note that starts takes the wheels as they stand. A note's own wheel and the first channel's add up, and the note wire carries no more than 48 semitones from the key. Changing the switch ends the notes that sound, since a note is bent the way its channel was read when it started.
+
+Only the wheels differ between the two. The rest is read a channel at a time in both: a channel's pressure and timbre (controller 74) go to the note last played on it, a pedal holds its own notes, an all-notes-off ends them, and its controllers apply to them. JUCE's `MPEInstrument` keeps the notes that way, as ordinary channels, and is given no pitch wheel. Its own MPE zone is not used: it ignores an all-notes-off on channels 2 to 16, which ends a clip's notes when they are edited in playback (`EndEditedNotes`); it forgets the wheel of channel 1 when the last note of that channel is let go; and a sender's MPE configuration message can take channels from it. So of MPE the instrument reads a zone's notes with their bends, pressures and timbres, and the first channel's wheel. What else the standard gives the first channel is not read so: its pressure, its pedals and its all-notes-off act on the notes of channel 1 alone, and an MPE configuration message is ignored.
+
 **Note wire, instrument to mixer.** One voice per MIDI channel, so a voice's pitch wheel and controllers are its alone. `NoteEncoder` sends voices on channels 2 to 16, the member channels of an MPE lower zone, and nothing on channel 1, its master. A voice keeps its channel while it sounds; a new voice takes the channel that has been free the longest, and starts with a reset of all controllers on it, since another voice's are still there. That caps the stream at fifteen voices; MIDI 2 or an in-process path would replace only the note codec.
 
 The channel a voice has in a frame is not the channel it is sent on. It says, with the key, which voice this is: the channel a note was played on, for the instrument. What that channel meant goes with the voice as values: its priority and its controllers.
@@ -116,7 +127,7 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 
 Level travels as MPE's pressure does, so a voice's level is a message of two bytes and a clip in MPE mode can hold it. A reader takes the pressure of channels 2 to 16 only: on channel 1 a keyboard's one pressure would level every note it holds, so those notes keep their velocity. A note that starts in a frame sounds at its velocity whatever pressure the frame has, since an MPE clip sends a pressure of 0 with every note on. Polyphonic aftertouch is read as a note's level on any channel, for a keyboard that has it; `NoteEncoder` does not send it.
 
-The wire is not strict MPE: channel 1 is read as one more channel of voices and not as the zone's master, and controller 121 here resets pan and the envelope shape as well, which MIDI's recommended practice leaves alone.
+The wire is not strict MPE: channel 1 is read as one more channel of voices and not as the zone's master, which only the instrument's input has, and controller 121 here resets pan and the envelope shape as well, which MIDI's recommended practice leaves alone.
 
 **What a MIDI clip can hold of this wire.** A clip plays on one channel, with its controllers and its pitch wheel, so a clip per voice on a channel each writes the wire in full. A clip in MPE mode gives every note a channel from 2 up and holds a bend and a pressure for each note, with points along the note, which the mixer reads as that voice's pitch and level. It holds no switches for a note: MPE's third value per note is one timbre (controller 74), which this wire does not read. A voice that needs its own switches therefore has a clip and a channel of its own, clear of the channels an MPE clip hands out. `tests/fixtures/MPE chord.uzx`, written by `scripts/make_mpe_fixture.py`, is such a project: two tones in an MPE clip, a tone with its envelope on and a voice that drives the envelope on channels 15 and 16, all on one track with the mixer and a chip.
 
@@ -182,7 +193,7 @@ What this asks of the design:
 
 | Target role | Today | Gap |
 | --- | --- | --- |
-| Chip instrument | `ChipInstrumentPlugin`, `ChipInstrumentVoice` on `MPEInstrumentFx`, each note played through its patch by `PatchPlayer` ([chip-patch.md](chip-patch.md)) | No timbre parameters of its own; fixed 50 Hz (`noteFrameRate`) |
+| Chip instrument | `ChipInstrumentPlugin`, `ChipInstrumentVoice` on `MPEInstrumentFx`, each note played through its patch by `PatchPlayer` ([chip-patch.md](chip-patch.md)) | No timbre parameters of its own; fixed 50 Hz (`noteFrameRate`); of MPE's first channel only the wheel reaches every note |
 | Chip effects | None | |
 | Chip mixer | `NotesToPsgPlugin`, `NotesToPsgMapper`, `ChipMixer` | It follows the chip's stored stereo layout, not an automated one |
 | PSG codec | `PsgCC`, `PsgEncoder` | None |

@@ -17,7 +17,6 @@ ChipInstrumentPlugin::ChipInstrumentPlugin(te::PluginCreationInfo info)
     });
 
     valueTreePropertyChanged(state, te::IDs::voiceMode);
-    valueTreePropertyChanged(state, te::IDs::mpe);
 
     // TODO
     // instrument.loadModMatrix();

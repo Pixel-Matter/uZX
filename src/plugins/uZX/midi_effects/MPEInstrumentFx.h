@@ -2,6 +2,9 @@
 
 #include <JuceHeader.h>
 
+#include <array>
+#include <atomic>
+
 #include "MidiEffect.h"
 #include "MPEEffectVoice.h"
 #include "NoteFrame.h"
@@ -34,6 +37,12 @@ public:
         mpeInstrument.releaseAllNotes();
     }
 
+    /** Reads the channels of the MIDI it is played as MPE, which it does until told otherwise, or each as an
+        ordinary channel: see PerformanceBends. Safe to call from any thread while blocks are processed: the
+        next block ends the notes that sound, and reads its MIDI the new way. */
+    void setMpe(bool mpe) noexcept { mpe_.store(mpe); }
+    bool isMpe() const noexcept { return mpe_.load(); }
+
     //==========================================================================
     // Render
 
@@ -62,6 +71,8 @@ public:
         // DBG("MPEInstrumentFx::handleMidiEvent: " << m.getDescription()
         //     << " at " << m.getTimeStamp()
         // );
+        if (takeBend(m))
+            return;
         mpeInstrument.processNextMidiEvent(m);
 
         if (m.isController())
@@ -72,6 +83,12 @@ public:
 
     void operator()(MidiBufferContext& c) {
         int currentSample = c.start;
+
+        // A note is bent the way its channel was read when it started, so none sounds on into the other way
+        if (const bool mpe = mpe_.load(); mpe != bends.isMpe()) {
+            turnOffAllVoices(false);
+            bends.setMpe(mpe);
+        }
 
         if (c.isAllNotesOff()) {
             turnOffAllVoices(false);
@@ -132,29 +149,25 @@ protected:
 
     /** Called when a new MPE note is added. */
     void noteAdded(MPENote newNote) override {
-        voices.addNote(newNote);
+        voices.addNote(bent(newNote));
     }
 
     /** Called when an MPE note is released. */
     void noteReleased(MPENote finishedNote) override {
-        voices.releaseNote(finishedNote);
+        voices.releaseNote(bent(finishedNote));
     }
 
     // /** Called when an MPE note's pressure changes. */
     void notePressureChanged(MPENote changedNote) override {
         // DBG("Note pressure changed: " << changedNote.initialNote << " to " << changedNote.pressure.as7BitInt());
-        voices.pressureNote(changedNote);
+        voices.pressureNote(bent(changedNote));
     }
 
-    // /** Called when an MPE note's pitchbend changes. */
-    void notePitchbendChanged(MPENote changedNote) override {
-        voices.pitchbendNote(changedNote);
-        // DBG("Note pitchbend changed: " << changedNote.initialNote << " to " << changedNote.pitchbend.asSignedFloat());
-    }
+    // No notePitchbendChanged: JUCE is given no pitch wheel, see takeBend
 
     // /** Called when an MPE note's timbre changes. */
     void noteTimbreChanged(MPENote changedNote) override {
-        voices.timbreNote(changedNote);
+        voices.timbreNote(bent(changedNote));
         // DBG("Note timbre changed: " << changedNote.initialNote << " to " << changedNote.timbre.asUnsignedFloat());
     }
 
@@ -174,7 +187,31 @@ protected:
     VoiceManager<Voice, OwnerMidiFx> voices;  // Pure voice management
 
 private:
-    MPEInstrument mpeInstrument;
+    /** A note as its voice is to have it: bent as the wheels say, which JUCE was not told of. A voice reads
+        totalPitchbendInSemitones, and nothing reads the note's own wheel, which stays in the middle. */
+    MPENote bent(MPENote note) const noexcept {
+        note.totalPitchbendInSemitones = bends.getBend(note.midiChannel);
+        return note;
+    }
+
+    /** Takes a message the wheels are read from, and tells the voices of the held notes it bent. Returns
+        false for any other message. */
+    bool takeBend(const MidiMessage& m) {
+        std::array<double, 16> before;
+        for (size_t i = 0; i < before.size(); ++i)
+            before[i] = bends.getBend(static_cast<int>(i) + 1);
+        if (! bends.decode(m))
+            return false;
+        for (int i = 0; i < mpeInstrument.getNumPlayingNotes(); ++i)
+            if (const auto note = mpeInstrument.getNote(i);
+                ! exactlyEqual(before[static_cast<size_t>(note.midiChannel - 1)], bends.getBend(note.midiChannel)))
+                voices.pitchbendNote(bent(note));
+        return true;
+    }
+
+    MPEInstrument mpeInstrument;  // the held notes, with their pressure and timbre
+    PerformanceBends bends;       // their pitch wheels, read on the audio thread alone
+    std::atomic<bool> mpe_ {true};  // how the wheels are to be read, from the next block
     NoteControllers controllers;  // of the channels the notes are played on
     NoteEncoder encoder;
 

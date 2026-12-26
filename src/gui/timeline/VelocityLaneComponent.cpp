@@ -133,6 +133,8 @@ String VelocityLaneComponent::getLabelText() const {
 
 void VelocityLaneComponent::mouseDown(const MouseEvent& e) {
     press.cancel();  // one whose release never came
+    if (onPress != nullptr)
+        onPress();  // whatever it is on: a press here is none of what stands beside the lane
     auto* shown = notes.get();
     const auto note = shown != nullptr && NotePress::isForNotes(e.mods) ? barAt(e.position) : std::nullopt;
     if (! note)

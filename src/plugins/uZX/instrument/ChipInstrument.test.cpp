@@ -166,6 +166,20 @@ public:
                          "a note off between the two note ons");
         }
 
+        beginTest("Notes go out in the order they were struck: a key struck again comes after a note that started before it");
+        {
+            // The later of two voices is the newer note to MIDI to PSG, which plays the newest of equals
+            Rig rig;
+            rig.play(1, {{0, on(60)}});
+            rig.take();
+            rig.play(1, {{0, on(64)}, {0, on(60)}});
+            expectEquals(rig.take(),
+                         String("960 Note off C3 Velocity 0 Channel 2; ") + start(960, 3)
+                             + "960 Pitch wheel 8192 Channel 3; 960 Note on E3 Velocity 100 Channel 3; " + start(960, 4)
+                             + "960 Pitch wheel 8192 Channel 4; 960 Note on C3 Velocity 100 Channel 4",
+                         "E3 first, though C3 has the voice that started first");
+        }
+
         beginTest("All notes off ends the held notes at the next frame");
         {
             Rig rig;

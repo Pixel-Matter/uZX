@@ -62,7 +62,7 @@ The decoder and encoder own everything that is about MIDI: held notes and their 
 
 `NoteFrame` and `NoteVoice` live in `src/chip/NoteFrame.h`. Their MIDI codecs `NoteEncoder` and `NoteDecoder` live in `src/plugins/uZX/midi_effects/NoteFrame.*`; `PsgEncoder`, which remembers what the chip was last sent, is in `src/models/PsgCC.*`. Two stages have this shape today:
 
-- `MPEInstrumentFx`, an instrument, whose input is performance MIDI: JUCE's `MPEInstrument` and `VoiceManager` decode the notes, `PerformanceBends` gives each note the bend of the pitch wheels, each voice's `renderFrame` adds itself to the frame, `performancePriority` gives it the priority of a note of the channel it was played on, `NoteControllers` gives it that channel's timbre and pan, and the priority controller 86 set there, and `NoteEncoder` sends what changed.
+- `MPEInstrumentFx`, an instrument, whose input is performance MIDI: JUCE's `MPEInstrument` and `VoiceManager` decode the notes, `PerformanceBends` gives each note the bend of the pitch wheels, each voice's `renderFrame` adds itself to the frame, in the order the notes were struck, `performancePriority` gives it the priority of a note of the channel it was played on, `NoteControllers` gives it that channel's timbre and pan, and the priority controller 86 set there, and `NoteEncoder` sends what changed.
 - `NotesToPsgMapper`, the mixer: `NoteDecoder` reads the stream, `ChipMixer` turns a frame into the chip's parameters, and `PsgEncoder` sends what changed.
 
 The chip-note stream carries its own frame grid: a frame is wherever the stream has messages, so a reader takes one after the messages of each time and adds no delay of its own.
@@ -77,7 +77,7 @@ A plugin is then one decoder, a chain of frame functions, and one encoder, which
 
 ## The chip mixer
 
-The mixer takes the chip-note stream on all channels and produces one `PsgPatch` per frame. The chip has three channels and two generators shared by them, the envelope and the noise. Each is a resource that voices ask for, and where more ask than fit, the best voice gets it: the higher priority, then the later voice in the frame, which is the newer note: `NoteDecoder` keeps the voices in the order their notes started.
+The mixer takes the chip-note stream on all channels and produces one `PsgPatch` per frame. The chip has three channels and two generators shared by them, the envelope and the noise. Each is a resource that voices ask for, and where more ask than fit, the best voice gets it: the higher priority, then the later voice in the frame, which is the newer note: `NoteDecoder` keeps the voices in the order their notes started, and the instrument sends the notes that start in one frame in the order they were struck.
 
 | Resource | A voice asks for it by | Who gets it |
 | --- | --- | --- |

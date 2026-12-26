@@ -48,6 +48,7 @@ public:
             const ScopedLock sl(voicesLock);
             // newVoice->setCurrentPlayRate(currentPlayRate);
             voices.add(newVoice);
+            activeVoicesInOrder.ensureStorageAllocated(voices.size() + 1);
         }
 
         {
@@ -296,14 +297,23 @@ public:
     //==============================================================================
     // Voice Finding Utilities
 
-    /** Calls a function for each active voice. */
+    /** Calls a function for each active voice, in the order their notes started: a voice is where a note found
+        room, and a key struck again keeps the voice it had. */
     void forEachActiveVoice(std::function<void(Voice*)> callback) {
         const ScopedLock sl(voicesLock);
 
+        activeVoicesInOrder.clearQuick();
         for (auto* voice : voices) {
-            if (voice->isActive())
-                callback(voice);
+            if (!voice->isActive())
+                continue;
+            int place = activeVoicesInOrder.size();
+            while (place > 0 && activeVoicesInOrder.getUnchecked(place - 1)->noteOnOrder > voice->noteOnOrder)
+                --place;
+            activeVoicesInOrder.insert(place, voice);
         }
+
+        for (auto* voice : activeVoicesInOrder)
+            callback(voice);
     }
 
 private:
@@ -315,6 +325,7 @@ private:
     std::atomic<bool> reuseSameVoiceForSameNote {true};
     uint32 lastNoteOnCounter = 0;
     double currentPlayRate = 0.0;
+    Array<Voice*> activeVoicesInOrder;  // forEachActiveVoice's, with room for every voice: no allocation in a block
 
     // Voice stealing optimization
     mutable CriticalSection stealLock;

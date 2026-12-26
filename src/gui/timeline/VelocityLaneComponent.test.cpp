@@ -1073,6 +1073,92 @@ public:
             undo.clearUndoHistory();
         }
 
+        beginTest("A note added in the editor has the velocity of the bar last dragged and let go: 100 before any, and nothing of it is saved");
+        {
+            // A double-click on C4's lane at 3.2 s, where Verse has no note, adds one. Its velocity is read,
+            // and the note taken away again
+            const Point<float> emptyLane {static_cast<float>(labelWidth) + 160.0f, editor.getNoteBounds(noteOf(c4)).getCentreY()};
+            const auto addedVelocity = [&] {
+                for (const int clicks : {1, 2}) {
+                    editor.mouseDown(mouseEventFor(editor, emptyLane, emptyLane, left, clicks));
+                    editor.mouseUp(mouseEventFor(editor, emptyLane, emptyLane, left, clicks));
+                }
+                editor.mouseDoubleClick(mouseEventFor(editor, emptyLane, emptyLane, left, 2));
+                TestHelpers::flushMessageQueue();
+                const auto added = selected();
+                const bool isNew = notes.getNotes().size() == 5 && added.size() == 1 && undo.getUndoDescription() == "Add Note";
+                const int velocity = isNew ? velocityOf(added[0]) : -1;
+                if (isNew)
+                    undo.undo();
+                TestHelpers::flushMessageQueue();
+                return velocity;
+            };
+            // What is saved with the project, but for the time of its last change
+            const auto savedState = [&] {
+                auto state = edit->state.createCopy();
+                state.removeProperty(tracktion::IDs::lastSignificantChange, nullptr);
+                return state.toXmlString();
+            };
+            undo.clearUndoHistory();
+            const auto saved = savedState();
+            view.clipEditorNewNoteVelocity = NoteEdits::defaultVelocity;  // the drags above left theirs
+            expectEquals(addedVelocity(), 100, "before any drag of a bar: 100");
+
+            click(onE4);
+            click(onG4, withCmd);
+            expectEquals(addedVelocity(), 100, "a click on a bar changes nothing of it");
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            expect(lane.keyPressed(esc));
+            release(onE4, onE4 + up10);
+            expectEquals(addedVelocity(), 100, "nor does a drag given up");
+            notes.selectOnly(c4);
+            press(onE4, withCmd);
+            drag(onE4, onE4 + up10, withCmd);
+            release(onE4, onE4 + up10, withCmd);
+            expectEquals(addedVelocity(), 100, "nor a drag with Cmd, which changes no velocity");
+            expect(! undo.canUndo());
+
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            expectEquals(view.clipEditorNewNoteVelocity, 100, "not while the bar is dragged");
+            release(onE4, onE4 + up10);
+            expectEquals(velocityOf(e4), 90);
+            expectEquals(view.clipEditorNewNoteVelocity, 90, "a bar dragged and let go: the velocity its note now has");
+            expectEquals(addedVelocity(), 90, "which a note added in the editor gets");
+            expectEquals(addedVelocity(), 90, "and the next one");
+            click(onC4);
+            expectEquals(addedVelocity(), 90, "a click on another bar leaves it");
+
+            // Of a group, the note of the dragged bar; and its velocity where the drag could not change it
+            notes.selectOnly(c4);
+            notes.toggle(e4);
+            notes.toggle(g4);
+            press(onG4);
+            drag(onG4, onG4 + up10);
+            release(onG4, onG4 + up10);
+            expect(velocityOf(c4) == 127 && velocityOf(e4) == 116 && velocityOf(g4) == 27);
+            expectEquals(addedVelocity(), 27, "the dragged bar's note, not the others of the selection");
+            click(onC4);
+            press(onC4);
+            drag(onC4, onC4 + up10);
+            release(onC4, onC4 + up10);
+            expectEquals(addedVelocity(), 127, "a bar dragged up at the top: its note's velocity, though nothing changed");
+
+            // Undo takes the notes' velocities back, and not this: it is no part of the project
+            expect(undo.undo() && undo.undo() && ! undo.canUndo());
+            expect(velocities() == std::vector<int> {127, 64, 1, 100});
+            expectEquals(addedVelocity(), 127, "Undo leaves it");
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            expect(savedState() == saved, "nothing of it is in what is saved with the project");
+            EditViewState reopened(*edit, selection);
+            expectEquals(reopened.clipEditorNewNoteVelocity, NoteEdits::defaultVelocity, "and a view made for the project anew has 100");
+            view.clipEditorNewNoteVelocity = NoteEdits::defaultVelocity;
+            undo.clearUndoHistory();
+        }
+
         beginTest("After a click on a bar, an arrow key and Delete's command act on the bar's note, as after a click on the note");
         {
             click(onE4);

@@ -34,10 +34,11 @@ namespace MoTool {
     The left button in the notes' area, but for the menu's click, selects notes, moves and resizes them, and
     seeks. A press is one DragGesture, and what it does is decided where the button goes down:
 
-    - On a note: the note is selected alone. With Cmd it is added to the selected notes or taken out of
-      them, and with Shift added and never taken out. A note that was selected already keeps the others
-      selected with it through the press, and is selected alone when the press ends as a click. Its clip
-      becomes the open one (ClipEditor::show), which leaves the notes selected.
+    - On a note: as NotePress has a press on a note, here and wherever a note is shown to press. The note
+      is selected alone. With Cmd it is added to the selected notes or taken out of them, and with Shift
+      added and never taken out. A note that was selected already keeps the others selected with it through
+      the press, and is selected alone when the press ends as a click. Its clip becomes the open one
+      (ClipEditor::show), which leaves the notes selected.
     - On a note, dragged, without Shift or Cmd: the selected notes move. In time by what
       TimelineGrid::snapDragged makes of the pressed note's start and the pointer's travel, and in keys by
       the lanes from the pressed note's to the one the pointer is in. While it is dragged the notes are drawn
@@ -234,8 +235,8 @@ private:
     DragGesture press;
     PressedOn pressedOn = PressedOn::nothing;
     ModifierKeys pressMods;  // as the button went down
-    /** The note the press took hold of: one pressed without Shift or Cmd. It is selected, with whatever was
-        selected with it, and a click selects it alone. */
+    /** The note the press took hold of: one pressed without Shift or Cmd (NotePress::Outcome::held). It is
+        selected, with whatever was selected with it, and a click selects it alone. */
     ValueTree grabbedNote;
     /** The clicks of a double-click. `pairStart` is what the last click was on, while a click that follows it
         soon and near can make a pair with it: a note's state, or no tree for a lane. `pairMade` is the same

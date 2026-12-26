@@ -96,7 +96,7 @@ Not upstream either, to fix in the fork:
 - [ ] Tests on the instrument's plugin and its controls (the voice and its patch are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
-- [ ] MPE mode of μZX Instrument. Its input reads every channel as an ordinary one with a wheel of ±2 today (`MPEInstrumentFx`, JUCE's legacy mode), so the bend of a note in a MIDI clip, which the engine writes for 48 semitones on channels 2 to 16 (`tracktion_MidiList.cpp`), comes out 24 times smaller. Decided:
+- [ ] MPE mode of μZX Instrument. Its input reads every channel as an ordinary one with a wheel of ±2 today (`setUpPerformanceInput`, JUCE's legacy mode), so the bend of a note in a MIDI clip, which the engine writes for 48 semitones on channels 2 to 16 (`tracktion_MidiList.cpp`), comes out 24 times smaller. Decided:
   - [ ] The instrument is in MPE mode by default, so MIDI clips play as written: the MPE lower zone that the note wire already uses (`notePitchBendRange`: ±48 per note on channels 2 to 16, ±2 for all notes on channel 1)
   - [ ] A button in the device's title bar turns MPE off, as on a device in Ableton Live. Then every channel is an ordinary one: the wheel is ±2 by default, and a controller's pitch bend sensitivity message (RPN 0, controllers 101, 100, 6 and 38) sets its depth
   - [ ] Measure first: a clip's bend through the instrument, a wheel with one note and with a chord, RPN 0 in each mode. Read in the code, not measured

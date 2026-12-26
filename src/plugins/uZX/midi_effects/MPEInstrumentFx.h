@@ -19,7 +19,7 @@ public:
     MPEInstrumentFx(OwnerMidiFx& owner)
         : voices(owner, NoteEncoder::maxVoices)
     {
-        mpeInstrument.enableLegacyMode();
+        setUpPerformanceInput(mpeInstrument);
         mpeInstrument.addListener(this);
     }
 

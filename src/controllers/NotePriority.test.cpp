@@ -200,8 +200,7 @@ public:
 
         beginTest("A key struck below the notes that sound is the newest all the same");
         {
-            // Only the notes of one time are put in the order of their keys, and each block starts a new time:
-            // a key of a keyboard and a click always come at a block's start
+            // Only the notes of one time are put in the order of their keys
             Song song(engine, 120.0, 2);
             song.add(48, 7.5, 0.25);  // not reached
             {

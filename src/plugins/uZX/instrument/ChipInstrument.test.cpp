@@ -205,6 +205,15 @@ public:
             expectEquals(noteOns(inside.take()), String("C2 C3 C3 E3 C1"),
                          "a chord inside a block, and a note struck after it comes after it, whatever its key");
 
+            // A block starts a new time, as a key of a keyboard has that of its block's start: struck in one block
+            // and in the next, both before one frame, the lower key is the newer here
+            Rig acrossBlocks;
+            acrossBlocks.play(1);
+            acrossBlocks.playBlock(480, {{5, on(72)}});
+            acrossBlocks.playBlock(480, {{0, on(60)}});
+            acrossBlocks.play(1);
+            expectEquals(noteOns(acrossBlocks.take()), String("C4 C3"), "a key struck a block later, and lower");
+
             // Of one key the lower channel first, and a key struck twice at that time is one note
             Rig again;
             again.state.setProperty(uZX::IDs::mpe, false, nullptr);
@@ -491,16 +500,20 @@ private:
 
         /** Plays the next `frames` frames with the events at their sample offsets, and collects what goes out. */
         void play(int frames, std::vector<std::pair<int, MidiMessage>> events = {}, bool allNotesOff = false) {
+            playBlock(frames * frame, events, allNotesOff);
+        }
+        /** The same for a block of that many samples. */
+        void playBlock(int samples, const std::vector<std::pair<int, MidiMessage>>& events, bool allNotesOff = false) {
             te::MidiMessageArray buffer;
             buffer.isAllNotesOff = allNotesOff;
             for (auto& [sample, m] : events)
                 buffer.addMidiMessage(m.withTimeStamp(sample / sampleRate), {});
-            MidiBufferContext c {buffer, 0, frames * frame, te::TimePosition::fromSeconds(position / sampleRate), sampleRate};
+            MidiBufferContext c {buffer, 0, samples, te::TimePosition::fromSeconds(position / sampleRate), sampleRate};
             fx(c);
             allNotesOffSent = buffer.isAllNotesOff;
             for (auto& m : buffer)
                 sent.add(String(position + roundToInt(m.getTimeStamp() * sampleRate)) + " " + m.getDescription());
-            position += frames * frame;
+            position += samples;
         }
 
         /** What went out since the last call, as "sample message; ...". */

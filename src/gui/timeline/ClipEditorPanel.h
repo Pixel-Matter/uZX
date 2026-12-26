@@ -80,6 +80,15 @@ private:
     /** Makes the editor's zoom follow playback, or not, as the arrangement's is set to. */
     void copyFollow();
     void applyPendingFit();
+    /** The panel's rows, from the top, each as wide as the panel: the one place that says how its height is
+        shared. */
+    struct Rows
+    {
+        Rectangle<int> header;     // the close button and the clip's name over the left column, then the ruler
+        Rectangle<int> content;    // what the open clip's type shows
+        Rectangle<int> scrollBar;  // the time scroll bar, right of the left column
+    };
+    Rows getRows() const;
     Rectangle<int> getTimeAxisArea(Rectangle<int> row) const { return row.withTrimmedLeft(leftColumnWidth); }
     /** Makes the content for the type of `clip` the one shown, and gives it the clip. */
     void showContentFor(tracktion::Clip& clip);

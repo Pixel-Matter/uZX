@@ -1031,6 +1031,19 @@ public:
             expectSelected(other, {made}, "the other");
         }
 
+        beginTest("A weak reference to a TrackNotes is empty once its owner has let it go");
+        {
+            Song song(engine);
+            auto clip = song.addClip(4.0, 8.0);
+            const auto made = song.put(*clip, 60, 1.0, 1.0);
+            auto owned = std::make_unique<TrackNotes>(*song.track, song.selection);
+            const juce::WeakReference<TrackNotes> held(owned.get());
+            owned->selectOnly(made);
+            expect(held.get() == owned.get() && held->getSelectedNotes() == Trees {made}, "the same notes, and their selection");
+            owned.reset();
+            expect(held.get() == nullptr, "let go: there is nothing to draw, and nothing to read");
+        }
+
         beginTest("onChange tells of the clips, the notes and the selection, and of nothing else on the track");
         {
             Song song(engine);

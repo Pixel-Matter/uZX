@@ -47,8 +47,9 @@ public:
     //==========================================================================
     // Render
 
-    // Renders the frames that start in the range: each active voice adds itself to the frame, the controllers
-    // of the channel it was played on give it its timbre, pan and priority, the encoder sends what changed.
+    // Renders the frames that start in the range: each active voice adds itself to the frame, with the number
+    // of the channel it was played on as its priority, the controllers of that channel give it its timbre and
+    // pan, and another priority if they have one, and the encoder sends what changed.
     // Frames sit on a grid counted from the start of time, whatever the block size.
     void renderNextSubBlock(MidiBufferContext& c) {
         const auto step = roundToInt(c.sampleRate / noteFrameRate);
@@ -63,6 +64,8 @@ public:
             voices.forEachActiveVoice([&frame](auto* voice) {
                 voice->renderFrame(frame);
             });
+            for (auto& voice : frame)
+                voice.priority = voice.channel;
             controllers.applyTo(frame);
             encoder.encode(frame, c.buffer, s / c.sampleRate);
         }

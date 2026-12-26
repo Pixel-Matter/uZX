@@ -154,7 +154,8 @@ void NoteControllers::applyTo(NoteFrame& frame) noexcept {
         const auto& chan = channels_[static_cast<size_t>(voice.channel - 1)];
         voice.timbre = chan.timbre;
         voice.restartEnvelope = chan.restartEnvelope;
-        voice.priority = chan.priority >= 0 ? chan.priority : voice.channel;
+        if (chan.priority >= 0)
+            voice.priority = chan.priority;
         voice.pan = chan.pan;
     }
     for (const auto& voice : frame)
@@ -198,8 +199,10 @@ bool NoteDecoder::decode(const juce::MidiMessage& m) noexcept {
 
 NoteFrame NoteDecoder::takeFrame() noexcept {
     auto frame = held_;
-    for (auto& voice : frame)
+    for (auto& voice : frame) {
         voice.pitch = voice.key + bends_[static_cast<size_t>(voice.channel - 1)];
+        voice.priority = voice.channel;  // "the higher channel wins" for plain MIDI
+    }
     controllers_.applyTo(frame);
     for (auto& voice : held_)
         voice.attack = false;

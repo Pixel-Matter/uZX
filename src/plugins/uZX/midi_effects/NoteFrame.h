@@ -84,11 +84,11 @@ class NoteControllers
 {
 public:
     /** Takes a controller of the stream; a reset of all controllers returns its channel to tone on, noise and
-        envelope off, no pan and the channel's own priority. Returns false for a message that is neither. */
+        envelope off, no pan and no priority of the controller's. Returns false for a message that is neither. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
-    /** Gives each voice of a frame what the controllers of its channel say. Its priority is its channel's
-        number until the priority controller sets another, and it asks for no place until the pan controller
+    /** Gives each voice of a frame what the controllers of its channel say. It keeps the priority it comes
+        with until the priority controller sets another, and it asks for no place until the pan controller
         names one.
 
         A voice has `restartEnvelope` set in the first frame it is in after its channel got the restart
@@ -103,7 +103,7 @@ private:
     {
         NoteTimbre timbre{};
         bool restartEnvelope = false;  // asked for, and no voice of the channel has taken it yet
-        int priority = -1;             // the channel's number until the controller sets one
+        int priority = -1;             // the voice's own until the controller sets one
         std::optional<float> pan{};
     };
 
@@ -128,8 +128,9 @@ public:
     /** Takes a message of the stream. Returns false for one that is no part of it. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
-    /** The voices sounding now, oldest first, each with what NoteControllers gives it. A voice has `attack`
-        set in the first frame taken after it started. */
+    /** The voices sounding now, oldest first, each with what NoteControllers gives it. A voice's priority is
+        its channel's number until the priority controller sets another. A voice has `attack` set in the first
+        frame taken after it started. */
     NoteFrame takeFrame() noexcept;
 
     /** Forgets the notes and the controllers, as an all-notes-off or a transport jump asks. */

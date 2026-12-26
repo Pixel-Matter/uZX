@@ -358,12 +358,13 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
 
     auto& undo = editViewState.edit.getUndoManager();
     undo.beginNewTransaction("Add Note");
-    notes->selectOnly(NoteEdits::addNote(clip, *key, start, length, NoteEdits::defaultVelocity, undo));
+    const int velocity = editViewState.clipEditorNewNoteVelocity;  // the view's, for a new note
+    notes->selectOnly(NoteEdits::addNote(clip, *key, start, length, velocity, undo));
     // The open clip follows the work, as it does a press on a note
     if (&clip != openClip.get())
         ClipEditor::show(editViewState, clip);
     // The new note is heard for a moment: the button is up by now
-    sound(*key, NoteEdits::defaultVelocity);
+    sound(*key, velocity);
     audition.stopSoon();
 }
 

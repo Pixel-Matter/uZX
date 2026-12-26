@@ -71,10 +71,10 @@ namespace MoTool {
     deletes it, as Delete deletes it once it is selected alone. Delete itself is the app's command, which
     finds the selected notes in the SelectionManager. A double-click on an empty lane adds a note to the MIDI
     clip that is there, in one undo step: from the grid's line at or before the pointer, or with Cmd from the
-    frame nearest it, the grid's step long, on the lane's key, with NoteEdits::defaultVelocity. The note is
-    selected alone, and its clip becomes the open one. Where no clip takes it (NoteEdits::canAddNote) nothing
-    is written. The first click of the two moved the playhead under the pointer: its line leaves every press
-    here to the editor (ClipEditorPanel).
+    frame nearest it, the grid's step long, on the lane's key, with the velocity the view keeps for a new
+    note (EditViewState::clipEditorNewNoteVelocity). The note is selected alone, and its clip becomes the open
+    one. Where no clip takes it (NoteEdits::canAddNote) nothing is written. The first click of the two moved
+    the playhead under the pointer: its line leaves every press here to the editor (ClipEditorPanel).
 
     The editor takes the keyboard focus when it is pressed. Esc while a button is down gives the press up.
     While notes are selected the arrow keys move them, by the steps of getArrowNudge() where the first of them

@@ -5,6 +5,7 @@
 #include <common/Utilities.h>  // from Tracktion, for FlaggedAsyncUpdater
 
 #include "PlayheadClock.h"
+#include "../models/NoteEdits.h"
 #include "../models/PsgParameter.h"
 
 namespace MoTool {
@@ -358,6 +359,9 @@ public:
     /** Whether the clip editor is to show all of its open clip, once: ClipEditor::openFitted() asks, and the
         view's owner fits the editor at its next update and clears this. Not saved. */
     bool clipEditorFitRequested = false;
+    /** The velocity of a note added in Studio's clip editor: NoteEdits::defaultVelocity until another is set.
+        Not saved: it lasts while the edit is open, with the editor open or closed. */
+    int clipEditorNewNoteVelocity = NoteEdits::defaultVelocity;
 
     bool showHeaders = true;  // per app, not saved: the Player hides them
     bool showFooters = false;  // per app, not saved: the Player shows them

@@ -15,7 +15,7 @@ After Player 1.0:
 - [ ] 27: just intonation, a note bent below MIDI note −1 can end the app
 - [ ] 29: chip instrument state that outlives its notes
 - [ ] 30: Render to PSG can start with a wrong recording
-- [ ] 31: notes come early from an automated MIDI plugin
+- [ ] 31: an automated MIDI plugin follows its curves once a block
 - [ ] 32: memory allocation on the audio thread
 - [ ] 33: shared code depends on the controllers and the GUI
 - [ ] 34: files that do several jobs

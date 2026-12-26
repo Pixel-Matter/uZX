@@ -32,9 +32,9 @@ Fix: put the two shared bodies in `BaseController`, make Open, Save and Save As 
 
 `renderSelectedTrackToPsgTrack` attaches the `PsgRecorder` to the live mixer before `renderTrackToFile` stops the transport. A live block in between moves the recorder on, and it never goes back, so the start of the export is lost or shifted. Fix: stop the transports first. Also check the file stream's status after the last write, so a full disk is reported.
 
-### 31. Studio: notes come early from an automated MIDI plugin (S, engine fork)
+### 31. Studio: an automated MIDI plugin follows its curves once a block (S, engine fork)
 
-With fine-grain automation, Tracktion's `PluginNode::process` splits a block and takes each part's start off the MIDI going in. It does not add it back to the MIDI coming out, so notes of the second part on play up to a block early. The fix belongs in the `Pixel-Matter/tracktion_engine` fork; until then `PluginManager::canUseFineGrainAutomation` can turn it off for our MIDI plugins.
+With fine-grain automation, Tracktion's `PluginNode::process` splits a block and takes each part's start off the MIDI going in. It does not add it back to the MIDI coming out, so notes of the second part on would play up to a block early, and two frames of μZX Instrument in one block would reach MIDI to PSG out of order. `playMidiEffectsInWholeBlocks` in [MidiEffect.h](../src/plugins/uZX/midi_effects/MidiEffect.h) therefore turns fine-grain automation off for our MIDI plugins through `PluginManager::canUseFineGrainAutomation`. The fix belongs in the `Pixel-Matter/tracktion_engine` fork: add each part's start to the MIDI coming out. Then remove the switch: the test “An automated instrument in audio blocks longer than its frame” in `SilentNotes.test.cpp` must pass without it.
 
 ### 32. Studio: memory allocation on the audio thread (S)
 

@@ -102,6 +102,7 @@ void registerPlugins(te::Engine& engine) {
     engine.getPluginManager().createBuiltInType<uZX::NotesToPsgPlugin>();
     engine.getPluginManager().createBuiltInType<uZX::MidiLoggerPlugin>();
     engine.getPluginManager().createBuiltInType<uZX::ScopePlugin>();
+    uZX::playMidiEffectsInWholeBlocks(engine);
 }
 
 AppController::AppController()

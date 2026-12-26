@@ -109,9 +109,11 @@ struct MidiBufferContext {
       sample. A note starts or ends there by its place on the grid, and the player of a clip puts the ends
       of the notes that sound there when a loop turns (tracktion::MidiNode).
     - A live message, a key of a keyboard or the notes-off after a write to a clip, has the time of the
-      block's start and comes behind the messages of the clips (tracktion::LiveMidiInjectingNode). Where the
-      engine plays a plugin in sub-blocks, it comes with a time before the sub-block's start, and is put on
-      the first sample.
+      block's start and comes behind the messages of the clips (tracktion::LiveMidiInjectingNode).
+
+    It is for a whole block of the engine. In the parts of a block that the engine plays an automated plugin
+    in, the MIDI that comes out has times from each part's start, and a sort by them would put a later part's
+    messages first: see playMidiEffectsInWholeBlocks.
 
     For the audio thread: nothing is allocated and nothing locked. The times are set in place; a block that
     is out of order is sorted in place by the stable sort the engine uses, and one in order, as most are, is
@@ -248,18 +250,44 @@ private:
 
 //==============================================================================
 /**
+    The mark of a plugin whose output is MIDI with times in the block it was handed: every MidiFxPluginBase.
+*/
+class MidiFxPlugin
+{
+protected:
+    ~MidiFxPlugin() = default;
+};
+
+/** Makes the engine play every MidiFxPlugin a whole block at a time, with an automated parameter too.
+
+    The engine plays a plugin that has an automated parameter in parts of 128 samples, and appends the MIDI
+    that comes out of each part with its times as they are, from that part's start
+    (tracktion::PluginNode::process). A message of a later part then has an earlier time than one before it:
+    notes come up to a block early, and of two frames of the instrument in one block the stage after it would
+    read the second first. Played whole, such a plugin follows its parameters' curves once a block.
+
+    To be called once for an engine, where its plugin types are registered. */
+inline void playMidiEffectsInWholeBlocks(tracktion::Engine& engine) {
+    engine.getPluginManager().canUseFineGrainAutomation = [](tracktion::Plugin& plugin) {
+        return dynamic_cast<MidiFxPlugin*>(&plugin) == nullptr;
+    };
+}
+
+//==============================================================================
+/**
     Base class for MIDI effect Plugin.
     MIDI in — MIDI out only.
     Not a synth!
 
-    The effect is handed each block of the engine whole and fitted (fitToBlock): no message of it is outside
-    the context's range or out of order, so an effect that ignores what is outside its range loses none.
+    The effect is handed each block of the engine whole (playMidiEffectsInWholeBlocks) and fitted
+    (fitToBlock): no message of it is outside the context's range or out of order, so an effect that ignores
+    what is outside its range loses none.
 
     TODO
     - mechanism for static and dynamic parameter bindings and registration.
 */
 template <MidiEffectConcept MIDIFX>
-class MidiFxPluginBase : public PluginBase {
+class MidiFxPluginBase : public PluginBase, public MidiFxPlugin {
 public:
     using PluginBase::PluginBase;
 

@@ -240,6 +240,36 @@ public:
             expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "at 44.1 kHz");
         }
 
+        beginTest("An automated instrument in audio blocks longer than its frame plays each note in its own frames");
+        {
+            // The engine plays a plugin with an automated parameter in parts of 128 samples, and the MIDI out
+            // of each part has times from that part's start. A frame of the instrument then reached MIDI to
+            // PSG up to a block early, and of two frames in one block of 1024 the second first: a note of one
+            // frame ended before it started, and sounded on. Our MIDI effects are played in whole blocks
+            // (playMidiEffectsInWholeBlocks)
+            {
+                Device device(engine, 44100.0, 1024);
+                expect(device.isAt(44100.0, 1024), "the device has blocks of 1024");
+                if (! device.isAt(44100.0, 1024))
+                    return;
+                Song song(engine, 120.0, 2);
+                auto level = song.instrument->getAutomatableParameterByID("ampLevel");
+                expect(level != nullptr, "the instrument's level can be automated");
+                if (level == nullptr)
+                    return;
+                level->getCurve().addPoint(tracktion::TimePosition(), 100.0f, 0.0f, nullptr);
+                level->getCurve().addPoint(tracktion::TimePosition::fromSeconds(8.0), 90.0f, 0.0f, nullptr);
+                song.settle();
+                expect(song.instrument->isAutomationNeeded(), "the instrument follows a curve");
+
+                // Notes of one frame, shorter than a block: told from a recording of the chip's frames
+                for (int i = 0; i < 40; ++i)
+                    song.addOnGrid(48 + i % 13, 5 * i, 1);
+                expectEquals(song.check(Song::readFrames(song.recordFromTop())).describeFaults(), String());
+            }
+            expectEquals(engine.getDeviceManager().getBlockSize(), 512, "and blocks of 512 again for what follows");
+        }
+
         beginTest("A musician's loop of 112.5 audio blocks, played from where it was saved: every note from its first frame, on every pass");
         {
             // The project that came with "the last note of the loop sounds on one pass and not on the next, and

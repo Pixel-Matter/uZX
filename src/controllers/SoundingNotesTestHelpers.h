@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../models/NoteEdits.h"
+#include "../models/PsgRecorder.h"
 #include "../plugins/uZX/aychip/AYPlugin.h"
 #include "../plugins/uZX/instrument/ChipInstrumentPlugin.h"
 #include "../plugins/uZX/midi_effects/NoteFrame.h"
@@ -281,16 +282,19 @@ struct Song
     //==============================================================================
     /** Playback */
 
-    ChipState readChip() const {
-        const auto registers = ay->getChipRegisters();
+    static ChipState stateOf(const uZX::PsgRegsFrame& registers, double time) {
         ChipState state;
-        state.time = position() + getBlockSeconds();  // the playhead is where the block just played began
+        state.time = time;
         for (size_t channel = 0; channel < 3; ++channel) {
             state.period[channel] = static_cast<int>(registers.getTonePeriod(channel));
             state.volume[channel] = static_cast<int>(registers.getVolume(channel));
             state.tone[channel] = registers.getToneOn(channel);
         }
         return state;
+    }
+    ChipState readChip() const {
+        // The playhead is where the block just played began
+        return stateOf(ay->getChipRegisters(), position() + getBlockSeconds());
     }
 
     /** Runs that many audio blocks through the engine's device. */
@@ -464,6 +468,33 @@ struct Song
 
     /** Stopped, played from the top and checked: the notes as they are. */
     Report hear() { return check(playFromTop()); }
+
+    /** Plays from the top with a recorder on MIDI to PSG, as Render to PSG has one, and gives the recording:
+        the registers written in each frame of 1/50 s. */
+    uZX::PsgData recordFromTop() {
+        stop();
+        PsgRecorder recorder(uZX::noteFrameRate);
+        toPsg->setRecorder(&recorder);
+        std::vector<ChipState> states;
+        play();
+        playTo(getClipEnd() + 0.1, states);
+        toPsg->setRecorder(nullptr);
+        stop();
+        return recorder.finish(getClipEnd());
+    }
+    /** What a chip that is played a recording holds in each of its frames, as readings for check(): one a
+        frame, at the frame's middle. It tells of every frame, where a reading after each audio block misses
+        what is shorter than a block, and a note recorded in the frame before its own is a tone that is no
+        note's. */
+    static std::vector<ChipState> readFrames(const uZX::PsgData& recording) {
+        std::vector<ChipState> states;
+        uZX::PsgRegsFrame chip;
+        for (const auto& frame : recording.frames) {
+            chip.update(frame);
+            states.push_back(stateOf(chip, (static_cast<double>(states.size()) + 0.5) / recording.options.frameRate));
+        }
+        return states;
+    }
 
     /** The keys the chip plays at a time of a playback, one for each of its channels that sounds, lowest
         first: "60 64 67". A tone that is no key's is "?". */

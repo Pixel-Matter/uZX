@@ -190,7 +190,7 @@ The answer for the mute:
 
 The note wire already carries both per voice: controller 86 is a voice's priority, and controller 10 its pan. `ChipAllocator` already ranks by priority, gives a voice with a pan the chip channel that sounds nearest to it, and gives a waiting voice a channel when one frees. See [The chip mixer](midi-ay-pipeline.md#the-chip-mixer). Nothing in the mixer changes.
 
-What is missing is a value per track. Today a voice's priority is the number of the MIDI channel its note was played on. A clip made by **Add → MIDI Clip** is in MPE mode, which gives each note a channel from 2 to 16 in turn. So a note's priority is arbitrary, and it has no pan.
+What is missing is a value per track. Today μZX Instrument gives every note it is played as MPE one priority, 64, until controller 86 sets another. With MPE off, and for a clip that plays straight into MIDI to PSG, a voice's priority is the number of its MIDI channel. So the notes of every track rank alike, and none has a pan.
 
 - **μZX Instrument gets a priority and a pan.** It gives them to every voice it sends, unless a controller on the note's channel set another. They are the track's: one instrument, one track. [module-import.md](module-import.md#order-of-work) already asks for a priority on the instrument.
 - **A pan is left, centre or right.** The chip's **Layout** says which of A, B and C sounds there. The instrument's panel reads the Layout of its PSG track's chip and names the chip channel beside each pan. What the instrument sends stays a pan, so it stays in the note domain. Two tracks on one pan: the better voice plays and the other is silent.

@@ -62,6 +62,7 @@ Split a file when a change next needs it, not for its length. `TempoInspector.cp
 - `PsgClip::getRegisterDump` sizes its array by a frame index read from the project, unchecked: a damaged `.uzx` can use up the memory.
 - `BatchRender` repeats the version check and loading of `createOrLoadEdit`.
 - `getRendersDirectory` cuts a project's name at its last dot: "song v1.2" and "song v1.3" share the folder `song v1.Renders`.
+- Tests: `EndEditedNotes.test.cpp` has a `Song` of its own that makes the track, the clip and the devices and settles a write as `SoundingNotes::Song` (`src/controllers/SoundingNotesTestHelpers.h`) does. Let it use the harness.
 
 ## Deferred review notes
 

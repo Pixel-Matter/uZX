@@ -143,8 +143,8 @@ private:
     /** The notes as they are drawn: as they are, or while a press is dragged as its release would leave
         them. */
     std::vector<TrackNotes::Note> getShownNotes() const;
-    /** The pixels a note is drawn on: getNoteBounds() on whole pixels of the time axis, at least one wide,
-        under the top row of its lane. */
+    /** The pixels a note is drawn on: getNoteBounds() on whole pixels of the time axis, from the one its
+        start is on (NoteLook::getStartX) and at least one wide, under the top row of its lane. */
     Rectangle<float> getDrawnBounds(const TrackNotes::Note& note) const;
     void paintNote(Graphics& g, const TrackNotes::Note& note, bool isInOpenClip) const;
     /** The pixel of the time axis that an x of the editor is in, as the zoom and the grid count them: from

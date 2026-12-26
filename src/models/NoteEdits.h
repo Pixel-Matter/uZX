@@ -32,6 +32,12 @@ namespace MoTool::NoteEdits {
     start or past its end. A note that is outside already, as in a clip that was trimmed, stays where it is,
     can move back in and can shrink, and goes no further out.
 
+    Velocities. A change of velocity is a whole number of units for the group, and each note takes of it what
+    it can alone: changedVelocity(). The group is not stopped as one here. In time and in keys the distances
+    between the notes are the music, a rhythm and a chord, and a note that went on alone would spoil them.
+    Velocities have no such shape: stopped as one, a group with a note at highestVelocity could not be made
+    louder at all.
+
     Undo. Every write goes to the given UndoManager and none begins a transaction: the caller begins and
     names it, and one undo() takes back all that a call wrote. A call that changes nothing writes nothing.
 
@@ -41,7 +47,8 @@ namespace MoTool::NoteEdits {
 
     Not handled:
     - A looped clip, which μZX never makes. Its notes stand in the loop's beats, so none is added to one, and
-      a group with a note in one is not moved or resized: canPlaceNotes() is false. Its notes can be deleted.
+      a group with a note in one is not moved or resized: canPlaceNotes() is false. Its notes can be deleted,
+      and their velocities changed, which places nothing.
     - A clip's quantisation, which μZX never sets: the edits read and write the stored beats.
 */
 
@@ -105,6 +112,27 @@ tracktion::BeatDuration limitResize(const Clips&, const std::vector<juce::ValueT
 tracktion::BeatDuration resizeNotes(const Clips&, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
                                     juce::UndoManager&);
+
+/** A velocity after a change of `change` units, louder or with a negative one quieter: as far as
+    lowestVelocity or highestVelocity and no further. The one rule of a change of velocity, for the notes
+    as a drag shows them and for the write.
+
+    It is a note's own limit, and not limitGroupDelta() over the group: a group that stopped as one could
+    not be made louder at all with one note at highestVelocity (see Velocities above). What a limit took of
+    a change is not lost while nothing is written: a drag takes each change from the velocities of before
+    it, so a group that it pressed against a limit has its differences again when it turns round.
+
+    A velocity outside the limits, as the 0 a file may hold, comes in by a change towards them and goes no
+    further out. No change, which is 0, leaves any velocity as it is. */
+int changedVelocity(int velocity, int change);
+
+/** Whether changeVelocities() by `change` gives a note of the group another velocity: for a caller to ask
+    before it begins the undo step of one. */
+bool canChangeVelocities(const Clips&, const std::vector<juce::ValueTree>& notes, int change);
+
+/** Gives each of the group's notes changedVelocity() of its own by `change`, in a looped clip too. Returns
+    how many notes it wrote: those whose velocity changed. */
+int changeVelocities(const Clips&, const std::vector<juce::ValueTree>& notes, int change, juce::UndoManager&);
 
 /** Removes the group's notes, in a looped clip too, and returns how many they were. */
 int deleteNotes(const Clips&, const std::vector<juce::ValueTree>& notes, juce::UndoManager&);

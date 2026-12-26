@@ -9,6 +9,7 @@
 #include "../../util/TestHelpers.h"
 
 #include <functional>
+#include <utility>
 
 namespace MoTool::Tests {
 
@@ -464,6 +465,35 @@ public:
             expect(! differIn(before, shown(), holder.getLocalBounds()));
             TestHelpers::flushMessageQueue();
             editor.setBufferedToImage(false);
+            undo.clearUndoHistory();
+        }
+
+        beginTest("It tells when its notes or the selected ones change, for what draws the same notes beside it");
+        {
+            int told = 0;
+            editor.onNotesChange = [&told] { ++told; };
+            const auto wasTold = [&] {
+                TestHelpers::flushMessageQueue();
+                return std::exchange(told, 0) > 0;
+            };
+            expect(! wasTold(), "not while nothing changes");
+            notes.selectOnly(e4);
+            expect(wasTold(), "a note selected");
+            notes.deselectAll();
+            expect(wasTold(), "and not");
+            auto* note = verse->getSequence().getNoteFor(e4);
+            note->setVelocity(40, nullptr);
+            expect(wasTold(), "a note's velocity");
+            note->setVelocity(100, nullptr);
+            expect(wasTold());
+            const auto added = put(*verse, 62, 4.0, 1.0);
+            expect(wasTold(), "a note added");
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(added), nullptr);
+            expect(wasTold(), "and removed");
+            zoom.setRange({1_tp, 9_tp});
+            zoom.setRange({0_tp, 8_tp});
+            expect(! wasTold(), "the zoom is not the notes': who draws by it hears of it from the zoom");
+            editor.onNotesChange = nullptr;
             undo.clearUndoHistory();
         }
 
@@ -2406,6 +2436,22 @@ public:
             expect(! snapshotOf(editor).getPixelAt(200, 100).isTransparent(), "it paints what is left");
             editor.setClip(nullptr);
             undo.clearUndoHistory();
+        }
+
+        beginTest("The notes it makes for another track's clip tell of their changes too");
+        {
+            int told = 0;
+            editor.onNotesChange = [&told] { ++told; };
+            editor.setClip(verse.get());
+            TestHelpers::flushMessageQueue();
+            told = 0;
+            editor.getTrackNotes()->selectOnly(c4);
+            TestHelpers::flushMessageQueue();
+            expectGreaterThan(told, 0);
+            editor.getTrackNotes()->deselectAll();
+            TestHelpers::flushMessageQueue();
+            editor.setClip(nullptr);
+            editor.onNotesChange = nullptr;
         }
 
         runTempoAndOffsetTests(engine);

@@ -82,7 +82,11 @@ void NoteEditorComponent::setClip(tracktion::MidiClip* clip) {
         trackState = track != nullptr ? track->state : ValueTree();  // the listener goes with it
         if (track != nullptr) {
             notes = std::make_unique<TrackNotes>(*track, editViewState.selectionManager);
-            notes->onChange = [this] { repaint(); };
+            notes->onChange = [this] {
+                repaint();
+                if (onNotesChange != nullptr)
+                    onNotesChange();
+            };
         }
     }
     centreUnscrolledPitch();

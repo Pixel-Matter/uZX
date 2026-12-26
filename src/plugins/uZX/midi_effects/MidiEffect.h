@@ -260,9 +260,9 @@ protected:
 
 /** Makes the engine play every MidiFxPlugin a whole block at a time, with an automated parameter too.
 
-    The engine plays a plugin that has an automated parameter in parts of 128 samples, and appends the MIDI
-    that comes out of each part with its times as they are, from that part's start
-    (tracktion::PluginNode::process). A message of a later part then has an earlier time than one before it:
+    The engine plays a plugin that has an automated parameter in parts of 128 samples (at 44.1 and 48 kHz,
+    more at higher rates), and appends the MIDI that comes out of each part with its times as they are, from
+    that part's start (tracktion::PluginNode::process). A message of a later part then has an earlier time than one before it:
     notes come up to a block early, and of two frames of the instrument in one block the stage after it would
     read the second first. Played whole, such a plugin follows its parameters' curves once a block.
 

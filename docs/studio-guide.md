@@ -279,7 +279,7 @@ The panel at the bottom of the window shows the devices of one track: its plugin
 
 MIDI to PSG plays the notes of every MIDI channel on the chip's three channels, several notes of one MIDI channel too. Velocity sets a note's volume, then polyphonic aftertouch, or channel pressure on channels 2 to 16.
 
-The pitch wheel bends the notes of its channel: up to two semitones on channel 1, where a keyboard plays, and up to 48 on channels 2 to 16. Both are as MPE (MIDI Polyphonic Expression) has them: each note plays on a channel of its own, from 2 to 16, with its own bend and pressure. A clip in MPE mode plays so.
+The pitch wheel bends the notes of its channel. It bends up to two semitones on channel 1, where a keyboard plays, and up to 48 on channels 2 to 16. Both depths are those of MPE (MIDI Polyphonic Expression). There each note plays on a channel of its own, from 2 to 16, with its own bend and pressure. A clip in MPE mode plays so.
 
 When more than three notes sound, the ones with the highest priority play, and among equals the newest:
 
@@ -304,16 +304,18 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 | 96–111 | Attack, then silent | `/___` |
 | 112–127 | Decay, then full | `\‾‾‾` |
 
-**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo, and sends it on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
+**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo. It sends each note on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
 
 **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
+
+You can automate the instrument's parameters. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
 
 The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. With **MPE** lit, every note has the same priority, 64, whatever its channel: when more than three sound, the newest play.
 
 - Of notes that start together, the higher count as the newer: of a chord of four, the lowest note waits.
 - A note that fades after its key is let go gives way to held notes of its priority, with MPE lit or not.
 - Controller 86 on a channel gives its notes another priority.
-- Where playback starts inside more than three notes, the three highest play. Over three that sound there, a note that starts right there waits for one to end.
+- Where playback starts inside more than three notes, or a loop turns there, the three highest play. Over three that sound there, a note that starts right there waits for one to end. It can be heard for 1/50 of a second first.
 
 **MPE** in μZX Instrument's title bar sets whether the instrument reads the MIDI channels it is played on as MPE. The button is lit in a new instrument. Click it to turn MPE off, and again to turn it on.
 

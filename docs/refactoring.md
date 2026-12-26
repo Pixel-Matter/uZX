@@ -34,7 +34,14 @@ Fix: put the two shared bodies in `BaseController`, make Open, Save and Save As 
 
 ### 31. Studio: an automated MIDI plugin follows its curves once a block (S, engine fork)
 
-With fine-grain automation, Tracktion's `PluginNode::process` splits a block and takes each part's start off the MIDI going in. It does not add it back to the MIDI coming out, so notes of the second part on would play up to a block early, and two frames of μZX Instrument in one block would reach MIDI to PSG out of order. `playMidiEffectsInWholeBlocks` in [MidiEffect.h](../src/plugins/uZX/midi_effects/MidiEffect.h) therefore turns fine-grain automation off for our MIDI plugins through `PluginManager::canUseFineGrainAutomation`. The fix belongs in the `Pixel-Matter/tracktion_engine` fork: add each part's start to the MIDI coming out. Then remove the switch: the test “An automated instrument in audio blocks longer than its frame” in `SilentNotes.test.cpp` must pass without it.
+With fine-grain automation, Tracktion's `PluginNode::process` splits a block and takes each part's start off the MIDI going in. It does not add it back to the MIDI coming out, so notes of the second part on would play up to a block early, and two frames of μZX Instrument in one block would reach MIDI to PSG out of order. `playMidiEffectsInWholeBlocks` in [MidiEffect.h](../src/plugins/uZX/midi_effects/MidiEffect.h) therefore turns fine-grain automation off for our MIDI plugins through `PluginManager::canUseFineGrainAutomation`.
+
+Two things are left:
+
+- μZX Instrument reads its parameters when a note starts, so a note takes a curve's value from the start of its audio block: up to 11 ms before it with blocks of 512 at 48 kHz, 43 ms with 2048, where it was 3 ms in parts. In a loop that is not a whole number of blocks a note close behind a step can change from pass to pass. Measured with 2048: a note 20 ms behind a step from 100 to 50 % had the old level on five passes of nine.
+- The switch is for our plugins. A plugin of the engine or of another maker in front of ours still sends MIDI with wrong times when a parameter is automated. Measured with a flat curve on the engine's MIDI Modifier before μZX Instrument, blocks of 1024 and notes of one frame: notes silent, early and sounding on.
+
+The fix belongs in the `Pixel-Matter/tracktion_engine` fork: add each part's start to the MIDI coming out. That cures both. Then remove the switch: the test “An automated instrument in audio blocks longer than its frame” in `SilentNotes.test.cpp` must pass without it.
 
 ### 32. Studio: memory allocation on the audio thread (S)
 

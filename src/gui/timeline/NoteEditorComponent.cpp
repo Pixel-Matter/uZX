@@ -277,10 +277,8 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
     const auto resize = pressedOn == PressedOn::noteEnd ? getDraggedResize() : NoteResize();
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
     const auto grabbed = std::exchange(grabbedNote, ValueTree());
-    if (how != DragGesture::End::click) {
-        pairStart.reset();  // no click, and so no part of a double-click
-        pairMade.reset();
-    }
+    if (how != DragGesture::End::click)
+        endClickPair();  // no click, and so no part of a double-click
     // The view is let go when all is done: a click's seek is a jump, and a view that is not held follows a
     // jump. In playback it then stays where it is, as one scrolled by hand: the next press, the second of a
     // double-click, finds under the pointer what the first did
@@ -316,6 +314,11 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
         if (! NotePress::addsToSelection(pressMods))
             notes->deselectAll();
     }
+}
+
+void NoteEditorComponent::endClickPair() {
+    pairStart.reset();
+    pairMade.reset();
 }
 
 void NoteEditorComponent::mouseDoubleClick(const MouseEvent& e) {

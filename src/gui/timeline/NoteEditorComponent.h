@@ -128,6 +128,10 @@ public:
         the lane under them. The editor asks for the arrow keys, which move nothing then, as with a button
         down here. Set by what has the two; unset, nothing beside the editor is pressed. */
     std::function<bool()> isPressedBeside;
+    /** Ends the pair of clicks that a click here may have begun: the next click here is the first of a
+        pair, whatever JUCE counts it as. For a press on what stands beside the editor, as the lane under
+        its notes: JUCE counts the presses of a run together, whatever each is on. */
+    void endClickPair();
 
     void paint(Graphics& g) override;
     void resized() override;
@@ -250,7 +254,7 @@ private:
     /** The clicks of a double-click. `pairStart` is what the last click was on, while a click that follows it
         soon and near can make a pair with it: a note's state, or no tree for a lane. `pairMade` is the same
         for the pair that the press that is down completes, until mouseDoubleClick() acts on it. Both are none
-        after a pair, a drag and a press that is not the notes': the next click starts a pair. */
+        after a pair, a drag, a press that is not the notes' and endClickPair(): the next click starts a pair. */
     std::optional<ValueTree> pairStart, pairMade;
     NoteAudition audition;  // the note that is heard
 

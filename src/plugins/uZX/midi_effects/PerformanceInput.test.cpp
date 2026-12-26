@@ -15,6 +15,15 @@ public:
         // A wheel with full throw up, in the middle, and down
         constexpr int up = 16383, middle = 8192, down = 0;
         const auto wheel = [](int channel, int value) { return MidiMessage::pitchWheel(channel, value); };
+        const auto controller = [](int channel, int number, int value) {
+            return MidiMessage::controllerEvent(channel, number, value);
+        };
+        // Pitch bend sensitivity as a keyboard sends it: the registered parameter 0 is chosen by the controllers
+        // 101 and 100, and controller 6 has the semitones
+        const auto sendDepth = [&controller](PerformanceBends& bends, int channel, int semitones) {
+            return bends.decode(controller(channel, 101, 0)) && bends.decode(controller(channel, 100, 0))
+                   && bends.decode(controller(channel, 6, semitones));
+        };
 
         beginTest("As MPE, a wheel of the channels 2 to 16 bends the notes of its own channel, by up to 48 semitones");
         {
@@ -83,6 +92,105 @@ public:
             expect(! bends.decode(MidiMessage::allNotesOff(2)));
             expect(! bends.decode(MidiMessage::programChange(2, 7)));
             expectEquals(bends.getBend(2), 0.0);
+        }
+
+        beginTest("With every channel an ordinary one, a pitch bend sensitivity message sets the depth of its channel's wheel");
+        {
+            PerformanceBends bends;
+            bends.setMpe(false);
+            bends.decode(wheel(5, up));
+            bends.decode(wheel(6, up));
+            expect(sendDepth(bends, 5, 12), "the controllers are taken");
+            expectEquals(bends.getBend(5), 12.0, "at once, the wheel where it is");
+            expectEquals(bends.getBend(6), 2.0, "another channel's wheel keeps its two semitones");
+            bends.decode(wheel(5, down));
+            expectEquals(bends.getBend(5), -12.0);
+
+            expect(bends.decode(controller(5, 38, 50)), "controller 38 has the cents");
+            expectEquals(bends.getBend(5), -12.5);
+            bends.decode(controller(5, 6, 7));
+            expectEquals(bends.getBend(5), -7.0, "new semitones come without the cents of the old");
+            bends.decode(controller(5, 38, 25));
+            expectEquals(bends.getBend(5), -7.25);
+            bends.decode(controller(5, 6, 0));
+            expectEquals(bends.getBend(5), 0.0, "a wheel may be told to bend nothing");
+
+            sendDepth(bends, 1, 24);
+            bends.decode(wheel(1, up));
+            expectEquals(bends.getBend(1), 24.0, "channel 1 is one more channel");
+            expectEquals(bends.getBend(6), 2.0);
+        }
+
+        beginTest("As MPE, the sensitivity of channel 1 is for the wheel that bends every note, another channel's for all of 2 to 16");
+        {
+            PerformanceBends bends;
+            bends.decode(wheel(1, up));
+            sendDepth(bends, 1, 12);
+            expectEquals(bends.getBend(1), 12.0);
+            expectEquals(bends.getBend(9), 12.0);
+
+            bends.decode(wheel(1, middle));
+            bends.decode(wheel(3, up));
+            bends.decode(wheel(16, down));
+            sendDepth(bends, 5, 24);
+            expectEquals(bends.getBend(3), 24.0, "as MPE has it: the channels 2 to 16 have one sensitivity");
+            expectEquals(bends.getBend(16), -24.0);
+            bends.decode(wheel(1, up));
+            expectEquals(bends.getBend(3), 36.0);
+            expectEquals(bends.getBend(1), 12.0);
+        }
+
+        beginTest("The data of another parameter is taken, and sets no depth");
+        {
+            PerformanceBends bends;
+            bends.setMpe(false);
+            bends.decode(wheel(5, up));
+            expect(bends.decode(controller(5, 6, 12)), "no parameter was chosen");
+            expect(bends.decode(controller(5, 38, 50)));
+            expectEquals(bends.getBend(5), 2.0);
+
+            // A non-registered parameter 0, which controllers 99 and 98 choose
+            expect(bends.decode(controller(5, 99, 0)) && bends.decode(controller(5, 98, 0)));
+            bends.decode(controller(5, 6, 12));
+            expectEquals(bends.getBend(5), 2.0);
+
+            // The registered parameter 6, with which an MPE controller says how many channels its zone has
+            bends.decode(controller(5, 101, 0));
+            bends.decode(controller(5, 100, 6));
+            bends.decode(controller(5, 6, 4));
+            expectEquals(bends.getBend(5), 2.0);
+
+            // And no parameter, as a sender leaves it when it is done
+            sendDepth(bends, 5, 12);
+            bends.decode(controller(5, 101, 127));
+            bends.decode(controller(5, 100, 127));
+            bends.decode(controller(5, 6, 24));
+            expectEquals(bends.getBend(5), 12.0);
+
+            // A parameter is chosen a channel at a time
+            bends.decode(wheel(6, up));
+            bends.decode(controller(5, 101, 0));
+            bends.decode(controller(5, 100, 0));
+            bends.decode(controller(6, 6, 24));
+            expectEquals(bends.getBend(6), 2.0);
+        }
+
+        beginTest("Changing the way the channels are read returns the depths to what that way starts with");
+        {
+            PerformanceBends bends;
+            bends.setMpe(false);
+            bends.decode(wheel(1, up));
+            bends.decode(wheel(5, up));
+            sendDepth(bends, 1, 12);
+            sendDepth(bends, 5, 12);
+            bends.setMpe(true);
+            expectEquals(bends.getBend(1), 2.0);
+            expectEquals(bends.getBend(5), 50.0, "48 of its own and the 2 of channel 1");
+            sendDepth(bends, 1, 12);
+            sendDepth(bends, 5, 12);
+            bends.setMpe(false);
+            expectEquals(bends.getBend(1), 2.0);
+            expectEquals(bends.getBend(5), 2.0);
         }
     }
 };

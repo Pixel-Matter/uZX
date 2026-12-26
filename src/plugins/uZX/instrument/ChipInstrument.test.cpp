@@ -303,6 +303,27 @@ public:
             rig.play(1);
             expectEquals(rig.take(), String("10560 Note off G3 Velocity 0 Channel 4"), "and back");
         }
+
+        beginTest("With every channel an ordinary one, a keyboard's pitch bend sensitivity sets the depth of its channel's wheel");
+        {
+            // The registered parameter 0: controllers 101 and 100 choose it, 6 has the semitones and 38 the cents
+            const auto controller = [](int channel, int number, int value) {
+                return MidiMessage::controllerEvent(channel, number, value);
+            };
+            Rig rig;
+            rig.state.setProperty(uZX::IDs::mpe, false, nullptr);
+            rig.play(1, {{0, on(60, 5)}, {0, on(67, 6)}});
+            rig.take();
+            rig.play(1, {{0, controller(5, 101, 0)}, {0, controller(5, 100, 0)}, {0, controller(5, 6, 12)},
+                         {0, controller(5, 38, 0)}});
+            expectEquals(rig.take(), String(), "the wheel is in the middle, and the message is no other controller");
+            // Of the 48 semitones of a voice's wheel, twelve up is 10239 and seven and a half 9471
+            rig.play(1, {{0, MidiMessage::pitchWheel(5, 16383)}, {0, MidiMessage::pitchWheel(6, 16383)}});
+            expectEquals(rig.take(), String("1920 Pitch wheel 10239 Channel 2; 1920 Pitch wheel 8533 Channel 3"),
+                         "twelve semitones up, and the two of a channel that was not told");
+            rig.play(1, {{0, controller(5, 6, 7)}, {0, controller(5, 38, 50)}});
+            expectEquals(rig.take(), String("2880 Pitch wheel 9471 Channel 2"), "seven and a half, at once");
+        }
     }
 
 private:

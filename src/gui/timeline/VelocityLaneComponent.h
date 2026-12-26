@@ -37,7 +37,9 @@ namespace MoTool {
     taken out of them, with Shift added. A note that was selected keeps the others selected through the
     press, and is selected alone when the press ends as a click. Its clip becomes the open one. A press is
     one DragGesture, and takes the bar that barAt() says: a bar is small, so the lane's whole height over it
-    and grabReach beside it are its own. Where no bar is, a press does nothing: a miss loses no selection.
+    and grabReach beside it are its own. Of a chord's bars, which share those, a plain press takes a selected
+    note's first, for the drag of the selected notes, and one with Shift or Cmd the one whose head is nearest.
+    Where no bar is, a press does nothing: a miss loses no selection.
     Two presses are two presses, however soon the second follows: a double-click is nothing more here.
     Every press is told of (onPress), so that one between two clicks in the note editor parts those two.
 
@@ -105,9 +107,11 @@ public:
     /** The note whose bar a press at a point of the lane takes, or none. A bar is taken at any height of the
         lane, on the pixel columns it is drawn on and grabReach left and right of them: a low bar is as easy
         to take as a tall one. Of several bars there, the one nearest beside the point; of those as near, as
-        the notes of a chord are, a selected one before the others, and then the one whose head is nearest
-        above or below the point. A bar that does not show, as left of the time axis, is not taken. */
-    std::optional<TrackNotes::Note> barAt(Point<float> position) const;
+        the notes of a chord are, a selected one before the others if `selectedFirst`, and then the one whose
+        head is nearest above or below the point. A press that may drag the selected notes asks for a
+        selected one first; one with Shift or Cmd, which only changes what is selected, does not, so that it
+        reaches each note of a chord. A bar that does not show, as left of the time axis, is not taken. */
+    std::optional<TrackNotes::Note> barAt(Point<float> position, bool selectedFirst = true) const;
     /** How many units of velocity a way up the lane is, in px: by the scale of getBarTop(), 127 units over
         valueHeight, to the nearest unit. A way down is less than none. */
     static int getVelocityChange(float pixelsUp);

@@ -69,7 +69,7 @@ void VelocityLaneComponent::paintBar(Graphics& g, const TrackNotes::Note& note) 
 //==============================================================================
 /** Presses */
 
-std::optional<TrackNotes::Note> VelocityLaneComponent::barAt(Point<float> position) const {
+std::optional<TrackNotes::Note> VelocityLaneComponent::barAt(Point<float> position, bool selectedFirst) const {
     auto* shown = notes.get();
     const auto area = getBarsArea();
     if (shown == nullptr || ! area.toFloat().contains(position))
@@ -86,10 +86,11 @@ std::optional<TrackNotes::Note> VelocityLaneComponent::barAt(Point<float> positi
         const int beside = jmax(0, bar.getX() - column, column - (bar.getRight() - 1));
         if (beside > grabReach)
             continue;
-        // How far the bar is from the point: beside it, then a selected one first, then its head over or
-        // under it. Of two as far, the one drawn later, which is on top
+        // How far the bar is from the point: beside it, then a selected one first where that is asked, then
+        // its head over or under it. Of two as far, the one drawn later, which is on top
         const int headBottom = bar.getY() + headHeight - 1;
-        const std::tuple distance {beside, ! note.selected, jmax(0, bar.getY() - row, row - headBottom)};
+        const int headAway = jmax(0, bar.getY() - row, row - headBottom);
+        const std::tuple distance {beside, selectedFirst && ! note.selected, headAway};
         if (! taken || distance <= nearest) {
             taken = note;
             nearest = distance;
@@ -136,7 +137,11 @@ void VelocityLaneComponent::mouseDown(const MouseEvent& e) {
     if (onPress != nullptr)
         onPress();  // whatever it is on: a press here is none of what stands beside the lane
     auto* shown = notes.get();
-    const auto note = shown != nullptr && NotePress::isForNotes(e.mods) ? barAt(e.position) : std::nullopt;
+    // With Shift or Cmd the press changes what is selected and drags nothing: it has no use for a selected
+    // note's bar before the one under the pointer
+    const auto note = shown != nullptr && NotePress::isForNotes(e.mods)
+                          ? barAt(e.position, ! NotePress::addsToSelection(e.mods))
+                          : std::nullopt;
     if (! note)
         return;  // no bar there: the press is nothing's, and what is selected stays
 

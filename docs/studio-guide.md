@@ -150,6 +150,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A selected note's bar has the selected notes' colour. The bars of the other clips' notes are dim, as those notes are.
 - A press takes a bar anywhere above or below it in the lane, and up to 3 pixels beside it.
 - Where notes start together, a press takes a selected note's bar. With none or several selected there, it takes the bar whose top is nearest the pointer.
+- With `Cmd` or `Shift` held, a press there always takes the bar whose top is nearest, so each note of a chord can be added.
 - A press in the lane where no bar is does nothing.
 - While you hold the button on a bar, the lane's left column shows that note's velocity in place of the name.
 - A bar is silent while you hold it. When you let the button go, its note sounds for a moment at the velocity it then has.

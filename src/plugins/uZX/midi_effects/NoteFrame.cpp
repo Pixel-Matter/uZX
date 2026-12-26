@@ -2,6 +2,13 @@
 
 namespace MoTool::uZX {
 
+void setUpPerformanceInput(juce::MPEInstrument& instrument) {
+    // JUCE's legacy mode, on all sixteen channels. Which note of a channel its wheel, pressure and timbre go to
+    // is JUCE's default
+    instrument.enableLegacyMode(notePitchBendRange(1));
+}
+
+//==============================================================================
 namespace {
 
 /** The controllers that turn what a channel was last sent into what a voice is now. */

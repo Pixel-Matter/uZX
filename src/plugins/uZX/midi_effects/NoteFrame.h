@@ -22,6 +22,13 @@ inline constexpr double noteFrameRate = 50.0;
     a channel of its own, and 2 on channel 1, where a keyboard's wheel plays. */
 constexpr int notePitchBendRange(int channel) noexcept { return channel == 1 ? 2 : 48; }
 
+/** How an instrument reads the channels of the MIDI it is played, performance MIDI. It sets up JUCE's
+    bookkeeping of the notes, and is the one place that says so.
+
+    Every channel is an ordinary one, with any number of notes. Its pitch wheel bends by the range of channel 1
+    of the stream, a keyboard's, and goes with its pressure and timbre to the note last played on the channel. */
+void setUpPerformanceInput(juce::MPEInstrument& instrument);
+
 /** The controllers of the stream, on a voice's channel: its timbre, the envelope's restart, its place and priority.
 
     They are read as MIDI reads its own, not as chip numbers: a switch is on from 64, and a value with fewer

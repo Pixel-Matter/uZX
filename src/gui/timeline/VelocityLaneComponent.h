@@ -29,8 +29,8 @@ namespace MoTool {
     head of velocity 0 lies on the bottom edge, and every unit lifts it by 1/127 of valueHeight. So the head of
     every note shows, and a note of velocity 127 has free pixels over it. A bar has its note's colour
     (NoteLook::getFill): a selected note's is the accent colour and is drawn over the others, and those of a
-    clip that is not the open one are dim. Nothing is drawn left of the time axis: a note that begins before
-    the view has no bar.
+    clip that is not the open one are dim. Nothing is drawn left of the time axis: a bar that begins before
+    it shows what of its head reaches in, and none of a bar that ends before it.
 
     The left button on a bar, but for the menu's click, is a press on the bar's note, and selects as a press
     on the note among the notes does (NotePress): the note alone, with Cmd added to the selected notes or

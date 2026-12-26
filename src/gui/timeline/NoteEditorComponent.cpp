@@ -363,9 +363,8 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
     // The open clip follows the work, as it does a press on a note
     if (&clip != openClip.get())
         ClipEditor::show(editViewState, clip);
-    // The new note is heard for a moment: the button is up by now
-    sound(*key, velocity);
-    audition.stopSoon();
+    // The new note is heard: the button is up by now
+    soundForAMoment(*key, velocity);
 }
 
 //==============================================================================
@@ -374,6 +373,11 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
 void NoteEditorComponent::sound(int key, int velocity) {
     if (track != nullptr)
         audition.play(*track, NoteAudition::getLiveChannel(), key, velocity);
+}
+
+void NoteEditorComponent::soundForAMoment(int key, int velocity) {
+    sound(key, velocity);
+    audition.stopSoon();
 }
 
 bool NoteEditorComponent::keyPressed(const KeyPress& key) {
@@ -428,10 +432,8 @@ bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
         showTime(moved->time);
 
     // On another key the first of them is heard, for a moment: no button holds it
-    if (const auto moved = getNote(first->state); moved && moved->key != first->key) {
-        sound(moved->key, moved->velocity);
-        audition.stopSoon();
-    }
+    if (const auto moved = getNote(first->state); moved && moved->key != first->key)
+        soundForAMoment(moved->key, moved->velocity);
     return true;
 }
 

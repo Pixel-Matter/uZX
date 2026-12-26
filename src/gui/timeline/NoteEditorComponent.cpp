@@ -3,6 +3,7 @@
 #include "ArrowNudge.h"
 #include "ClipEditorContent.h"
 #include "NoteLanes.h"
+#include "NoteLook.h"
 #include "SelectionRectangle.h"
 #include "../common/LookAndFeel.h"
 
@@ -518,7 +519,7 @@ Rectangle<float> NoteEditorComponent::getDrawnBounds(const TrackNotes::Note& not
     // On whole pixels, as the grid's lines are, and at least one wide. Under its lane's top row, where the
     // line between two lanes is: notes on neighbouring keys stay two
     const auto exact = getNoteBounds(note);
-    const float left = std::round(exact.getX());
+    const float left = NoteLook::getStartX(zoom, getNotesArea().getX(), note.time.getStart());
     return Rectangle<float>::leftTopRightBottom(left, exact.getY() + 1.0f,
                                                 jmax(left + 1.0f, std::round(exact.getRight())), exact.getBottom());
 }
@@ -528,13 +529,12 @@ void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, b
     if (! g.getClipBounds().toFloat().intersects(bounds))
         return;
 
-    const float alpha = isInOpenClip ? 1.0f : ClipEditor::dimAlpha;
-    g.setColour((note.selected ? Colors::Theme::primary : Colors::Theme::light).withAlpha(alpha));
+    g.setColour(NoteLook::getFill(note.selected, isInOpenClip));
     g.fillRect(bounds);
     // An edge parts notes that stand end to end on a key
     if (bounds.getWidth() >= minEdgedWidth) {
         g.setColour((note.selected ? Colors::Theme::light : Colors::Theme::dark.withAlpha(0.45f))
-                        .withMultipliedAlpha(alpha));
+                        .withMultipliedAlpha(NoteLook::getAlpha(isInOpenClip)));
         g.drawRect(bounds, 1.0f);
     }
 }

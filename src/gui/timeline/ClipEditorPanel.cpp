@@ -137,7 +137,7 @@ void ClipEditorPanel::paint(Graphics& g) {
     g.fillAll(Colors::Theme::background);
 
     // The header's left part, over the left column: the ruler has the rest
-    const auto header = getLocalBounds().removeFromTop(headerHeight).withWidth(leftColumnWidth);
+    const auto header = getRows().header.withWidth(leftColumnWidth);
     g.setColour(Colors::Theme::backgroundAlt);
     g.fillRect(header);
     g.setColour(Colors::Theme::textPrimary);
@@ -146,18 +146,24 @@ void ClipEditorPanel::paint(Graphics& g) {
                Justification::centredLeft, true);
 }
 
-void ClipEditorPanel::resized() {
+ClipEditorPanel::Rows ClipEditorPanel::getRows() const {
+    Rows rows;
     auto r = getLocalBounds();
-    const auto header = r.removeFromTop(headerHeight);
-    const auto scrollBarRow = r.removeFromBottom(getLookAndFeel().getDefaultScrollbarWidth());
+    rows.header = r.removeFromTop(headerHeight);
+    rows.scrollBar = r.removeFromBottom(getLookAndFeel().getDefaultScrollbarWidth());
+    rows.content = r;  // what is between them
+    return rows;
+}
 
-    closeButton.setBounds(header.withWidth(headerHeight).reduced(Space::inset));
-    ruler.setBounds(getTimeAxisArea(header));
+void ClipEditorPanel::resized() {
+    const auto rows = getRows();
+    closeButton.setBounds(rows.header.withWidth(headerHeight).reduced(Space::inset));
+    ruler.setBounds(getTimeAxisArea(rows.header));
     if (auto* content = getContent())
-        content->setBounds(r);
-    timeScrollBar.setBounds(getTimeAxisArea(scrollBarRow));
+        content->setBounds(rows.content);
+    timeScrollBar.setBounds(getTimeAxisArea(rows.scrollBar));
     // The line runs down the ruler and the content, and is grabbed anywhere but on the loop strip
-    playhead.setBounds(getTimeAxisArea(header.getUnion(r)));
+    playhead.setBounds(getTimeAxisArea(rows.header.getUnion(rows.content)));
     playhead.noGrabArea = playhead.getLocalArea(&ruler, ruler.getLoopStripBounds());
 
     zoom.setViewWidthPx(ruler.getWidth());

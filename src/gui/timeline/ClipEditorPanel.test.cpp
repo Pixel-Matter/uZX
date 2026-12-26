@@ -1595,6 +1595,75 @@ public:
                 TestHelpers::flushMessageQueue();
             }
 
+            beginTest("While a button is down on a bar of the velocity lane the arrow keys move no note and sound none, as with one down on a note");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                auto* trackNotes = noteEditor->getTrackNotes();
+                auto* bridgeTrack = dynamic_cast<te::AudioTrack*>(bridge->getTrack());
+                expect(velocityLane != nullptr && bridgeTrack != nullptr);
+                if (velocityLane == nullptr || bridgeTrack == nullptr)
+                    return;
+                const auto onBar = Point<float>((float) left0 + notesPanel->getZoom().timeToX(3_tp) + 2.0f, 20.0f);
+                const auto dragged = onBar.translated(0.0f, 10.0f);
+                const auto c3Note = [&] { return bridgeNotes->getSequence().getNoteFor(c3); };
+                const auto isWhereItWas = [&] {
+                    return c3Note()->getNoteNumber() == 48 && c3Note()->getStartBeat() == te::BeatPosition()
+                        && c3Note()->getVelocity() == 100 && ! undo.canUndo();
+                };
+                const std::vector<KeyPress> arrows {KeyPress(KeyPress::upKey), KeyPress(KeyPress::downKey),
+                                                    KeyPress(KeyPress::leftKey), KeyPress(KeyPress::rightKey),
+                                                    KeyPress(KeyPress::upKey, ModifierKeys::shiftModifier, 0),
+                                                    KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)};
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+                TestHelpers::LiveNotes live(*bridgeTrack);
+
+                velocityLane->mouseDown(mouseEventFor(*velocityLane, onBar, onBar, left));
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3});
+                for (const auto& arrow : arrows) {
+                    expect(noteEditor->keyPressed(arrow), "the key is the editor's, and goes no further: " + arrow.getTextDescription());
+                    expect(isWhereItWas(), "and moves nothing, with the button down on the bar: " + arrow.getTextDescription());
+                }
+                expect(live.take().isEmpty(), "nor is a note heard");
+                velocityLane->mouseDrag(mouseEventFor(*velocityLane, dragged, onBar, left));
+                for (const auto& arrow : arrows)
+                    expect(noteEditor->keyPressed(arrow) && isWhereItWas(), "nor with the bar dragged: " + arrow.getTextDescription());
+                expectEquals(velocityLane->getLabelText(), String("74"), "the drag goes on");
+                expect(live.take().isEmpty());
+                velocityLane->mouseUp(mouseEventFor(*velocityLane, dragged, onBar, left));
+                expectEquals(c3Note()->getVelocity(), 74, "and is written when the button is let go");
+                expectEquals(undo.getUndoDescription(), String("Change Velocity"));
+                expectEquals(live.take(), String("on 48 ch1 v74"));
+                expect(undo.undo() && ! undo.canUndo(), "the one step of the press");
+
+                // The button up, the arrows move the bar's note again
+                expect(noteEditor->keyPressed(KeyPress(KeyPress::upKey)));
+                expectEquals(c3Note()->getNoteNumber(), 49, "let go, an arrow moves the note");
+                expect(undo.undo() && ! undo.canUndo());
+                // A press that is given up lets them go too, and so does one where no bar is
+                velocityLane->mouseDown(mouseEventFor(*velocityLane, onBar, onBar, left));
+                expect(notesPanel->keyPressed(KeyPress(KeyPress::escapeKey)));
+                expect(noteEditor->keyPressed(KeyPress(KeyPress::upKey)));
+                expectEquals(c3Note()->getNoteNumber(), 49, "after Esc on the bar");
+                velocityLane->mouseUp(mouseEventFor(*velocityLane, onBar, onBar, left));
+                expect(undo.undo() && ! undo.canUndo());
+                const auto noBar = onBar.translated(200.0f, 0.0f);
+                expect(! velocityLane->barAt(noBar));
+                velocityLane->mouseDown(mouseEventFor(*velocityLane, noBar, noBar, left));
+                expect(noteEditor->keyPressed(KeyPress(KeyPress::upKey)));
+                expectEquals(c3Note()->getNoteNumber(), 49, "with the button down where no bar is: that press is nothing's");
+                velocityLane->mouseUp(mouseEventFor(*velocityLane, noBar, noBar, left));
+                expect(undo.undo() && ! undo.canUndo());
+
+                // The note that the keys let be heard is ended, as a press in the note editor ends it
+                const auto onNote = noteBounds(*noteEditor).getCentre();
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onNote, onNote, left));
+                expect(noteEditor->keyPressed(KeyPress(KeyPress::escapeKey)));
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onNote, onNote, left));
+                trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+            }
+
             beginTest("Over the velocity lane a wheel is time's: it scrolls the editor, and with Cmd or a pinch zooms it");
             {
                 auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);

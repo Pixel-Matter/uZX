@@ -113,6 +113,9 @@ public:
     /** What the left column reads: the lane's name, and while a button is down on a bar the velocity of the
         bar's note among getShownNotes(). */
     String getLabelText() const;
+    /** Whether a button is down on a bar, in a press that has not ended: the press has the selected notes
+        until then, and its owner keeps the note editor's arrow keys off them. */
+    bool isPressed() const noexcept { return press.isPressed(); }
 
     void paint(Graphics& g) override;
     void mouseDown(const MouseEvent& e) override;

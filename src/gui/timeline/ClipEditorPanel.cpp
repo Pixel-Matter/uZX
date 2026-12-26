@@ -78,6 +78,8 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
             velocityLane->setLabelWidth(leftColumnWidth);
             // The lane draws the editor's notes: it is drawn again when the editor is for a change in them
             noteEditor->onNotesChange = [this] { velocityLane->repaint(); };
+            // A button down on a bar has the selected notes, as one down on a note: the arrow keys wait
+            noteEditor->isPressedBeside = [this] { return velocityLane != nullptr && velocityLane->isPressed(); };
             // And lets a note be heard as the editor does: one note at a time for the two
             velocityLane->soundNote = [this](int key, int velocity) {
                 if (noteEditor != nullptr)

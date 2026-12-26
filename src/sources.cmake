@@ -124,6 +124,7 @@ set(GUI_SOURCES
     gui/timeline/DragGesture.cpp
     gui/timeline/SelectionRectangle.cpp
     gui/timeline/ArrowNudge.cpp
+    gui/timeline/NotePress.cpp
     gui/timeline/NoteEditorComponent.cpp
     gui/timeline/VelocityLaneComponent.cpp
     gui/timeline/Ruler.cpp
@@ -231,6 +232,7 @@ set(TEST_SOURCES
     gui/timeline/DragGesture.test.cpp
     gui/timeline/SelectionRectangle.test.cpp
     gui/timeline/ArrowNudge.test.cpp
+    gui/timeline/NotePress.test.cpp
     gui/timeline/NoteEditorComponent.test.cpp
     gui/timeline/VelocityLaneComponent.test.cpp
     gui/timeline/PsgClipTestHelpers.h

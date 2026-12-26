@@ -4,6 +4,7 @@
 #include "ClipEditorContent.h"
 #include "NoteLanes.h"
 #include "NoteLook.h"
+#include "NotePress.h"
 #include "SelectionRectangle.h"
 #include "../common/LookAndFeel.h"
 
@@ -21,17 +22,6 @@ constexpr float minEdgedWidth = 3.0f;
 /** Behind the keys' lanes: a track's lane, as in the tracks, where the lanes' dark rows show. */
 Colour getBackground() {
     return Colors::Timeline::lane(false);
-}
-
-/** Whether a press with these buttons is for the notes: the left one, unless it is the menu's click, which
-    is the right button and, on a Mac, the left one with Ctrl. */
-bool pressesNotes(const ModifierKeys& mods) {
-    return mods.isLeftButtonDown() && ! mods.isPopupMenu();
-}
-
-/** Whether a press with these keys adds to the selected notes, and leaves those selected already. */
-bool addsToSelection(const ModifierKeys& mods) {
-    return mods.isShiftDown() || mods.isCommandDown();
 }
 
 /** How much of a note's right end is for making it longer or shorter, in px. A note narrower than two of
@@ -189,7 +179,7 @@ bool NoteEditorComponent::isOnEndOf(const TrackNotes::Note& note, Point<float> p
 
 MouseCursor NoteEditorComponent::getCursorAt(Point<float> position, const ModifierKeys& mods) const {
     // With Shift or Cmd a press changes what is selected, on a note's end as anywhere on it
-    const auto note = addsToSelection(mods) ? std::nullopt : noteAt(position);
+    const auto note = NotePress::addsToSelection(mods) ? std::nullopt : noteAt(position);
     return note && isOnEndOf(*note, position) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor;
 }
 
@@ -239,7 +229,7 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     const auto pairedWith = std::exchange(pairStart, std::nullopt);
     pairMade.reset();
     // The notes' area has the presses so far: the keys have none
-    if (notes == nullptr || ! pressesNotes(e.mods) || ! getLanesArea().toFloat().contains(e.position))
+    if (notes == nullptr || ! NotePress::isForNotes(e.mods) || ! getLanesArea().toFloat().contains(e.position))
         return;
 
     press.mouseDown(e);
@@ -257,22 +247,12 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     if (! note)
         return;  // an empty lane's press does nothing until it ends: see pressEnded()
 
-    // The open clip follows the work. The notes stay selected: ClipEditor::open would select the clip
-    if (note->clip != nullptr && note->clip.get() != openClip.get())
-        ClipEditor::show(editViewState, *note->clip);
-    if (pressMods.isCommandDown()) {
-        notes->toggle(note->state);
-    } else if (pressMods.isShiftDown()) {
-        if (! note->selected)
-            notes->toggle(note->state);
-    } else {
-        // A selected note keeps the others selected with it, unless this is a click: a drag is theirs too
+    // What the press is to the selected notes and to the open clip, as a press on a note is anywhere
+    const auto pressed = NotePress::begin(editViewState, *notes, *note, openClip.get(), pressMods);
+    if (pressed == NotePress::Outcome::held)
         grabbedNote = note->state;
-        if (! note->selected)
-            notes->selectOnly(grabbedNote);
-    }
     // The pressed note is heard while the button is down. Not one that the press took out of the selection
-    if (! (pressMods.isCommandDown() && note->selected))
+    if (pressed != NotePress::Outcome::deselected)
         sound(note->key, note->velocity);
 }
 
@@ -317,7 +297,7 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
         if (! grabbed.isValid())
             return;  // with Shift or Cmd: the press changed what is selected
         if (how == DragGesture::End::click) {
-            notes->selectOnly(grabbed);
+            NotePress::endAsClick(*notes, grabbed);
             return;
         }
         // The drag is written here, once
@@ -327,13 +307,13 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
             notes->resizeSelectedNotes(resize.wanted, resize.shortest);
     } else if (on == PressedOn::lane && how == DragGesture::End::commit) {
         const auto range = getNoteRange(getDraggedRectangle());
-        notes->selectInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
+        notes->selectInRect(range.time, range.lowestKey, range.highestKey, NotePress::addsToSelection(pressMods));
     } else if (on == PressedOn::lane) {
         // A click on an empty lane, as one on the tracks. Here at the release: at the press it would jump
         // the tune under a rectangle that is dragged in playback
         const int x = getAxisX(press.getPressPosition().x);
         editViewState.edit.getTransport().setPosition(grid.playheadTimeAtX(x, pressMods));
-        if (! addsToSelection(pressMods))
+        if (! NotePress::addsToSelection(pressMods))
             notes->deselectAll();
     }
 }
@@ -346,7 +326,7 @@ void NoteEditorComponent::mouseDoubleClick(const MouseEvent& e) {
     if (! on->isValid()) {
         if (! noteAt(e.position))
             addNoteAt(e.position, e.mods);
-    } else if (const auto note = getNote(*on); note && ! addsToSelection(e.mods)) {
+    } else if (const auto note = getNote(*on); note && ! NotePress::addsToSelection(e.mods)) {
         // As Delete deletes a note that is selected alone: one step, named there. With Shift or Cmd the two
         // clicks changed what is selected, and that is all they do
         notes->selectOnly(note->state);
@@ -508,7 +488,8 @@ std::vector<TrackNotes::Note> NoteEditorComponent::getShownNotes() const {
         return {};
     if (isDraggingRectangle()) {
         const auto range = getNoteRange(getDraggedRectangle());
-        return notes->getNotesSelectedInRect(range.time, range.lowestKey, range.highestKey, addsToSelection(pressMods));
+        return notes->getNotesSelectedInRect(range.time, range.lowestKey, range.highestKey,
+                                             NotePress::addsToSelection(pressMods));
     }
     if (isDraggingNotes() && pressedOn == PressedOn::note)
         return notes->getNotesMovedBy(getDraggedMove());

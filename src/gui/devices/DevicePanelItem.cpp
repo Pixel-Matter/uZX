@@ -64,6 +64,17 @@ TitleBar::TitleBar(tracktion::Plugin::Ptr plugin, PluginDeviceUI* deviceUI)
     menuButton_.onClick = [this]() { showDeviceMenu(&menuButton_); };
     addAndMakeVisible(menuButton_);
     refreshMenuButtonState();
+
+    if (deviceUI_ != nullptr)
+        deviceControl_ = deviceUI_->getTitleBarControl();
+    if (deviceControl_ != nullptr)
+        addAndMakeVisible(deviceControl_);
+}
+
+const Component& TitleBar::getLastButton() const {
+    if (menuButton_.isVisible())
+        return menuButton_;
+    return enableButton_;
 }
 
 void TitleBar::setCollapseToggle(std::function<void()> handler) {
@@ -101,9 +112,8 @@ void TitleBar::paint(Graphics& g) {
         g.setFont(font.withPointHeight(Fonts::caption).withExtraKerningFactor(0.03f).withStyle(Font::bold));
 
         if (isCollapsed_) {
-            const int controlBottom = menuButton_.isVisible()
-                                          ? menuButton_.getBottom()
-                                          : enableButton_.getBottom();
+            const int controlBottom = deviceControl_ != nullptr ? deviceControl_->getBoundsInParent().getBottom()
+                                                                 : getLastButton().getBottom();
             const int textEnd = controlBottom;
             const int available = getHeight() - textEnd - 4;
             if (available > 0) {
@@ -117,6 +127,8 @@ void TitleBar::paint(Graphics& g) {
             // Draw plugin name, accounting for button and menu controls
             int textX = buttonWidth + buttonMargin * 2 + Space::inset;
             int rightMargin = menuButton_.isVisible() ? (buttonWidth + buttonMargin * 2 + Space::inset) : Space::inset;
+            if (deviceControl_ != nullptr)
+                rightMargin = getWidth() - deviceControl_->getX() + Space::inset;
             auto textBounds = Rectangle<int>(textX, 0, getWidth() - textX - rightMargin, getHeight());
             g.drawText(plugin_->getName(), textBounds, Justification::centredLeft, true);
         }
@@ -138,12 +150,28 @@ void TitleBar::resized() {
         } else {
             menuButton_.setBounds(0, 0, 0, 0);
         }
+        if (deviceControl_ != nullptr) {
+            // Under the buttons and turned a quarter, to read from the bottom up as the name does
+            const int length = deviceControl_->getWidth();
+            const int thickness = deviceControl_->getHeight();
+            const int left = area.getX() + (area.getWidth() - thickness) / 2;
+            const int top = getLastButton().getBottom() + Space::tight;
+            deviceControl_->setTopLeftPosition(0, 0);
+            // (x, y) goes to (left + y, top + length - x): an exact quarter turn, where rotation() rounds
+            deviceControl_->setTransform({0.0f, 1.0f, (float) left, -1.0f, 0.0f, (float) (top + length)});
+        }
     } else {
         auto buttonHeight = getHeight() - buttonMargin * 2;
         enableButton_.setBounds(buttonMargin, buttonMargin, buttonWidth, buttonHeight);
 
         if (menuButton_.isVisible()) {
             menuButton_.setBounds(getWidth() - buttonMargin - buttonWidth, buttonMargin, buttonWidth, buttonHeight);
+        }
+        if (deviceControl_ != nullptr) {
+            const int right = (menuButton_.isVisible() ? menuButton_.getX() : getWidth()) - Space::tight;
+            deviceControl_->setTransform({});
+            deviceControl_->setTopLeftPosition(right - deviceControl_->getWidth(),
+                                               (getHeight() - deviceControl_->getHeight()) / 2);
         }
     }
 }

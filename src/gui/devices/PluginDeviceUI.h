@@ -26,6 +26,10 @@ public:
     virtual bool canHasPlusButtonAfter() { return true; }
     virtual bool hasDeviceMenu() const { return false; }
     virtual void populateDeviceMenu(juce::PopupMenu& /*menu*/) {}
+    /** A control of the device's own for its title bar, or nullptr. The device owns it and gives it its
+        size, no taller than the bar. The title bar places it: beside its menu button, and under it, turned
+        as the name is, while the device is collapsed. */
+    virtual juce::Component* getTitleBarControl() { return nullptr; }
     /** Told in the Player's track devices, which can't be edited: the device leaves out what the
         Player's tracks don't have. */
     virtual void showForPlayer() {}

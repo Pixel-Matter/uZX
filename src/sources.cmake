@@ -237,6 +237,7 @@ set(TEST_SOURCES
     gui/timeline/PsgPaintingBenchmark.test.cpp
     gui/video/VideoRenderJob.test.cpp
     gui/video/RenderVideoDialog.test.cpp
+    gui/devices/DevicePanelItem.test.cpp
     gui/devices/TrackDevicesPanel.test.cpp
 
     plugins/uZX/aychip/AYChip.test.cpp

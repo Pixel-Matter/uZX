@@ -34,7 +34,9 @@ namespace MoTool {
 
     A clip's quantisation, which μZX never sets, is not applied: a row is the stored note, as NoteEdits edits it.
 
-    Lives on the message thread, no longer than the edit and the SelectionManager.
+    Lives on the message thread, no longer than the edit and the SelectionManager. One owner makes it and
+    lets it go; what draws the same notes beside the owner holds it by a juce::WeakReference, which is empty
+    from then on.
 */
 class TrackNotes : private juce::ValueTree::Listener, private juce::ChangeListener, private juce::AsyncUpdater
 {
@@ -147,6 +149,7 @@ private:
     NoteEdits::Clips clips_;
     std::unique_ptr<tracktion::SelectedMidiEvents> selection_;  // declared after the clips: it goes first
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE(TrackNotes)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackNotes)
 };
 

@@ -60,18 +60,19 @@ public:
             if (! song.isWhole())
                 return;
             // Three short notes first. The engine gives a clip's note the MIDI channel its key had before, so
-            // the late C4 gets the lowest channel of all, and the notes over it the highest
+            // the late C4 gets the lowest channel of all, and the chord under it the highest
             const auto first = song.add(60, 0.0, 0.25);
             song.add(62, 0.5, 0.25);
             song.add(64, 1.0, 0.25);
-            song.add(65, 2.0, 2.0);                    // F4 from 1 s, G4 and A4 after it, all to 2 s
-            song.add(67, 2.25, 1.75);
-            song.add(69, 2.5, 1.5);
+            song.add(69, 2.0, 2.0);                    // A4 from 1 s, F4 and G4 after it, all to 2 s
+            song.add(65, 2.25, 1.75);
+            song.add(67, 2.5, 1.5);
             const auto late = song.add(60, 3.0, 0.5);  // C4 from 1.5 to 1.75 s
+            // The chip's channels A, B and C in turn: a note that plays on keeps its channel
             const auto expectLateNote = [&](const std::vector<ChipState>& states, const String& when) {
-                expectEquals(song.keysAt(states, 1.45), String("65 67 69"), "the three before it, " + when);
-                expectEquals(song.keysAt(states, 1.65), String("60 67 69"), "C4 in place of F4, the oldest, " + when);
-                expectEquals(song.keysAt(states, 1.9), String("65 67 69"), "F4 again after it, " + when);
+                expectEquals(song.channelsAt(states, 1.45), String("69 65 67"), "the three before it, " + when);
+                expectEquals(song.channelsAt(states, 1.65), String("60 65 67"), "C4 for A4, the oldest, " + when);
+                expectEquals(song.channelsAt(states, 1.9), String("69 65 67"), "A4 again, where C4 was, " + when);
                 const auto report = song.check(states);
                 expect(report.find(late) != nullptr && report.find(late)->sounds, "C4 from its start, " + when);
                 expectEquals(report.describeFaults(), String(), when);

@@ -409,20 +409,28 @@ struct Song
     /** The keys the chip plays at a time of a playback, one for each of its channels that sounds, lowest
         first: "60 64 67". A tone that is no key's is "?". */
     String keysAt(const std::vector<ChipState>& states, double seconds) const {
+        auto keys = StringArray::fromTokens(channelsAt(states, seconds), false);
+        keys.removeString("-");
+        keys.sortNatural();
+        return keys.joinIntoString(" ");
+    }
+
+    /** The key on each of the chip's channels A, B and C at a time of a playback: "64 - 60", where "-" is a
+        channel that is silent and "?" a tone that is no key's. */
+    String channelsAt(const std::vector<ChipState>& states, double seconds) const {
         StringArray keys;
         for (const auto& state : states) {
             if (state.time < seconds)
                 continue;
-            for (const int period : state.getPeriods()) {
-                String name("?");
+            for (size_t channel = 0; channel < 3; ++channel) {
+                String name(state.sounds(channel) ? "?" : "-");
                 for (int key = 0; key < 128 && name == "?"; ++key)
-                    if (periodOf(key) == period)
+                    if (periodOf(key) == state.period[channel])
                         name = String(key);
                 keys.add(name);
             }
             break;
         }
-        keys.sortNatural();
         return keys.joinIntoString(" ");
     }
 

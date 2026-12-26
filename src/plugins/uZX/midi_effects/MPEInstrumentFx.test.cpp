@@ -341,6 +341,35 @@ public:
                          "24 down and the 12 up of channel 1");
         }
 
+        beginTest("A note keeps its bend when its pressure or its timbre changes");
+        {
+            // JUCE, which says the pressure and the timbre, was told of no wheel
+            for (const bool mpe : {true, false}) {
+                FrameFx fx;
+                fx.setMpe(mpe);
+                const String bend = mpe ? "ch3 key 64 +48.00" : "ch3 key 64 +2.00";
+                process(fx, 0, 16, {on(3, 64), wheel(0, 3, 16383)});
+                expectEquals(fx.bends(), bend);
+                process(fx, 16, 16, {at(MidiMessage::channelPressureChange(3, 90), 16)});
+                expectEquals(fx.bends(), bend, "after a pressure");
+                process(fx, 32, 16, {cc(32, 3, 74, 100)});
+                expectEquals(fx.bends(), bend, "after a timbre");
+                expectEquals(fx.notes(), String("ch3 key 64 pressure 90 timbre 100 bent up"), "which both reached it");
+            }
+        }
+
+        beginTest("As MPE, a pitch bend sensitivity message on channel 1 moves the notes that are held, with no wheel message");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(1, 60), on(2, 67), wheel(0, 1, 16383)});
+            expectEquals(fx.bends(), String("ch1 key 60 +2.00, ch2 key 67 +2.00"));
+            const int told = fx.changesOf(0), toldOther = fx.changesOf(1);
+            process(fx, 16, 16, {cc(16, 1, 101, 0), cc(16, 1, 100, 0), cc(16, 1, 6, 12)});
+            expectEquals(fx.bends(), String("ch1 key 60 +12.00, ch2 key 67 +12.00"));
+            expectEquals(fx.changesOf(0), told + 1, "each voice is told once");
+            expectEquals(fx.changesOf(1), toldOther + 1);
+        }
+
         beginTest("A change of the way the channels are read returns the wheels to the depths that way starts with");
         {
             FrameFx fx;

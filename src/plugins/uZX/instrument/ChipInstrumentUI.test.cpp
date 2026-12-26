@@ -181,6 +181,39 @@ public:
             expect(song.instrument->instrument.isMpe());
         }
 
+        beginTest("The button shows the mode: the app's lit button for MPE, a dark slot in the bar with MPE off");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* button = findMpeButton(studio.panel);
+            expect(button != nullptr);
+            if (button == nullptr)
+                return;
+            // How much of the button is drawn in a colour: its fill is about half of it, the letters and the corners the rest
+            const auto shareOf = [button](Colour colour) {
+                const auto image = button->createComponentSnapshot(button->getLocalBounds(), false, 1.0f);
+                int same = 0;
+                for (int y = 0; y < image.getHeight(); ++y)
+                    for (int x = 0; x < image.getWidth(); ++x)
+                        same += image.getPixelAt(x, y) == colour ? 1 : 0;
+                return same / static_cast<double>(image.getWidth() * image.getHeight());
+            };
+            const auto lit = button->findColour(TextButton::buttonOnColourId);
+            const auto dark = Colors::Theme::backgroundAlt;
+            expect(lit != dark && lit == Colors::Theme::primary);
+
+            expect(shareOf(lit) > 0.3, "MPE: filled as the app's lit buttons are, " + String(shareOf(lit), 2));
+            expect(shareOf(dark) < 0.05, String(shareOf(dark), 2));
+            // Not by a click, which a button shows pressed for a moment
+            song.mpe().setStoredValue(false);
+            TestHelpers::flushMessageQueue();
+            expect(shareOf(dark) > 0.3, "MPE off: dark, " + String(shareOf(dark), 2));
+            expect(shareOf(lit) < 0.05, String(shareOf(lit), 2));
+            song.mpe().setStoredValue(true);
+            TestHelpers::flushMessageQueue();
+            expect(shareOf(lit) > 0.3, "and lit again");
+        }
+
         beginTest("The button follows the mode when something else changes it, in every view of the instrument");
         {
             Song song(engine);
@@ -378,6 +411,8 @@ public:
         struct Keys : Component
         {
             Keys() { setWantsKeyboardFocus(true); }
+            void mouseDown(const MouseEvent&) override { ++presses; }
+            int presses = 0;
         } keys;
         Component window;
         window.setSize(1000, 340);
@@ -412,12 +447,17 @@ public:
             TestHelpers::flushMessageQueue();
         };
 
-        clickOnButton();
-        if (song.mpe().getStoredValue()) {
+        // Whether a click reaches the window at all is asked of the stand-in, so the button's click may fail
+        time += 5000;
+        clickThroughWindow(window, keys.getBounds().getCentre(), time);
+        TestHelpers::flushMessageQueue();
+        if (keys.presses == 0) {
             logMessage("the window got no click (it is behind another?): skipping");
             return;
         }
-        expect(! button->getToggleState(), "a click: MPE off, and dark");
+        clickOnButton();
+        expect(! song.mpe().getStoredValue(), "a click: MPE off");
+        expect(! button->getToggleState(), "and dark");
         if (focusable)
             expect(keys.hasKeyboardFocus(false), "the keys stay where they were");
         else

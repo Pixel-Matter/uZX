@@ -109,11 +109,17 @@ void NotesToPsgMapper::operator()(MidiBufferContext& c) {
     if (changed)
         render(out, time);
 
-    if (recorder_ != nullptr)
+    // The recorder asks which frame a time is in, and a message that starts a frame where a block ends was
+    // put on the block's last sample, up to a sample before its time (fitToBlock): it would be in the frame
+    // before. So the recorder is told the end of a message's sample. The end of a clip's note, which the
+    // engine sends 0.1 ms early, is still in the frame before the one it ends at
+    if (recorder_ != nullptr) {
+        const double sampleEnd = c.playPosition.inSeconds() + 1.0 / c.sampleRate;
         for (const auto& m : out)
             if (m.isController())
-                recorder_->add(c.playPosition.inSeconds() + m.getTimeStamp(), m.getChannel() - baseChannel_,
-                               m.getControllerNumber(), m.getControllerValue());
+                recorder_->add(sampleEnd + m.getTimeStamp(), m.getChannel() - baseChannel_, m.getControllerNumber(),
+                               m.getControllerValue());
+    }
 
     c.buffer.swapWith(out);
 }

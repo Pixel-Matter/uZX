@@ -59,8 +59,9 @@ public:
     /** Moves the PSG output to the four channels from `channel`, silencing the chip on the ones it leaves. */
     void setBaseChannel(int channel);
 
-    /** Gives the PSG it writes from now on to a recorder as well, at each message's time from the start of
-        the edit; null stops that. The caller keeps the recorder alive until it has set another or none. */
+    /** Gives the PSG it writes from now on to a recorder as well, at the end of each message's sample, in
+        seconds from the start of the edit; null stops that. The caller keeps the recorder alive until it has
+        set another or none. */
     void setRecorder(PsgRecorder* recorder);
 
     /** Forgets the held notes. The next block starts by silencing the chip, and what follows is sent whole. */

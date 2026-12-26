@@ -270,6 +270,25 @@ public:
             expectEquals(engine.getDeviceManager().getBlockSize(), 512, "and blocks of 512 again for what follows");
         }
 
+        beginTest("Recorded without the instrument, a note that starts where an audio block ends is in its own frame");
+        {
+            // As Render to PSG records a clip that plays straight into MIDI to PSG. 48 kHz and 125 bpm again: a
+            // note that starts in a block's last half sample is put on its last sample, a sample before the
+            // frame it starts, and was recorded in the frame before
+            {
+                Device device(engine, 48000.0);
+                expect(device.isAt(48000.0), "the device is at 48 kHz");
+                if (! device.isAt(48000.0))
+                    return;
+                Song song(engine, 125.0);
+                song.removeInstrument();
+                for (int i = 0; i < 64; ++i)
+                    song.addOnGrid(48 + i % 13, 6 * i, 6);
+                expectEquals(song.check(Song::readFrames(song.recordFromTop())).describeFaults(), String());
+            }
+            expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "and at 44.1 kHz again for what follows");
+        }
+
         beginTest("A musician's loop of 112.5 audio blocks, played from where it was saved: every note from its first frame, on every pass");
         {
             // The project that came with "the last note of the loop sounds on one pass and not on the next, and

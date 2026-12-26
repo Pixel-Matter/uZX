@@ -210,6 +210,13 @@ struct Song
 
     bool isWhole() const { return clip != nullptr && instrument != nullptr && toPsg != nullptr && ay != nullptr; }
 
+    /** Takes the instrument off the track: the clip then plays straight into MIDI to PSG. */
+    void removeInstrument() {
+        if (auto* removed = std::exchange(instrument, nullptr))
+            removed->deleteFromParent();
+        settle();
+    }
+
     double getBlockSeconds() const { return blockSamples / engine.getDeviceManager().getSampleRate(); }
     double getClipEnd() const { return clip->getPosition().getEnd().inSeconds(); }
     juce::UndoManager& undo() { return edit->getUndoManager(); }
@@ -406,7 +413,7 @@ struct Song
         const double clipStart = clip->getPosition().getStart().inSeconds(), clipEnd = getClipEnd();
         const double frame = 1.0 / uZX::noteFrameRate, block = getBlockSeconds();
         const double askedFrom = since < 0.0 ? since : since + frame + 2.0 * block;
-        const double release = instrument->instrument.oscParams.ampRelease.getStoredValue();
+        const double release = instrument != nullptr ? instrument->instrument.oscParams.ampRelease.getStoredValue() : 0.0f;
 
         for (const auto* note : clip->getSequence().getNotes()) {
             Heard heard;

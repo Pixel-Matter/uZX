@@ -37,9 +37,9 @@ void setUpPerformanceInput(juce::MPEInstrument& instrument);
     Those are the depths until a sender says its own, with MIDI's pitch bend sensitivity: the registered
     parameter 0, which the controllers 101 and 100 choose, and whose semitones controller 6 has and cents
     controller 38. With every channel an ordinary one it sets the depth of its own channel's wheel. As MPE, on
-    channel 1 it sets the depth of the wheel that bends every note, and on any other channel the depth of the
-    wheels of all of 2 to 16, as the MPE specification has it. A clip's bends are written for 48 semitones
-    whatever a controller says. Nothing saves a depth: its sender says it again.
+    channel 1 it sets the depth of the wheel that bends every note. On the channels 2 to 16 it is taken and not
+    followed: a clip's bends are written for 48 semitones whatever a sender says, and a clip's notes and a
+    controller's share those channels. Nothing saves a depth: its sender says it again.
 */
 class PerformanceBends
 {
@@ -52,7 +52,8 @@ public:
     bool isMpe() const noexcept { return mpe_; }
 
     /** Takes a pitch wheel message, or a controller of the parameters a sender chooses and sets (6, 38 and 98
-        to 101), of which pitch bend sensitivity sets a depth. Returns false for any other message. */
+        to 101), of which pitch bend sensitivity sets a depth where it is followed. Returns false for any other
+        message. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
     /** The semitones a note played on a channel, 1 to 16, is bent by now. */

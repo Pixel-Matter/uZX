@@ -335,10 +335,25 @@ public:
             process(fx, 16, 16, {cc(16, 1, 101, 0), cc(16, 1, 100, 0), cc(16, 1, 6, 12), wheel(16, 1, 16383)});
             expectEquals(fx.bends(), String("ch1 key 60 +12.00, ch1 key 64 +12.00, ch2 key 67 +12.00"));
 
-            // On one of the channels 2 to 16 it is for them all, and a clip's bends are written for 48
-            process(fx, 32, 16, {onAt(32, 3, 72), cc(32, 2, 101, 0), cc(32, 2, 100, 0), cc(32, 2, 6, 24), wheel(32, 3, 0)});
-            expectEquals(fx.bends(), String("ch1 key 60 +12.00, ch1 key 64 +12.00, ch2 key 67 +12.00, ch3 key 72 -12.00"),
-                         "24 down and the 12 up of channel 1");
+        }
+
+        beginTest("As MPE, a pitch bend sensitivity message on one of the channels 2 to 16 is not followed");
+        {
+            // A clip's bends are written for 48 semitones, and its notes share those channels with whoever sends this
+            FrameFx fx;
+            process(fx, 0, 16, {on(2, 67), on(3, 72), wheel(0, 2, 16383), wheel(0, 3, 0)});
+            expectEquals(fx.bends(), String("ch2 key 67 +48.00, ch3 key 72 -48.00"));
+            const int told = fx.changesOf(0), toldOther = fx.changesOf(1);
+            process(fx, 16, 16, {cc(16, 2, 101, 0), cc(16, 2, 100, 0), cc(16, 2, 6, 24), cc(16, 2, 38, 0)});
+            expectEquals(fx.bends(), String("ch2 key 67 +48.00, ch3 key 72 -48.00"), "the notes that are held stay");
+            expectEquals(fx.changesOf(0), told, "and no voice is told");
+            expectEquals(fx.changesOf(1), toldOther);
+            expectEquals(fx.notes(), String("ch2 key 67 pressure 0 timbre 64 bent up, ch3 key 72 pressure 0 timbre 64 bent down"),
+                         "the controllers of the parameter are nothing else to a note");
+
+            process(fx, 32, 16, {wheel(32, 4, MidiMessage::pitchbendToPitchwheelPos(1.0f, 48.0f)), onAt(32, 4, 69)});
+            expectEquals(fx.bends(), String("ch2 key 67 +48.00, ch3 key 72 -48.00, ch4 key 69 +1.00"),
+                         "the next note of a clip is a semitone up, as it is written");
         }
 
         beginTest("A note keeps its bend when its pressure or its timbre changes");

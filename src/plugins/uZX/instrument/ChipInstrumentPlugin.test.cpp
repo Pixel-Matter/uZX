@@ -147,6 +147,25 @@ public:
             expectEquals(song.playTo(2.1), silence, "the note ends where the clip ends it");
         }
 
+        beginTest("As MPE, a pitch bend sensitivity a keyboard sends on one of the channels 2 to 16 leaves a clip's bends as written");
+        {
+            const auto controller = [](int channel, int number, int value) {
+                return juce::MidiMessage::controllerEvent(channel, number, value);
+            };
+            Song song(engine);
+            song.put(a4, 0.0, 4.0, 1.0);
+            song.put(c5, 4.0, 2.0, 1.0);
+            song.play();
+            expectEquals(song.playTo(0.1), song.periodOf(a4 + 1));
+            // What a keyboard set to channel 3 says of its wheel of two semitones, and to channel 2, the clip note's own
+            for (int channel : {3, 2})
+                for (const auto& message : {controller(channel, 101, 0), controller(channel, 100, 0), controller(channel, 6, 2),
+                                            controller(channel, 38, 0)})
+                    song.send(message);
+            expectEquals(song.playTo(0.26), song.periodOf(a4 + 1), "the note that sounds stays a semitone up");
+            expectEquals(song.playTo(2.26), song.periodOf(c5 + 1), "and the next one starts a semitone up");
+        }
+
         beginTest("With MPE off in the instrument's state, the channel of a clip's note is an ordinary one");
         {
             Song song(engine);

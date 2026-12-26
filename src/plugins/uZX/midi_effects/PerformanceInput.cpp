@@ -1,7 +1,5 @@
 #include "PerformanceInput.h"
 
-#include <algorithm>
-
 #include "NoteFrame.h"
 
 namespace MoTool::uZX {
@@ -44,15 +42,13 @@ bool PerformanceBends::decode(const juce::MidiMessage& m) noexcept {
 
     // The value comes at controller 6 as semitones, and again at a controller 38 after it with the cents
     const auto parameter = parameters_.tryParse(channel, m.getControllerNumber(), m.getControllerValue());
-    if (parameter.has_value() && ! parameter->isNRPN && parameter->parameterNumber == pitchBendSensitivity) {
-        const double depth = parameter->is14BitValue ? (parameter->value >> 7) + (parameter->value & 0x7f) / 100.0
-                                                     : parameter->value;
-        // The channels 2 to 16 of a zone have one sensitivity
-        if (mpe_ && channel != 1)
-            std::fill(depths_.begin() + 1, depths_.end(), depth);
-        else
-            depths_[static_cast<size_t>(channel - 1)] = depth;
-    }
+    // As MPE the channels 2 to 16 keep their 48 semitones, which a clip's bends are written for whatever a sender
+    // says: a clip's notes and a controller's share those channels, and one depth would bend one of them wrong
+    if (parameter.has_value() && ! parameter->isNRPN && parameter->parameterNumber == pitchBendSensitivity
+        && (! mpe_ || channel == 1))
+        depths_[static_cast<size_t>(channel - 1)] = parameter->is14BitValue
+                                                        ? (parameter->value >> 7) + (parameter->value & 0x7f) / 100.0
+                                                        : parameter->value;
     return true;
 }
 

@@ -121,7 +121,7 @@ public:
             expectEquals(bends.getBend(6), 2.0);
         }
 
-        beginTest("As MPE, the sensitivity of channel 1 is for the wheel that bends every note, another channel's for all of 2 to 16");
+        beginTest("As MPE, the sensitivity of channel 1 is for the wheel that bends every note, and another channel's is not followed");
         {
             PerformanceBends bends;
             bends.decode(wheel(1, up));
@@ -129,14 +129,18 @@ public:
             expectEquals(bends.getBend(1), 12.0);
             expectEquals(bends.getBend(9), 12.0);
 
+            // The channels 2 to 16 are a clip's too, whose bends are written for 48 semitones whoever says what
             bends.decode(wheel(1, middle));
             bends.decode(wheel(3, up));
+            bends.decode(wheel(5, up));
             bends.decode(wheel(16, down));
-            sendDepth(bends, 5, 24);
-            expectEquals(bends.getBend(3), 24.0, "as MPE has it: the channels 2 to 16 have one sensitivity");
-            expectEquals(bends.getBend(16), -24.0);
+            expect(sendDepth(bends, 5, 24), "the controllers are taken all the same");
+            expect(bends.decode(controller(5, 38, 50)));
+            expectEquals(bends.getBend(5), 48.0, "the wheel of the channel that was told");
+            expectEquals(bends.getBend(3), 48.0, "and of the others");
+            expectEquals(bends.getBend(16), -48.0);
             bends.decode(wheel(1, up));
-            expectEquals(bends.getBend(3), 36.0);
+            expectEquals(bends.getBend(3), 60.0, "48 of its own and the 12 of channel 1");
             expectEquals(bends.getBend(1), 12.0);
         }
 

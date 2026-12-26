@@ -71,6 +71,17 @@ public:
         expectWithinAbsoluteError(actual.inBeats(), expected, 1.0e-9, what);
     }
 
+    /** A note with a velocity of its own, written as the fixture's own: middle C, half a beat long. */
+    static Tree putAt(tracktion::MidiClip& into, double start, int velocity) {
+        return into.getSequence().addNote(60, at(start), beats(0.5), velocity, 0, nullptr)->state;
+    }
+
+    /** The velocity of a note of the clip, and -1 for a tree that is no note of it. */
+    static int velocityOf(tracktion::MidiClip& clip, const Tree& state) {
+        const auto* note = clip.getSequence().getNoteFor(state);
+        return note != nullptr ? note->getVelocity() : -1;
+    }
+
     void runTest() override {
         auto& engine = *tracktion::Engine::getEngines()[0];
         using NoteEdits::NoteMove;
@@ -625,6 +636,203 @@ public:
             expectEquals(none.keys, 0);
             expect(NoteEdits::limitResize(only, {}, endless, grid) == tracktion::BeatDuration());
             expect(NoteEdits::limitResize({}, notes, noNumber, grid) == tracktion::BeatDuration());
+        }
+
+        beginTest("A velocity changes by whole units, as far as its limits and no further");
+        {
+            using NoteEdits::changedVelocity;
+            expectEquals(changedVelocity(100, 10), 110);
+            expectEquals(changedVelocity(100, -10), 90);
+            expectEquals(changedVelocity(100, 0), 100, "no change");
+            expectEquals(changedVelocity(126, 1), 127, "onto the highest");
+            expectEquals(changedVelocity(127, 1), 127, "and not past it");
+            expectEquals(changedVelocity(120, 10), 127, "across it");
+            expectEquals(changedVelocity(2, -1), 1, "onto the lowest");
+            expectEquals(changedVelocity(1, -1), 1, "and not past it: 0 is no velocity of a note");
+            expectEquals(changedVelocity(5, -10), 1, "across it");
+            expectEquals(changedVelocity(1, 126), 127, "from one limit to the other");
+            expectEquals(changedVelocity(127, -126), 1, "and back");
+
+            // A change is taken from the velocity of before it: what a limit took of one is there for the next
+            expectEquals(changedVelocity(120, 20), 127);
+            expectEquals(changedVelocity(120, -5), 115, "from 120, not from the 127 it was shown at");
+
+            // Every velocity a note has, by every change a drag can ask for
+            int wrong = 0;
+            for (int velocity = NoteEdits::lowestVelocity; velocity <= NoteEdits::highestVelocity; ++velocity)
+                for (int change = -200; change <= 200; ++change)
+                    wrong += changedVelocity(velocity, change) == jlimit(1, 127, velocity + change) ? 0 : 1;
+            expectEquals(wrong, 0, "each is the sum, taken into 1 to 127");
+
+            // Any int is a change
+            expectEquals(changedVelocity(64, std::numeric_limits<int>::max()), 127);
+            expectEquals(changedVelocity(64, std::numeric_limits<int>::min()), 1);
+            expectEquals(changedVelocity(127, std::numeric_limits<int>::max()), 127);
+            expectEquals(changedVelocity(1, std::numeric_limits<int>::min()), 1);
+
+            // A velocity outside the limits, as the 0 a file may hold: in by a change towards them, no further out
+            expectEquals(changedVelocity(0, 0), 0, "no change is none, there too");
+            expectEquals(changedVelocity(0, -5), 0, "not made louder by a change to quieter");
+            expectEquals(changedVelocity(0, 1), 1);
+            expectEquals(changedVelocity(0, 500), 127);
+            expectEquals(changedVelocity(200, 5), 200, "not made quieter by a change to louder");
+            expectEquals(changedVelocity(200, -5), 127);
+        }
+
+        beginTest("Each note of a group takes of a change of velocity what it can alone");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
+            const Trees notes {putAt(clip, 1.0, 127), putAt(clip, 2.0, 60)};
+            const auto other = putAt(clip, 3.0, 90);
+            song.ready();
+
+            expect(NoteEdits::canChangeVelocities(only, notes, 10));
+            expect(! song.undo.canUndo(), "asking wrote nothing");
+            expectEquals(NoteEdits::changeVelocities(only, notes, 10, song.undo), 1, "one of the two was written");
+            expectEquals(velocityOf(clip, notes[0]), 127, "at the highest already");
+            expectEquals(velocityOf(clip, notes[1]), 70, "ten louder: the note at the highest does not hold it");
+            expectEquals(velocityOf(clip, other), 90, "not in the group");
+            expectNote(clip, notes[1], 60, 2.0, 0.5, "and nothing else of the note changed");
+
+            // Twenty quieter from the velocities of before: the limit left nothing in them
+            expect(song.undo.undo());
+            expectEquals(NoteEdits::changeVelocities(only, notes, -20, song.undo), 2);
+            expectEquals(velocityOf(clip, notes[0]), 107);
+            expectEquals(velocityOf(clip, notes[1]), 40);
+
+            // At the lowest each stops alone too. Once it is written, what the limit took is gone
+            expectEquals(NoteEdits::changeVelocities(only, notes, -100, song.undo), 2);
+            expectEquals(velocityOf(clip, notes[0]), 7);
+            expectEquals(velocityOf(clip, notes[1]), 1);
+            expectEquals(NoteEdits::changeVelocities(only, notes, -6, song.undo), 1, "the one above the lowest");
+            expectEquals(NoteEdits::changeVelocities(only, notes, 10, song.undo), 2);
+            expectEquals(velocityOf(clip, notes[0]), 11);
+            expectEquals(velocityOf(clip, notes[1]), 11);
+        }
+
+        beginTest("A change of velocity is in the caller's undo step: one undo takes it back in every clip");
+        {
+            Song song(engine);
+            auto& first = *song.clip;
+            auto second = song.addClip(12.0, 8.0);
+            const NoteEdits::Clips clips {song.clip, second};
+            const Trees notes {putAt(first, 1.0, 100), putAt(first, 2.0, 120), putAt(*second, 0.0, 30),
+                               putAt(*second, 1.0, 127)};
+            song.ready();
+            const auto expectVelocities = [&](int one, int two, int three, int four, const String& what) {
+                expectEquals(velocityOf(first, notes[0]), one, what);
+                expectEquals(velocityOf(first, notes[1]), two, what);
+                expectEquals(velocityOf(*second, notes[2]), three, what);
+                expectEquals(velocityOf(*second, notes[3]), four, what);
+            };
+
+            song.undo.beginNewTransaction("Change Velocity");
+            expectEquals(NoteEdits::changeVelocities(clips, notes, 15, song.undo), 3, "in both clips, by one call");
+            expectVelocities(115, 127, 45, 127, "changed");
+            expectEquals(song.undo.getUndoDescription(), String("Change Velocity"));
+
+            expect(song.undo.undo());
+            expectVelocities(100, 120, 30, 127, "undone");
+            expect(! song.undo.canUndo(), "in one step");
+            expect(song.undo.redo());
+            expectVelocities(115, 127, 45, 127, "written again by the redo");
+            expect(! song.undo.canRedo());
+            expect(song.undo.undo());
+
+            // A call begins no transaction: with another call in the caller's it is one step
+            song.undo.beginNewTransaction("Edit Notes");
+            NoteEdits::changeVelocities(clips, notes, -10, song.undo);
+            NoteEdits::moveNotes(clips, notes, {{}, 2}, song.undo);
+            expectVelocities(90, 110, 20, 117, "quieter");
+            expectNote(first, notes[0], 62, 1.0, 0.5, "and two keys up");
+            expectEquals(song.undo.getUndoDescription(), String("Edit Notes"));
+            expect(song.undo.undo());
+            expectVelocities(100, 120, 30, 127, "both undone");
+            expectNote(first, notes[0], 60, 1.0, 0.5, "both undone");
+            expect(! song.undo.canUndo(), "one step held the two calls");
+        }
+
+        beginTest("A change of velocity that changes no note writes nothing");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
+            const Trees loud {putAt(clip, 1.0, 127), putAt(clip, 2.0, 127)};
+            const auto quiet = putAt(clip, 3.0, 1);
+            const auto silent = putAt(clip, 4.0, 0);  // as a file may hold it
+            const Trees all {loud[0], loud[1], quiet, silent};
+            song.ready();
+
+            expect(! NoteEdits::canChangeVelocities(only, all, 0), "no change");
+            expectEquals(NoteEdits::changeVelocities(only, all, 0, song.undo), 0, "no change");
+            expect(! NoteEdits::canChangeVelocities(only, loud, 5), "every note at the highest");
+            expectEquals(NoteEdits::changeVelocities(only, loud, 5, song.undo), 0, "every note at the highest");
+            expect(! NoteEdits::canChangeVelocities(only, {quiet, silent}, -5), "none above the lowest");
+            expectEquals(NoteEdits::changeVelocities(only, {quiet, silent}, -5, song.undo), 0, "none above the lowest");
+            expect(! NoteEdits::canChangeVelocities(only, {}, 5) && ! NoteEdits::canChangeVelocities({}, all, 5));
+            expectEquals(NoteEdits::changeVelocities(only, {}, 5, song.undo), 0, "no notes");
+            expectEquals(NoteEdits::changeVelocities({}, all, 5, song.undo), 0, "no clips");
+            expect(! song.undo.canUndo(), "nothing was written");
+            expectEquals(velocityOf(clip, silent), 0, "the note below the lowest is as it was");
+
+            // With one note that can follow there is a change, and only what changes is written
+            expect(NoteEdits::canChangeVelocities(only, all, 5));
+            expectEquals(NoteEdits::changeVelocities(only, all, 5, song.undo), 2, "the two below the highest");
+            expectEquals(velocityOf(clip, loud[0]), 127);
+            expectEquals(velocityOf(clip, quiet), 6);
+            expectEquals(velocityOf(clip, silent), 5, "in from below the lowest");
+        }
+
+        beginTest("A change of velocity leaves out a tree that is no note of the given clips");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
+            auto other = song.addClip(12.0, 8.0);
+            auto left = song.addClip(24.0, 4.0);
+            const auto mine = putAt(clip, 2.0, 50);
+            const auto theirs = putAt(*other, 0.0, 50);
+            const auto gone = putAt(clip, 0.0, 50);
+            clip.getSequence().removeNote(*clip.getSequence().getNoteFor(gone), nullptr);
+            // A clip that left the track is none of the track's clips any more, and its note none of theirs
+            const auto orphan = putAt(*left, 0.0, 50);
+            left->removeFromParent();
+            song.ready();
+            const auto stored = [](const Tree& note) { return static_cast<int>(note[tracktion::IDs::v]); };
+
+            const Trees others {theirs, gone, Tree(), orphan};
+            expect(! NoteEdits::canChangeVelocities(only, others, 7), "none of them is the clip's");
+            expectEquals(NoteEdits::changeVelocities(only, others, 7, song.undo), 0);
+            expect(! song.undo.canUndo(), "none of them was written");
+
+            const Trees mixed {mine, theirs, gone, Tree(), orphan, mine};
+            expectEquals(NoteEdits::changeVelocities(only, mixed, 7, song.undo), 1);
+            expectEquals(velocityOf(clip, mine), 57, "the clip's own note, changed once though named twice");
+            expectEquals(velocityOf(*other, theirs), 50, "another clip's note");
+            expectEquals(stored(gone), 50, "a deleted note");
+            expectEquals(stored(orphan), 50, "the note of a clip that left the track");
+
+            // With its own clip among the clips the other note is of the group. A clip named twice is one
+            // clip, and a null one is none
+            expectEquals(NoteEdits::changeVelocities({other, nullptr, other, song.clip}, mixed, -7, song.undo), 2);
+            expectEquals(velocityOf(*other, theirs), 43, "changed once by a call with its clip");
+            expectEquals(velocityOf(clip, mine), 50);
+        }
+
+        beginTest("A looped clip's notes take a change of velocity, which places nothing");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
+            const auto note = putAt(clip, 1.0, 64);
+            clip.setLoopRangeBeats({at(0.0), at(4.0)});
+            song.ready();
+            expect(! NoteEdits::canPlaceNotes(clip));
+            expect(NoteEdits::canChangeVelocities(only, {note}, 10));
+            expectEquals(NoteEdits::changeVelocities(only, {note}, 10, song.undo), 1);
+            expectEquals(velocityOf(clip, note), 74);
         }
     }
 };

@@ -186,6 +186,40 @@ tracktion::BeatDuration resizeNotes(const Clips& clips, const std::vector<juce::
     return change;
 }
 
+int changedVelocity(int velocity, int change) {
+    // Summed in 64 bits, where any two ints have a sum
+    const auto wanted = static_cast<juce::int64>(velocity) + change;
+    const auto limited = static_cast<int>(jlimit<juce::int64>(lowestVelocity, highestVelocity, wanted));
+    // The way the change goes and never against it: a velocity outside the limits is not fetched in by a
+    // change that leads away from them, nor by none
+    if (change > 0)
+        return std::max(velocity, limited);
+    if (change < 0)
+        return std::min(velocity, limited);
+    return velocity;
+}
+
+bool canChangeVelocities(const Clips& clips, const std::vector<juce::ValueTree>& notes, int change) {
+    for (const auto& found : findGroup(clips, notes))
+        for (const auto* note : found.notes)
+            if (changedVelocity(note->getVelocity(), change) != note->getVelocity())
+                return true;
+    return false;
+}
+
+int changeVelocities(const Clips& clips, const std::vector<juce::ValueTree>& notes, int change,
+                     juce::UndoManager& undoManager) {
+    // A velocity does not add, remove or reorder a note: the pointers hold through the writes
+    int written = 0;
+    for (const auto& found : findGroup(clips, notes))
+        for (auto* note : found.notes)
+            if (const int velocity = changedVelocity(note->getVelocity(), change); velocity != note->getVelocity()) {
+                note->setVelocity(velocity, &undoManager);
+                ++written;
+            }
+    return written;
+}
+
 int deleteNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes, juce::UndoManager& undoManager) {
     // By its tree, as MidiList::removeNote() does: a note's object goes with its tree, the list's order with it
     std::vector<juce::ValueTree> sequences;

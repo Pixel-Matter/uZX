@@ -57,6 +57,18 @@ struct FrameFx : MPEInstrumentFx<FrameVoice, FrameFx>
         });
         return text.joinIntoString(", ");
     }
+
+    /** The semitones each note that sounds is bent by, in the same order: "ch3 key 64 +48.00". */
+    String bends() {
+        StringArray text;
+        voices.forEachActiveVoice([&text](FrameVoice* voice) {
+            const auto note = voice->getCurrentlyPlayingNote();
+            const auto bend = note.totalPitchbendInSemitones;
+            text.add("ch" + String(note.midiChannel) + " key " + String(note.initialNote) + (bend < 0.0 ? " " : " +")
+                     + String(bend, 2));
+        });
+        return text.joinIntoString(", ");
+    }
 };
 
 constexpr double sampleRate = 16.0 * noteFrameRate;  // a frame is 16 samples
@@ -207,6 +219,82 @@ public:
             process(fx, 16, 16, {at(MidiMessage::programChange(2, 7), 16)});
             expectEquals(fx.notes(), String("ch2 key 60 pressure 0 timbre 64"));
             expectEquals(fx.changesOf(0), 0);
+        }
+
+        // The two ways the channels are read, by what reaches the voices; PerformanceBends has the rule. A wheel
+        // is at 16383 with full throw up, at 0 down
+        const auto onAt = [](int sample, int channel, int key) {
+            return at(MidiMessage::noteOn(channel, key, (uint8) 100), sample);
+        };
+        const auto wheel = [](int sample, int channel, int value) { return at(MidiMessage::pitchWheel(channel, value), sample); };
+
+        beginTest("As MPE, the wheel of channel 1 bends every note that sounds two semitones, a chord whole");
+        {
+            FrameFx fx;
+            expect(fx.isMpe(), "the way an instrument reads its channels until it is told otherwise");
+            process(fx, 0, 16, {on(1, 60), on(1, 64), on(1, 67), on(2, 72)});
+            process(fx, 16, 16, {wheel(16, 1, 16383)});
+            expectEquals(fx.bends(), String("ch1 key 60 +2.00, ch1 key 64 +2.00, ch1 key 67 +2.00, ch2 key 72 +2.00"));
+            process(fx, 32, 16, {wheel(32, 1, 0)});
+            expectEquals(fx.bends(), String("ch1 key 60 -2.00, ch1 key 64 -2.00, ch1 key 67 -2.00, ch2 key 72 -2.00"));
+
+            // The wheel is held while the keys are let go and others played
+            process(fx, 48, 16, {at(MidiMessage::noteOff(1, 60), 48), at(MidiMessage::noteOff(1, 64), 48),
+                                 at(MidiMessage::noteOff(1, 67), 48), at(MidiMessage::noteOff(2, 72), 48)});
+            expectEquals(fx.bends(), String());
+            process(fx, 64, 16, {onAt(64, 1, 62), onAt(64, 3, 65)});
+            expectEquals(fx.bends(), String("ch1 key 62 -2.00, ch3 key 65 -2.00"), "a note starts as the wheel stands");
+        }
+
+        beginTest("As MPE, a wheel of the channels 2 to 16 bends the notes of its own channel, by up to 48 semitones");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(2, 60), on(3, 64), on(3, 67)});
+            process(fx, 16, 16, {wheel(16, 3, 16383)});
+            expectEquals(fx.bends(), String("ch2 key 60 +0.00, ch3 key 64 +48.00, ch3 key 67 +48.00"),
+                         "both notes of the channel, should it have two");
+            expectEquals(fx.changesOf(0), 0, "a note the wheel does not reach is not told");
+            expectEquals(fx.changesOf(1), 1);
+            expectEquals(fx.changesOf(2), 1);
+
+            process(fx, 32, 16, {wheel(32, 1, 16383)});
+            expectEquals(fx.bends(), String("ch2 key 60 +2.00, ch3 key 64 +50.00, ch3 key 67 +50.00"),
+                         "the wheel of channel 1 is added to a note's own");
+
+            // A clip in MPE mode sends a note's bend before its note on, as a wheel of 48 semitones
+            FrameFx clip;
+            process(clip, 0, 16, {wheel(0, 2, MidiMessage::pitchbendToPitchwheelPos(1.0f, 48.0f)), on(2, 69)});
+            expectEquals(clip.bends(), String("ch2 key 69 +1.00"), "a semitone up");
+        }
+
+        beginTest("With every channel an ordinary one, a wheel bends all the notes of its channel two semitones, and no other's");
+        {
+            FrameFx fx;
+            fx.setMpe(false);
+            process(fx, 0, 16, {on(5, 60), on(5, 64), on(6, 67), on(1, 72)});
+            process(fx, 16, 16, {wheel(16, 5, 16383)});
+            expectEquals(fx.bends(), String("ch5 key 60 +2.00, ch5 key 64 +2.00, ch6 key 67 +0.00, ch1 key 72 +0.00"));
+            process(fx, 32, 16, {wheel(32, 1, 0)});
+            expectEquals(fx.bends(), String("ch5 key 60 +2.00, ch5 key 64 +2.00, ch6 key 67 +0.00, ch1 key 72 -2.00"),
+                         "channel 1 is one more channel");
+        }
+
+        beginTest("Changing the way the channels are read ends the notes that sound, at the next block");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(1, 60), on(2, 64)});
+            fx.setMpe(false);
+            expect(! fx.isMpe());
+            expectEquals(fx.notes(), String("ch1 key 60 pressure 0 timbre 64, ch2 key 64 pressure 0 timbre 64"),
+                         "whoever changes it need not be the one who plays the blocks");
+            process(fx, 16, 16, {});
+            expectEquals(fx.notes(), String());
+
+            process(fx, 32, 16, {onAt(32, 2, 64), wheel(32, 2, 16383)});
+            expectEquals(fx.bends(), String("ch2 key 64 +2.00"), "what is played from then on is read the new way");
+            fx.setMpe(false);
+            process(fx, 48, 16, {});
+            expectEquals(fx.bends(), String("ch2 key 64 +2.00"), "told the same again, it ends nothing");
         }
     }
 };

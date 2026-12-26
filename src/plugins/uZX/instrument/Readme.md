@@ -37,12 +37,13 @@ classDiagram
         <<Template>>
         -VoiceManager voices
         -MPEInstrument mpeInstrument
+        -PerformanceBends bends
         +operator()(context)
         +renderNextSubBlock()
         +handleMidiEvent()
+        +setMpe(bool)
         +noteAdded()
         +noteReleased()
-        +notePitchbendChanged()
         +notePressureChanged()
     }
 

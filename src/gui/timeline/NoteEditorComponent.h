@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -113,6 +114,10 @@ public:
     TrackNotes* getTrackNotes() const { return notes.get(); }
     /** Whether a point of the editor is on a note: a press there is the note's. */
     bool hasNoteAt(Point<float> position) const { return noteAt(position).has_value(); }
+    /** Called when the notes of getTrackNotes() or the selected ones among them changed, as the editor
+        hears of it and is drawn again (TrackNotes::onChange, which is the editor's): for what draws the same
+        notes beside the editor. */
+    std::function<void()> onNotesChange;
 
     void paint(Graphics& g) override;
     void resized() override;

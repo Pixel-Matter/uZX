@@ -2,9 +2,13 @@
 
 #include <JuceHeader.h>
 
+#include "DragGesture.h"
+#include "NotePress.h"
 #include "TimelineGrid.h"
 #include "../../controllers/EditState.h"
 #include "../../viewmodels/timeline/TrackNotes.h"
+
+#include <optional>
 
 namespace MoTool {
 
@@ -26,8 +30,22 @@ namespace MoTool {
     clip that is not the open one are dim. Nothing is drawn left of the time axis: a note that begins before
     the view has no bar.
 
-    It takes the presses on it and does nothing with them: they are not for what lies under it. A wheel and
-    a pinch it leaves to its parent, as a Component does: the panel has its ruler scroll and zoom time. */
+    The left button on a bar, but for the menu's click, is a press on the bar's note, and selects as a press
+    on the note among the notes does (NotePress): the note alone, with Cmd added to the selected notes or
+    taken out of them, with Shift added. A note that was selected keeps the others selected through the
+    press, and is selected alone when the press ends as a click. Its clip becomes the open one. A press is
+    one DragGesture, and takes the bar that barAt() says: a bar is small, so the lane's whole height over it
+    and grabReach beside it are its own. Where no bar is, a press does nothing: a miss loses no selection.
+    Two presses are two presses, however soon the second follows: a double-click is nothing more here.
+
+    From the press to its end the view is held, as by a press in the note editor: playback does not scroll
+    the bars away under the pointer (ZoomViewState::beginDrag), and after a press in playback the view stays
+    where it is (ZoomViewState::suspendFollow). A press that is given up, by Esc or as DragGesture says,
+    leaves the selection as the press made it.
+
+    It wants no keyboard focus: the note editor has the keys, also after a press here. Its owner gives it the
+    keys that the editor leaves (keyPressed), of which it takes Esc while a button is down. A wheel and a
+    pinch it leaves to its parent, as a Component does: the panel has its ruler scroll and zoom time. */
 class VelocityLaneComponent : public Component,
                               private ZoomViewState::Listener,
                               private TimelineGrid::Listener
@@ -54,8 +72,20 @@ public:
         velocity down to the lane's bottom edge. Its head is the top headHeight of that, and its stem the
         first stemWidth of the rest. */
     Rectangle<float> getBarBounds(const TrackNotes::Note& note) const;
+    /** The note whose bar a press at a point of the lane takes, or none. A bar is taken at any height of the
+        lane, on the pixel columns it is drawn on and grabReach left and right of them: a low bar is as easy
+        to take as a tall one. Of several bars there, the one nearest beside the point; of those as near, as
+        the notes of a chord are, a selected one before the others, and then the one whose head is nearest
+        above or below the point. A bar that does not show, as left of the time axis, is not taken. */
+    std::optional<TrackNotes::Note> barAt(Point<float> position) const;
 
     void paint(Graphics& g) override;
+    void mouseDown(const MouseEvent& e) override;
+    void mouseDrag(const MouseEvent& e) override;
+    void mouseUp(const MouseEvent& e) override;
+    /** Esc gives up the press that is down. The lane has no keyboard focus, so its owner calls this with the
+        keys that what has it left. True if the key did that. */
+    bool keyPressed(const KeyPress& key) override;
 
     /** The lane's height, which its owner gives it. */
     static constexpr int height = 56;
@@ -66,12 +96,15 @@ public:
     /** How many pixels the 127 units of velocity are tall: how far the head of velocity 127 is above that of
         velocity 0. A pixel is 127 / valueHeight units, about 2.6. */
     static constexpr int valueHeight = height - topMargin - headHeight;
+    /** How far left or right of a bar's pixels a press still takes the bar, in px. */
+    static constexpr int grabReach = 3;
 
 private:
     void viewRangeChanged() override { repaint(); }
     void gridChanged() override { repaint(); }
 
     void paintBar(Graphics& g, const TrackNotes::Note& note) const;
+    void pressEnded(DragGesture::End how);
 
     EditViewState& editViewState;
     TimelineGrid& grid;
@@ -79,6 +112,12 @@ private:
     WeakReference<TrackNotes> notes;  // the note editor's
     tracktion::SafeSelectable<tracktion::MidiClip> openClip;
     int labelWidth = 0;
+
+    // The press that is down on a bar, from mouseDown to its end, which pressEnded() hears of: the bar's
+    // note, and what the press came to. The gesture is the last member: its end reads the others
+    ValueTree pressedNote;
+    NotePress::Outcome pressedAs = NotePress::Outcome::selected;
+    DragGesture press;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VelocityLaneComponent)
 };

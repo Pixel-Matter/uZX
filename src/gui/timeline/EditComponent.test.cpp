@@ -12,6 +12,7 @@
 #include "PlayheadComponent.h"
 #include "PsgClipComponent.h"
 #include "PsgParamEditorComponent.h"
+#include "VelocityLaneComponent.h"
 #include "../../controllers/MainController.h"
 #include "../../util/Helpers.h"
 #include "../../util/TestHelpers.h"
@@ -1405,6 +1406,61 @@ private:
         expectEquals(undo.getUndoDescription(), String("Resize Notes"));
         expect(undo.undo());
         expect(row().beats.getLength().inBeats() < length + 1.0e-9 && ! undo.canUndo(), "one undo step");
+        TestHelpers::flushMessageQueue();
+
+        // The velocity lane under the notes. A click on a bar selects the bar's note, under the playhead's
+        // line too, and the keys are the note editor's after it: an arrow key moves the note, Delete goes on
+        // to its command, and Esc with the button down on a bar gives that press up
+        auto* velocityLane = findChild<VelocityLaneComponent>(*panel);
+        expect(velocityLane != nullptr && velocityLane->getHeight() > 0, "the lane shows under the notes");
+        if (velocityLane == nullptr || velocityLane->getHeight() == 0)
+            return;
+        notes->deselectAll();
+        transport.setPosition(row().time.getStart());  // the line on the note's bar
+        const auto bar = velocityLane->getBarBounds(row());
+        const auto onBar = studio.getLocalPoint(velocityLane, Point<int>(roundToInt(bar.getX()) + 1, 12));
+        expect(studio.getComponentAt(onBar) == velocityLane, "the lane takes a press on the line");
+        Component::unfocusAllComponents();
+        expect(! noteEditor.hasKeyboardFocus(false));
+        transport.play(false);
+        click(onBar);
+        expect(notes->getSelectedNotes() == std::vector<ValueTree> {row().state}, "a click on a bar selects its note");
+        expect(transport.isPlaying() && ! transport.isUserDragging(), "and the tune plays on");
+        transport.stop(false, false);
+        transport.setPosition(row().time.getStart());
+        if (focusable) {
+            expect(noteEditor.hasKeyboardFocus(false) && ! velocityLane->hasKeyboardFocus(true),
+                   "the press on the lane gave the note editor the keyboard focus");
+            peer->handleKeyPress(KeyPress(KeyPress::upKey));
+            expect(keys.got.isEmpty() && row().key == key + 1, "an arrow key moves the note of the bar");
+            expect(undo.undo() && ! undo.canUndo());
+            peer->handleKeyPress(KeyPress(KeyPress::deleteKey));
+            expect(keys.got == Array<KeyPress> {KeyPress(KeyPress::deleteKey)}, "Delete goes on to the window, for its command");
+            keys.got.clear();
+            selection.deleteSelected();  // what the command does
+            TestHelpers::flushMessageQueue();
+            expect(notes->getNotes().empty(), "which deletes the note of the bar");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expect(notes->getNotes().size() == 1 && ! undo.canUndo());
+
+            notes->deselectAll();
+            time += 5000;
+            mouseThroughWindow(studio, onBar, ModifierKeys::leftButtonModifier, time);
+            expectEquals((int) notes->getSelectedNotes().size(), 1);
+            peer->handleKeyPress(KeyPress(KeyPress::escapeKey));
+            expect(keys.got.isEmpty(), "Esc with the button down on a bar is the lane's: the panel gives it the key");
+            mouseThroughWindow(studio, onBar, {}, time + 200);
+            peer->handleKeyPress(KeyPress(KeyPress::escapeKey));
+            expect(keys.got == Array<KeyPress> {KeyPress(KeyPress::escapeKey)}, "and with no button down it goes on to the window");
+            keys.got.clear();
+        }
+        // Two clicks on a bar are two clicks: no note is deleted, as by two on the note, nor added
+        click(onBar);
+        click(onBar, true);
+        TestHelpers::flushMessageQueue();
+        expect(notes->getNotes().size() == 1 && ! undo.canUndo(), "a double-click on a bar adds no note and deletes none");
+        notes->deselectAll();
         TestHelpers::flushMessageQueue();
     }
 

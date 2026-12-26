@@ -29,9 +29,9 @@ namespace MoTool {
     A MIDI clip's notes have a lane under them, between the notes and the time scroll bar: the notes'
     velocities (VelocityLaneComponent), on the same time axis and with a left column as wide as the keys'.
     It comes and goes with the note editor, whose notes it draws: the panel gives it those, tells it when
-    they change, and lays it out. It has VelocityLaneComponent::height of the notes' room where that leaves
-    the notes minNotesHeight, and in a shorter panel the notes have it all. A PSG clip's parameters have
-    no lane.
+    they change, lays it out, and gives it the keys the editor leaves. It has VelocityLaneComponent::height
+    of the notes' room where that leaves the notes minNotesHeight, and in a shorter panel the notes have it
+    all. A PSG clip's parameters have no lane.
 
     It is a time view of its own over the edit. Its zoom is saved with the edit, apart from the arrangement's
     (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the
@@ -76,6 +76,9 @@ public:
         ruler above: they scroll and zoom the editor's view. */
     void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
     void mouseMagnify(const MouseEvent& e, float scale) override;
+    /** The keys that the note editor leaves, which has the keyboard focus in the panel: they are the velocity
+        lane's first, which has none and takes Esc while a button is down on it. */
+    bool keyPressed(const KeyPress& key) override;
 
     static constexpr int headerHeight = Controls::height;
     /** What a fitted clip leaves free at each side of the view, in pixels: its neighbours show there. */

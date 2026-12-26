@@ -7,7 +7,10 @@
 #include "../../models/EditUtilities.h"
 #include "../../util/TestHelpers.h"
 
+#include <algorithm>
 #include <cmath>
+#include <memory>
+#include <vector>
 
 namespace MoTool::Tests {
 
@@ -400,32 +403,389 @@ public:
             undo.clearUndoHistory();
         }
 
-        beginTest("It takes the presses on it, and does nothing with them");
-        {
-            auto& transport = edit->getTransport();
+        // Presses, as the mouse's: at points of the lane, with the left button unless said. On the bars of C4,
+        // E4 and G4 and of Chorus's A4, at heights that are not their heads', and where no bar is
+        using Trees = std::vector<ValueTree>;
+        const ModifierKeys left {ModifierKeys::leftButtonModifier};
+        const ModifierKeys withCmd {ModifierKeys::leftButtonModifier | ModifierKeys::commandModifier};
+        const ModifierKeys withShift {ModifierKeys::leftButtonModifier | ModifierKeys::shiftModifier};
+        const ModifierKeys rightButton {ModifierKeys::rightButtonModifier};
+        const Point<float> onC4 {62.0f, 30.0f}, onE4 {112.0f, 44.0f}, onG4 {162.0f, 20.0f}, onA4 {387.0f, 30.0f};
+        const Point<float> noBar {300.0f, 30.0f}, alongLane {30.0f, 0.0f};
+        const KeyPress esc {KeyPress::escapeKey};
+        auto& transport = edit->getTransport();
+        const auto press = [&](Point<float> point, ModifierKeys mods = ModifierKeys::leftButtonModifier, int clicks = 1) {
+            lane.mouseDown(mouseEventFor(lane, point, point, mods, clicks));
+        };
+        const auto drag = [&](Point<float> from, Point<float> to, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            lane.mouseDrag(mouseEventFor(lane, to, from, mods));
+        };
+        const auto release = [&](Point<float> from, Point<float> to, ModifierKeys mods = ModifierKeys::leftButtonModifier,
+                                 int clicks = 1) {
+            lane.mouseUp(mouseEventFor(lane, to, from, mods, clicks));
+        };
+        const auto click = [&](Point<float> point, ModifierKeys mods = ModifierKeys::leftButtonModifier) {
+            press(point, mods);
+            release(point, point, mods);
+        };
+        const auto selected = [&] { return notes.getSelectedNotes(); };
+        const auto seconds = [&] { return transport.getPosition().inSeconds(); };
+        const auto velocities = [&] {
+            std::vector<int> all;
+            for (const auto& note : notes.getNotes())
+                all.push_back(note.velocity);
+            return all;
+        };
+        // A stopped playhead moved out of a view takes the view with it, unless the view is held
+        const auto isHeld = [&] {
+            transport.setPosition(20_tp);
+            const bool stayed = zoom.getRange() == tracktion::TimeRange(0_tp, 8_tp);
             transport.setPosition(1_tp);
-            notes.selectOnly(c4);
-            const ModifierKeys left {ModifierKeys::leftButtonModifier};
+            zoom.setRange({0_tp, 8_tp});
+            return stayed;
+        };
+        transport.setPosition(1_tp);
+
+        beginTest("A press takes a bar at any height of the lane and three pixels beside it; of a chord's bars a selected one, else the nearest head");
+        {
+            const auto takes = [&](float x, float y) {
+                const auto note = lane.barAt({x, y});
+                return note ? note->state : ValueTree();
+            };
+            expectEquals(VelocityLaneComponent::grabReach, 3);
+            // E4's bar is drawn on the columns 110 to 114, and its head on the rows 29 to 31
+            for (const float y : {0.0f, 15.0f, 30.0f, 45.0f, 55.9f})
+                expect(takes(112.0f, y) == e4, "at any height: " + String(y));
+            expect(takes(110.0f, 44.0f) == e4 && takes(114.9f, 44.0f) == e4, "on its first column and on its last");
+            expect(takes(107.0f, 44.0f) == e4 && takes(117.9f, 44.0f) == e4, "and three pixels beside them");
+            expect(! takes(106.9f, 44.0f).isValid() && ! takes(118.0f, 44.0f).isValid(), "no further");
+            expect(takes(162.0f, 3.0f) == g4, "a bar that is its head alone, on the lane's bottom edge, is taken as high up");
+            expect(! takes(noBar.x, noBar.y).isValid(), "where no bar is, none");
+            expect(! lane.barAt({112.0f, -1.0f}) && ! lane.barAt({112.0f, static_cast<float>(laneHeight)}), "nor outside the lane");
+            // C4's bar is on the first columns of the time axis: what would reach left of it is the left column
+            expect(takes(60.0f, 30.0f) == c4 && ! takes(59.0f, 30.0f).isValid() && ! takes(30.0f, 30.0f).isValid(),
+                   "the left column takes no bar");
+
+            // A chord at 3 s, on the columns 210 to 214: B4 with velocity 40, its head on the rows 38 to 40, and
+            // D5 with 90, on the rows 19 to 21
+            const auto quiet = put(*verse, 71, 6.0, 1.0, 40);
+            const auto loud = put(*verse, 74, 6.0, 1.0, 90);
+            TestHelpers::flushMessageQueue();
+            expect(takes(212.0f, 20.0f) == loud && takes(212.0f, 39.0f) == quiet, "on a head: its note");
+            expect(takes(212.0f, 2.0f) == loud && takes(212.0f, 50.0f) == quiet, "over both and under both: the nearer head");
+            expect(takes(212.0f, 29.0f) == loud && takes(212.0f, 30.0f) == quiet, "between them, eight rows from one and nine from the other");
+            expect(takes(208.0f, 39.0f) == quiet && takes(216.0f, 20.0f) == loud, "beside them too");
+            notes.selectOnly(loud);
+            expect(takes(212.0f, 39.0f) == loud && takes(212.0f, 50.0f) == loud, "a selected note's bar first, wherever its head is");
+            notes.selectOnly(quiet);
+            expect(takes(212.0f, 20.0f) == quiet && takes(212.0f, 2.0f) == quiet);
+            notes.toggle(loud);
+            expect(takes(212.0f, 20.0f) == loud && takes(212.0f, 39.0f) == quiet, "both selected: the nearer head again");
+
+            // A bar beside the chord's, from 3.1 s on the columns 215 to 219: on its own pixels it is taken
+            // before a selected one beside it
+            const auto beside = put(*verse, 76, 6.2, 0.5, 100);
+            TestHelpers::flushMessageQueue();
+            expect(takes(216.0f, 39.0f) == beside && takes(219.0f, 20.0f) == beside, "the bar under the pointer, not the selected one beside it");
+            expect(takes(214.0f, 39.0f) == quiet && takes(214.0f, 20.0f) == loud, "a column on, the chord's");
+            expect(takes(221.0f, 39.0f) == beside && takes(207.0f, 15.0f) == loud, "and beside each, the nearer");
+            // Two bars on the same pixels with one velocity: the one drawn later, which is on top
+            const auto twin = put(*verse, 77, 6.2, 0.5, 100);
+            TestHelpers::flushMessageQueue();
+            const auto rows = notes.getNotes();
+            const auto drawnLast = std::ranges::find_if(rows.rbegin(), rows.rend(), [&](const TrackNotes::Note& note) {
+                return note.state == beside || note.state == twin;
+            });
+            expect(drawnLast != rows.rend() && takes(217.0f, 30.0f) == drawnLast->state, "of two alike, the one drawn last");
+            notes.deselectAll();
+            for (const auto& state : {quiet, loud, beside, twin})
+                verse->getSequence().removeNote(*verse->getSequence().getNoteFor(state), nullptr);
+            TestHelpers::flushMessageQueue();
+            expect(! takes(212.0f, 30.0f).isValid());
+
+            // A bar that does not show is not there to take: E4's would be over the left column
+            zoom.setRange({tracktion::TimePosition::fromSeconds(1.5), tracktion::TimePosition::fromSeconds(9.5)});
+            expectEquals(barOf(e4).getRight(), static_cast<float>(labelWidth - 20));
+            expect(! takes(static_cast<float>(labelWidth), 30.0f).isValid() && ! takes(static_cast<float>(labelWidth) + 2.0f, 30.0f).isValid());
+            // One that the axis's left edge cuts is taken by what shows of it: the columns 60 to 62
+            zoom.setRange({tracktion::TimePosition::fromSeconds(1.04), tracktion::TimePosition::fromSeconds(9.04)});
+            expectEquals(barOf(e4).getX(), static_cast<float>(labelWidth - 2));
+            expect(takes(60.0f, 44.0f) == e4 && takes(65.9f, 44.0f) == e4 && ! takes(66.0f, 44.0f).isValid()
+                       && ! takes(59.0f, 44.0f).isValid(),
+                   "from the axis's edge to three pixels past its last column");
+            zoom.setRange({0_tp, 8_tp});
+        }
+
+        beginTest("A press on a bar selects its note as a press on the note does: alone, with Cmd added or taken out, with Shift added");
+        {
+            press(onE4);
+            expect(selected() == Trees {e4}, "when the button goes down");
+            release(onE4, onE4);
+            expect(selected() == Trees {e4});
+            expect(selection.getNumObjectsSelected() == 1
+                       && selection.getFirstItemOfType<tracktion::SelectedMidiEvents>() != nullptr,
+                   "in the SelectionManager, where Delete finds it");
+            expect(snapshotOf(editor).getPixelAt(labelWidth + 75, roundToInt(editor.getNoteBounds(noteOf(e4)).getCentreY())) == primary,
+                   "and the note editor draws it selected: the selection is one");
+            click(onC4);
+            expect(selected() == Trees {c4}, "another, alone");
+
+            click(onE4, withCmd);
+            expect(selected() == Trees {c4, e4}, "Cmd adds");
+            press(onE4, withCmd);
+            expect(selected() == Trees {c4}, "and takes out, when the button goes down");
+            release(onE4, onE4, withCmd);
+            expect(selected() == Trees {c4}, "the release does not select it alone");
+            click(onG4, withShift);
+            expect(selected() == Trees {c4, g4}, "Shift adds");
+            press(onG4, withShift);
+            expect(selected() == Trees {c4, g4}, "and never takes out");
+            drag(onG4, onG4 + alongLane, withShift);
+            release(onG4, onG4 + alongLane, withShift);
+            expect(selected() == Trees {c4, g4}, "nor does its release select anything");
+
+            // A note of the track's other clip: its clip becomes the open one, as by a press on the note
+            expect(! view.clipEditorClip.get().isValid());
+            click(onC4, withCmd);
+            click(onC4, withCmd);
+            expect(! view.clipEditorClip.get().isValid(), "a bar of the open clip's note opens nothing");
+            click(onA4, withCmd);
+            expect(selected() == Trees {c4, g4, a4}, "Chorus's note is selected with Verse's");
+            expect(view.clipEditorClip.get() == chorus->itemID, "and Chorus is the view's open clip");
+            expect(! selection.isSelected(chorus.get()) && selection.getNumObjectsSelected() == 1, "no clip is selected");
+            view.clipEditorClip = tracktion::EditItemID();
+
+            click(onE4, rightButton);
+            expect(selected() == Trees {c4, g4, a4}, "the menu's button selects nothing");
+            expectEquals(seconds(), 1.0, "a press on a bar moves no playhead");
+            expect(! undo.canUndo(), "and selecting is no edit to undo");
+            notes.deselectAll();
+        }
+
+        beginTest("A press on a selected note's bar keeps the others selected, until it is let go as a click; Esc gives it up");
+        {
+            click(onC4);
+            click(onE4, withCmd);
+            press(onE4);
+            expect(selected() == Trees {c4, e4}, "pressed: a drag is for all of them");
+            release(onE4, onE4);
+            expect(selected() == Trees {e4}, "a click: that note alone");
+
+            click(onC4, withCmd);
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(0.0f, -3.0f));
+            release(onE4, onE4 + Point<float>(0.0f, -3.0f));
+            expect(selected() == Trees {e4}, "a hand's tremble is a click still");
+            expect(! undo.canUndo(), "and writes nothing");
+
+            click(onC4, withCmd);
+            press(onE4);
+            drag(onE4, onE4 + alongLane);
+            release(onE4, onE4 + alongLane);
+            expect(selected() == Trees {c4, e4}, "dragged, they all stay selected");
+
+            // Esc, which the lane's owner gives it: taken while a button is down on a bar, and then alone
+            expect(! lane.keyPressed(esc), "with no button down Esc is not the lane's");
+            press(onE4);
+            for (const int code : {KeyPress::spaceKey, KeyPress::deleteKey, KeyPress::backspaceKey, KeyPress::upKey,
+                                   KeyPress::leftKey, KeyPress::returnKey})
+                expect(! lane.keyPressed(KeyPress(code)), "no other key is, with a button down either");
+            expect(lane.keyPressed(esc), "with a button down on a bar it is");
+            release(onE4, onE4);
+            expect(selected() == Trees {c4, e4}, "the press given up, its release is no click");
+            expect(! lane.keyPressed(esc), "a second Esc is not taken");
+            press(noBar);
+            expect(! lane.keyPressed(esc), "nor one with the button down where no bar is");
+            release(noBar, noBar);
+
+            // A press whose release never came is given up by the next
+            press(onE4);
+            press(onG4, withCmd);
+            expect(selected() == Trees {c4, e4, g4}, "the lost press selected nothing alone, and the new press is a press");
+            release(onG4, onG4, withCmd);
+            expect(! lane.getWantsKeyboardFocus(), "the lane wants no keys: the note editor has them");
+            expect(! undo.canUndo());
+            notes.deselectAll();
+        }
+
+        beginTest("A press where no bar is does nothing, and a double-click on a bar is two presses on it");
+        {
             holder.setVisible(true);
-            // On E4's bar, and where no bar is
-            for (const auto point : {Point<int>(labelWidth + 50, 40), Point<int>(labelWidth + 250, 20), Point<int>(10, 20)}) {
-                expect(holder.getComponentAt(point.translated(0, editorHeight)) == &lane, "the lane has the press");
-                const auto at = point.toFloat();
+            notes.selectOnly(c4);
+            const auto before = velocities();
+            // Beside the bars, and in the left column
+            for (const auto point : {noBar, Point<float>(10.0f, 20.0f)}) {
+                expect(holder.getComponentAt(point.toInt().translated(0, editorHeight)) == &lane, "the lane has the press");
                 for (const int clicks : {1, 2}) {
-                    lane.mouseDown(mouseEventFor(lane, at, at, left, clicks));
-                    lane.mouseDrag(mouseEventFor(lane, at.translated(0.0f, -20.0f), at, left, clicks));
-                    lane.mouseUp(mouseEventFor(lane, at.translated(0.0f, -20.0f), at, left, clicks));
+                    press(point, left, clicks);
+                    expect(! isHeld(), "it holds no view");
+                    drag(point, point + Point<float>(0.0f, -20.0f));
+                    release(point, point + Point<float>(0.0f, -20.0f), left, clicks);
                 }
-                lane.mouseDoubleClick(mouseEventFor(lane, at, at, left, 2));
+                lane.mouseDoubleClick(mouseEventFor(lane, point, point, left, 2));
+                click(point, withCmd);
+                click(point, withShift);
             }
             TestHelpers::flushMessageQueue();
-            expect(notes.getSelectedNotes() == std::vector<ValueTree> {c4}, "the selection stays");
-            expectEquals(static_cast<int>(notes.getNotes().size()), 4, "no note is added or deleted");
-            expectEquals(noteOf(e4).velocity, 64, "no velocity changes");
-            expectEquals(transport.getPosition().inSeconds(), 1.0, "the playhead stays");
-            expect(! undo.canUndo(), "and nothing is written");
-            expect(! lane.getWantsKeyboardFocus(), "it wants no keys: the note editor has them");
+            expect(selected() == Trees {c4}, "the selection stays: a miss loses none");
+            expectEquals(seconds(), 1.0, "the playhead stays");
+            expectEquals(static_cast<int>(notes.getNotes().size()), 4, "no note is added");
+            expect(velocities() == before && ! undo.canUndo(), "and nothing is written");
+
+            // Two clicks on a bar, the second soon after the first
+            click(onE4);
+            press(onE4, left, 2);
+            release(onE4, onE4, left, 2);
+            lane.mouseDoubleClick(mouseEventFor(lane, onE4, onE4, left, 2));
+            TestHelpers::flushMessageQueue();
+            expectEquals(static_cast<int>(notes.getNotes().size()), 4, "a double-click on a bar adds no note and deletes none");
+            expect(selected() == Trees {e4}, "its note is selected, as by each click");
+            expect(velocities() == before && ! undo.canUndo());
+            // Nor is it the first click of a pair in the note editor: a click on E4 there after it deletes nothing
+            const auto onNote = editor.getNoteBounds(noteOf(e4)).getCentre();
+            editor.mouseDown(mouseEventFor(editor, onNote, onNote, left, 2));
+            editor.mouseUp(mouseEventFor(editor, onNote, onNote, left, 2));
+            editor.mouseDoubleClick(mouseEventFor(editor, onNote, onNote, left, 2));
+            TestHelpers::flushMessageQueue();
+            expectEquals(static_cast<int>(notes.getNotes().size()), 4, "a click in the editor that follows soon is its first");
+            expect(! undo.canUndo());
             notes.deselectAll();
+        }
+
+        beginTest("After a click on a bar, an arrow key and Delete's command act on the bar's note, as after a click on the note");
+        {
+            click(onE4);
+            expect(! lane.keyPressed(KeyPress(KeyPress::upKey)), "the lane has no use for an arrow key");
+            expect(editor.keyPressed(KeyPress(KeyPress::upKey)), "it is the note editor's, which has the keys");
+            expectEquals(noteOf(e4).key, 65, "and moves the note of the bar a key up");
+            expectEquals(undo.getUndoDescription(), String("Move Notes"));
+            expect(undo.undo() && ! undo.canUndo());
+            expect(! editor.keyPressed(KeyPress(KeyPress::deleteKey)) && ! lane.keyPressed(KeyPress(KeyPress::deleteKey)),
+                   "Delete is neither's: it goes on to its command");
+            selection.deleteSelected();  // what the command does
+            TestHelpers::flushMessageQueue();
+            expect(notes.getNotes().size() == 3 && ! noteOf(e4).state.isValid(), "which deletes the note of the bar");
+            expectEquals(undo.getUndoDescription(), String("Delete Notes"));
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expect(notes.getNotes().size() == 4 && noteOf(e4).velocity == 64);
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("From a press on a bar to its end the view is held, and in playback it then stays where it is");
+        {
+            expect(! isHeld(), "not before a press");
+            press(onE4);
+            expect(isHeld(), "by a press on a bar");
+            drag(onE4, onE4 + alongLane);
+            expect(isHeld(), "through its drag");
+            release(onE4, onE4 + alongLane);
+            expect(! isHeld(), "let go by the release");
+            press(onE4, withCmd);
+            expect(isHeld(), "by one with Cmd too");
+            release(onE4, onE4, withCmd);
+            expect(! isHeld());
+            press(onE4);
+            expect(lane.keyPressed(esc));
+            expect(! isHeld(), "let go by Esc");
+            release(onE4, onE4);
+            press(onE4, rightButton);
+            expect(! isHeld(), "the menu's button holds nothing");
+            release(onE4, onE4, rightButton);
+
+            // A lane that goes, or is given other notes or none, with the button down
+            for (const int ending : {0, 1, 2}) {
+                auto leaving = std::make_unique<VelocityLaneComponent>(view, grid);
+                leaving->setLabelWidth(labelWidth);
+                leaving->setSize(labelWidth + axisWidth, laneHeight);
+                leaving->setNotes(&notes, verse.get());
+                TrackNotes others(*track, selection);
+                leaving->mouseDown(mouseEventFor(*leaving, onE4, onE4, left));
+                expect(isHeld());
+                if (ending == 0)
+                    leaving.reset();
+                else
+                    leaving->setNotes(ending == 1 ? &others : nullptr, verse.get());
+                expect(! isHeld(), "let go: ending " + String(ending));
+                if (leaving != nullptr) {
+                    leaving->mouseDrag(mouseEventFor(*leaving, onE4 + alongLane, onE4, left));
+                    leaving->mouseUp(mouseEventFor(*leaving, onE4 + alongLane, onE4, left));
+                    expect(! snapshotOf(*leaving).getPixelAt(200, 30).isTransparent(), "and it paints");
+                    leaving->setNotes(nullptr, nullptr);
+                }
+            }
+            // The same notes around another open clip are no other notes: the press goes on
+            notes.selectOnly(c4);
+            notes.toggle(e4);
+            press(onE4);
+            lane.setNotes(&notes, chorus.get());
+            expect(isHeld(), "a press outlives another clip of the track being opened");
+            release(onE4, onE4);
+            expect(selected() == Trees {e4}, "and ends as the click it is");
+            lane.setNotes(&notes, verse.get());
+            view.clipEditorClip = tracktion::EditItemID();
+
+            // Follow is on: playback keeps the playhead in the view, and brings the view to a playhead that jumps
+            transport.setPosition(0_tp);
+            transport.play(false);
+            expect(zoom.followsPlayback() && zoom.isFollowingPlayhead());
+            click(noBar);
+            expect(zoom.isFollowingPlayhead(), "a press on no bar leaves the view to the playhead");
+            click(onE4);
+            expect(! zoom.isFollowingPlayhead() && zoom.isFollowSuspended(), "after one on a bar it is held, as a view scrolled by hand");
+            transport.setPosition(1_tp);
+            expect(zoom.isFollowingPlayhead(), "until the playhead jumps");
+            press(onE4);
+            expect(lane.keyPressed(esc));
+            expect(! zoom.isFollowingPlayhead() && zoom.isFollowSuspended(), "after a press given up too");
+            release(onE4, onE4);
+            // Stopped, a press holds nothing: the view follows when playback starts
+            transport.stop(false, false);
+            click(onE4);
+            expect(! zoom.isFollowSuspended());
+            zoom.setRange({0_tp, 8_tp});
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            expect(! undo.canUndo());
+        }
+
+        beginTest("Notes and clips that go under a press on a bar leave the lane working");
+        {
+            // A selected note's bar pressed, and the note gone before the button is let go
+            click(onC4);
+            click(onE4, withCmd);
+            press(onE4);
+            undo.beginNewTransaction();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(e4), &undo);
+            TestHelpers::flushMessageQueue();
+            expect(snapshotOf(lane).getPixelAt(labelWidth + 50, laneHeight - 1) != primary, "it paints, without the note's bar");
+            release(onE4, onE4);
+            expect(selected() == Trees {c4}, "the click selects no note that is not there");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expect(! undo.canUndo(), "and writes nothing");
+
+            // The clip of a pressed bar gone before the button is let go
+            const auto chorusID = chorus->itemID;
+            press(onA4);
+            expect(selected() == Trees {a4});
+            undo.beginNewTransaction();
+            chorus->removeFromParent();
+            TestHelpers::flushMessageQueue();
+            release(onA4, onA4);
+            expect(selected().empty() && ! lane.barAt(onA4));
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            chorus = dynamic_cast<tracktion::MidiClip*>(tracktion::findClipForID(*edit, chorusID));  // another object now
+            expect(chorus != nullptr);
+            click(onA4);
+            expect(selected() == Trees {a4}, "the clip back, its note's bar is pressed again");
+            view.clipEditorClip = tracktion::EditItemID();
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
         }
 
         beginTest("The lane shows the notes it was given last, and none once their owner has let them go");

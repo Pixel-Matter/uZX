@@ -199,6 +199,10 @@ void ClipEditorPanel::mouseMagnify(const MouseEvent& e, float scale) {
         ruler.mouseMagnify(e.getEventRelativeTo(&ruler), scale);
 }
 
+bool ClipEditorPanel::keyPressed(const KeyPress& key) {
+    return velocityLane != nullptr && velocityLane->keyPressed(key);
+}
+
 //==============================================================================
 ClipEditorDivider::ClipEditorDivider(EditViewState& evs) : editViewState(evs) {
     setMouseCursor(MouseCursor::UpDownResizeCursor);

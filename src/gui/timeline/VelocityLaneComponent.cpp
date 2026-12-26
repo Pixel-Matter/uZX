@@ -4,6 +4,8 @@
 #include "../common/LookAndFeel.h"
 
 #include <cmath>
+#include <tuple>
+#include <utility>
 
 namespace MoTool {
 
@@ -12,16 +14,20 @@ VelocityLaneComponent::VelocityLaneComponent(EditViewState& evs, TimelineGrid& g
     , grid(g)
     , zoom(g.getZoom())
 {
+    press.onEnd = [this](DragGesture::End how) { pressEnded(how); };
     zoom.addListener(this);
     grid.addListener(this);
 }
 
 VelocityLaneComponent::~VelocityLaneComponent() {
+    press.cancel();  // a button that is down: the view is let go
     grid.removeListener(this);
     zoom.removeListener(this);
 }
 
 void VelocityLaneComponent::setNotes(TrackNotes* shown, tracktion::MidiClip* open) {
+    if (notes.get() != shown)
+        press.cancel();  // it is on a bar of the notes that go
     notes = shown;
     openClip = open;
     repaint();
@@ -57,6 +63,78 @@ void VelocityLaneComponent::paintBar(Graphics& g, const TrackNotes::Note& note) 
     g.setColour(NoteLook::getFill(note.selected, note.clip.get() == openClip.get()));
     g.fillRect(bar.withHeight(static_cast<float>(headHeight)));
     g.fillRect(bar.withTrimmedTop(static_cast<float>(headHeight)).withWidth(static_cast<float>(stemWidth)));
+}
+
+//==============================================================================
+/** Presses */
+
+std::optional<TrackNotes::Note> VelocityLaneComponent::barAt(Point<float> position) const {
+    auto* shown = notes.get();
+    const auto area = getBarsArea();
+    if (shown == nullptr || ! area.toFloat().contains(position))
+        return std::nullopt;
+
+    // By whole pixels, as a bar is drawn: the column and the row the pointer is in
+    const int column = static_cast<int>(std::floor(position.x)), row = static_cast<int>(std::floor(position.y));
+    std::optional<TrackNotes::Note> taken;
+    std::tuple<int, bool, int> nearest;
+    for (const auto& note : shown->getNotes()) {
+        const auto bar = getBarBounds(note).toNearestInt();
+        if (! bar.intersects(area))
+            continue;  // it does not show
+        const int beside = jmax(0, bar.getX() - column, column - (bar.getRight() - 1));
+        if (beside > grabReach)
+            continue;
+        // How far the bar is from the point: beside it, then a selected one first, then its head over or
+        // under it. Of two as far, the one drawn later, which is on top
+        const int headBottom = bar.getY() + headHeight - 1;
+        const std::tuple distance {beside, ! note.selected, jmax(0, bar.getY() - row, row - headBottom)};
+        if (! taken || distance <= nearest) {
+            taken = note;
+            nearest = distance;
+        }
+    }
+    return taken;
+}
+
+void VelocityLaneComponent::mouseDown(const MouseEvent& e) {
+    press.cancel();  // one whose release never came
+    auto* shown = notes.get();
+    const auto note = shown != nullptr && NotePress::isForNotes(e.mods) ? barAt(e.position) : std::nullopt;
+    if (! note)
+        return;  // no bar there: the press is nothing's, and what is selected stays
+
+    press.mouseDown(e);
+    zoom.beginDrag();  // playback does not scroll the bars away under the pointer: see pressEnded()
+    pressedNote = note->state;
+    // What the press is to the selected notes and to the open clip, as a press on the note is anywhere
+    pressedAs = NotePress::begin(editViewState, *shown, *note, openClip.get(), e.mods);
+}
+
+void VelocityLaneComponent::mouseDrag(const MouseEvent& e) {
+    press.mouseDrag(e);
+}
+
+void VelocityLaneComponent::mouseUp(const MouseEvent& e) {
+    press.mouseUp(e);
+}
+
+bool VelocityLaneComponent::keyPressed(const KeyPress& key) {
+    return press.keyPressed(key);
+}
+
+void VelocityLaneComponent::pressEnded(DragGesture::End how) {
+    const auto pressed = std::exchange(pressedNote, ValueTree());
+    // The view is let go, and in playback stays where it is, as after a press in the note editor
+    const ScopeGuard letViewGo {[this] {
+        zoom.suspendFollow();
+        zoom.endDrag();
+    }};
+    auto* shown = notes.get();
+    if (shown == nullptr || how == DragGesture::End::cancel)
+        return;  // given up: the selection is as the press made it
+    if (pressedAs == NotePress::Outcome::held && how == DragGesture::End::click)
+        NotePress::endAsClick(*shown, pressed);
 }
 
 //==============================================================================

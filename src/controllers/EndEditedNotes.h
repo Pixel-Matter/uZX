@@ -24,6 +24,11 @@ namespace MoTool {
     that should sound on is silent until its next start. That is the price of ending notes here and not in
     the engine, where a new player would end the notes its sequence no longer holds.
 
+    The notes-off are live messages, which the engine gives the time of the start of the audio block they
+    come in. A note of the clip that starts later in that block sounds. One that starts on the block's first
+    sample is ended with the rest, and sounds for one frame of the instrument only: the engine puts live
+    messages behind a clip's of the same time (docs/TODO.md, Tracktion fork).
+
     A write is whatever changes a MIDI clip's sequence: an edit, its undo and its redo. A MIDI clip that
     leaves its track in playback, deleted or by an undo, has no player any more to end its notes: its track
     is sent the notes-off on every channel, as the clip is no longer there to ask. Rides on the edit's state;

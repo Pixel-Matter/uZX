@@ -205,6 +205,7 @@ set(TEST_SOURCES
     controllers/EndEditedNotes.test.cpp
     controllers/SoundingNotesTestHelpers.h
     controllers/SoundingNotes.test.cpp
+    controllers/SilentNotes.test.cpp
     controllers/MainCommands.test.cpp
     controllers/PlayHeadLoop.test.cpp
     controllers/PlayheadClock.test.cpp
@@ -250,6 +251,7 @@ set(TEST_SOURCES
     plugins/uZX/aychip/AYPlugin.test.cpp
     plugins/uZX/aychip/ChipTimers.test.cpp
     plugins/uZX/aychip/ChannelMuter.test.cpp
+    plugins/uZX/midi_effects/MidiEffect.test.cpp
     plugins/uZX/midi_effects/MPEInstrumentFx.test.cpp
     plugins/uZX/midi_effects/NoteFrame.test.cpp
     plugins/uZX/midi_effects/PerformanceInput.test.cpp

@@ -109,6 +109,8 @@ public:
             c.sampleRate
         };
 
+        // What is outside the range, or behind a later message, is left out. A plugin's block has neither:
+        // MidiFxPluginBase hands it over fitted (fitToBlock), so of an engine block every message is played
         for (auto& m : c.buffer) {
             auto eventSample = c.getSampleForTimeRel(m.getTimeStamp());
             if (eventSample < currentSample) {

@@ -99,6 +99,47 @@ struct MidiBufferContext {
 
 //==============================================================================
 /**
+    Makes a block of MIDI from the engine what an effect reads: every message on a sample of the block, the
+    messages in the order of their times, and those of one time in the order they came in.
+
+    The engine hands a plugin a block that is neither:
+
+    - A message in the block's last half sample rounds to the sample after the block. The engine sends it
+      with this block and never again (tracktion::PluginNode::process), so it is put on the block's last
+      sample. A note starts or ends there by its place on the grid, and the player of a clip puts the ends
+      of the notes that sound there when a loop turns (tracktion::MidiNode).
+    - A live message, a key of a keyboard or the notes-off after a write to a clip, has the time of the
+      block's start and comes behind the messages of the clips (tracktion::LiveMidiInjectingNode). Where the
+      engine plays a plugin in sub-blocks, it comes with a time before the sub-block's start, and is put on
+      the first sample.
+
+    For the audio thread: nothing is allocated and nothing locked. The times are set in place; a block that
+    is out of order is sorted in place by the stable sort the engine uses, and one in order, as most are, is
+    only read. Not by tracktion::MidiMessageArray::sortByTimestamp, which puts a note's end before a note's
+    start of the same time: a key struck and let go in one block would sound on.
+*/
+inline void fitToBlock(tracktion::MidiMessageArray& block, int numSamples, double sampleRate) noexcept {
+    if (numSamples <= 0 || sampleRate <= 0.0)
+        return;
+    const double last = (numSamples - 1) / sampleRate;
+    bool inOrder = true;
+    double before = 0.0;
+    for (auto& m : block) {
+        if (m.getTimeStamp() < 0.0 || m.getTimeStamp() > last)
+            m.setTimeStamp(juce::jlimit(0.0, last, m.getTimeStamp()));
+        inOrder = inOrder && m.getTimeStamp() >= before;
+        before = m.getTimeStamp();
+    }
+    if (! inOrder)
+        choc::sorting::stable_sort(block.begin(),
+                                   block.end(),
+                                   [](const juce::MidiMessage& a, const juce::MidiMessage& b) {
+                                       return a.getTimeStamp() < b.getTimeStamp();
+                                   });
+}
+
+//==============================================================================
+/**
     C++20 concept instead of inheritance
 */
 template<typename T>
@@ -211,6 +252,9 @@ private:
     MIDI in — MIDI out only.
     Not a synth!
 
+    The effect is handed each block of the engine whole and fitted (fitToBlock): no message of it is outside
+    the context's range or out of order, so an effect that ignores what is outside its range loses none.
+
     TODO
     - mechanism for static and dynamic parameter bindings and registration.
 */
@@ -253,6 +297,8 @@ public:
         jassert(fc.midiBufferOffset == 0.0);
 
         SCOPED_REALTIME_CHECK
+
+        fitToBlock(*fc.bufferForMidiMessages, fc.bufferNumSamples, sampleRate);
 
         if (!fc.editTime.isEmpty()) {
             positionSource = PositionSource::Edit;

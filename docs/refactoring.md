@@ -22,10 +22,6 @@ Fix: put the two shared bodies in `BaseController`, make Open, Save and Save As 
 
 `RationalTuning::midiNoteToFrequency` uses `midiNote / 12` and `midiNote % 12`, which round towards zero. With tonic B and note −2 the index is −1, `cachedRatios.at` throws, and the exception leaves a `noexcept` function on the audio thread. The pitch is the note plus its bend, limited nowhere. Fix: floor division and modulo.
 
-### 28. Studio: a note-off at the very end of a block is lost (S)
-
-`MPEInstrumentFx::operator()` rounds an event's time to the nearest sample and stops at the first event that lands on the block's end. That event is not kept for the next block, so a lost note-off leaves its note sounding. Fix: clamp the event to the block's last sample.
-
 ### 29. Studio: chip instrument state that outlives its notes (S)
 
 - The timbre, pan and priority controllers in `MPEInstrumentFx` survive all-notes-off and a transport jump; `NoteDecoder::reset` clears its own.

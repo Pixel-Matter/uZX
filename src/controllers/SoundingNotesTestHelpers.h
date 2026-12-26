@@ -13,7 +13,9 @@
 #include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
 #include "../util/Helpers.h"
 #include "../util/TestHelpers.h"
+#include "../viewmodels/timeline/NoteAudition.h"
 #include "../viewmodels/timeline/TrackNotes.h"
+#include "EndEditedNotes.h"
 
 namespace MoTool::Tests::SoundingNotes {
 
@@ -34,6 +36,10 @@ namespace MoTool::Tests::SoundingNotes {
 
     A stray is the other fault: a tone the chip plays that no note of the clip explains at that time, as a
     note that hangs.
+
+    Which notes sound of more than three at once is the mixer's rule. A test that asks only whether a note
+    was lost on its way to the chip counts a silent note where no more than three sound at its start
+    (Report::describeFaults(3)).
 */
 
 inline tracktion::BeatPosition at(double beat) {
@@ -76,6 +82,7 @@ struct Heard
     double start = 0.0, end = 0.0;  // seconds of the edit, the part inside the clip
     int period = 0;                 // the tone period its key has
     int soundingAtStart = 0;        // the clip's notes that sound at its start, itself among them
+    bool asked = true;              // whether the playback checked can say that it sounds: see Song::check()
     bool sounds = false;
     double firstHeard = -1.0;  // when the chip first played its period inside the note, -1 if never
 
@@ -105,10 +112,11 @@ struct Report
     std::vector<Heard> notes;
     std::vector<Stray> strays;
 
+    /** The notes asked that do not sound. */
     std::vector<Heard> getSilent() const {
         std::vector<Heard> silent;
         for (const auto& note : notes)
-            if (! note.sounds)
+            if (note.asked && ! note.sounds)
                 silent.push_back(note);
         return silent;
     }
@@ -118,11 +126,14 @@ struct Report
                 return &note;
         return nullptr;
     }
-    /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. */
-    String describeFaults() const {
+    /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. With
+        `mostAtOnce`, a silent note counts only where no more notes than that sound at its start: with 3, where
+        the chip has a channel for it whichever notes the mixer chooses. */
+    String describeFaults(int mostAtOnce = 16) const {
         StringArray lines;
         for (const auto& note : getSilent())
-            lines.add(note.toString());
+            if (note.soundingAtStart <= mostAtOnce)
+                lines.add(note.toString());
         for (const auto& stray : strays)
             lines.add(stray.toString());
         return lines.joinIntoString("; ");
@@ -133,7 +144,7 @@ struct Report
 /** An edit with the track, the MIDI clip and the devices that Studio makes for notes (Helpers::addMidiClip,
     the code of Add > MIDI Clip): a clip in MPE mode at the edit's start, the instrument, MIDI to PSG and the
     AY chip. Its notes are written as the note editor writes them, and it is played through the engine's
-    audio device, a block at a time. */
+    audio device, a block at a time, with what the app has on an edit to end the notes written in playback. */
 struct Song
 {
     static constexpr int blockSize = 512;  // of TestHelpers::processBlocks
@@ -155,6 +166,7 @@ struct Song
         settle();
     }
     ~Song() {
+        audition.stop();
         notes.reset();
         stop();
     }
@@ -182,6 +194,40 @@ struct Song
             NoteEdits::addNote(*clip, key, at(startBeat), beats(lengthBeats), NoteEdits::defaultVelocity, undo());
         notes->selectOnly(note);
         return note;
+    }
+    /** A time on the note editor's grid, at a tempo of whole frames a beat: that many frames of 1/50 s from
+        the edit's start, as the grid has its lines, a beat's start and frames counted from it (SnapLadder). */
+    tracktion::TimePosition gridTime(int frame) const {
+        const int perBeat = roundToInt(uZX::noteFrameRate * 60.0 / edit->tempoSequence.getTempo(0)->getBpm());
+        const auto beat = edit->tempoSequence.toTime(at(frame / perBeat));
+        return beat + tracktion::TimeDuration::fromSeconds((frame % perBeat) / uZX::noteFrameRate);
+    }
+    /** A double-click on the grid: a note from one of its lines, that many frames long, with the beats the
+        editor makes of the two times (NoteEditorComponent::addNoteAt). */
+    juce::ValueTree addOnGrid(int key, int frame, int frames) {
+        const auto& tempos = edit->tempoSequence;
+        const auto start = gridTime(frame), end = gridTime(frame + frames);
+        return add(key, clip->getContentBeatAtTime(start).inBeats(),
+                   (tempos.toBeats(end) - tempos.toBeats(start)).inBeats());
+    }
+    /** A drag of the selected notes, or an arrow key. */
+    NoteEdits::NoteMove move(const std::vector<juce::ValueTree>& which, double byBeats, int byKeys) {
+        const auto clips = notes->getClips();
+        const NoteEdits::NoteMove wanted {beats(byBeats), byKeys};
+        const auto limited = NoteEdits::limitMove(clips, which, wanted);
+        if (std::abs(limited.beats.inBeats()) < NoteEdits::smallestChange.inBeats() && limited.keys == 0)
+            return {};
+        undo().beginNewTransaction("Move Notes");
+        return NoteEdits::moveNotes(clips, which, wanted, undo());
+    }
+    /** A drag of a note's right edge. */
+    double resize(const std::vector<juce::ValueTree>& which, double byBeats, double gridStepBeats) {
+        const auto clips = notes->getClips();
+        const auto limited = NoteEdits::limitResize(clips, which, beats(byBeats), beats(gridStepBeats));
+        if (std::abs(limited.inBeats()) < NoteEdits::smallestChange.inBeats())
+            return 0.0;
+        undo().beginNewTransaction("Resize Notes");
+        return NoteEdits::resizeNotes(clips, which, beats(byBeats), beats(gridStepBeats), undo()).inBeats();
     }
     /** Delete, or a double-click on a note: through the selection, as the key goes. */
     void remove(const juce::ValueTree& note) {
@@ -215,8 +261,9 @@ struct Song
         transport().stop(false, false);
         TestHelpers::processBlocks(engine, 4);
     }
-    /** Starts playback from the edit's start, with the notes as they are. */
+    /** Starts playback from the edit's start, with the notes as they are and no loop. */
     void play() {
+        transport().looping = false;
         settle();
         transport().setPosition(tracktion::TimePosition());
         transport().play(false);
@@ -244,13 +291,65 @@ struct Song
     }
 
     //==============================================================================
+    /** Playback in a loop, as a musician has it while he edits: the passes it has played, each the chip's
+        states in order. */
+    struct Looped
+    {
+        tracktion::TimeRange range;
+        std::vector<std::vector<ChipState>> passes;
+        double lastTime = -1.0;
+    };
+    /** Starts playback in a loop over a range from its start: over the clip, when none is given. */
+    Looped playLooped(tracktion::TimeRange range) {
+        settle();
+        transport().setLoopRange(range);
+        transport().looping = true;
+        settle();
+        transport().setPosition(range.getStart());
+        transport().play(false);
+        return {range, {}, -1.0};
+    }
+    Looped playLooped() { return playLooped(clip->getPosition().time); }
+    /** One block on. A block that the loop's end cuts counts to the pass it ends in. */
+    void playBlock(Looped& looped) {
+        TestHelpers::processBlocks(engine, 1);
+        auto state = readChip();
+        if (state.time > looped.range.getEnd().inSeconds() + 1.0e-9)
+            state.time -= looped.range.getLength().inSeconds();
+        if (looped.passes.empty() || state.time < looped.lastTime)
+            looped.passes.emplace_back();
+        looped.lastTime = state.time;
+        looped.passes.back().push_back(state);
+    }
+    /** Plays on until that many passes have begun: all but the last of them are whole then. No further than
+        those passes take, should playback not get there. */
+    void playToPass(Looped& looped, size_t passes) {
+        const double perPass = looped.range.getLength().inSeconds() / getBlockSeconds();
+        const double left = static_cast<double>(passes) + 1.0 - static_cast<double>(looped.passes.size());
+        const int most = roundToInt(std::max(1.0, left) * perPass) + 64;
+        for (int block = 0; block < most && looped.passes.size() < passes; ++block)
+            playBlock(looped);
+    }
+    /** Plays on to a time of the pass it is in. */
+    void playToTime(Looped& looped, double seconds) {
+        const int most = roundToInt(looped.range.getLength().inSeconds() / getBlockSeconds()) + 64;
+        for (int block = 0; block < most && looped.lastTime < seconds; ++block)
+            playBlock(looped);
+    }
+
+    //==============================================================================
     /** The check */
 
-    /** The clip's notes against what the chip had, block by block, in one pass of playback over the clip. */
-    Report check(const std::vector<ChipState>& states) const {
+    /** The clip's notes against what the chip had, block by block, in one pass of playback over the clip.
+
+        With `since`, the time of a write to the clip in that pass, only what comes a frame and two blocks
+        past it is asked: the write ends the clip's notes that sound (EndEditedNotes), so a note that starts
+        before is not asked, and a tone before, of the notes as they were, is no stray. */
+    Report check(const std::vector<ChipState>& states, double since = -1.0) const {
         Report report;
         const double clipStart = clip->getPosition().getStart().inSeconds(), clipEnd = getClipEnd();
         const double frame = 1.0 / uZX::noteFrameRate, block = getBlockSeconds();
+        const double askedFrom = since < 0.0 ? since : since + frame + 2.0 * block;
 
         for (const auto* note : clip->getSequence().getNotes()) {
             Heard heard;
@@ -259,6 +358,7 @@ struct Song
             heard.start = std::max(clipStart, clip->getTimeOfContentBeat(note->getStartBeat()).inSeconds());
             heard.end = std::min(clipEnd, clip->getTimeOfContentBeat(note->getEndBeat()).inSeconds());
             heard.period = periodOf(heard.key);
+            heard.asked = heard.start >= askedFrom;
             report.notes.push_back(heard);
         }
         for (auto& heard : report.notes) {
@@ -282,6 +382,8 @@ struct Song
         // A tone no note explains: none that sounds from its start to a frame and two blocks past its end
         for (const auto& state : states)
             for (const int period : state.getPeriods()) {
+                if (state.time <= askedFrom)
+                    continue;
                 const bool explained = std::ranges::any_of(report.notes, [&](const Heard& heard) {
                     return heard.period == period && state.time > heard.start
                            && state.time <= heard.end + frame + 2.0 * block;
@@ -311,6 +413,8 @@ struct Song
     uZX::NotesToPsgPlugin* toPsg = nullptr;
     uZX::AYChipPlugin* ay = nullptr;
     std::unique_ptr<TrackNotes> notes;  // the note editor's model of the track's notes, which selects them
+    NoteAudition audition;              // a note tried by hand, as a click on a note is
+    EndEditedNotes endEditedNotes {*edit};
 };
 
 }  // namespace MoTool::Tests::SoundingNotes

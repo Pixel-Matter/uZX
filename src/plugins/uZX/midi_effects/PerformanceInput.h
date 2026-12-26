@@ -17,7 +17,8 @@ namespace MoTool::uZX {
 
     To JUCE every channel is an ordinary one with any number of notes, whichever way PerformanceBends reads the
     wheels: a channel's pressure and timbre go to the note last played on it, its pedals hold its own notes and
-    an all-notes-off ends them. JUCE is given no pitch wheel: the bend of a note is PerformanceBends' to say. */
+    an all-notes-off ends them. JUCE is given no message that PerformanceBends takes: the bend of a note is
+    PerformanceBends' to say. */
 void setUpPerformanceInput(juce::MPEInstrument& instrument);
 
 //==============================================================================
@@ -32,15 +33,26 @@ void setUpPerformanceInput(juce::MPEInstrument& instrument);
     - With every channel an ordinary one: a wheel bends the notes of its own channel, by up to 2 semitones.
 
     A wheel bends all the notes it reaches alike, and a note that starts takes the wheels as they stand.
+
+    Those are the depths until a sender says its own, with MIDI's pitch bend sensitivity: the registered
+    parameter 0, which the controllers 101 and 100 choose, and whose semitones controller 6 has and cents
+    controller 38. With every channel an ordinary one it sets the depth of its own channel's wheel. As MPE, on
+    channel 1 it sets the depth of the wheel that bends every note, and on any other channel the depth of the
+    wheels of all of 2 to 16, as the MPE specification has it. A clip's bends are written for 48 semitones
+    whatever a controller says. Nothing saves a depth: its sender says it again.
 */
 class PerformanceBends
 {
 public:
-    /** Reads the channels as MPE, or each as an ordinary one. The wheels stay where they are. */
-    void setMpe(bool mpe) noexcept { mpe_ = mpe; }
+    PerformanceBends() noexcept { setMpe(true); }
+
+    /** Reads the channels as MPE, or each as an ordinary one. The wheels stay where they are, and their depths
+        return to what that way starts with. */
+    void setMpe(bool mpe) noexcept;
     bool isMpe() const noexcept { return mpe_; }
 
-    /** Takes a pitch wheel message. Returns false for any other. */
+    /** Takes a pitch wheel message, or a controller of the parameters a sender chooses and sets (6, 38 and 98
+        to 101), of which pitch bend sensitivity sets a depth. Returns false for any other message. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
     /** The semitones a note played on a channel, 1 to 16, is bent by now. */
@@ -49,6 +61,8 @@ public:
 private:
     bool mpe_ = true;
     std::array<double, 16> wheels_{};  // -1 to 1, by channel
+    std::array<double, 16> depths_{};  // the semitones of a wheel at full throw, by channel
+    juce::MidiRPNDetector parameters_;  // which parameter each channel has chosen
 };
 
 }  // namespace MoTool::uZX

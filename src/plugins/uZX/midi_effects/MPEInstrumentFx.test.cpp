@@ -296,6 +296,63 @@ public:
             process(fx, 48, 16, {});
             expectEquals(fx.bends(), String("ch2 key 64 +2.00"), "told the same again, it ends nothing");
         }
+
+        // Pitch bend sensitivity, the registered parameter 0: controllers 101 and 100 choose it, controller 6
+        // has the semitones and controller 38 the cents
+        const auto cc = [](int sample, int channel, int number, int value) {
+            return at(MidiMessage::controllerEvent(channel, number, value), sample);
+        };
+
+        beginTest("With every channel an ordinary one, a pitch bend sensitivity message sets the depth of its channel's wheel");
+        {
+            FrameFx fx;
+            fx.setMpe(false);
+            process(fx, 0, 16, {on(5, 60), on(5, 64), on(6, 67), wheel(0, 5, 16383), wheel(0, 6, 16383)});
+            expectEquals(fx.bends(), String("ch5 key 60 +2.00, ch5 key 64 +2.00, ch6 key 67 +2.00"),
+                         "two semitones until a channel is told otherwise");
+            const int toldBefore = fx.changesOf(2);
+            process(fx, 16, 16, {cc(16, 5, 101, 0), cc(16, 5, 100, 0), cc(16, 5, 6, 12), cc(16, 5, 38, 0)});
+            expectEquals(fx.bends(), String("ch5 key 60 +12.00, ch5 key 64 +12.00, ch6 key 67 +2.00"),
+                         "the notes that are held move with it");
+            expectEquals(fx.changesOf(2), toldBefore, "and no other is told");
+
+            process(fx, 32, 16, {cc(32, 5, 6, 7), cc(32, 5, 38, 50), wheel(32, 5, 0)});
+            expectEquals(fx.bends(), String("ch5 key 60 -7.50, ch5 key 64 -7.50, ch6 key 67 +2.00"), "with its cents");
+            expectEquals(fx.notes(), String("ch5 key 60 pressure 0 timbre 64 bent down, ch5 key 64 pressure 0 timbre 64 "
+                                            "bent down, ch6 key 67 pressure 0 timbre 64 bent up"),
+                         "the controllers of a parameter are nothing else to a note");
+
+            process(fx, 48, 16, {at(MidiMessage::noteOff(5, 60), 48), at(MidiMessage::noteOff(5, 64), 48),
+                                 at(MidiMessage::noteOff(6, 67), 48)});
+            process(fx, 64, 16, {onAt(64, 5, 72)});
+            expectEquals(fx.bends(), String("ch5 key 72 -7.50"), "a depth lasts past the notes it was sent for");
+        }
+
+        beginTest("As MPE, a pitch bend sensitivity message on channel 1 sets the depth of the wheel that bends every note");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(1, 60), on(1, 64), on(2, 67)});
+            process(fx, 16, 16, {cc(16, 1, 101, 0), cc(16, 1, 100, 0), cc(16, 1, 6, 12), wheel(16, 1, 16383)});
+            expectEquals(fx.bends(), String("ch1 key 60 +12.00, ch1 key 64 +12.00, ch2 key 67 +12.00"));
+
+            // On one of the channels 2 to 16 it is for them all, and a clip's bends are written for 48
+            process(fx, 32, 16, {onAt(32, 3, 72), cc(32, 2, 101, 0), cc(32, 2, 100, 0), cc(32, 2, 6, 24), wheel(32, 3, 0)});
+            expectEquals(fx.bends(), String("ch1 key 60 +12.00, ch1 key 64 +12.00, ch2 key 67 +12.00, ch3 key 72 -12.00"),
+                         "24 down and the 12 up of channel 1");
+        }
+
+        beginTest("A change of the way the channels are read returns the wheels to the depths that way starts with");
+        {
+            FrameFx fx;
+            fx.setMpe(false);
+            process(fx, 0, 16, {cc(0, 5, 101, 0), cc(0, 5, 100, 0), cc(0, 5, 6, 12), wheel(0, 5, 16383)});
+            fx.setMpe(true);
+            process(fx, 16, 16, {onAt(16, 5, 60)});
+            expectEquals(fx.bends(), String("ch5 key 60 +48.00"));
+            fx.setMpe(false);
+            process(fx, 32, 16, {onAt(32, 5, 60)});
+            expectEquals(fx.bends(), String("ch5 key 60 +2.00"), "until the controller sends its depth again");
+        }
     }
 };
 

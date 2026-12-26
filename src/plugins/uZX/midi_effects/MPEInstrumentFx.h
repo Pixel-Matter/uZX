@@ -39,7 +39,8 @@ public:
 
     /** Reads the channels of the MIDI it is played as MPE, which it does until told otherwise, or each as an
         ordinary channel: see PerformanceBends. Safe to call from any thread while blocks are processed: the
-        next block ends the notes that sound, and reads its MIDI the new way. */
+        next block ends the notes that sound, and reads its MIDI the new way, with the wheels' depths as that
+        way starts with them. */
     void setMpe(bool mpe) noexcept { mpe_.store(mpe); }
     bool isMpe() const noexcept { return mpe_.load(); }
 
@@ -194,8 +195,8 @@ private:
         return note;
     }
 
-    /** Takes a message the wheels are read from, and tells the voices of the held notes it bent. Returns
-        false for any other message. */
+    /** Takes a message the wheels are read from, a wheel's or one that sets a wheel's depth, and tells the
+        voices of the held notes it bent. Returns false for any other message. */
     bool takeBend(const MidiMessage& m) {
         std::array<double, 16> before;
         for (size_t i = 0; i < before.size(); ++i)
@@ -210,7 +211,7 @@ private:
     }
 
     MPEInstrument mpeInstrument;  // the held notes, with their pressure and timbre
-    PerformanceBends bends;       // their pitch wheels, read on the audio thread alone
+    PerformanceBends bends;       // their pitch wheels and the depths of those, read on the audio thread alone
     std::atomic<bool> mpe_ {true};  // how the wheels are to be read, from the next block
     NoteControllers controllers;  // of the channels the notes are played on
     NoteEncoder encoder;

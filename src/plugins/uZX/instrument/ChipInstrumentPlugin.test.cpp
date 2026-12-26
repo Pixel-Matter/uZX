@@ -215,6 +215,31 @@ public:
             expect(undo.redo());
             expect(! song.mpe().getStoredValue());
         }
+
+        beginTest("With MPE off, a keyboard on any channel plays, and its pitch bend sensitivity sets the depth of its wheel");
+        {
+            const auto controller = [](int channel, int number, int value) {
+                return juce::MidiMessage::controllerEvent(channel, number, value);
+            };
+            Song song(engine);
+            song.put(c5, 6.0, 1.0);  // past what is played here: the engine asserts on playing an MPE clip of no notes
+            song.mpe().setStoredValue(false);
+            song.play();
+            song.send(juce::MidiMessage::noteOn(3, a4, (juce::uint8) 100));
+            expectEquals(song.playTo(0.1), song.periodOf(a4));
+            song.send(juce::MidiMessage::pitchWheel(3, 16383));
+            expectEquals(song.playTo(0.2), song.periodOf(a4 + 2), "two semitones at full throw");
+
+            // The registered parameter 0: twelve semitones and no cents
+            for (const auto& message : {controller(3, 101, 0), controller(3, 100, 0), controller(3, 6, 12), controller(3, 38, 0)})
+                song.send(message);
+            expectEquals(song.playTo(0.3), song.periodOf(a4 + 12), "an octave, the note that is held too");
+
+            song.send(juce::MidiMessage::noteOn(7, c5, (juce::uint8) 100));
+            song.send(juce::MidiMessage::pitchWheel(7, 16383));
+            expectEquals(song.playTo(0.4), song.periodOf(a4 + 12) + "+" + song.periodOf(c5 + 2),
+                         "the wheel of another channel bends its own note, by its own two semitones");
+        }
     }
 };
 

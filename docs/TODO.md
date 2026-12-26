@@ -96,9 +96,8 @@ Not upstream either, to fix in the fork:
 - [ ] Tests on the instrument's plugin and its controls (the voice and its patch are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track
-- [ ] MPE mode of μZX Instrument. It reads the pitch wheels as an MPE lower zone unless `mpe` in its state is off, which makes every channel an ordinary one (`ChipInstrumentFx::staticParams`, `PerformanceBends`). Nothing in the interface sets it yet. Left:
-  - [ ] A button in the device's title bar turns MPE off, as on a device in Ableton Live
-  - [ ] A controller's pitch bend sensitivity message (RPN 0, controllers 101, 100, 6 and 38) sets its wheel's depth, two semitones until then
+- [ ] MPE mode of μZX Instrument: a button in the device's title bar turns MPE off, as on a device in Ableton Live. The instrument reads `mpe` in its state (`ChipInstrumentFx::staticParams`, `PerformanceBends`), which nothing in the interface sets yet
+- [ ] A pitch bend sensitivity that an MPE controller sends for the channels 2 to 16 changes how μZX Instrument reads the bends of a clip in MPE mode too, which are written for 48 semitones. No depth is saved with the project
 - [ ] MPE's first channel at μZX Instrument beyond its wheel: its pressure, its pedals and its all-notes-off act on the notes of channel 1 alone, where the standard has them act on every note of the zone, and an MPE configuration message is ignored. Why JUCE's own zone is not used is in [midi-ay-pipeline.md](design/midi-ay-pipeline.md#the-wires)
 - [ ] Controllers 70 and 102 at the instrument: JUCE's `MPEInstrument` reads 70 as pressure and 102 as its fine part, while the note wire has 70 as the envelope shape and [midi-editor.md](design/midi-editor.md) plans 102 as the palette's selector. Read in the code, not measured
 - [ ] Modifiers: Steps, Random, MIDI CC, Keyfollow, Sidechain, and targets beyond pitch and level (ADSR and LFO are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)

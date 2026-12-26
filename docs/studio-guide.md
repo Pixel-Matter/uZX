@@ -139,7 +139,7 @@ Choose a register parameter in the list to inspect its values against the editor
 
 ### Note Editor
 
-A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes) and [deleted](#delete-notes).
+A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity) and [deleted](#delete-notes).
 
 - **Keys**: the column at the left is a piano's keys, one for each lane, with the white keys named. Middle C is `C4`.
 - The keys and the lanes are a piano's whatever **View → Keys** and **View → Note Lanes** are set to.
@@ -151,6 +151,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A press takes a bar anywhere above or below it in the lane, and up to 3 pixels beside it.
 - Where notes start together, a press takes a selected note's bar. With none or several selected there, it takes the bar whose top is nearest the pointer.
 - A press in the lane where no bar is does nothing.
+- While you hold the button on a bar, the lane's left column shows that note's velocity in place of the name.
 - An editor too short for six keys over the **Velocity** lane shows the notes without it. Make the editor taller to see the lane.
 - Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
 - The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
@@ -235,6 +236,21 @@ The arrow keys move the selected notes too, after a press in the note area or th
 - Press `Esc` before you let the button go to leave the lengths as they were.
 - **Undo** puts back the lengths of one drag.
 - A selection with a note of a looped clip can't be resized.
+
+### Change a Note's Velocity
+
+1. [Select](#select-notes) the notes to change. For one note, skip this step.
+2. Drag the bar of one of them in the **Velocity** lane: up for louder, down for quieter. All the selected notes' bars follow, and the lane's left column shows the velocity of the note you drag.
+3. Let the button go. The notes have the velocities their bars show.
+
+- A note that was not selected is selected alone when you press its bar, and changes alone.
+- The top of the bar you drag follows the pointer: a pixel is about 2.6 units of velocity.
+- A velocity goes from 1 to 127. Each selected note stops there alone, and the others go on.
+- Until you let the button go, a drag back gives the notes that stopped their differences again.
+- Only the way up or down counts. A drag sideways changes nothing.
+- Press `Esc` before you let the button go to leave the velocities as they were.
+- **Undo** puts back the velocities of one drag.
+- With `Cmd` or `Shift` held, a press changes the selection, and a drag changes nothing.
 
 ### Delete Notes
 
@@ -322,7 +338,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Shift+Up` / `Shift+Down` | Move them one octave up / down |
 | `Cmd+T` | Add track |
 | `Cmd+,` | **Audio Settings...**, with the MIDI ports |
-| `Esc` | Also closes the Plugins window. While a rectangle, notes or a note's end are dragged in the clip editor, gives the drag up |
+| `Esc` | Also closes the Plugins window. While a rectangle, notes, a note's end or a **Velocity** bar are dragged in the clip editor, gives the drag up |
 
 ### Mouse and trackpad
 
@@ -342,6 +358,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Cmd`+click | A note, in the clip editor | Add it to the selected notes, or take it out |
 | `Shift`+click | A note, in the clip editor | Add it to the selected notes |
 | Click | A bar, in the clip editor's **Velocity** lane | Select the bar's note, as a click on the note does. `Cmd` and `Shift` work as on a note |
+| Drag up or down | A bar, in the clip editor's **Velocity** lane | Make the selected notes louder or quieter. The lane's left column shows the velocity of the note you drag |
 | Click | An empty part of a lane, in the clip editor's note area | Move the playhead there, and select no note. With `Shift` or `Cmd`, the selected notes stay |
 | Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |
 | Double-click | An empty part of a lane inside a MIDI clip, in the clip editor's note area | Add a note there, one grid step long. With `Cmd`, between the grid lines |

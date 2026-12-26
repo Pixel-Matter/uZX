@@ -5,6 +5,7 @@
 #include "MidiEffect.h"
 #include "MPEEffectVoice.h"
 #include "NoteFrame.h"
+#include "PerformanceInput.h"
 #include "VoiceManager.h"
 
 

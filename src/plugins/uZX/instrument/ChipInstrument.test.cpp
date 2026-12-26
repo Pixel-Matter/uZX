@@ -175,6 +175,51 @@ public:
             expectEquals(rig.take(), String("960 Note off C3 Velocity 0 Channel 2; 960 Note off E3 Velocity 0 Channel 3"));
             expect(rig.allNotesOffSent, "what comes after the instrument hears the all-notes-off too");
         }
+
+        // Channels 3, 4 and 5 below are three of the channels 2 to 16, where a clip in MPE mode and an MPE
+        // controller play a note each, with a pressure and a timbre (controller 74) of its own
+
+        beginTest("The pressure of a note's channel is added to its velocity, as the level it goes out at");
+        {
+            const auto soft = [](int key, int channel) { return MidiMessage::noteOn(channel, key, (uint8) 50); };
+            Rig rig;
+            rig.play(1, {{0, soft(60, 3)}, {0, soft(64, 4)}});
+            expectEquals(rig.take(),
+                         start(0, 2, 3) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 50 Channel 2; "
+                             + start(0, 3, 4) + "0 Pitch wheel 8192 Channel 3; 0 Note on E3 Velocity 50 Channel 3");
+            rig.play(1, {{0, MidiMessage::channelPressureChange(3, 60)}});
+            expectEquals(rig.take(), String("960 Channel pressure 109 Channel 2"),
+                         "the note of channel 3, and not the other");
+            rig.play(1, {{0, MidiMessage::channelPressureChange(3, 0)}});
+            expectEquals(rig.take(), String("1920 Channel pressure 50 Channel 2"), "its velocity again");
+
+            // A clip in MPE mode sends a note's pressure before its note on
+            rig.play(1, {{0, MidiMessage::channelPressureChange(5, 60)}, {0, soft(67, 5)}});
+            expectEquals(rig.take(),
+                         start(2880, 4, 5) + "2880 Pitch wheel 8192 Channel 4; 2880 Note on G3 Velocity 109 Channel 4",
+                         "a note starts at its velocity and the pressure its channel has");
+        }
+
+        beginTest("The priority and pan controllers of a channel reach the note that sounds on it, and no other");
+        {
+            Rig rig;
+            rig.play(1, {{0, on(60, 3)}, {0, on(64, 4)}});
+            rig.take();
+            rig.play(1, {{0, MidiMessage::controllerEvent(3, 86, 99)}, {0, MidiMessage::controllerEvent(3, 10, 127)}});
+            expectEquals(rig.take(), String("960 Controller 86: 99 Channel 2; "
+                                            "960 Controller Pan position (coarse): 127 Channel 2"));
+        }
+
+        beginTest("Controller 74 and a program change send nothing, and the note sounds on");
+        {
+            Rig rig;
+            rig.play(1, {{0, on(60, 3)}});
+            rig.take();
+            rig.play(2, {{0, MidiMessage::controllerEvent(3, 74, 100)}, {0, MidiMessage::programChange(3, 7)}});
+            expectEquals(rig.take(), String(), "the instrument has no use for either yet");
+            rig.play(1, {{0, off(60, 3)}});
+            expectEquals(rig.take(), String("2880 Note off C3 Velocity 0 Channel 2"), "the note was sounding still");
+        }
     }
 
 private:

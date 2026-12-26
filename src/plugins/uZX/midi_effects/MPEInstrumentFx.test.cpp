@@ -43,6 +43,20 @@ struct FrameFx : MPEInstrumentFx<FrameVoice, FrameFx>
 
     bool isPlaying() { return voices.getVoice(0)->isActive(); }
     int changesOf(int voice) { return voices.getVoice(voice)->changes; }
+
+    /** The notes that sound, as their voices have them, in the order they started in a new instrument:
+        "ch3 key 64 pressure 90 timbre 100 bent up". */
+    String notes() {
+        StringArray text;
+        voices.forEachActiveVoice([&text](FrameVoice* voice) {
+            const auto note = voice->getCurrentlyPlayingNote();
+            const auto bend = note.totalPitchbendInSemitones;
+            text.add("ch" + String(note.midiChannel) + " key " + String(note.initialNote) + " pressure "
+                     + String(note.pressure.as7BitInt()) + " timbre " + String(note.timbre.as7BitInt())
+                     + (bend > 0.0 ? " bent up" : bend < 0.0 ? " bent down" : ""));
+        });
+        return text.joinIntoString(", ");
+    }
 };
 
 constexpr double sampleRate = 16.0 * noteFrameRate;  // a frame is 16 samples
@@ -130,6 +144,69 @@ public:
             expectEquals(fx.changesOf(0), 3);
             expectEquals(fx.changesOf(1), 0, "an idle voice is not told");
             expectEquals(fx.changesOf(2), 0, "an idle voice is not told");
+        }
+
+        // What a clip in MPE mode and an MPE controller send: a note on a channel of its own, 2 to 16, with
+        // that channel's wheel, pressure and timbre (controller 74)
+        const auto on = [](int channel, int key) { return at(MidiMessage::noteOn(channel, key, (uint8) 100), 0); };
+
+        beginTest("A note plays on any channel, the first one too");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(1, 60), on(2, 64), on(16, 67)});
+            expectEquals(fx.notes(), String("ch1 key 60 pressure 0 timbre 64, ch2 key 64 pressure 0 timbre 64, "
+                                            "ch16 key 67 pressure 0 timbre 64"));
+        }
+
+        beginTest("On channels 2 to 16 a channel's pressure and timbre reach its note and no other");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(2, 60), on(3, 64)});
+            process(fx, 16, 16, {at(MidiMessage::channelPressureChange(3, 90), 16)});
+            expectEquals(fx.notes(), String("ch2 key 60 pressure 0 timbre 64, ch3 key 64 pressure 90 timbre 64"));
+            process(fx, 32, 16, {at(MidiMessage::controllerEvent(3, 74, 100), 32)});
+            expectEquals(fx.notes(), String("ch2 key 60 pressure 0 timbre 64, ch3 key 64 pressure 90 timbre 100"));
+            expectEquals(fx.changesOf(0), 0, "the note of another channel is not told");
+            expectEquals(fx.changesOf(1), 2);
+
+            // A clip in MPE mode sends the three before each note on, at the note's time
+            process(fx, 48, 16,
+                    {at(MidiMessage::pitchWheel(4, 8192), 48), at(MidiMessage::channelPressureChange(4, 50), 48),
+                     at(MidiMessage::controllerEvent(4, 74, 30), 48), at(MidiMessage::noteOn(4, 67, (uint8) 100), 48)});
+            expectEquals(fx.notes(), String("ch2 key 60 pressure 0 timbre 64, ch3 key 64 pressure 90 timbre 100, "
+                                            "ch4 key 67 pressure 50 timbre 30"),
+                         "a note starts with what its channel was sent before it");
+        }
+
+        beginTest("On channels 2 to 16 a channel's pitch wheel bends its note and no other");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(2, 60), on(3, 64), at(MidiMessage::pitchWheel(3, 9000), 1)});
+            expectEquals(fx.notes(),
+                         String("ch2 key 60 pressure 0 timbre 64, ch3 key 64 pressure 0 timbre 64 bent up"));
+            process(fx, 16, 16, {at(MidiMessage::pitchWheel(2, 7000), 16)});
+            expectEquals(fx.notes(),
+                         String("ch2 key 60 pressure 0 timbre 64 bent down, ch3 key 64 pressure 0 timbre 64 bent up"));
+        }
+
+        beginTest("An all-notes-off controller on one of the channels 2 to 16 ends its notes and no other channel's");
+        {
+            // What a clip whose notes are written in playback has its track sent, a channel at a time (EndEditedNotes)
+            FrameFx fx;
+            process(fx, 0, 16, {on(1, 60), on(2, 64), on(3, 67)});
+            process(fx, 16, 16, {at(MidiMessage::allNotesOff(3), 16)});
+            expectEquals(fx.notes(), String("ch1 key 60 pressure 0 timbre 64, ch2 key 64 pressure 0 timbre 64"));
+            process(fx, 32, 16, {at(MidiMessage::allNotesOff(2), 32)});
+            expectEquals(fx.notes(), String("ch1 key 60 pressure 0 timbre 64"), "the note of channel 1 plays on");
+        }
+
+        beginTest("A program change is taken and changes no note");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(2, 60)});
+            process(fx, 16, 16, {at(MidiMessage::programChange(2, 7), 16)});
+            expectEquals(fx.notes(), String("ch2 key 60 pressure 0 timbre 64"));
+            expectEquals(fx.changesOf(0), 0);
         }
     }
 };

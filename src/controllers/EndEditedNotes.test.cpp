@@ -169,6 +169,24 @@ public:
             }
         }
 
+        beginTest("A note that sounds is ended when its velocity is changed in playback, and the notes ahead play on time");
+        {
+            // As the velocity lane's drag writes it. A4 over beats 0 to 4, C5 from 1.5 s
+            Song song(engine);
+            expect(song.isWhole());
+            if (! song.isWhole())
+                return;
+            const Trees note {song.put(a4, 0.0, 4.0)};
+            song.put(c5, 3.0, 1.0);
+            song.play();
+            expectEquals(song.playTo(0.26), song.periodOf(a4), "the clip's note sounds");
+            expectEquals(NoteEdits::changeVelocities({song.clip}, note, -40, song.edit->getUndoManager()), 1);
+            song.settle();
+            expectEquals(song.playTo(0.5), silence, "ended at the write, as by any write to the clip's notes");
+            expectEquals(song.playTo(1.4), silence, "and not struck again at its new velocity");
+            expectEquals(song.playTo(1.75), song.periodOf(c5), "the next note at its time");
+        }
+
         beginTest("A note the write left alone does not hang where the write gave it another channel");
         {
             // The notes of an MPE clip take channels 2 to 16 in turn. A note added before A4 gives A4 the next

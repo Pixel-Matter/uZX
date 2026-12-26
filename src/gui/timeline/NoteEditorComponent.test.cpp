@@ -2289,6 +2289,29 @@ public:
             undo.clearUndoHistory();
         }
 
+        beginTest("Asked to, the editor lets any key be heard for a moment, in place of the note that is heard");
+        {
+            TestHelpers::LiveNotes live(*track);
+            const auto afterAMoment = [&] {
+                for (int i = 0; i < 100 && ! live.heard.joinIntoString(",").contains("off"); ++i)
+                    MessageManager::getInstance()->runDispatchLoopUntil(NoteAudition::moment / 5);
+                return live.take();
+            };
+            editor.soundForAMoment(72, 31);
+            expectEquals(live.take(), String("on 72 ch1 v31"), "on the open clip's track, at the velocity asked");
+            editor.soundForAMoment(74, 127);
+            expectEquals(live.take(), String("off 72 ch1, on 74 ch1 v127"), "the next ends it");
+            expectEquals(afterAMoment(), String("off 74 ch1"), "and a moment later it ends by itself");
+            press(onE4);
+            editor.soundForAMoment(76, 90);
+            expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1, on 76 ch1 v90"), "in place of a pressed note too");
+            release(onE4, onE4);
+            expectEquals(live.take(), String("off 76 ch1"), "which the press's end ends");
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            expect(! undo.canUndo(), "nothing is written for it");
+        }
+
         beginTest("A new note has the velocity the view keeps for one, which is 100 until another is set");
         {
             TestHelpers::LiveNotes live(*track);

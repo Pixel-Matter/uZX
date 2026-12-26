@@ -119,6 +119,10 @@ public:
         hears of it and is drawn again (TrackNotes::onChange, which is the editor's): for what draws the same
         notes beside the editor. */
     std::function<void()> onNotesChange;
+    /** Lets a key be heard for a moment through the open clip's track, at a velocity, in place of the note
+        that is heard: a note that no button holds, as one just added. The editor's own notes are heard so,
+        and what shows the same notes beside the editor asks here: one note is heard at a time. */
+    void soundForAMoment(int key, int velocity);
 
     void paint(Graphics& g) override;
     void resized() override;

@@ -770,6 +770,156 @@ public:
             expectEquals(song.undo.getCurrentTransactionName(), String("Before"), "and no step begun there");
         }
 
+        beginTest("The rows of a change of velocity not yet made are the rows it leaves, each note changed alone");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const auto putAt = [&](tracktion::MidiClip& clip, double start, int velocity) {
+                return clip.getSequence().addNote(60, at(start), beats(0.5), velocity, 0, nullptr)->state;
+            };
+            const auto loud = putAt(*first, 1.0, 127);
+            const auto soft = putAt(*second, 1.0, 60);
+            const auto unselected = putAt(*second, 2.0, 90);
+            TestHelpers::flushMessageQueue();
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            const auto rowOf = [](const std::vector<TrackNotes::Note>& rows, const Tree& state) {
+                const auto found = std::ranges::find(rows, state, &TrackNotes::Note::state);
+                return found != rows.end() ? *found : TrackNotes::Note();
+            };
+            /** The rows of now with other velocities for the two selected notes: all that a change may differ in. */
+            const auto withVelocities = [&](int ofLoud, int ofSoft) {
+                auto rows = notes.getNotes();
+                for (auto& row : rows)
+                    row.velocity = row.state == loud ? ofLoud : row.state == soft ? ofSoft : row.velocity;
+                return rows;
+            };
+
+            // A group in two clips, one of its notes at the highest velocity: the other is not held by it
+            notes.toggle(loud);
+            notes.toggle(soft);
+            const auto before = notes.getNotes();
+            const auto louder = notes.getNotesWithVelocityChangedBy(10);
+            expectEquals(rowOf(louder, loud).velocity, 127, "at the highest already");
+            expectEquals(rowOf(louder, soft).velocity, 70, "ten louder");
+            expectEquals(rowOf(louder, unselected).velocity, 90, "a note that is not selected stays");
+            expectSameRows(louder, withVelocities(127, 70), "nothing but the velocities differs");
+            for (size_t i = 0; i < louder.size() && i < before.size(); ++i)
+                expect(louder[i].state == before[i].state, "in the order of now");
+
+            // From the velocities of before again, twenty quieter: nothing was written in between
+            const auto quieter = notes.getNotesWithVelocityChangedBy(-20);
+            expectEquals(rowOf(quieter, loud).velocity, 107, "from the 127 it has");
+            expectEquals(rowOf(quieter, soft).velocity, 40, "from the 60 it has, not from the 70 shown before");
+            expectSameRows(quieter, withVelocities(107, 40), "nothing but the velocities differs");
+            expectSameRows(notes.getNotesWithVelocityChangedBy(0), before, "no change");
+            expectSameRows(before, notes.getNotes(), "the rows of now are as they were");
+            expect(! song.undo.canUndo(), "a preview writes nothing");
+
+            // The write leaves what the preview told, note for note, in one step that keeps the selection
+            notes.changeSelectedVelocities(10);
+            expectSameRows(louder, notes.getNotes(), "after the write");
+            expectEquals(song.undo.getUndoDescription(), String("Change Velocity"));
+            expectSelected(notes, {loud, soft}, "after the write");
+            expect(song.undo.undo());
+            expectSameRows(before, notes.getNotes(), "one undo takes the notes of both clips back");
+            expect(! song.undo.canUndo(), "the change was one step");
+            expectSelected(notes, {loud, soft}, "after its undo");
+            expect(song.undo.redo());
+            expectSameRows(louder, notes.getNotes(), "after the redo");
+            expect(song.undo.undo());
+
+            // Whatever the change, across both limits
+            for (const int change : {-200, -126, -60, -59, -20, -1, 1, 66, 67, 68, 126, 200}) {
+                const auto told = notes.getNotesWithVelocityChangedBy(change);
+                notes.changeSelectedVelocities(change);
+                expectSameRows(told, notes.getNotes(), "changed by " + String(change));
+                expect(song.undo.undo(), "changed by " + String(change) + ": a step to undo");
+                expect(! song.undo.canUndo(), "changed by " + String(change) + ": one step");
+            }
+            expectSameRows(before, notes.getNotes(), "all undone");
+
+            // With no note selected a preview is the rows of now
+            notes.deselectAll();
+            expectSameRows(notes.getNotesWithVelocityChangedBy(10), notes.getNotes(), "nothing to change");
+        }
+
+        beginTest("A change of velocity that gives no selected note another one is no undo step");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const auto putAt = [&](tracktion::MidiClip& clip, double start, int velocity) {
+                return clip.getSequence().addNote(60, at(start), beats(0.5), velocity, 0, nullptr)->state;
+            };
+            const Trees loud {putAt(*first, 1.0, 127), putAt(*second, 1.0, 127)};
+            const auto soft = putAt(*second, 2.0, 60);
+            TestHelpers::flushMessageQueue();
+            TrackNotes notes(*song.track, song.selection);
+            notes.toggle(loud[0]);
+            notes.toggle(loud[1]);
+            auto before = notes.getNotes();
+            const auto expectNoStep = [&](const String& what) {
+                expectSameRows(before, notes.getNotes(), what + ": the rows are as they were");
+                expect(! song.undo.canUndo(), what + ": nothing was written");
+                expectEquals(song.undo.getCurrentTransactionName(), String("Before"), what + ": and no step begun");
+            };
+
+            song.ready();
+            song.undo.beginNewTransaction("Before");
+            notes.changeSelectedVelocities(0);
+            expectNoStep("no change");
+            expectSameRows(notes.getNotesWithVelocityChangedBy(5), before, "louder than the highest is as now");
+            notes.changeSelectedVelocities(5);
+            expectNoStep("every selected note at the highest");
+            notes.deselectAll();
+            before = notes.getNotes();
+            notes.changeSelectedVelocities(-5);
+            expectNoStep("no note selected");
+
+            // A clip that left the track took its notes out of the selection: none of them is written
+            notes.selectOnly(soft);
+            expectSelected(notes, {soft}, "a note of the second clip");
+            second->removeFromParent();
+            expectSelected(notes, {}, "its clip has left the track");
+            song.ready();
+            song.undo.beginNewTransaction("Before");
+            notes.changeSelectedVelocities(-5);
+            expect(! song.undo.canUndo(), "nothing was written for the clip that left");
+            expectEquals(song.undo.getCurrentTransactionName(), String("Before"), "and no step begun for it");
+            expectEquals(static_cast<int>(soft[tracktion::IDs::v]), 60, "its note is as it was");
+        }
+
+        beginTest("onChange tells once of a change of the selected notes' velocities");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const Trees made {song.put(*first, 60, 1.0, 1.0), song.put(*first, 64, 2.0, 1.0),
+                              song.put(*second, 67, 1.0, 1.0)};
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectInRect(song.time(0.0, 100.0), 0, 127);
+            expectSelected(notes, made, "three, in two clips");
+            int changes = 0;
+            notes.onChange = [&changes] { ++changes; };
+            const auto told = [&] {
+                TestHelpers::flushMessageQueue();
+                return std::exchange(changes, 0);
+            };
+            told();  // of the clips that were added, and of the selection
+
+            notes.getNotesWithVelocityChangedBy(-10);
+            expectEquals(told(), 0, "a preview is no change");
+            notes.changeSelectedVelocities(-10);
+            expectEquals(told(), 1, "three notes written: one change to draw");
+            expectEquals(notes.getNotes()[0].velocity, 90);
+            notes.changeSelectedVelocities(0);
+            expectEquals(told(), 0, "nothing written: no change");
+            song.undo.undo();
+            expectEquals(told(), 1, "the undo is one change too");
+        }
+
         beginTest("The selection does not outlive a clip whose making is undone");
         {
             Song song(engine);

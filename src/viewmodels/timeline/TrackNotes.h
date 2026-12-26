@@ -76,6 +76,10 @@ public:
     /** The same for NoteEdits::resizeNotes() of the selected notes. */
     std::vector<Note> getNotesResizedBy(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
 
+    /** The same for NoteEdits::changeVelocities() of the selected notes by `change` units: each has
+        NoteEdits::changedVelocity() of its own. */
+    std::vector<Note> getNotesWithVelocityChangedBy(int change);
+
     //==============================================================================
     /** Selects one note, and nothing else in the SelectionManager. Nothing happens for a tree that is no note
         of the track's clips. */
@@ -106,6 +110,10 @@ public:
 
     /** The same for NoteEdits::resizeNotes() of the selected notes, as the step "Resize Notes". */
     void resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
+
+    /** The same for NoteEdits::changeVelocities() of the selected notes by `change` units, as the step
+        "Change Velocity": no step where no note gets another velocity, as when each is at its limit. */
+    void changeSelectedVelocities(int change);
 
     /** Called on the message thread, some time after the clips, a note or the selection changed, and after a
         change of the project's tempos, which moves the rows in time: the engine tells each MIDI clip's tree

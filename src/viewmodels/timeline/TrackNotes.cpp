@@ -122,7 +122,7 @@ void TrackNotes::select(const juce::Array<tracktion::MidiNote*>& notes) {
 //==============================================================================
 /** Notes */
 
-/** The rows, each selected one as `changeSelected` leaves its key and its beats. */
+/** The rows, each selected one as `changeSelected` leaves its key, its velocity and its beats. */
 template <typename Change>
 std::vector<TrackNotes::Note> TrackNotes::makeNotes(Change&& changeSelected) {
     update();
@@ -156,6 +156,10 @@ std::vector<TrackNotes::Note> TrackNotes::getNotesResizedBy(tracktion::BeatDurat
                                                             tracktion::BeatDuration shortest) {
     const auto change = NoteEdits::limitResize(getClips(), getSelectedNotes(), wanted, shortest);
     return makeNotes([&](Note& row) { row.beats = {row.beats.getStart(), row.beats.getLength() + change}; });
+}
+
+std::vector<TrackNotes::Note> TrackNotes::getNotesWithVelocityChangedBy(int change) {
+    return makeNotes([&](Note& row) { row.velocity = NoteEdits::changedVelocity(row.velocity, change); });
 }
 
 std::vector<juce::ValueTree> TrackNotes::getSelectedNotes() {
@@ -192,6 +196,16 @@ void TrackNotes::resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::
     auto& undo = track_->edit.getUndoManager();
     undo.beginNewTransaction("Resize Notes");
     NoteEdits::resizeNotes(clips, selected, wanted, shortest, undo);
+}
+
+void TrackNotes::changeSelectedVelocities(int change) {
+    const auto clips = getClips();
+    const auto selected = getSelectedNotes();
+    if (! NoteEdits::canChangeVelocities(clips, selected, change))
+        return;
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Change Velocity");
+    NoteEdits::changeVelocities(clips, selected, change, undo);
 }
 
 //==============================================================================

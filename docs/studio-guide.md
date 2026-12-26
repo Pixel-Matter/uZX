@@ -105,7 +105,7 @@ The clip editor shows one clip in detail, among the other clips of its track. It
 
 The editor has a ruler, a playhead line and a scroll bar of its own. It can show another part of the tune than the tracks, at another zoom.
 
-1. Point at the editor's ruler, its curve or note area, or its scroll bar.
+1. Point at the editor's ruler, its curve or note area, its **Velocity** lane, or its scroll bar.
 2. Turn the wheel or swipe to scroll. Hold `Cmd` and turn the wheel, or pinch, to zoom around the pointer.
 3. Double-click the clip in the tracks to see the whole clip again.
 
@@ -146,6 +146,9 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key.
 - **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
 - A clip of another kind has its name in its band.
+- **Velocity**: the lane under the notes has a bar for each note, where the note starts. The higher the note's velocity, the taller its bar.
+- A selected note's bar has the selected notes' colour. The bars of the other clips' notes are dim, as those notes are.
+- An editor too short for six keys over the **Velocity** lane shows the notes without it. Make the editor taller to see the lane.
 - Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
 - The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
 - Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
@@ -324,10 +327,10 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Click | Clip header | Select the clip, leaving the playhead where it is |
 | Double-click | PSG clip or MIDI clip, its header or its body | Select the clip and open it in the clip editor, with the whole clip in view |
 | Drag | The strip above the clip editor | Make the clip editor taller or shorter |
-| Wheel or swipe | Clip editor's ruler, curve area or scroll bar | Scroll the clip editor sideways |
+| Wheel or swipe | Clip editor's ruler, curve area, **Velocity** lane or scroll bar | Scroll the clip editor sideways |
 | Wheel | Clip editor's keys or note area | Scroll the keys up or down |
 | Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |
-| `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, or scroll bar | Zoom the clip editor around the pointer |
+| `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, **Velocity** lane, or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
 | Drag the playhead line | Upper half of the clip editor's ruler, or its curve area | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |

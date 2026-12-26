@@ -4,7 +4,9 @@
 #include "ClipEditorContent.h"
 #include "ComponentTestHelpers.h"
 #include "EditComponent.h"
+#include "EditStackLayout.h"
 #include "PsgClipComponent.h"
+#include "VelocityLaneComponent.h"
 #include "../../controllers/MainController.h"
 #include "../../models/EditUtilities.h"
 #include "../../util/TestHelpers.h"
@@ -968,6 +970,13 @@ public:
             undo.clearUndoHistory();
             expect(! savedView(view).hasProperty(IDs::viewY), "the PSG clips opened so far gave the edit no pitch scroll");
 
+            // The velocity lane under a MIDI clip's notes has its height of the panel. The panel is as much
+            // taller from here on, so the notes have the room, and the keys the places, that the tests of them
+            // were written for
+            const int heightBefore = view.clipEditorHeight.get();
+            view.clipEditorHeight = heightBefore + VelocityLaneComponent::height;
+            TestHelpers::flushMessageQueue();
+
             auto* notesPanel = doubleClick(*bridge);
             expect(notesPanel != nullptr && view.clipEditorClip.get() == bridge->itemID);
             if (notesPanel == nullptr)
@@ -983,8 +992,10 @@ public:
             auto* notesBar = findChild<TimeScrollBar>(*notesPanel);
             auto& notesZoom = notesPanel->getZoom();
             const int left0 = view.getTimelineLeft();
-            expect(noteEditor->getBounds() == Rectangle<int>(0, notesRuler->getBottom(), 1000, notesBar->getY() - notesRuler->getBottom()),
-                   "between the header and the scroll bar, the left column with it: " + noteEditor->getBounds().toString());
+            expect(noteEditor->getBounds() == Rectangle<int>(0, notesRuler->getBottom(), 1000,
+                                                             notesBar->getY() - notesRuler->getBottom() - VelocityLaneComponent::height),
+                   "between the header and the velocity lane over the scroll bar, the left column with it: "
+                       + noteEditor->getBounds().toString());
             expect(notesPanel->getIndexOfChildComponent(notesLine) == notesPanel->getNumChildComponents() - 1,
                    "under the playhead's line");
             const auto noteBounds = [&](NoteEditorComponent& in) {
@@ -1000,6 +1011,49 @@ public:
             const double centred = MidiPitchAxis::centredOn(noteEditor->getHeight(), 48, 55).getBottomKey();
             expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-9, "and its notes are in the middle of the keys");
             expectWithinAbsoluteError((double) savedView(view)[IDs::viewY], centred, 1.0e-9, "which the edit keeps");
+
+            beginTest("Under a MIDI clip's notes the panel has the lane of their velocities, over the time scroll bar");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                expect(velocityLane != nullptr);
+                if (velocityLane == nullptr)
+                    return;
+                expect(velocityLane->getBounds()
+                           == Rectangle<int>(0, noteEditor->getBottom(), 1000, VelocityLaneComponent::height),
+                       "under the note editor, as wide, at its own height: " + velocityLane->getBounds().toString());
+                expectEquals(velocityLane->getBottom(), notesBar->getY(), "down to the time scroll bar");
+                expect(velocityLane->getLabelArea() == Rectangle<int>(0, 0, left0, VelocityLaneComponent::height),
+                       "its left column is as wide as the keys' column");
+                expectEquals(velocityLane->getBarsArea().getX(), notesRuler->getX(), "and its bars begin under the ruler");
+                expect(notesLine->getBounds()
+                           == notesRuler->getBounds().getUnion(noteEditor->getBounds()).getUnion(velocityLane->getBounds())
+                                  .withLeft(left0),
+                       "the playhead's line runs down the ruler, the notes and the lane: " + notesLine->getBounds().toString());
+                expect(notesPanel->getIndexOfChildComponent(notesLine) > notesPanel->getIndexOfChildComponent(velocityLane),
+                       "over the lane");
+
+                // The lane's notes are the editor's own: each has its bar under its left edge, and what is
+                // selected in the editor is selected here
+                auto* trackNotes = noteEditor->getTrackNotes();
+                const auto rowOf = [&](const ValueTree& state) {
+                    for (const auto& note : trackNotes->getNotes())
+                        if (note.state == state)
+                            return note;
+                    return TrackNotes::Note {};
+                };
+                const auto c3Bar = velocityLane->getBarBounds(rowOf(c3));
+                expectEquals(c3Bar.getX(), std::round(noteBounds(*noteEditor).getX()), "C3's bar begins where C3 does");
+                expectEquals(c3Bar.getY(), velocityLane->getBarTop(100), "as high as its velocity");
+                const auto barColour = [&] {
+                    const auto image = velocityLane->createComponentSnapshot(velocityLane->getLocalBounds(), true, 1.0f);
+                    return image.getPixelAt(roundToInt(c3Bar.getX()), VelocityLaneComponent::height - 1);
+                };
+                expect(barColour() == Colors::Theme::light, "drawn: " + barColour().toString());
+                trackNotes->selectOnly(c3);
+                expect(barColour() == Colors::Theme::primary, "selected in the editor, its bar is the selected one");
+                trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+            }
 
             beginTest("Over a MIDI clip's notes a wheel up or down scrolls the keys; sideways, Shift, Cmd and a pinch are time's");
             edit->resetChangedStatus();
@@ -1366,7 +1420,266 @@ public:
                 TestHelpers::flushMessageQueue();
             }
 
+            beginTest("The velocity lane's left column is as wide as the keys' column, wherever the timeline's left edge is");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                expect(velocityLane != nullptr);
+                if (velocityLane == nullptr)
+                    return;
+                const auto c3Row = [&] {
+                    for (const auto& note : noteEditor->getTrackNotes()->getNotes())
+                        if (note.state == c3)
+                            return note;
+                    return TrackNotes::Note {};
+                };
+                const auto wereKeys = getNoteKeys(engine);
+                setNoteKeys(engine, wereKeys == NoteKeys::hidden ? NoteKeys::piano : NoteKeys::hidden);
+                TestHelpers::flushMessageQueue();
+                const int newLeft = view.getTimelineLeft();
+                expect(newLeft != left0);
+                expectEquals(velocityLane->getLabelArea().getWidth(), newLeft, "as the timeline's left edge moves");
+                expectEquals(velocityLane->getBarsArea().getX(), findChild<RulerComponent>(*notesPanel)->getX());
+                expectEquals(velocityLane->getBarBounds(c3Row()).getX(), std::round(noteBounds(*noteEditor).getX()),
+                             "a bar stays under its note");
+                setNoteKeys(engine, wereKeys);
+                TestHelpers::flushMessageQueue();
+                expectEquals(velocityLane->getLabelArea().getWidth(), left0);
+            }
+
+            beginTest("The playhead's line leaves every press in the velocity lane to the lane, which does nothing with it");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                auto* crossing = findChild<PlayheadComponent>(*notesPanel);
+                auto* barUnder = findChild<TimeScrollBar>(*notesPanel);
+                auto* trackNotes = noteEditor->getTrackNotes();
+                expect(velocityLane != nullptr);
+                if (velocityLane == nullptr)
+                    return;
+                // The playhead in the middle of C3, and on C3's bar a second earlier
+                for (const double seconds : {3.5, 3.0}) {
+                    transport.setPosition(te::TimePosition::fromSeconds(seconds));
+                    const int lineX = left0 + roundToInt(notesPanel->getZoom().timeToX(transport.getPosition()));
+                    expect(crossing->getBounds().contains(lineX, velocityLane->getBottom() - 1), "the line runs down the lane");
+                    for (int y = velocityLane->getY(); y < velocityLane->getBottom(); y += 5)
+                        for (const int x : {lineX - 3, lineX, lineX + 3})
+                            expect(notesPanel->getComponentAt(x, y) == velocityLane,
+                                   "the lane has the press, as far as the line is grabbed: " + String(x) + ", " + String(y));
+                    expect(notesPanel->getComponentAt(lineX, barUnder->getY() + 2) != crossing, "the line ends over the scroll bar");
+                }
+                trackNotes->selectOnly(c3);
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+                transport.play(false);
+                const int lineX = left0 + roundToInt(notesPanel->getZoom().timeToX(te::TimePosition::fromSeconds(3.0)));
+                for (const int clicks : {1, 2}) {
+                    auto* target = notesPanel->getComponentAt(lineX, velocityLane->getY() + 20);
+                    const auto point = target->getLocalPoint(notesPanel, Point<int>(lineX, velocityLane->getY() + 20)).toFloat();
+                    target->mouseDown(mouseEventFor(*target, point, point, left, clicks));
+                    target->mouseDrag(mouseEventFor(*target, point.translated(0.0f, -15.0f), point, left, clicks));
+                    target->mouseUp(mouseEventFor(*target, point.translated(0.0f, -15.0f), point, left, clicks));
+                    if (clicks > 1)
+                        target->mouseDoubleClick(mouseEventFor(*target, point, point, left, clicks));
+                }
+                expect(transport.isPlaying() && ! transport.isUserDragging(), "the tune plays on: nothing grabbed the line");
+                transport.stop(false, false);
+                TestHelpers::flushMessageQueue();
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3}, "the selection is as it was");
+                expectEquals((int) trackNotes->getNotes().size(), 2, "and so are the notes");
+                expect(! undo.canUndo(), "nothing is written");
+                trackNotes->deselectAll();
+                transport.setPosition(te::TimePosition::fromSeconds(3.5));
+            }
+
+            beginTest("Over the velocity lane a wheel is time's: it scrolls the editor, and with Cmd or a pinch zooms it");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                expect(velocityLane != nullptr);
+                if (velocityLane == nullptr)
+                    return;
+                auto& laneZoom = notesPanel->getZoom();
+                const Point<float> onBars {(float) left0 + 300.0f, 20.0f}, onLabel {10.0f, 20.0f};
+                notesPanel->fitClip();
+                const double fittedAt = laneZoom.getStart().inSeconds(), fittedPerPixel = laneZoom.getTimePerPixel().inSeconds();
+                const double keys = laneZoom.getViewY();
+                const auto stays = [&] {
+                    return std::abs(laneZoom.getStart().inSeconds() - fittedAt) < 1.0e-9
+                        && std::abs(laneZoom.getTimePerPixel().inSeconds() - fittedPerPixel) < 1.0e-12;
+                };
+                turn(*velocityLane, onBars, 0.0f, -0.5f);
+                expectGreaterThan(laneZoom.getStart().inSeconds(), fittedAt, "up or down scrolls time, as over the ruler");
+                expectWithinAbsoluteError(laneZoom.getTimePerPixel().inSeconds(), fittedPerPixel, 1.0e-12);
+                notesPanel->fitClip();
+                expect(stays());
+                turn(*velocityLane, onBars, -0.5f, 0.0f);
+                expectGreaterThan(laneZoom.getStart().inSeconds(), fittedAt, "and so does sideways");
+                notesPanel->fitClip();
+                const auto underPointer = laneZoom.xToTime(300).inSeconds();
+                turn(*velocityLane, onBars, 0.0f, 0.1f, cmd);
+                expectLessThan(laneZoom.getTimePerPixel().inSeconds(), fittedPerPixel, "with Cmd it zooms in");
+                expectWithinAbsoluteError(laneZoom.xToTime(300).inSeconds(), underPointer, 1.0e-6, "around the pointer");
+                notesPanel->fitClip();
+                velocityLane->mouseMagnify(mouseEventFor(*velocityLane, onBars, onBars), 2.0f);
+                expectWithinAbsoluteError(laneZoom.getTimePerPixel().inSeconds(), fittedPerPixel / 2.0, 1.0e-12, "a pinch zooms");
+                expectWithinAbsoluteError(laneZoom.xToTime(300).inSeconds(), underPointer, 1.0e-6);
+                notesPanel->fitClip();
+                expectWithinAbsoluteError(laneZoom.getViewY(), keys, 1.0e-9, "none of them scrolls the keys");
+
+                // Over its left column there is no time under the pointer
+                turn(*velocityLane, onLabel, 0.0f, -0.5f);
+                turn(*velocityLane, onLabel, -0.5f, 0.0f);
+                turn(*velocityLane, onLabel, 0.0f, 0.1f, cmd);
+                velocityLane->mouseMagnify(mouseEventFor(*velocityLane, onLabel, onLabel), 2.0f);
+                expect(stays(), "over the lane's left column they move nothing");
+                expect(! undo.canUndo());
+            }
+
+            beginTest("The lane is drawn again when the editor's notes or the selection change, and shows the notes of the open clip's track");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                expect(velocityLane != nullptr);
+                if (velocityLane == nullptr)
+                    return;
+                // Buffered: what the lane painted last is shown until it asks to be painted again
+                velocityLane->setBufferedToImage(true);
+                const auto shown = [&] { return notesPanel->createComponentSnapshot(velocityLane->getBounds(), false, 1.0f); };
+                const auto light = Colors::Theme::light, primary = Colors::Theme::primary;
+                const int onC3 = left0 + roundToInt(notesPanel->getZoom().timeToX(3_tp));
+                const int top = roundToInt(velocityLane->getBarTop(100)), loudTop = roundToInt(velocityLane->getBarTop(127));
+                expect(shown().getPixelAt(onC3, top) == light && shown().getPixelAt(onC3, loudTop) != light,
+                       "C3's bar, as high as 100");
+
+                auto* trackNotes = noteEditor->getTrackNotes();
+                trackNotes->selectOnly(c3);
+                TestHelpers::flushMessageQueue();
+                expect(shown().getPixelAt(onC3, top) == primary, "a note selected");
+                trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+                expect(shown().getPixelAt(onC3, top) == light, "and not");
+                bridgeNotes->getSequence().getNoteFor(c3)->setVelocity(127, nullptr);
+                TestHelpers::flushMessageQueue();
+                expect(shown().getPixelAt(onC3, loudTop) == light, "a note's velocity: its bar is taller");
+                bridgeNotes->getSequence().getNoteFor(c3)->setVelocity(100, nullptr);
+                TestHelpers::flushMessageQueue();
+                expect(shown().getPixelAt(onC3, loudTop) != light && shown().getPixelAt(onC3, top) == light);
+
+                // A MIDI clip of another track, opened in the same panel: the editor makes other notes, and
+                // the lane has those. Its note starts at 4.5 s, where none of the first track does, and clear
+                // of the playhead's line
+                auto* second = edit->insertNewAudioTrack(te::TrackInsertPoint::getEndOfTracks(*edit), nullptr).get();
+                te::MidiClip::Ptr solo = second->insertMIDIClip("Solo", {3_tp, 2_td}, nullptr);
+                solo->getSequence().addNote(60, te::BeatPosition::fromBeats(3.0), te::BeatDuration::fromBeats(1.0), 127, 0, nullptr);
+                TestHelpers::flushMessageQueue();
+                expect(openByID(*solo) == notesPanel && findChild<VelocityLaneComponent>(*notesPanel) == velocityLane,
+                       "in the same panel, with the same lane");
+                expect(noteEditor->getTrackNotes() != nullptr && noteEditor->getTrackNotes()->getNotes().size() == 1);
+                const int onSolo = left0 + roundToInt(notesPanel->getZoom().timeToX(te::TimePosition::fromSeconds(4.5)));
+                expect(shown().getPixelAt(onSolo, loudTop) == light, "the other track's note has its bar");
+                expect(shown().getPixelAt(onC3, top) != light, "and the first track's have none");
+                expect(openByID(*bridge) == notesPanel);
+                expect(shown().getPixelAt(onC3, top) == light && shown().getPixelAt(onSolo, loudTop) != light, "and back");
+                velocityLane->setBufferedToImage(false);
+                solo = nullptr;
+                edit->deleteTrack(second);
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+            }
+
+            beginTest("The lane goes with the notes: a PSG clip's parameters have none, and the room they had before");
+            {
+                const auto rulerBottom = findChild<RulerComponent>(*notesPanel)->getBottom();
+                const auto barTop = findChild<TimeScrollBar>(*notesPanel)->getY();
+                const auto inPanel = [&](Component& c) { return notesPanel->getLocalArea(&c, c.getLocalBounds()); };
+                const auto hasLaneUnderNotes = [&](ClipEditorPanel& in) {
+                    auto* lane = findChild<VelocityLaneComponent>(in);
+                    auto* notesOver = findChild<NoteEditorComponent>(in);
+                    return lane != nullptr && notesOver != nullptr && lane->getY() == notesOver->getBottom()
+                        && lane->getHeight() == VelocityLaneComponent::height
+                        && lane->getBottom() == findChild<TimeScrollBar>(in)->getY();
+                };
+                expect(hasLaneUnderNotes(*notesPanel));
+
+                expect(openByID(*chorus) == notesPanel, "a PSG clip of the track, in the same panel");
+                expect(findChild<VelocityLaneComponent>(*notesPanel) == nullptr, "which has no velocity lane");
+                auto* itsCurves = findDescendant<PsgParamEditorComponent>(*notesPanel);
+                auto* itsList = findDescendant<ListBox>(*notesPanel);
+                expect(itsCurves != nullptr && itsList != nullptr);
+                if (itsCurves == nullptr || itsList == nullptr)
+                    return;
+                expect(inPanel(*itsCurves) == Rectangle<int>(left0, rulerBottom, 1000 - left0, barTop - rulerBottom),
+                       "the curves have all that is between the header and the scroll bar: " + inPanel(*itsCurves).toString());
+                expect(inPanel(*itsList) == Rectangle<int>(0, rulerBottom, left0, barTop - rulerBottom),
+                       "and the parameters' list beside them: " + inPanel(*itsList).toString());
+                expect(findChild<PlayheadComponent>(*notesPanel)->getBounds()
+                           == Rectangle<int>(left0, 0, 1000 - left0, barTop),
+                       "the playhead's line runs down the ruler and the curves");
+
+                expect(openByID(*bridge) == notesPanel && hasLaneUnderNotes(*notesPanel), "the MIDI clip again: with its lane");
+                expect(openByID(*verse) == notesPanel && findChild<VelocityLaneComponent>(*notesPanel) == nullptr,
+                       "the track's other PSG clip: none");
+                expect(openByID(*bridge) == notesPanel && hasLaneUnderNotes(*notesPanel));
+
+                // Closed and opened again, the panel is another one
+                close();
+                expect(findChild<ClipEditorPanel>(studio) == nullptr);
+                notesPanel = openByID(*bridge);
+                expect(notesPanel != nullptr);
+                if (notesPanel == nullptr)
+                    return;
+                noteEditor = findChild<NoteEditorComponent>(*notesPanel);
+                expect(noteEditor != nullptr && hasLaneUnderNotes(*notesPanel), "opened again, the notes have their lane");
+                if (auto* lane = findChild<VelocityLaneComponent>(*notesPanel)) {
+                    const int onC3 = left0 + roundToInt(notesPanel->getZoom().timeToX(3_tp));
+                    const auto image = lane->createComponentSnapshot(lane->getLocalBounds(), true, 1.0f);
+                    expect(image.getPixelAt(onC3, VelocityLaneComponent::height - 1) == Colors::Theme::light, "and their bars");
+                }
+            }
+
+            beginTest("A panel too short to leave the notes six keys over the lane shows the notes without it");
+            {
+                const int wanted = view.clipEditorHeight.get();
+                const int around = ClipEditorPanel::headerHeight + studio.getLookAndFeel().getDefaultScrollbarWidth();
+                const int enough = around + ClipEditorPanel::minNotesHeight + VelocityLaneComponent::height;
+                expectEquals(ClipEditorPanel::minNotesHeight, 6 * MidiPitchAxis::keyHeight);
+                expect(EditStackLayout::minEditorHeight < enough && enough < wanted, "the smallest panel is shorter than that");
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                auto* crossing = findChild<PlayheadComponent>(*notesPanel);
+                auto* scrollBar = findChild<TimeScrollBar>(*notesPanel);
+                auto* above = findChild<RulerComponent>(*notesPanel);
+                expect(velocityLane != nullptr && noteEditor != nullptr);
+                if (velocityLane == nullptr || noteEditor == nullptr)
+                    return;
+                const auto resizeTo = [&](int height) {
+                    view.clipEditorHeight = height;
+                    TestHelpers::flushMessageQueue();
+                    expectEquals(notesPanel->getHeight(), height);
+                };
+
+                resizeTo(enough);
+                expectEquals(noteEditor->getHeight(), ClipEditorPanel::minNotesHeight, "just tall enough: the notes have six keys");
+                expect(velocityLane->getBounds() == Rectangle<int>(0, noteEditor->getBottom(), 1000, VelocityLaneComponent::height),
+                       "and the lane its height: " + velocityLane->getBounds().toString());
+                expectEquals(velocityLane->getBottom(), scrollBar->getY());
+
+                resizeTo(enough - 1);
+                expect(velocityLane->getBounds().isEmpty(), "a pixel shorter: no lane");
+                expect(noteEditor->getBounds() == Rectangle<int>(0, above->getBottom(), 1000, scrollBar->getY() - above->getBottom()),
+                       "the notes have all that is between the header and the scroll bar: " + noteEditor->getBounds().toString());
+                expect(crossing->getBounds() == Rectangle<int>(left0, 0, 1000 - left0, scrollBar->getY()),
+                       "and the playhead's line runs down the ruler and the notes");
+                expect(notesPanel->getComponentAt(left0 + 100, scrollBar->getY() - 2) == noteEditor, "a press there is the notes'");
+
+                resizeTo(EditStackLayout::minEditorHeight);
+                expect(velocityLane->getBounds().isEmpty() && noteEditor->getBottom() == scrollBar->getY(), "nor at the panel's smallest");
+
+                resizeTo(wanted);
+                expect(velocityLane->getBounds() == Rectangle<int>(0, noteEditor->getBottom(), 1000, VelocityLaneComponent::height)
+                           && velocityLane->getBottom() == scrollBar->getY(),
+                       "taller again, the lane is back");
+            }
+
             openByID(*chorus);
+            view.clipEditorHeight = heightBefore;
+            TestHelpers::flushMessageQueue();
         }
         close();
         expect(! undo.canUndo());

@@ -125,6 +125,7 @@ set(GUI_SOURCES
     gui/timeline/SelectionRectangle.cpp
     gui/timeline/ArrowNudge.cpp
     gui/timeline/NoteEditorComponent.cpp
+    gui/timeline/VelocityLaneComponent.cpp
     gui/timeline/Ruler.cpp
     gui/timeline/TimeScrollBar.cpp
     gui/timeline/ClipEditorContent.cpp
@@ -231,6 +232,7 @@ set(TEST_SOURCES
     gui/timeline/SelectionRectangle.test.cpp
     gui/timeline/ArrowNudge.test.cpp
     gui/timeline/NoteEditorComponent.test.cpp
+    gui/timeline/VelocityLaneComponent.test.cpp
     gui/timeline/PsgClipTestHelpers.h
     gui/timeline/ComponentTestHelpers.h
     gui/timeline/PsgVisualGuide.test.cpp

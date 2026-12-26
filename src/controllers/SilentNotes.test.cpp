@@ -8,25 +8,6 @@ namespace MoTool::Tests {
 
 using namespace SoundingNotes;
 
-namespace {
-
-/** The audio device at another sample rate while this is there: the tests' device is at 44.1 kHz. */
-struct DeviceRate
-{
-    DeviceRate(tracktion::Engine& e, double rate) : engine(e) { set(rate); }
-    ~DeviceRate() { set(44100.0); }
-
-    void set(double rate) {
-        engine.getDeviceManager().getHostedAudioDeviceInterface().prepareToPlay(rate, Song::blockSize);
-        TestHelpers::flushMessageQueue();
-        engine.getDeviceManager().dispatchPendingUpdates();
-    }
-
-    tracktion::Engine& engine;
-};
-
-}  // namespace
-
 //==============================================================================
 /** No note of a MIDI clip is silent and none sounds on because of where one of its messages falls in an audio
     block, or where a live message comes in the block's buffer (fitToBlock in MidiEffect.h). Each case is one
@@ -45,11 +26,17 @@ public:
         {
             // 48 kHz, 125 bpm: a beat is 45 blocks, so a note on a beat starts where a block ends, and by the
             // rounding of its time some start a hair before that: in the last half sample of the block before
-            DeviceRate device(engine, 48000.0);
-            Song song(engine, 125.0);
-            for (int i = 0; i < 64; ++i)
-                song.addOnGrid(48 + i % 13, 6 * i, 6);  // sixteenths all along
-            expectEquals(song.hear().describeFaults(), String());
+            {
+                Device device(engine, 48000.0);
+                expect(device.isAt(48000.0), "the device is at 48 kHz");
+                if (! device.isAt(48000.0))
+                    return;
+                Song song(engine, 125.0);
+                for (int i = 0; i < 64; ++i)
+                    song.addOnGrid(48 + i % 13, 6 * i, 6);  // sixteenths all along
+                expectEquals(song.hear().describeFaults(), String());
+            }
+            expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "and at 44.1 kHz again for what follows");
         }
 
         beginTest("A note that ends where an audio block ends is ended, and the chord after it is whole");
@@ -209,6 +196,137 @@ public:
                 expect(playsAt(pass, 0.75), "and sounding after it");
             }
         }
+
+        beginTest("Playback started inside a note, where another starts: both sound, and on every pass of a loop from there");
+        {
+            // The engine strikes the notes that sound where playback starts a hair into the first block, behind
+            // the note that starts there (tracktion::MidiNodeHelpers, createMessagesForTime), and again where a
+            // loop turns. C4 over two bars, E4 from beat 4, which is 2 s
+            Song song(engine, 120.0, 2);
+            song.add(60, 0.0, 8.0);
+            song.add(64, 4.0, 2.0);
+            std::vector<ChipState> states;
+            song.play(2.0);
+            song.playTo(2.6, states);
+            song.stop();
+            expectEquals(song.check(states, -1.0, 2.0).describeFaults(), String(), "played from beat 4");
+            expectEquals(song.keysAt(states, 2.1), String("60 64"), "the chip at 2.1 s, played from beat 4");
+
+            auto looped = song.playLooped({tracktion::TimePosition::fromSeconds(2.0), tracktion::TimePosition::fromSeconds(3.0)});
+            song.playToPass(looped, 4);
+            song.stop();
+            expect(looped.passes.size() >= 4, "playback goes round the loop");
+            for (size_t pass = 0; pass < 3 && pass < looped.passes.size(); ++pass)
+                expectEquals(song.keysAt(looped.passes[pass], 2.1),
+                             String("60 64"),
+                             "the chip at 2.1 s, in pass " + String(static_cast<int>(pass)) + " of a loop from beat 4");
+        }
+
+        beginTest("Sixteenths at 48 kHz and 125 bpm sound in audio blocks of 256, 1024 and 2048 samples");
+        {
+            // A sixteenth is 5760 samples: every second one starts where a block of 256 ends, every eighth
+            // where one of 1024 does, every sixteenth where one of 2048 does
+            for (const int blockSize : {256, 1024, 2048}) {
+                Device device(engine, 48000.0, blockSize);
+                expect(device.isAt(48000.0, blockSize), "the device has blocks of " + String(blockSize));
+                if (! device.isAt(48000.0, blockSize))
+                    return;
+                Song song(engine, 125.0);
+                for (int i = 0; i < 64; ++i)
+                    song.addOnGrid(48 + i % 13, 6 * i, 6);
+                expectEquals(song.hear().describeFaults(), String(), "blocks of " + String(blockSize));
+            }
+            expectEquals(engine.getDeviceManager().getBlockSize(), 512, "and blocks of 512 again for what follows");
+            expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "at 44.1 kHz");
+        }
+
+        beginTest("A musician's loop of 112.5 audio blocks, played from where it was saved: every note from its first frame, on every pass");
+        {
+            // The project that came with "the last note of the loop sounds on one pass and not on the next, and
+            // the same after reopening": its 13 notes, tempo, loop, patch and the place playback starts from,
+            // as its file has them.
+            //
+            // 100 bpm and a loop of two beats, 1.2 s: at 48 kHz that is 57600 samples, 112.5 blocks of 512, so
+            // the blocks lie half a block elsewhere on every second pass. Playback from 1.086666666666667 s
+            // begins at sample 52160, 448 past a block's edge, and on every second pass a block ends at sample
+            // 43200, where the last note starts: G4 on beat 1.5, at the double just below 0.9 s. The engine
+            // hands its start to the block that ends there, a hair before the block's end. From the loop's
+            // start no block ends there.
+            //
+            // Playback starts behind the clip's last event, where a debug build of the engine asserts, once
+            // for each channel it looks for sounding notes on (tracktion_MPEStartTrimmer.h:31; docs/TODO.md,
+            // Tracktion fork). The project is played as it is, so the test's output has those lines.
+            {
+                Device device(engine, 48000.0);
+                expect(device.isAt(48000.0), "the device is at 48 kHz");
+                if (! device.isAt(48000.0))
+                    return;
+                Song song(engine, 100.0);
+                // Decay to 58.7 % in 0.16 s, and a release of 0.2 s: a note's tone sounds on after its end
+                auto& patch = song.instrument->instrument.oscParams;
+                patch.ampDecay.setStoredValue(0.1599999964237213f);
+                patch.ampSustain.setStoredValue(58.67656326293945f);
+                patch.ampRelease.setStoredValue(0.199999988079071f);
+                song.settle();
+
+                // A melody of four, and a chord of three after each of the first three
+                struct SavedNote
+                {
+                    int key;
+                    double beat, length;
+                    int velocity;
+                };
+                const SavedNote saved[] = {
+                    {60, 0.0, 0.1333333333333333, 100},
+                    {62, 0.5, 0.1333333333333333, 102},
+                    {64, 1.0, 0.1333333333333333, 100},
+                    {67, 1.5, 0.1333333333333334, 100},  // the last note in the loop
+                    {48, 1.266666666666667, 0.03333333333333321, 65},
+                    {52, 1.266666666666667, 0.03333333333333321, 65},
+                    {55, 1.266666666666667, 0.03333333333333321, 65},
+                    {48, 0.7666666666666667, 0.03333333333333333, 53},
+                    {52, 0.7666666666666667, 0.03333333333333333, 52},
+                    {55, 0.7666666666666667, 0.03333333333333333, 54},
+                    {48, 0.2666666666666667, 0.03333333333333333, 56},
+                    {52, 0.2666666666666667, 0.03333333333333333, 54},
+                    {55, 0.2666666666666667, 0.03333333333333333, 45},
+                };
+                for (const auto& note : saved)
+                    NoteEdits::addNote(*song.clip, note.key, at(note.beat), beats(note.length), note.velocity, song.undo());
+                expectEquals(song.clip->getSequence().getNotes().size(), 13);
+
+                const double savedAt = 1.086666666666667, lastStart = 0.9;
+                const size_t wholePasses = 8;
+                auto looped = song.playLooped({tracktion::TimePosition(), tracktion::TimePosition::fromSeconds(1.2)}, savedAt);
+                song.playToPass(looped, wholePasses + 2);  // the pass playback began in, the whole ones, the start of one more
+                song.stop();
+                expect(looped.passes.size() >= wholePasses + 2, "playback goes round the loop");
+                if (looped.passes.size() < wholePasses + 2)
+                    return;
+
+                StringArray edgePasses;
+                for (size_t pass = 1; pass <= wholePasses; ++pass) {
+                    const auto& states = looped.passes[pass];
+                    const String passName = "pass " + String(static_cast<int>(pass));
+                    if (std::ranges::any_of(states, [&](const ChipState& s) { return std::abs(s.time - lastStart) < 1.0e-9; }))
+                        edgePasses.add(String(static_cast<int>(pass)));
+
+                    // A block is shorter than a frame, so the first reading of the chip after a note's first
+                    // frame tells of that frame alone
+                    const auto report = song.check(states);
+                    StringArray late;
+                    for (const auto& note : report.notes)
+                        if (! note.atOnce)
+                            late.add(String(note.key) + " at " + String(note.start, 2) + " s");
+                    expectEquals(late.joinIntoString(", "), String(), "the notes not heard from their first frame, in " + passName);
+                    expectEquals(report.describeFaults(), String(), "silent notes, and tones that are no note's, in " + passName);
+                }
+                expectEquals(edgePasses.joinIntoString(" "),
+                             String("1 3 5 7"),
+                             "the passes in which an audio block ends where the last note starts");
+            }
+            expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "and at 44.1 kHz again for what follows");
+        }
     }
 };
 
@@ -250,10 +368,17 @@ struct Walk
     Walk(Song& s, int64 seed, int minimum, int maximum)
         : song(s), random(seed), minNotes(minimum), maxNotes(maximum), writes(*s.clip) {}
 
+    /** The clip's notes by their start, and those of one start in the order they were added: the same on
+        every platform, where the engine's own list has the notes of one start in the order its sort leaves
+        them. */
     Notes all() const {
         Notes notes;
-        for (const auto* note : song.clip->getSequence().getNotes())
-            notes.push_back(note->state);
+        for (const auto& note : song.clip->getSequence().state)
+            if (note.hasType(tracktion::IDs::NOTE))
+                notes.push_back(note);
+        std::ranges::stable_sort(notes, {}, [](const juce::ValueTree& note) {
+            return static_cast<double>(note[tracktion::IDs::b]);
+        });
         return notes;
     }
     static String name(const juce::ValueTree& note) {

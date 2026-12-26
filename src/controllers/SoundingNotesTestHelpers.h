@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "../models/NoteEdits.h"
@@ -39,8 +40,12 @@ namespace MoTool::Tests::SoundingNotes {
     note that hangs.
 
     Of more than three notes at once the chip plays the newest, so every note is heard at its start. Only of
-    more than three that start together must one be silent, and which is the order they reach the mixer in:
-    such a note is not counted as a fault (Report::describeFaults()).
+    more than three that reach the chip in one frame must some be silent, all but three of them, and which is
+    the instrument's to say: those are not counted as faults (Report::describeFaults()).
+
+    What it cannot tell: a note is heard by its tone period alone, so one that is silent under another note of
+    its own key counts as heard. And it starts playback as the tests do, on a block of the device; the audio
+    device of a computer is not played.
 */
 
 inline tracktion::BeatPosition at(double beat) {
@@ -49,6 +54,29 @@ inline tracktion::BeatPosition at(double beat) {
 inline tracktion::BeatDuration beats(double count) {
     return tracktion::BeatDuration::fromBeats(count);
 }
+
+/** The engine's audio device at another sample rate, or with audio blocks of another size, while this is
+    there: the tests' device is at 44.1 kHz with blocks of 512 samples. To be made before the Song it plays,
+    and asked whether it is set: the device takes its settings when the message queue is next run. */
+struct Device
+{
+    Device(tracktion::Engine& e, double rate, int blockSize = 512) : engine(e) { set(rate, blockSize); }
+    ~Device() { set(44100.0, 512); }
+
+    bool isAt(double rate, int blockSize = 512) const {
+        const auto& devices = engine.getDeviceManager();
+        return std::abs(devices.getSampleRate() - rate) < 1.0e-9 && devices.getBlockSize() == blockSize;
+    }
+
+    tracktion::Engine& engine;
+
+private:
+    void set(double rate, int blockSize) {
+        engine.getDeviceManager().getHostedAudioDeviceInterface().prepareToPlay(rate, blockSize);
+        TestHelpers::flushMessageQueue();
+        engine.getDeviceManager().dispatchPendingUpdates();
+    }
+};
 
 /** The chip's three channels after one audio block. */
 struct ChipState
@@ -83,9 +111,10 @@ struct Heard
     double start = 0.0, end = 0.0;  // seconds of the edit, the part inside the clip
     int period = 0;                 // the tone period its key has
     int soundingAtStart = 0;        // the clip's notes that sound at its start, itself among them
-    int startingAtOnce = 0;         // those of them that start with it, within a frame of the instrument
+    int firstFrame = 0;             // the frame of the instrument it reaches the chip in, counted from the edit's start
     bool asked = true;              // whether the playback checked can say that it sounds: see Song::check()
     bool sounds = false;
+    bool atOnce = false;       // whether the first reading of the chip after that frame has its tone
     double firstHeard = -1.0;  // when the chip first played its period inside the note, -1 if never
 
     String toString() const {
@@ -128,13 +157,23 @@ struct Report
                 return &note;
         return nullptr;
     }
-    /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. A silent
-        note counts where no more than three start at once: the chip has three channels, and a note that starts
-        is the newest. */
+    /** Whether a silent note is one that had to wait: of the notes that reach the chip in one frame all but
+        three are silent, the chip having three channels, whichever of them those are. */
+    bool hadToWait(const Heard& silent) const {
+        int together = 0, silentOfThem = 0;
+        for (const auto& note : notes)
+            if (note.firstFrame == silent.firstFrame) {
+                ++together;
+                silentOfThem += note.asked && ! note.sounds ? 1 : 0;
+            }
+        return silentOfThem <= together - 3;
+    }
+    /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. A note
+        that starts is the newest, so a silent one is a fault unless it had to wait. */
     String describeFaults() const {
         StringArray lines;
         for (const auto& note : getSilent())
-            if (note.startingAtOnce <= 3)
+            if (! hadToWait(note))
                 lines.add(note.toString());
         for (const auto& stray : strays)
             lines.add(stray.toString());
@@ -146,11 +185,10 @@ struct Report
 /** An edit with the track, the MIDI clip and the devices that Studio makes for notes (Helpers::addMidiClip,
     the code of Add > MIDI Clip): a clip in MPE mode at the edit's start, the instrument, MIDI to PSG and the
     AY chip. Its notes are written as the note editor writes them, and it is played through the engine's
-    audio device, a block at a time, with what the app has on an edit to end the notes written in playback. */
+    audio device, a block at a time of the size the device has (Device), with what the app has on an edit to
+    end the notes written in playback. */
 struct Song
 {
-    static constexpr int blockSize = 512;  // of TestHelpers::processBlocks
-
     /** At a tempo, with a clip of that many bars: Add > MIDI Clip makes one of four, and one as long as the
         loop range where there is one. */
     explicit Song(tracktion::Engine& e, double bpm = 120.0, int bars = 4) : engine(e) {
@@ -171,7 +209,7 @@ struct Song
 
     bool isWhole() const { return clip != nullptr && instrument != nullptr && toPsg != nullptr && ay != nullptr; }
 
-    double getBlockSeconds() const { return blockSize / engine.getDeviceManager().getSampleRate(); }
+    double getBlockSeconds() const { return blockSamples / engine.getDeviceManager().getSampleRate(); }
     double getClipEnd() const { return clip->getPosition().getEnd().inSeconds(); }
     juce::UndoManager& undo() { return edit->getUndoManager(); }
     tracktion::TransportControl& transport() { return edit->getTransport(); }
@@ -255,20 +293,29 @@ struct Song
         return state;
     }
 
+    /** Runs that many audio blocks through the engine's device. */
+    void processBlocks(int numBlocks) {
+        juce::AudioBuffer<float> buffer(2, blockSamples);
+        juce::MidiBuffer midi;
+        for (int i = 0; i < numBlocks; ++i) {
+            buffer.clear();
+            engine.getDeviceManager().getHostedAudioDeviceInterface().processBlock(buffer, midi);
+        }
+    }
     void stop() {
         transport().stop(false, false);
-        TestHelpers::processBlocks(engine, 4);
+        processBlocks(4);
     }
-    /** Starts playback from the edit's start, with the notes as they are and no loop. */
-    void play() {
+    /** Starts playback from the edit's start, or from another time, with the notes as they are and no loop. */
+    void play(double fromSeconds = 0.0) {
         transport().looping = false;
         settle();
-        transport().setPosition(tracktion::TimePosition());
+        transport().setPosition(tracktion::TimePosition::fromSeconds(fromSeconds));
         transport().play(false);
     }
     /** Plays one block on, and adds what the chip has after it. */
     void playBlock(std::vector<ChipState>& states) {
-        TestHelpers::processBlocks(engine, 1);
+        processBlocks(1);
         states.push_back(readChip());
     }
     /** Plays on to a time; no further than that many blocks and a second more, should playback not get there. */
@@ -297,20 +344,21 @@ struct Song
         std::vector<std::vector<ChipState>> passes;
         double lastTime = -1.0;
     };
-    /** Starts playback in a loop over a range from its start: over the clip, when none is given. */
-    Looped playLooped(tracktion::TimeRange range) {
+    /** Starts playback in a loop over a range, from its start or from a time inside it: over the clip, when
+        none is given. The first pass is then the rest of the loop from that time. */
+    Looped playLooped(tracktion::TimeRange range, double fromSeconds = -1.0) {
         settle();
         transport().setLoopRange(range);
         transport().looping = true;
         settle();
-        transport().setPosition(range.getStart());
+        transport().setPosition(fromSeconds < 0.0 ? range.getStart() : tracktion::TimePosition::fromSeconds(fromSeconds));
         transport().play(false);
         return {range, {}, -1.0};
     }
     Looped playLooped() { return playLooped(clip->getPosition().time); }
     /** One block on. A block that the loop's end cuts counts to the pass it ends in. */
     void playBlock(Looped& looped) {
-        TestHelpers::processBlocks(engine, 1);
+        processBlocks(1);
         auto state = readChip();
         if (state.time > looped.range.getEnd().inSeconds() + 1.0e-9)
             state.time -= looped.range.getLength().inSeconds();
@@ -342,12 +390,19 @@ struct Song
 
         With `since`, the time of a write to the clip in that pass, only what comes a frame and two blocks
         past it is asked: the write ends the clip's notes that sound (EndEditedNotes), so a note that starts
-        before is not asked, and a tone before, of the notes as they were, is no stray. */
-    Report check(const std::vector<ChipState>& states, double since = -1.0) const {
+        before is not asked, and a tone before, of the notes as they were, is no stray.
+
+        With `playedFrom`, the time playback began at inside the clip: a note that had ended by then is not
+        asked, and one that sounds there is asked from the first frame of the instrument at or after that
+        time, where the engine strikes it with the others that sound there.
+
+        A note's tone is its own for the instrument's release after its end as well: no stray while it fades. */
+    Report check(const std::vector<ChipState>& states, double since = -1.0, double playedFrom = -1.0) const {
         Report report;
         const double clipStart = clip->getPosition().getStart().inSeconds(), clipEnd = getClipEnd();
         const double frame = 1.0 / uZX::noteFrameRate, block = getBlockSeconds();
         const double askedFrom = since < 0.0 ? since : since + frame + 2.0 * block;
+        const double release = instrument->instrument.oscParams.ampRelease.getStoredValue();
 
         for (const auto* note : clip->getSequence().getNotes()) {
             Heard heard;
@@ -356,22 +411,25 @@ struct Song
             heard.start = std::max(clipStart, clip->getTimeOfContentBeat(note->getStartBeat()).inSeconds());
             heard.end = std::min(clipEnd, clip->getTimeOfContentBeat(note->getEndBeat()).inSeconds());
             heard.period = periodOf(heard.key);
-            heard.asked = heard.start >= askedFrom;
+            heard.asked = heard.start >= askedFrom && heard.end > playedFrom + 1.0e-9;
             report.notes.push_back(heard);
         }
         for (auto& heard : report.notes) {
-            for (const auto& other : report.notes) {
+            for (const auto& other : report.notes)
                 if (other.start <= heard.start + 1.0e-9 && heard.start < other.end - 1.0e-4)
                     ++heard.soundingAtStart;
-                if (std::abs(other.start - heard.start) < frame - 1.0e-9)
-                    ++heard.startingAtOnce;
-            }
 
             // The first frame of the instrument at or after the start: there the note reaches the chip
-            const double tick = std::ceil(heard.start / frame - 1.0e-9) * frame;
+            heard.firstFrame = static_cast<int>(std::ceil(std::max(heard.start, playedFrom) / frame - 1.0e-9));
+            const double tick = heard.firstFrame * frame;
             const double soonEnd = tick + 2.0 * frame + block + 1.0e-9;
+            bool first = true;
             for (const auto& state : states) {
-                if (state.time <= tick + 1.0e-9 || ! state.plays(heard.period))
+                if (state.time <= tick + 1.0e-9)
+                    continue;
+                if (std::exchange(first, false))
+                    heard.atOnce = state.plays(heard.period);
+                if (! state.plays(heard.period))
                     continue;
                 if (state.time <= soonEnd)
                     heard.sounds = true;
@@ -380,14 +438,15 @@ struct Song
             }
         }
 
-        // A tone no note explains: none that sounds from its start to a frame and two blocks past its end
+        // A tone no note explains: none that sounds from its start to a frame and two blocks past its end,
+        // or past the end of its release
         for (const auto& state : states)
             for (const int period : state.getPeriods()) {
                 if (state.time <= askedFrom)
                     continue;
                 const bool explained = std::ranges::any_of(report.notes, [&](const Heard& heard) {
                     return heard.period == period && state.time > heard.start
-                           && state.time <= heard.end + frame + 2.0 * block;
+                           && state.time <= heard.end + release + frame + 2.0 * block;
                 });
                 if (explained)
                     continue;
@@ -442,6 +501,7 @@ struct Song
     }
 
     tracktion::Engine& engine;
+    const int blockSamples = engine.getDeviceManager().getBlockSize();  // of an audio block, as the device has it
     std::unique_ptr<tracktion::Edit> edit = tracktion::Edit::createSingleTrackEdit(engine);
     tracktion::SelectionManager selection {engine};
     tracktion::AudioTrack* track = nullptr;

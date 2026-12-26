@@ -1,0 +1,439 @@
+#include <JuceHeader.h>
+
+#include "ChipInstrumentUI.h"
+
+#include "../aychip/AYPlugin.h"
+#include "../notes_to_psg/NotesToPsgPlugin.h"
+#include "../../../gui/devices/TrackDevicesPanel.h"
+#include "../../../gui/timeline/ComponentTestHelpers.h"
+#include "../../../util/Helpers.h"
+#include "../../../util/TestHelpers.h"
+
+namespace MoTool::Tests {
+
+/** μZX Instrument among a track's devices: the MPE button in its title bar, which shows and switches how the
+    instrument reads the MIDI channels it is played on. What the two ways sound like is ChipInstrumentPlugin's
+    and PerformanceBends' to test. */
+class ChipInstrumentUITests : public juce::UnitTest
+{
+public:
+    ChipInstrumentUITests() : juce::UnitTest("ChipInstrumentUI", "MoTool") {}
+
+    /** A track with the devices Add > MIDI Clip gives it: new, or opened from a project's file. */
+    struct Song
+    {
+        explicit Song(tracktion::Engine& e) : engine(e), edit(tracktion::Edit::createSingleTrackEdit(e)) {
+            track = Helpers::addAndSelectAudioTrack(*edit, selection);
+            Helpers::addMidiClip(*edit, selection);
+            TestHelpers::flushMessageQueue();
+            findDevices();
+        }
+        Song(tracktion::Engine& e, const String& fileXml)
+            : engine(e),
+              edit(tracktion::Edit::createEdit({e, juce::ValueTree::fromXml(fileXml),
+                                                tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))})) {
+            for (auto* candidate : tracktion::getAudioTracks(*edit))
+                if (candidate->pluginList.findFirstPluginOfType<uZX::ChipInstrumentPlugin>() != nullptr)
+                    track = candidate;
+            TestHelpers::flushMessageQueue();
+            findDevices();
+        }
+
+        void findDevices() {
+            if (track == nullptr)
+                return;
+            instrument = track->pluginList.findFirstPluginOfType<uZX::ChipInstrumentPlugin>();
+            toPsg = track->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
+            ay = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>();
+        }
+        bool isWhole() const { return instrument != nullptr && toPsg != nullptr && ay != nullptr; }
+        auto& mpe() const { return instrument->instrument.staticParams.mpe; }
+        /** The project as its file would hold it. */
+        String toFileXml() const { return edit->state.toXmlString(); }
+
+        tracktion::Engine& engine;
+        std::unique_ptr<tracktion::Edit> edit;
+        tracktion::SelectionManager selection {engine};
+        EditViewState view {*edit, selection};
+        tracktion::AudioTrack* track = nullptr;
+        uZX::ChipInstrumentPlugin* instrument = nullptr;
+        uZX::NotesToPsgPlugin* toPsg = nullptr;
+        uZX::AYChipPlugin* ay = nullptr;
+    };
+
+    /** The devices of a song's track, as Studio shows them or as the Player does. */
+    struct Strip
+    {
+        explicit Strip(Song& song, bool editable = true) : panel(song.view, editable) {
+            panel.setSize(1000, 300);
+            panel.setCurrentTrack(song.track);
+        }
+        TrackDevicesPanel panel;
+    };
+
+    static FramedDeviceItem* findItem(Component& in, const tracktion::Plugin* plugin) {
+        for (auto* child : in.getChildren()) {
+            if (auto* item = dynamic_cast<FramedDeviceItem*>(child); item != nullptr && item->getPlugin().get() == plugin)
+                return item;
+            if (auto* item = findItem(*child, plugin))
+                return item;
+        }
+        return nullptr;
+    }
+
+    static void collectButtons(Component& in, const String& text, Array<Button*>& found) {
+        for (auto* child : in.getChildren()) {
+            if (auto* button = dynamic_cast<Button*>(child); button != nullptr && button->getButtonText() == text)
+                found.add(button);
+            collectButtons(*child, text, found);
+        }
+    }
+    /** The MPE buttons under a component. */
+    static Array<Button*> findMpeButtons(Component& in) {
+        Array<Button*> found;
+        collectButtons(in, "MPE", found);
+        return found;
+    }
+    static Button* findMpeButton(Component& in) { return findMpeButtons(in).getFirst(); }
+
+    static Button* findNamed(Component& bar, const String& name) {
+        for (auto* child : bar.getChildren())
+            if (auto* button = dynamic_cast<Button*>(child); button != nullptr && button->getName() == name)
+                return button;
+        return nullptr;
+    }
+
+    /** A click as the app has no mouse to give in a test: the button's own, delivered with the messages. */
+    static void click(Button& button) {
+        button.triggerClick();
+        TestHelpers::flushMessageQueue();
+    }
+
+    void runTest() override {
+        auto& engine = *tracktion::Engine::getEngines()[0];
+
+        beginTest("The instrument has an MPE button in its title bar, and no other device has one");
+        {
+            Song song(engine);
+            expect(song.isWhole());
+            if (! song.isWhole())
+                return;
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            expect(item != nullptr);
+            if (item == nullptr)
+                return;
+            auto* bar = findChild<TitleBar>(*item);
+            auto* button = findMpeButton(studio.panel);
+            expect(bar != nullptr && button != nullptr);
+            if (bar == nullptr || button == nullptr)
+                return;
+            expect(button->getParentComponent() == bar, "in the instrument's title bar");
+            expect(button->isVisible() && ! button->getBounds().isEmpty());
+            expectEquals(findMpeButtons(studio.panel).size(), 1);
+            expect(button->getTooltip().contains("MPE") && button->getTooltip().contains("Off:"),
+                   "a tooltip for both ways: " + button->getTooltip());
+
+            for (tracktion::Plugin* other : {static_cast<tracktion::Plugin*>(song.toPsg), static_cast<tracktion::Plugin*>(song.ay)}) {
+                auto* otherItem = findItem(studio.panel, other);
+                expect(otherItem != nullptr, other->getName());
+                if (otherItem == nullptr)
+                    continue;
+                auto* otherBar = findChild<TitleBar>(*otherItem);
+                expect(otherBar != nullptr);
+                expect(otherItem->getDeviceUI()->getTitleBarControl() == nullptr, other->getName());
+                expectEquals(otherBar != nullptr ? otherBar->getNumChildComponents() : 0, 2,
+                             other->getName() + ": on/off and the menu, nothing else");
+            }
+            expectEquals(bar->getNumChildComponents(), 3, "on/off, the menu, and MPE");
+        }
+
+        beginTest("The Player's track devices show no MPE button");
+        {
+            Song song(engine);
+            Strip player(song, false);
+            auto* item = findItem(player.panel, song.instrument);
+            expect(item != nullptr, "the instrument is shown");
+            expect(findMpeButtons(player.panel).isEmpty(), "no MPE button among the Player's devices");
+            expect(findDescendant<TitleBar>(player.panel) == nullptr, "it has no title bar to hold one");
+        }
+
+        beginTest("The button is lit for MPE, as a new instrument is; a click turns MPE off, and the next one on");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* button = findMpeButton(studio.panel);
+            expect(button != nullptr);
+            if (button == nullptr)
+                return;
+            expect(song.mpe().getStoredValue() && button->getToggleState(), "MPE, and lit");
+            expect(song.instrument->instrument.isMpe());
+
+            click(*button);
+            expect(! song.mpe().getStoredValue(), "the instrument's state has MPE off");
+            expect(! button->getToggleState(), "and the button is dark");
+            expect(! song.instrument->instrument.isMpe(), "the instrument is told, for its next block");
+            expect(song.instrument->state.hasProperty(uZX::IDs::mpe) && ! static_cast<bool>(song.instrument->state[uZX::IDs::mpe]),
+                   "it is in the plugin's state, which the project's file holds");
+
+            click(*button);
+            expect(song.mpe().getStoredValue() && button->getToggleState(), "MPE again, and lit");
+            expect(song.instrument->instrument.isMpe());
+        }
+
+        beginTest("The button follows the mode when something else changes it, in every view of the instrument");
+        {
+            Song song(engine);
+            Strip studio(song), second(song);
+            auto* button = findMpeButton(studio.panel);
+            auto* other = findMpeButton(second.panel);
+            expect(button != nullptr && other != nullptr && button != other);
+            if (button == nullptr || other == nullptr)
+                return;
+
+            song.mpe().setStoredValue(false);
+            TestHelpers::flushMessageQueue();
+            expect(! button->getToggleState() && ! other->getToggleState(), "the state changed under them: both dark");
+
+            click(*other);
+            expect(song.mpe().getStoredValue());
+            expect(button->getToggleState() && other->getToggleState(), "a click in one view lights the other too");
+
+            // A preset or a pasted state, as the plugin restores one
+            auto saved = song.instrument->state.createCopy();
+            saved.setProperty(uZX::IDs::mpe, false, nullptr);
+            song.instrument->restorePluginStateFromValueTree(saved);
+            TestHelpers::flushMessageQueue();
+            expect(! song.mpe().getStoredValue());
+            expect(! button->getToggleState() && ! other->getToggleState(), "a restored state: both dark");
+        }
+
+        beginTest("A click is an undo step, as the title bar's on/off is: undo lights the button again, redo darkens it");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* button = findMpeButton(studio.panel);
+            expect(button != nullptr);
+            if (button == nullptr)
+                return;
+            auto& undo = song.edit->getUndoManager();
+            // An earlier step, which the undo of the click must leave
+            TestHelpers::flushMessageQueue();
+            undo.beginNewTransaction();
+            song.instrument->setEnabled(false);
+            TestHelpers::flushMessageQueue();
+            undo.beginNewTransaction();
+
+            click(*button);
+            expect(! song.mpe().getStoredValue() && ! button->getToggleState());
+
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expect(song.mpe().getStoredValue(), "undo: MPE again");
+            expect(button->getToggleState(), "and the button is lit");
+            expect(song.instrument->instrument.isMpe());
+            expect(! song.instrument->isEnabled(), "the step before it is left");
+
+            expect(undo.redo());
+            TestHelpers::flushMessageQueue();
+            expect(! song.mpe().getStoredValue() && ! button->getToggleState(), "redo: off and dark");
+            expect(! song.instrument->instrument.isMpe());
+        }
+
+        beginTest("A project opens with the button as its instrument was saved, and lit where the file says nothing");
+        {
+            String withMpeOff, withNothing;
+            {
+                Song song(engine);
+                song.mpe().setStoredValue(false);
+                withMpeOff = song.toFileXml();
+                song.instrument->state.removeProperty(uZX::IDs::mpe, nullptr);
+                withNothing = song.toFileXml();
+                expect(withMpeOff.contains("mpe=\"0\"") && ! withNothing.contains("mpe="));
+            }
+            {
+                Song song(engine, withMpeOff);
+                expect(song.isWhole());
+                if (! song.isWhole())
+                    return;
+                Strip studio(song);
+                auto* button = findMpeButton(studio.panel);
+                expect(button != nullptr && ! button->getToggleState(), "saved with MPE off: dark");
+            }
+            {
+                Song song(engine, withNothing);
+                expect(song.isWhole());
+                if (! song.isWhole())
+                    return;
+                Strip studio(song);
+                auto* button = findMpeButton(studio.panel);
+                expect(button != nullptr && button->getToggleState(), "a project saved before the button: lit");
+            }
+        }
+
+        beginTest("The title bar keeps the instrument's whole name, and its menu button where every device has it");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* otherItem = findItem(studio.panel, song.toPsg);
+            expect(item != nullptr && otherItem != nullptr);
+            if (item == nullptr || otherItem == nullptr)
+                return;
+            auto* bar = findChild<TitleBar>(*item);
+            auto* otherBar = findChild<TitleBar>(*otherItem);
+            auto* button = findMpeButton(*bar);
+            auto* menu = findNamed(*bar, "Plugin options");
+            auto* otherMenu = findNamed(*otherBar, "Plugin options");
+            expect(button != nullptr && menu != nullptr && otherMenu != nullptr);
+            if (button == nullptr || menu == nullptr || otherMenu == nullptr)
+                return;
+
+            expectEquals(menu->getRight(), bar->getWidth(), "at the bar's right end");
+            expectEquals(bar->getWidth() - menu->getX(), otherBar->getWidth() - otherMenu->getX(), "as far from it as MIDI to PSG's");
+            expectEquals(menu->getBounds().withX(0).toString(), otherMenu->getBounds().withX(0).toString());
+            expect(button->getRight() <= menu->getX(), "the button is left of it");
+            expect(button->getY() >= 0 && button->getBottom() <= TitleBar::height, "and inside the bar: " + button->getBounds().toString());
+
+            // The same plugin's title bar with no control: its name is drawn the same, and ends before the button
+            TitleBar plain(song.instrument, nullptr);
+            plain.setSize(bar->getWidth(), bar->getHeight());
+            const auto nameArea = Rectangle<int>(16, 0, button->getX() - 16, TitleBar::height);
+            const auto withButton = bar->createComponentSnapshot(nameArea, false, 1.0f);
+            const auto without = plain.createComponentSnapshot(nameArea, false, 1.0f);
+            const auto background = bar->findColour(TextButton::buttonColourId);
+            bool same = true;
+            int nameEnd = 0;
+            for (int y = 0; y < nameArea.getHeight(); ++y)
+                for (int x = 0; x < nameArea.getWidth(); ++x) {
+                    same = same && withButton.getPixelAt(x, y) == without.getPixelAt(x, y);
+                    if (y > 2 && y < 13 && withButton.getPixelAt(x, y) != background)
+                        nameEnd = jmax(nameEnd, nameArea.getX() + x + 1);
+                }
+            expect(same, "the name is drawn as it is without the button");
+            expect(nameEnd > 60, "there is a name: it ends at " + String(nameEnd));
+            expect(nameEnd + Space::related <= button->getX(),
+                   "with room before the button, which starts at " + String(button->getX()) + ": " + String(nameEnd));
+        }
+
+        beginTest("A collapsed instrument keeps its MPE button in the title bar, and it still switches the mode");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* button = findMpeButton(studio.panel);
+            expect(item != nullptr && button != nullptr);
+            if (item == nullptr || button == nullptr)
+                return;
+            item->setCollapsed(true);
+            auto* bar = findChild<TitleBar>(*item);
+            expect(item->isCollapsed() && ! item->getDeviceUI()->isVisible(), "the title bar is all that shows");
+            expect(button->getParentComponent() == bar && button->isVisible());
+            const auto shown = button->getBoundsInParent();
+            expect(bar->getLocalBounds().contains(shown), "inside the bar: " + shown.toString());
+            expect(shown.getHeight() > shown.getWidth(), "turned, as the name is");
+            expect(shown.getY() >= findNamed(*bar, "Plugin options")->getBottom(), "under the menu button");
+            expect(bar->getComponentAt(shown.getCentre()) == button, "the mouse there is the button's");
+
+            click(*button);
+            expect(! song.mpe().getStoredValue() && ! button->getToggleState());
+            click(*button);
+            expect(song.mpe().getStoredValue() && button->getToggleState());
+        }
+
+        beginTest("The MPE button takes no keyboard focus, as the title bar's other buttons take none");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* bar = item != nullptr ? findChild<TitleBar>(*item) : nullptr;
+            expect(bar != nullptr);
+            if (bar == nullptr)
+                return;
+            int buttons = 0;
+            for (auto* child : bar->getChildren()) {
+                auto* button = dynamic_cast<Button*>(child);
+                expect(! child->getWantsKeyboardFocus(),
+                       "wants the keys: " + (button != nullptr ? button->getButtonText() + " " : String()) + child->getName());
+                buttons += button != nullptr ? 1 : 0;
+            }
+            expectEquals(buttons, 3);
+            for (auto* c : KeyboardFocusTraverser().getAllComponents(&studio.panel))
+                expect(dynamic_cast<Button*>(c) == nullptr, "a button in the focus order: " + c->getName());
+        }
+
+        beginTest("Real clicks through a window switch the mode, expanded and collapsed, and leave the keyboard focus");
+        runWindowClickTests(engine);
+    }
+
+    /** The mouse as the system gives it to a window: JUCE finds the button, turned or not. Needs a display. */
+    void runWindowClickTests(tracktion::Engine& engine) {
+        if (Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) {
+            logMessage("no display: skipping");
+            return;
+        }
+        Song song(engine);
+        Strip studio(song);
+        // What has the keys in Studio while the devices are clicked: the note editor, here a stand-in
+        struct Keys : Component
+        {
+            Keys() { setWantsKeyboardFocus(true); }
+        } keys;
+        Component window;
+        window.setSize(1000, 340);
+        window.addAndMakeVisible(keys);
+        window.addAndMakeVisible(studio.panel);
+        keys.setBounds(0, 0, 1000, 40);
+        studio.panel.setBounds(0, 40, 1000, 300);
+        window.addToDesktop(0);
+        window.setTopLeftPosition(60, 80);  // clear of a menu bar
+        window.setVisible(true);
+        const ScopeGuard offDesktop {[&] {
+            window.removeFromDesktop();
+            window.setVisible(false);
+        }};
+
+        auto* item = findItem(studio.panel, song.instrument);
+        auto* button = findMpeButton(studio.panel);
+        expect(item != nullptr && button != nullptr);
+        if (item == nullptr || button == nullptr)
+            return;
+        auto* peer = window.getPeer();
+        if (peer != nullptr)
+            peer->grabFocus();
+        keys.grabKeyboardFocus();
+        const bool focusable = peer != nullptr && peer->isFocused() && keys.hasKeyboardFocus(false);
+
+        // Clicks seconds apart, so that two at one place are no double-click
+        int64 time = Time::currentTimeMillis();
+        const auto clickOnButton = [&] {
+            time += 5000;
+            clickThroughWindow(window, window.getLocalPoint(button, button->getLocalBounds().getCentre()), time);
+            TestHelpers::flushMessageQueue();
+        };
+
+        clickOnButton();
+        if (song.mpe().getStoredValue()) {
+            logMessage("the window got no click (it is behind another?): skipping");
+            return;
+        }
+        expect(! button->getToggleState(), "a click: MPE off, and dark");
+        if (focusable)
+            expect(keys.hasKeyboardFocus(false), "the keys stay where they were");
+        else
+            logMessage("the window has no keyboard focus here: skipping the focus");
+
+        item->setCollapsed(true);
+        TestHelpers::flushMessageQueue();
+        expect(window.getComponentAt(window.getLocalPoint(button, button->getLocalBounds().getCentre())) == button,
+               "collapsed, the turned button is under its own middle");
+        clickOnButton();
+        expect(song.mpe().getStoredValue() && button->getToggleState(), "a click on the turned button: MPE, and lit");
+        if (focusable)
+            expect(keys.hasKeyboardFocus(false), "the keys stay where they were, after the turned button too");
+    }
+};
+
+static ChipInstrumentUITests chipInstrumentUITests;
+
+}  // namespace MoTool::Tests

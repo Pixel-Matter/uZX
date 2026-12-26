@@ -95,7 +95,7 @@ The mixer takes the chip-note stream on all channels and produces one `PsgPatch`
 
 ## The wires
 
-**Performance MIDI, into the instrument.** A keyboard, a clip or an MPE controller plays the instrument on any of the sixteen channels. A note keeps the channel it was played on: with its key it is the note's name, and it gives the note its priority and its controllers. How the pitch wheels are read is a switch in the instrument's state, `mpe` on the plugin, where a state without it reads as MPE (`PerformanceBends` in `src/plugins/uZX/midi_effects/PerformanceInput.*`):
+**Performance MIDI, into the instrument.** A keyboard, a clip or an MPE controller plays the instrument on any of the sixteen channels. A note keeps the channel it was played on: with its key it is the note's name, and it gives the note its priority and its controllers. How the pitch wheels are read is a switch in the instrument's state, `mpe` on the plugin, where a state without it reads as MPE. In Studio the **MPE** button in the device's title bar shows it and sets it, lit for MPE, and a click is an undo step (`ChipInstrumentUI`, through `PluginDeviceUI::getTitleBarControl`); the Player's devices have no title bar and no button. `PerformanceBends` in `src/plugins/uZX/midi_effects/PerformanceInput.*` reads the wheels so:
 
 | A wheel | As MPE | With MPE off |
 | --- | --- | --- |

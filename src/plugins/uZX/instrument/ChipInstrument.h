@@ -131,9 +131,12 @@ public:
     public:
         /** Whether the channels of the MIDI it is played are read as MPE, or each as an ordinary channel: see
             PerformanceBends. A state without it, as of a project saved before it, reads as MPE. A write is an
-            undo step where the state has an undo manager, and ends the notes that sound. */
+            undo step where the state has an undo manager, and ends the notes that sound. Its label and its
+            description are the MPE button's text and tooltip in the device's title bar (ChipInstrumentUI). */
         ParameterValue<bool> mpe {{"mpe", IDs::mpe, "MPE",
-                                   "Read MIDI channels 2 to 16 as MPE: a note each, with its own pitch bend", true}};
+                                   "Read MIDI as MPE: a note each on channels 2 to 16, with its own pitch bend. "
+                                   "Off: every channel is an ordinary one",
+                                   true}};
 
         template<typename Visitor>
         void visit(Visitor&& visitor) {

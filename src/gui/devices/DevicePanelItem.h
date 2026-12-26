@@ -84,7 +84,8 @@ protected:
 
 //==============================================================================
 /**
- * TitleBar - Internal component for handling title bar functionality
+ * TitleBar - Internal component for handling title bar functionality: on/off, the plugin's name, the
+ * control the device has for it (PluginDeviceUI::getTitleBarControl), and the menu
  */
 class TitleBar : public Component {
 public:
@@ -104,8 +105,11 @@ public:
 private:
     void showDeviceMenu(juce::Component* target);
     void refreshMenuButtonState();
+    /** The last of the buttons, which the device's control and the name come after. */
+    const Component& getLastButton() const;
     tracktion::Plugin::Ptr plugin_;
     PluginDeviceUI* deviceUI_ = nullptr;
+    Component* deviceControl_ = nullptr;  // the device's, which outlives the bar
     BackgroundlessIconButton enableButton_ { "Enabled", Icons::power() };
     BackgroundlessIconButton menuButton_ { "Plugin options", Icons::menu() };
     std::function<void()> toggleCollapsed_;

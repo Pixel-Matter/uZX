@@ -17,8 +17,8 @@ namespace MoTool::uZX {
 
     To JUCE every channel is an ordinary one with any number of notes, whichever way PerformanceBends reads the
     wheels: a channel's pressure and timbre go to the note last played on it, its pedals hold its own notes and
-    an all-notes-off ends them. JUCE is given no message that PerformanceBends takes: the bend of a note is
-    PerformanceBends' to say. */
+    an all-notes-off ends them. The bend of a note is PerformanceBends' to say: whoever keeps the notes with
+    JUCE gives it no message that PerformanceBends takes, as MPEInstrumentFx::handleMidiEvent does. */
 void setUpPerformanceInput(juce::MPEInstrument& instrument);
 
 //==============================================================================

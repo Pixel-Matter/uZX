@@ -127,7 +127,8 @@ public:
     };
 
     /** What the instrument keeps in its state and has no automation for. */
-    class StaticParams : public ParamsBase<StaticParams> {
+    class StaticParams : public ParamsBase<StaticParams>
+    {
     public:
         /** Whether the channels of the MIDI it is played are read as MPE, or each as an ordinary channel: see
             PerformanceBends. A state without it, as of a project saved before it, reads as MPE. A write is an

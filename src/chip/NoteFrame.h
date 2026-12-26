@@ -29,13 +29,14 @@ struct NoteVoice
     double pitch = 0.0;   ///< what sounds, in semitones on the MIDI note scale
     float level = 0.0f;   ///< 0..1
     bool attack = false;  ///< starts in this frame, even if the same voice sounded in the frame before
+    bool released = false;  ///< its key was let go and it sounds on, fading
     bool restartEnvelope = false;  ///< restarts the chip's envelope in this frame, if it drives the envelope
     int priority = 0;  ///< who plays when the chip has too few channels: the higher, then the later in the frame
     std::optional<float> pan{};  ///< where it asks to sound, 0 left .. 1 right; anywhere without one
     NoteTimbre timbre{};
 };
 
-/** The voices sounding in one frame, in the order they were added. */
+/** The voices sounding in one frame, in the order they were added: to the mixer, the later of two is the better. */
 class NoteFrame
 {
 public:
@@ -65,6 +66,18 @@ public:
 
     NoteVoice* find(int channel, int key) noexcept {
         return const_cast<NoteVoice*>(std::as_const(*this).find(channel, key));
+    }
+
+    /** Puts the voices that were let go in front of the others, each kind in the order it had. Where the later
+        voice of a frame is the better one, a held note then outranks one that fades, and of two alike the
+        later stays the better. */
+    void putReleasedFirst() noexcept {
+        auto* firstHeld = begin();
+        for (auto* voice = begin(); voice != end(); ++voice)
+            if (voice->released) {
+                std::rotate(firstHeld, voice, voice + 1);
+                ++firstHeld;
+            }
     }
 
     bool isEmpty() const noexcept { return count_ == 0; }

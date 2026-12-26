@@ -293,6 +293,27 @@ public:
             expectEquals(periodOf(messages, 1), tuning.midiNoteToPeriod(60.0), "the held note returns");
         }
 
+        beginTest("A note let go, as controller 87 on its channel says, gives way to a held note of its priority");
+        {
+            NotesToPsgMapper mapper;
+            mapper.setTuningSystem(createTestTuning());
+            auto& tuning = mapper.getTuningSystem();
+            // Four notes of one priority on a channel each, as an instrument sends them: the keys 62, 64, 66, 68
+            for (int channel = 2; channel <= 5; ++channel)
+                play(mapper, {MidiMessage::controllerEvent(channel, 86, 64),
+                              MidiMessage::noteOn(channel, 58 + 2 * channel, (uint8) 100)});
+
+            auto messages = play(mapper, {MidiMessage::controllerEvent(5, 87, 127)});
+            expectEquals(periodOf(messages, 1), tuning.midiNoteToPeriod(62.0),
+                         "the oldest, which waited, plays in the place of the newest, which fades");
+            messages = play(mapper, {MidiMessage::controllerEvent(5, 87, 0)});
+            expectEquals(periodOf(messages, 1), tuning.midiNoteToPeriod(68.0), "and waits again once that one is held");
+
+            messages =
+                play(mapper, {MidiMessage::controllerEvent(5, 87, 127), MidiMessage::controllerEvent(5, 86, 65)});
+            expectEquals(messages.size(), 0, "a higher priority plays on though its note fades");
+        }
+
         beginTest("Timbre controllers set the note's switches and are not passed on");
         {
             NotesToPsgMapper mapper;

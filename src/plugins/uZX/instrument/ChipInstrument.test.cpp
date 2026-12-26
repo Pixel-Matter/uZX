@@ -180,6 +180,29 @@ public:
                          "E3 first, though C3 has the voice that started first");
         }
 
+        beginTest("A note that fades after its key is let go says so with controller 87, a frame after it starts");
+        {
+            Rig rig;
+            rig.fx.oscParams.ampRelease.setStoredValue(0.1f);
+            rig.play(1, {{0, on(60)}, {0, on(64)}});
+            rig.take();
+            rig.play(1, {{0, off(64)}});
+            expectEquals(rig.take(), String("960 Controller 87: 127 Channel 3; 960 Channel pressure 80 Channel 3"),
+                         "E3 sounds on, and MIDI to PSG has it give way to held notes of its priority");
+            rig.play(1);
+            expectEquals(rig.take(), String("1920 Channel pressure 60 Channel 3"), "said once");
+
+            // Struck and let go before its first frame: it starts as a held note, so it is heard, fading already
+            rig.play(1, {{10, on(67)}, {20, off(67)}});
+            rig.take();
+            rig.play(1);
+            expectEquals(rig.take().fromFirstOccurrenceOf("Channel 3; ", false, false),
+                         start(3840, 4) + "3840 Pitch wheel 8192 Channel 4; 3840 Note on G3 Velocity 80 Channel 4");
+            rig.play(1);
+            expectEquals(rig.take().fromFirstOccurrenceOf("Channel 3; ", false, false),
+                         String("4800 Controller 87: 127 Channel 4; 4800 Channel pressure 60 Channel 4"));
+        }
+
         beginTest("All notes off ends the held notes at the next frame");
         {
             Rig rig;

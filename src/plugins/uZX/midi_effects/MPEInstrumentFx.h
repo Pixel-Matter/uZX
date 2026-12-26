@@ -49,8 +49,8 @@ public:
 
     // Renders the frames that start in the range: each active voice adds itself to the frame, with the
     // priority of a note of the channel it was played on (performancePriority), the controllers of that
-    // channel give it its timbre and pan, and another priority if they have one, and the encoder sends what
-    // changed.
+    // channel give it its timbre and pan, and another priority if they have one, the voices whose key was let
+    // go come in front of the held ones, and the encoder sends what changed.
     // Frames sit on a grid counted from the start of time, whatever the block size.
     void renderNextSubBlock(MidiBufferContext& c) {
         const auto step = roundToInt(c.sampleRate / noteFrameRate);
@@ -68,6 +68,7 @@ public:
             for (auto& voice : frame)
                 voice.priority = performancePriority(bends.isMpe(), voice.channel);
             controllers.applyTo(frame);
+            frame.putReleasedFirst();
             encoder.encode(frame, c.buffer, s / c.sampleRate);
         }
     }

@@ -74,6 +74,39 @@ int main() {
     }
 
     {
+        // Whoever makes a frame puts the voices that were let go in front, so a held voice outranks one that
+        // fades, a newer one too, and a voice that plays on keeps its chip channel
+        const auto released = [](int key, int priority = 0) {
+            auto v = voice(1, key, priority);
+            v.released = true;
+            return v;
+        };
+        ChipAllocator allocator;
+        auto frame = frameOf({voice(1, 60), voice(1, 62), voice(1, 64)});
+        auto voices = allocator.allocate(frame);
+        expectChannels(voices, {64, 62, 60}, "three held voices");
+        frame = frameOf({voice(1, 60), released(62), released(64), voice(1, 65)});
+        frame.putReleasedFirst();
+        voices = allocator.allocate(frame);
+        expectChannels(voices, {64, 65, 60}, "the older of two fading voices gives way to a new one, not the held");
+        frame = frameOf({voice(1, 60), released(62), released(64), released(65)});
+        frame.putReleasedFirst();
+        voices = allocator.allocate(frame);
+        expectChannels(voices, {64, 65, 60}, "of the fading voices the later two stay");
+        frame = frameOf({voice(1, 60), released(62, 9), voice(1, 64), voice(1, 65)});
+        frame.putReleasedFirst();
+        voices = allocator.allocate(frame);
+        expectChannels(voices, {64, 65, 62}, "a higher priority outranks a held voice, though it fades");
+
+        frame = frameOf({released(60), voice(1, 62), released(64), voice(1, 65), released(67)});
+        frame.putReleasedFirst();
+        const int order[] = {60, 64, 67, 62, 65};
+        int at = 0;
+        for (const auto& v : frame)
+            check(at < 5 && v.key == order[at++], "the voices let go come first, each kind in the order it had");
+    }
+
+    {
         ChipAllocator allocator;
         auto driver = voice(9, 36, 10);
         driver.timbre.tone = false;

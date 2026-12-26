@@ -22,7 +22,8 @@ inline constexpr double noteFrameRate = 50.0;
     a channel of its own, and 2 on channel 1, where a keyboard's wheel plays. */
 constexpr int notePitchBendRange(int channel) noexcept { return channel == 1 ? 2 : 48; }
 
-/** The controllers of the stream, on a voice's channel: its timbre, the envelope's restart, its place and priority.
+/** The controllers of the stream, on a voice's channel: its timbre, the envelope's restart, its place and priority,
+    and whether its key was let go.
 
     They are read as MIDI reads its own, not as chip numbers: a switch is on from 64, and a value with fewer
     steps than a controller has takes the controller's whole range, an equal part of it for each step.
@@ -38,6 +39,7 @@ enum class NoteCC
     EnvelopeRestart = 83,  ///< an event, from 64
     EnvelopeDriver = 85,   ///< a switch
     Priority = 86,
+    Released = 87,         ///< a switch: the key was let go, and the voice sounds on
 };
 
 /** A controller's value for the step `value` of `steps`, and the step a controller's value means. */
@@ -55,7 +57,12 @@ inline constexpr int numNoisePeriods = 32;
 
     A voice starts with a reset of its channel's controllers, the controllers that differ from that, the
     pitch wheel and a note on at the level it starts at. While it sounds its level is its channel's pressure,
-    as MPE has it, and pitch and controllers go out as they change. A note off when it is gone.
+    as MPE has it, and pitch and controllers go out as they change. A note off when it is gone, not when its
+    key is let go: a voice that fades after that says so with a controller.
+
+    The reader has the voices in the order their notes came, with those that were let go in front. So of the
+    voices that start in one frame the later in the frame is the later to the reader, and a frame that has its
+    voices in that order makes the trip as it is.
 
     It alone remembers what was sent, so the logic that makes the frames keeps no MIDI state.
 */
@@ -78,18 +85,19 @@ private:
 //==============================================================================
 /**
     The stream's controllers as they were last set on each MIDI channel, for the voices of that channel:
-    timbre, pan, priority and the envelope's restart.
+    timbre, pan, priority, the envelope's restart and whether the key was let go.
 */
 class NoteControllers
 {
 public:
     /** Takes a controller of the stream; a reset of all controllers returns its channel to tone on, noise and
-        envelope off, no pan and no priority of the controller's. Returns false for a message that is neither. */
+        envelope off, no pan, no priority of the controller's and no key let go. Returns false for a message
+        that is neither. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
     /** Gives each voice of a frame what the controllers of its channel say. It keeps the priority it comes
-        with until the priority controller sets another, and it asks for no place until the pan controller
-        names one.
+        with until the priority controller sets another, it asks for no place until the pan controller names
+        one, and it was let go if it came so or the controller says so.
 
         A voice has `restartEnvelope` set in the first frame it is in after its channel got the restart
         controller. A note starting does not set it: the envelope's pitch can move, and a note last, with the
@@ -104,6 +112,7 @@ private:
         NoteTimbre timbre{};
         bool restartEnvelope = false;  // asked for, and no voice of the channel has taken it yet
         int priority = -1;             // the voice's own until the controller sets one
+        bool released = false;
         std::optional<float> pan{};
     };
 
@@ -128,8 +137,9 @@ public:
     /** Takes a message of the stream. Returns false for one that is no part of it. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
-    /** The voices sounding now, oldest first, each with what NoteControllers gives it. A voice's priority is
-        its channel's number until the priority controller sets another. A voice has `attack` set in the first
+    /** The voices sounding now, each with what NoteControllers gives it: those whose key was let go first,
+        then the held, each kind oldest first (NoteFrame::putReleasedFirst). A voice's priority is its
+        channel's number until the priority controller sets another. A voice has `attack` set in the first
         frame taken after it started. */
     NoteFrame takeFrame() noexcept;
 

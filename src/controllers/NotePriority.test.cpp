@@ -70,7 +70,7 @@ public:
             const auto late = song.add(60, 3.0, 0.5);  // C4 from 1.5 to 1.75 s
             const auto expectLateNote = [&](const std::vector<ChipState>& states, const String& when) {
                 expectEquals(song.keysAt(states, 1.45), String("65 67 69"), "the three before it, " + when);
-                expectEquals(song.keysAt(states, 1.65), String("60 67 69"), "C4 in the place of F4, the oldest, " + when);
+                expectEquals(song.keysAt(states, 1.65), String("60 67 69"), "C4 in place of F4, the oldest, " + when);
                 expectEquals(song.keysAt(states, 1.9), String("65 67 69"), "F4 again after it, " + when);
                 const auto report = song.check(states);
                 expect(report.find(late) != nullptr && report.find(late)->sounds, "C4 from its start, " + when);
@@ -98,7 +98,7 @@ public:
             song.settle();
             const auto states = song.playFromTop();
             expectEquals(song.keysAt(states, 0.9), String("60 60 64"), "a chip channel for each C4");
-            expectEquals(song.keysAt(states, 1.25), String("57 60 64"), "A3 in the place of one of them: every key drawn");
+            expectEquals(song.keysAt(states, 1.25), String("57 60 64"), "A3 in place of one of them: every key drawn");
             expectEquals(song.keysAt(states, 1.75), String("60 60 64"));
             expect(song.check(states).find(a3)->sounds, "A3 from its start");
         }
@@ -118,6 +118,29 @@ public:
             expect(keys.size() == 3 && keys[0] == "60", "C4 and two of the chord's tails: " + keys.joinIntoString(" "));
         }
 
+        beginTest("With a release time, a held note outranks the notes that were let go and fade");
+        {
+            Song song(engine, 120.0, 4);
+            song.instrument->instrument.oscParams.ampRelease.setStoredValue(1.0f);
+            song.settle();
+            // A bass held under two notes that fade from 1 s, and a note struck at 1.25 s
+            song.add(48, 0.0, 3.0);
+            song.add(64, 1.0, 1.0);
+            song.add(67, 1.5, 0.5);
+            const auto struck = song.add(71, 2.5, 0.5);
+            // A chord of four from 4 s, the last of them let go at 5 s
+            song.add(60, 8.0, 4.0);
+            song.add(64, 8.5, 3.5);
+            song.add(67, 9.0, 3.0);
+            song.add(72, 9.5, 0.5);
+            const auto states = song.playFromTop();
+            expectEquals(song.keysAt(states, 1.1), String("48 64 67"));
+            expectEquals(song.keysAt(states, 1.35), String("48 67 71"), "the older fading note waits, not the bass");
+            expect(song.check(states).find(struck)->sounds, "the note struck is heard from its start");
+            expectEquals(song.keysAt(states, 4.9), String("64 67 72"), "the oldest of four held notes waits");
+            expectEquals(song.keysAt(states, 5.2), String("60 64 67"), "and plays once the newest is let go and fades");
+        }
+
         beginTest("With decay and no sustain, a note struck while three held notes have faded plays");
         {
             Song song(engine, 120.0, 2);
@@ -135,7 +158,7 @@ public:
             expectEquals(song.check(states).describeFaults(), String());
         }
 
-        beginTest("A click on a note, and a key of a keyboard on channel 1, are heard over three notes of the clip and end");
+        beginTest("A click on a note and a keyboard's key on channel 1 are heard over three notes of a clip, and end");
         {
             Song song(engine, 120.0, 2);
             song.add(60, 0.0, 8.0);
@@ -163,9 +186,9 @@ public:
             played.strike(5, 60);
             played.strike(6, 64);
             played.strike(7, 67);
-            expectEquals(played.strike(8, 72), String("60 67 72"), "the note of priority 127 stays, though it is the oldest");
+            expectEquals(played.strike(8, 72), String("60 67 72"), "the note of priority 127 stays, though the oldest");
             played.send(juce::MidiMessage::controllerEvent(9, 86, 20));
-            expectEquals(played.strike(9, 76), String("60 67 72"), "and one of priority 20 waits, though it is the newest");
+            expectEquals(played.strike(9, 76), String("60 67 72"), "and one of priority 20 waits, though the newest");
             expectEquals(played.letGo(8, 72), String("60 64 67"), "for the notes without a priority of their own");
             expectEquals(played.letGo(7, 67), String("60 64 76"), "until the chip has a channel free");
         }
@@ -180,7 +203,7 @@ public:
             played.strike(1, 60);
             played.strike(1, 64);
             played.strike(1, 67);
-            expectEquals(played.strike(1, 72), String("64 67 72"), "of a chord of four on one channel, the newest three");
+            expectEquals(played.strike(1, 72), String("64 67 72"), "of four notes on one channel, the newest three");
             for (const int key : {60, 64, 67})
                 played.letGo(1, key);
             expectEquals(played.letGo(1, 72), String());
@@ -192,7 +215,7 @@ public:
             expectEquals(played.strike(3, 76), String("67 72 76"), "it stays under a newer note of channel 3");
             played.strike(5, 79);
             expectEquals(played.strike(5, 81), String("72 79 81"), "three of channel 5");
-            expectEquals(played.strike(3, 84), String("72 79 81"), "and a note of channel 3 waits, though it is the newest");
+            expectEquals(played.strike(3, 84), String("72 79 81"), "and a note of channel 3 waits, though the newest");
         }
     }
 };

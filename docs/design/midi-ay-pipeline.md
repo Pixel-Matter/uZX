@@ -48,7 +48,7 @@ Each domain has one value and one codec:
 
 | Domain | Value | Codec | State |
 | --- | --- | --- | --- |
-| Note | `NoteFrame`: the voices sounding in one frame. A voice has a channel, a pitch in fractional semitones, a level, a priority, an optional pan, and timbre fields (tone, noise and envelope on, whether its pitch drives the envelope, envelope shape, noise period) | Note codec: one voice per MIDI channel, on the member channels of an MPE lower zone | In the shared decoder and encoder |
+| Note | `NoteFrame`: the voices sounding in one frame. A voice has a channel, a pitch in fractional semitones, a level, a priority, an optional pan, whether its key was let go, and timbre fields (tone, noise and envelope on, whether its pitch drives the envelope, envelope shape, noise period) | Note codec: one voice per MIDI channel, on the member channels of an MPE lower zone | In the shared decoder and encoder |
 | PSG | `PsgPatch`: the PSG parameters set in one frame. The envelope shape is a value to hold, and the envelope retrigger is the event that writes the register and restarts the envelope; a frame can then state the shape without restarting, as the first frame of a clip that begins inside an envelope note must. Today this is `PsgParamFrameData` | `PsgCC` | The chip's registers |
 
 Every note-domain stage has the same shape:
@@ -62,7 +62,7 @@ The decoder and encoder own everything that is about MIDI: held notes and their 
 
 `NoteFrame` and `NoteVoice` live in `src/chip/NoteFrame.h`. Their MIDI codecs `NoteEncoder` and `NoteDecoder` live in `src/plugins/uZX/midi_effects/NoteFrame.*`; `PsgEncoder`, which remembers what the chip was last sent, is in `src/models/PsgCC.*`. Two stages have this shape today:
 
-- `MPEInstrumentFx`, an instrument, whose input is performance MIDI: JUCE's `MPEInstrument` and `VoiceManager` decode the notes, `PerformanceBends` gives each note the bend of the pitch wheels, each voice's `renderFrame` adds itself to the frame, in the order the notes were struck, `performancePriority` gives it the priority of a note of the channel it was played on, `NoteControllers` gives it that channel's timbre and pan, and the priority controller 86 set there, and `NoteEncoder` sends what changed.
+- `MPEInstrumentFx`, an instrument, whose input is performance MIDI: JUCE's `MPEInstrument` and `VoiceManager` decode the notes, `PerformanceBends` gives each note the bend of the pitch wheels, each voice's `renderFrame` adds itself to the frame, in the order the notes were struck, `performancePriority` gives it the priority of a note of the channel it was played on, `NoteControllers` gives it that channel's timbre and pan, and the priority controller 86 set there, the voices whose key was let go are put in front of the held ones, and `NoteEncoder` sends what changed.
 - `NotesToPsgMapper`, the mixer: `NoteDecoder` reads the stream, `ChipMixer` turns a frame into the chip's parameters, and `PsgEncoder` sends what changed.
 
 The chip-note stream carries its own frame grid: a frame is wherever the stream has messages, so a reader takes one after the messages of each time and adds no delay of its own.
@@ -77,7 +77,7 @@ A plugin is then one decoder, a chain of frame functions, and one encoder, which
 
 ## The chip mixer
 
-The mixer takes the chip-note stream on all channels and produces one `PsgPatch` per frame. The chip has three channels and two generators shared by them, the envelope and the noise. Each is a resource that voices ask for, and where more ask than fit, the best voice gets it: the higher priority, then the later voice in the frame, which is the newer note: `NoteDecoder` keeps the voices in the order their notes started, and the instrument sends the notes that start in one frame in the order they were struck.
+The mixer takes the chip-note stream on all channels and produces one `PsgPatch` per frame. The chip has three channels and two generators shared by them, the envelope and the noise. Each is a resource that voices ask for, and where more ask than fit, the best voice gets it: the higher priority, then the later voice in the frame.
 
 | Resource | A voice asks for it by | Who gets it |
 | --- | --- | --- |
@@ -85,6 +85,7 @@ The mixer takes the chip-note stream on all channels and produces one `PsgPatch`
 | The envelope: period, shape, restart | A timbre field saying its pitch drives the envelope | The best |
 | The noise: period | Having noise on | The best of those that got a chip channel |
 
+- **The order of a frame** is its maker's, and says who is the better of two voices of one priority: first the voices whose key was let go and that fade, then the held ones, each kind in the order the notes were struck (`NoteFrame::putReleasedFirst`). So a held note outranks a tail, and of two alike the newer plays. A tail gives its chip channel to a held note that waited, and has it back if that note ends first. `NoteDecoder` keeps the voices in the order their notes came, with those in front that controller 87 says were let go. The instrument orders its voices the same way, so of the notes that start in one frame the one struck later is the later on the wire. A note that is let go before its first frame is a held one in that frame, so it is heard to start.
 - **Priority** is a value of the voice, not its channel. Whoever makes a frame says what it is until controller 86 sets another. For plain MIDI into the mixer `NoteDecoder` says the channel's number, which is "the higher channel wins". The instrument says it for the notes it is played (`performancePriority` in `PerformanceInput.h`). As MPE the channel a note lands on means nothing: the engine deals a clip's notes the channels 2 to 16 by the keys that came before them, and a keyboard and a click on a note play on channel 1. So every note has one priority there, 64, the middle of the controller's range, and of more than three notes the newest play, whatever plays them. With MPE off it is the channel's number, as for plain MIDI. Echo adds voices at a lower priority.
 - **The envelope and the channels are asked for apart.** A voice that drives the envelope with its tone, noise and envelope off takes no chip channel: it only moves the envelope under the other voices, as a tracker's envelope column does. A voice that drives the envelope and has its envelope on is a buzzer by itself. A buzzer whose envelope is an interval away from its tone is two voices, one for each pitch.
 - **Which chip channel** a voice gets is heard in stereo. A voice with a pan plays on the channel that sounds nearest to it, or not at all when a better voice asked for the same. The voices without a pan share the channels left: a voice keeps the channel it had in the frame before, or else takes the lowest free one. A pan is matched to where the chip's stereo layout puts A, B and C, which the plugin reads from the first AY chip after it, as it does the clock.
@@ -125,9 +126,10 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 | Noise period | Controller 2 on its channel: the 32 periods over 0 to 127, four values each |
 | Envelope restart | Controller 83 on the channel of a voice that drives the envelope, from 64. Another shape on controller 70 is only a value here; the chip restarts when it gets one, since it cannot sound without a write |
 | Priority | Controller 86 on its channel, 0 to 127; the channel's number until it is sent. The instrument sends it with every voice |
+| Its key let go | Controller 87 on its channel; on from 64. The voice sounds on until its note off, and a reader has it in front of the held voices |
 | Pan | Controller 10 on its channel, 0 left to 127 right; no place asked for until it is sent |
 
-| A fresh channel | Controller 121, reset all controllers: tone on, noise and envelope off, no pan, the channel's own priority, the wheel in the middle |
+| A fresh channel | Controller 121, reset all controllers: tone on, noise and envelope off, no pan, the channel's own priority, no key let go, the wheel in the middle |
 
 Level travels as MPE's pressure does, so a voice's level is a message of two bytes and a clip in MPE mode can hold it. A reader takes the pressure of channels 2 to 16 only: on channel 1 a keyboard's one pressure would level every note it holds, so those notes keep their velocity. A note that starts in a frame sounds at its velocity whatever pressure the frame has, since an MPE clip sends a pressure of 0 with every note on. Polyphonic aftertouch is read as a note's level on any channel, for a keyboard that has it; `NoteEncoder` does not send it.
 

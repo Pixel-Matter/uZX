@@ -106,6 +106,27 @@ public:
             expectEquals(decoder.takeFrame().begin()[0].priority, 0);
         }
 
+        beginTest("Controller 87 says a channel's notes were let go: they come before the held, each oldest first");
+        {
+            NoteDecoder decoder;
+            for (int channel = 2; channel <= 5; ++channel)
+                decoder.decode(MidiMessage::noteOn(channel, 58 + channel, (uint8) 127));
+            decoder.takeFrame();
+            decoder.decode(MidiMessage::controllerEvent(4, 87, 127));
+            auto frame = decoder.takeFrame();
+            expectEquals(describe(frame), String("4:62 62.00 1.0; 2:60 60.00 1.0; 3:61 61.00 1.0; 5:63 63.00 1.0"),
+                         "the mixer plays the later of equals, so a held note outranks one that fades");
+            expect(frame.begin()->released && !frame.begin()[1].released);
+
+            decoder.decode(MidiMessage::controllerEvent(2, 87, 64));
+            expectEquals(describe(decoder.takeFrame()),
+                         String("2:60 60.00 1.0; 4:62 62.00 1.0; 3:61 61.00 1.0; 5:63 63.00 1.0"));
+            decoder.decode(MidiMessage::controllerEvent(4, 87, 63));
+            expectEquals(describe(decoder.takeFrame()),
+                         String("2:60 60.00 1.0; 3:61 61.00 1.0; 4:62 62.00 1.0; 5:63 63.00 1.0"),
+                         "a note is held again in the place its age gives it");
+        }
+
         beginTest("A voice asks for no place until controller 10 pans its channel");
         {
             NoteDecoder decoder;
@@ -167,6 +188,7 @@ public:
             NoteDecoder decoder;
             for (const auto& m : {MidiMessage::controllerEvent(3, 81, 127), MidiMessage::controllerEvent(3, 10, 0),
                                   MidiMessage::controllerEvent(3, 86, 100), MidiMessage::controllerEvent(3, 83, 127),
+                                  MidiMessage::controllerEvent(3, 87, 127),
                                   MidiMessage::pitchWheel(3, 0), MidiMessage::noteOn(3, 60, (uint8) 127),
                                   MidiMessage::allControllersOff(3)})
                 decoder.decode(m);
@@ -174,6 +196,7 @@ public:
             const auto& voice = *frame.begin();
             expectEquals(describe(frame), String("3:60 60.00 1.0 attack"), "the note sounds on");
             expect(voice.timbre.tone && !voice.timbre.noise && !voice.pan.has_value() && !voice.restartEnvelope);
+            expect(!voice.released, "and is a held one");
             expectEquals(voice.priority, 3);
         }
 
@@ -203,6 +226,52 @@ public:
                          "one voice moves on its channel, the other ends and starts again on the next free one");
 
             expectEquals(describe(trip({})), String());
+        }
+
+        beginTest("A voice whose key is let go says so once, and the frame makes the trip with it in front");
+        {
+            NoteEncoder encoder;
+            NoteDecoder decoder;
+            StringArray sent;
+            const auto trip = [&](const NoteFrame& frame) {
+                tracktion::MidiMessageArray midi;
+                encoder.encode(frame, midi, 0.0);
+                sent.clear();
+                for (const auto& m : midi) {
+                    sent.add(m.getDescription());
+                    decoder.decode(m);
+                }
+                return decoder.takeFrame();
+            };
+            const NoteVoice first{.channel = 1, .key = 60, .pitch = 60.0, .level = 1.0f};
+            const NoteVoice second{.channel = 1, .key = 64, .pitch = 64.0, .level = 1.0f};
+            const auto frameOf = [](std::initializer_list<NoteVoice> voices) {
+                NoteFrame frame;
+                for (auto voice : voices)
+                    frame.add(voice);
+                return frame;
+            };
+            auto firstStarts = first, secondStarts = second;
+            firstStarts.attack = secondStarts.attack = true;
+            trip(frameOf({firstStarts, secondStarts}));
+
+            auto secondLetGo = second;
+            secondLetGo.released = true;
+            auto frame = trip(frameOf({secondLetGo, first}));
+            expectEquals(sent.joinIntoString("; "), String("Controller 87: 127 Channel 3"), "it sounds on: no off");
+            expectEquals(describe(frame), String("3:64 64.00 1.0; 2:60 60.00 1.0"), "the newer note, before the held");
+            expect(frame.begin()->released && !frame.begin()[1].released);
+
+            trip(frameOf({secondLetGo, first}));
+            expectEquals(sent.joinIntoString("; "), String(), "nothing more while it fades");
+
+            // Its channel's next voice is a held one
+            auto third = NoteVoice{.channel = 1, .key = 67, .pitch = 67.0, .level = 1.0f, .attack = true};
+            for (int voice = 0; voice < NoteEncoder::maxVoices - 2; ++voice)
+                trip(frameOf({first, third}));  // around the channels, a note that starts again each time
+            frame = trip(frameOf({first, third}));
+            expectEquals(describe(frame), String("2:60 60.00 1.0; 3:67 67.00 1.0 attack"), "on the faded note's place");
+            expect(!frame.begin()[1].released);
         }
 
         beginTest("A voice's timbre, pan, priority and restart make the trip, and change while it sounds");

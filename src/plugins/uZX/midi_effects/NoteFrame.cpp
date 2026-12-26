@@ -28,6 +28,7 @@ void sendControllers(const NoteVoice& before, const NoteVoice& now, int channel,
     sendIfChanged(NoteCC::NoisePeriod, stepToController(before.timbre.noisePeriod, numNoisePeriods),
                   stepToController(now.timbre.noisePeriod, numNoisePeriods));
     sendIfChanged(NoteCC::Priority, before.priority, jlimit(0, 127, now.priority));
+    sendIfChanged(NoteCC::Released, onOff(before.released), onOff(now.released));
     // ponytail: a voice cannot give its pan up while it sounds; a reset and everything again if one ever does
     if (panOf(now) >= 0)
         sendIfChanged(NoteCC::Pan, panOf(before), panOf(now));
@@ -140,6 +141,9 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
         case NoteCC::Priority:
             chan.priority = value;
             break;
+        case NoteCC::Released:
+            chan.released = on;
+            break;
         case NoteCC::Pan:
             chan.pan = static_cast<float>(value) / 127.0f;
             break;
@@ -156,6 +160,7 @@ void NoteControllers::applyTo(NoteFrame& frame) noexcept {
         voice.restartEnvelope = chan.restartEnvelope;
         if (chan.priority >= 0)
             voice.priority = chan.priority;
+        voice.released = voice.released || chan.released;
         voice.pan = chan.pan;
     }
     for (const auto& voice : frame)
@@ -204,6 +209,7 @@ NoteFrame NoteDecoder::takeFrame() noexcept {
         voice.priority = voice.channel;  // "the higher channel wins" for plain MIDI
     }
     controllers_.applyTo(frame);
+    frame.putReleasedFirst();
     for (auto& voice : held_)
         voice.attack = false;
     return frame;

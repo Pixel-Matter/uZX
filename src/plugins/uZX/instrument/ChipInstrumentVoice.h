@@ -68,6 +68,8 @@ public:
         // and pressure is added beside it, both under the Level knob. Until velocity and pressure are modifiers.
         voice.level = jlimit(0.0f, 1.0f, ampLevel * (voice.level + note.pressure.asUnsignedFloat()));
         voice.attack = std::exchange(triggerNote, false);
+        // Not in the frame it starts in: a note that is let go before its first frame is still heard to start
+        voice.released = this->isPlayingButReleased() && !voice.attack;
         frame.add(voice);
     }
 

@@ -1664,6 +1664,72 @@ public:
                 TestHelpers::flushMessageQueue();
             }
 
+            beginTest("A click on the velocity lane between two clicks in the note editor parts them: the two are no double-click");
+            {
+                auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
+                auto* trackNotes = noteEditor->getTrackNotes();
+                expect(velocityLane != nullptr);
+                if (velocityLane == nullptr)
+                    return;
+                // C3 and its bar, and two keys under C3 an empty lane, over a place of the velocity lane that has no bar
+                const auto onNote = noteBounds(*noteEditor).getCentre();
+                const auto onLane = onNote.translated(0.0f, 2.0f * (float) MidiPitchAxis::keyHeight);
+                const auto onBar = Point<float>((float) left0 + notesPanel->getZoom().timeToX(3_tp) + 2.0f, 20.0f);
+                const auto noBar = Point<float>(onLane.x, 20.0f);
+                expect(velocityLane->barAt(onBar).has_value() && ! velocityLane->barAt(noBar).has_value());
+                // A click as the mouse gives it: JUCE counts the clicks of a run that are near in time and
+                // place, whatever each is on, and tells of a double-click from the second on
+                const auto clickOn = [&](Component& on, Point<float> point, int clicks) {
+                    on.mouseDown(mouseEventFor(on, point, point, left, clicks));
+                    on.mouseUp(mouseEventFor(on, point, point, left, clicks));
+                    if (clicks > 1)
+                        on.mouseDoubleClick(mouseEventFor(on, point, point, left, clicks));
+                    TestHelpers::flushMessageQueue();
+                };
+                const auto noteCount = [&] { return (int) trackNotes->getNotes().size(); };
+                trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+                undo.clearUndoHistory();
+
+                clickOn(*noteEditor, onNote, 1);
+                clickOn(*velocityLane, onBar, 2);
+                clickOn(*noteEditor, onNote, 3);
+                expectEquals(noteCount(), 2, "a note, its bar, the note again: the note is not deleted");
+                expect(! undo.canUndo(), "nothing is written");
+                expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3}, "each click selected it");
+                clickOn(*noteEditor, onNote, 4);
+                expectEquals(noteCount(), 1, "the click on the note after the bar's is the first of the next pair");
+                expect(undo.undo() && ! undo.canUndo());
+                TestHelpers::flushMessageQueue();
+                expectEquals(noteCount(), 2);
+
+                // An empty lane, a place of the velocity lane where no bar is, the lane again
+                clickOn(*noteEditor, onLane, 1);
+                clickOn(*velocityLane, noBar, 2);
+                clickOn(*noteEditor, onLane, 3);
+                expectEquals(noteCount(), 2, "no note is added");
+                expect(! undo.canUndo());
+                // With the menu's button, and in the lane's left column
+                clickOn(*noteEditor, onLane, 1);
+                velocityLane->mouseDown(mouseEventFor(*velocityLane, noBar, noBar, ModifierKeys(ModifierKeys::rightButtonModifier), 2));
+                velocityLane->mouseUp(mouseEventFor(*velocityLane, noBar, noBar, ModifierKeys(ModifierKeys::rightButtonModifier), 2));
+                clickOn(*noteEditor, onLane, 3);
+                clickOn(*noteEditor, onNote, 1);
+                clickOn(*velocityLane, {10.0f, 20.0f}, 2);
+                clickOn(*noteEditor, onNote, 3);
+                expectEquals(noteCount(), 2, "any press on the velocity lane parts the two");
+                expect(! undo.canUndo());
+
+                // The note that the clicks let be heard is ended, and the playhead is where it was
+                noteEditor->mouseDown(mouseEventFor(*noteEditor, onNote, onNote, left));
+                expect(noteEditor->keyPressed(KeyPress(KeyPress::escapeKey)));
+                noteEditor->mouseUp(mouseEventFor(*noteEditor, onNote, onNote, left));
+                trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+                transport.setPosition(te::TimePosition::fromSeconds(3.5));
+                transport.ensureContextAllocated(true);
+            }
+
             beginTest("Over the velocity lane a wheel is time's: it scrolls the editor, and with Cmd or a pinch zooms it");
             {
                 auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);

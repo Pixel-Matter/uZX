@@ -80,6 +80,11 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
             noteEditor->onNotesChange = [this] { velocityLane->repaint(); };
             // A button down on a bar has the selected notes, as one down on a note: the arrow keys wait
             noteEditor->isPressedBeside = [this] { return velocityLane != nullptr && velocityLane->isPressed(); };
+            // A press on the lane is no click of a double-click in the editor, however soon the two follow
+            velocityLane->onPress = [this] {
+                if (noteEditor != nullptr)
+                    noteEditor->endClickPair();
+            };
             // And lets a note be heard as the editor does: one note at a time for the two
             velocityLane->soundNote = [this](int key, int velocity) {
                 if (noteEditor != nullptr)

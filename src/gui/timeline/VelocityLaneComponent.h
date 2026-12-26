@@ -39,6 +39,7 @@ namespace MoTool {
     one DragGesture, and takes the bar that barAt() says: a bar is small, so the lane's whole height over it
     and grabReach beside it are its own. Where no bar is, a press does nothing: a miss loses no selection.
     Two presses are two presses, however soon the second follows: a double-click is nothing more here.
+    Every press is told of (onPress), so that one between two clicks in the note editor parts those two.
 
     A drag of a bar up or down changes the velocity of every selected note, of which the bar's note is one:
     by getVelocityChange() of the pointer's way from the press, the bars' own scale, so the head of the
@@ -87,6 +88,9 @@ public:
         the bar's note. Its owner has the note editor do it (NoteEditorComponent::soundForAMoment), so the
         editor and its lane let one note be heard at a time. */
     std::function<void(int key, int velocity)> soundNote;
+    /** Called when a button goes down on the lane, on a bar or not, before the press does anything. Its
+        owner tells the note editor, for which a click here is no click of a double-click there. */
+    std::function<void()> onPress;
 
     /** The left column, where the lane is named. */
     Rectangle<int> getLabelArea() const { return getLocalBounds().withWidth(jmin(labelWidth, getWidth())); }

@@ -203,6 +203,8 @@ set(TEST_SOURCES
     controllers/BatchRender.test.cpp
     controllers/EditState.test.cpp
     controllers/EndEditedNotes.test.cpp
+    controllers/SoundingNotesTestHelpers.h
+    controllers/SoundingNotes.test.cpp
     controllers/MainCommands.test.cpp
     controllers/PlayHeadLoop.test.cpp
     controllers/PlayheadClock.test.cpp

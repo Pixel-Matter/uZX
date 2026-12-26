@@ -652,6 +652,328 @@ public:
             notes.deselectAll();
         }
 
+        // A way of p px up the lane is p * 127 / 48 units of velocity, to the nearest: the bars' own scale, 127
+        // units over valueHeight. So 10 px are 26 units, 6 px are 16, 12 px are 32, and the whole 48 px are 127
+        const Point<float> up10 {0.0f, -10.0f}, down10 {0.0f, 10.0f};
+        const auto shownOf = [&](const ValueTree& state) {
+            for (const auto& note : lane.getShownNotes())
+                if (note.state == state)
+                    return note.velocity;
+            return -1;
+        };
+        const auto velocityOf = [&](const ValueTree& state) { return noteOf(state).velocity; };
+
+        beginTest("A drag of a bar up or down changes its note's velocity when it is let go, by the bars' own scale; until then the lane only draws it");
+        {
+            expectEquals(valueHeight, 48);
+            expectEquals(VelocityLaneComponent::getVelocityChange(10.0f), 26);
+            expectEquals(VelocityLaneComponent::getVelocityChange(-10.0f), -26);
+            expectEquals(VelocityLaneComponent::getVelocityChange(6.0f), 16);
+            expectEquals(VelocityLaneComponent::getVelocityChange(12.0f), 32);
+            expectEquals(VelocityLaneComponent::getVelocityChange(1.0f), 3);
+            expectEquals(VelocityLaneComponent::getVelocityChange(-1.0f), -3);
+            expectEquals(VelocityLaneComponent::getVelocityChange(0.0f), 0);
+            expectEquals(VelocityLaneComponent::getVelocityChange(static_cast<float>(valueHeight)), 127, "the whole scale");
+            for (const int velocity : {1, 30, 64, 100})
+                expectWithinAbsoluteError(lane.getBarTop(velocity) - lane.getBarTop(velocity + 26), 10.0f, 1.0f,
+                                          "a bar's head goes as far as the pointer: from " + String(velocity));
+
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            const int headOf64 = roundToInt(lane.getBarTop(64)), headOf90 = roundToInt(lane.getBarTop(90));
+            const int besideStem = labelWidth + 50 + stemWidth + 1;  // a column of E4's head that its stem is not on
+            press(onE4);
+            expect(snapshotOf(lane).getPixelAt(besideStem, headOf64) == primary, "pressed, the bar is where it was, and selected");
+            drag(onE4, onE4 + up10);
+            expectEquals(velocityOf(e4), 64, "dragged, nothing is written");
+            expect(! undo.canUndo());
+            expectEquals(shownOf(e4), 90, "the lane shows the note 26 units louder");
+            const auto dragged = snapshotOf(lane);
+            expect(dragged.getPixelAt(besideStem, headOf90) == primary, "its bar is drawn as tall as that");
+            expect(dragged.getPixelAt(besideStem, headOf64) != primary, "and not where it was");
+            expect(shownOf(c4) == 127 && shownOf(g4) == 1 && shownOf(a4) == 100, "the other notes' bars stay");
+            release(onE4, onE4 + up10);
+            expectEquals(velocityOf(e4), 90, "let go, it is written: 64 and 26");
+            expectEquals(undo.getUndoDescription(), String("Change Velocity"));
+            expect(velocityOf(c4) == 127 && velocityOf(g4) == 1 && velocityOf(a4) == 100, "the other notes are as they were");
+            expect(selected() == Trees {e4}, "the note stays selected");
+            expect(snapshotOf(lane).getPixelAt(besideStem, headOf90) == primary, "and its bar stays where the drag had it");
+            expect(undo.undo() && ! undo.canUndo(), "one undo step");
+            expectEquals(velocityOf(e4), 64, "which Undo takes back");
+            expect(undo.redo());
+            expectEquals(velocityOf(e4), 90, "and Redo makes again");
+            expect(undo.undo());
+
+            press(onE4);
+            drag(onE4, onE4 + down10);
+            expectEquals(shownOf(e4), 38);
+            release(onE4, onE4 + down10);
+            expectEquals(velocityOf(e4), 38, "down: 26 units quieter");
+            expect(undo.undo() && ! undo.canUndo());
+
+            // The way counts from the press, wherever the pointer went between, and only up and down
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(0.0f, -40.0f));
+            drag(onE4, onE4 + Point<float>(25.0f, -6.0f));
+            expectEquals(shownOf(e4), 80);
+            release(onE4, onE4 + Point<float>(25.0f, -6.0f));
+            expectEquals(velocityOf(e4), 80, "6 px over the press, and 25 px beside it: 16 units");
+            expect(undo.undo() && ! undo.canUndo());
+
+            // No further than a note's velocity goes: 1 to 127
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(0.0f, -48.0f));
+            expectEquals(shownOf(e4), 127);
+            release(onE4, onE4 + Point<float>(0.0f, -48.0f));
+            expectEquals(velocityOf(e4), NoteEdits::highestVelocity, "up to 127");
+            expect(undo.undo() && ! undo.canUndo());
+            press(onE4);
+            drag(onE4, onE4 + Point<float>(0.0f, 48.0f));
+            release(onE4, onE4 + Point<float>(0.0f, 48.0f));
+            expectEquals(velocityOf(e4), NoteEdits::lowestVelocity, "down to 1");
+            expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("A drag of a selected note's bar changes every selected note, each alone within 1 to 127; a drag back gives them their differences again");
+        {
+            notes.selectOnly(c4);
+            notes.toggle(e4);
+            notes.toggle(g4);  // 127, 64 and 1
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            const auto shown = [&] { return std::vector<int> {shownOf(c4), shownOf(e4), shownOf(g4), shownOf(a4)}; };
+            const auto written = [&] { return std::vector<int> {velocityOf(c4), velocityOf(e4), velocityOf(g4), velocityOf(a4)}; };
+            const std::vector<int> were {127, 64, 1, 100};
+            press(onE4);
+            expect(selected() == Trees {c4, e4, g4}, "pressed, they all stay selected");
+            drag(onE4, onE4 + up10);
+            expect(shown() == std::vector<int> {127, 90, 27, 100}, "C4 is as loud as a note gets; the others go on without it");
+            drag(onE4, onE4 + Point<float>(0.0f, -30.0f));
+            expect(shown() == std::vector<int> {127, 127, 80, 100}, "79 units up: E4 is at the top too");
+            drag(onE4, onE4 + down10);
+            expect(shown() == std::vector<int> {101, 38, 1, 100}, "down past the press: G4 is as quiet as a note gets");
+            drag(onE4, onE4 + Point<float>(0.0f, 30.0f));
+            expect(shown() == std::vector<int> {48, 1, 1, 100});
+            drag(onE4, onE4 + up10);
+            expect(shown() == std::vector<int> {127, 90, 27, 100}, "back: each has its difference again");
+            expect(written() == were && ! undo.canUndo(), "nothing was written on the way");
+            const auto preview = shown();
+            release(onE4, onE4 + up10);
+            expect(written() == preview, "let go, the notes have what the lane drew");
+            expect(written() == std::vector<int> {127, 90, 27, 100}, "the selected notes, and no other");
+            expect(selected() == Trees {c4, e4, g4}, "they stay selected");
+            expectEquals(undo.getUndoDescription(), String("Change Velocity"));
+            expect(undo.undo());
+            expect(written() == were, "Undo puts them all back");
+            expect(! undo.canUndo(), "in one step");
+            expect(undo.redo());
+            expect(written() == std::vector<int> {127, 90, 27, 100}, "and Redo changes them all again");
+            expect(undo.undo() && ! undo.canUndo());
+
+            // A note that was not selected is selected alone at the press, and changes alone
+            notes.selectOnly(c4);
+            notes.toggle(e4);
+            press(onG4);
+            expect(selected() == Trees {g4});
+            drag(onG4, onG4 + up10);
+            release(onG4, onG4 + up10);
+            expect(written() == std::vector<int> {127, 64, 27, 100}, "G4 alone");
+            expect(undo.undo() && ! undo.canUndo());
+
+            // The selected notes of two clips are one group
+            notes.selectOnly(e4);
+            notes.toggle(a4);
+            press(onE4);
+            drag(onE4, onE4 + down10);
+            release(onE4, onE4 + down10);
+            expect(written() == std::vector<int> {127, 38, 1, 74}, "Verse's E4 and Chorus's A4");
+            expect(undo.undo() && ! undo.canUndo(), "in one step");
+            expect(written() == were);
+
+            // With Cmd or Shift a press changes what is selected, and its drag changes no velocity
+            notes.selectOnly(c4);
+            for (const auto& mods : {withCmd, withShift}) {
+                press(onE4, mods);
+                drag(onE4, onE4 + up10, mods);
+                expect(shown() == were, "nothing is drawn changed");
+                release(onE4, onE4 + up10, mods);
+                expect(written() == were && ! undo.canUndo(), "and nothing is written");
+                expect(selected() == Trees {c4, e4});
+                notes.toggle(e4);
+            }
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("Esc gives a drag of a bar up, and a drag that would change no note writes nothing: neither is an undo step");
+        {
+            notes.selectOnly(c4);
+            notes.toggle(e4);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            undo.beginNewTransaction("Before");
+            const auto untouched = [&] {
+                return velocities() == std::vector<int> {127, 64, 1, 100} && ! undo.canUndo()
+                    && undo.getCurrentTransactionName() == "Before";
+            };
+            const auto before = snapshotOf(lane);
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            expect(differIn(before, snapshotOf(lane), barsRoom) && differIn(before, snapshotOf(lane), labelColumn));
+            expect(lane.keyPressed(esc), "Esc with a bar dragged is taken");
+            expect(! differIn(before, snapshotOf(lane), lane.getLocalBounds()), "the bars are drawn where the notes have them");
+            drag(onE4, onE4 + Point<float>(0.0f, -20.0f));
+            expect(! differIn(before, snapshotOf(lane), lane.getLocalBounds()), "what follows of the drag draws nothing");
+            release(onE4, onE4 + Point<float>(0.0f, -20.0f));
+            expect(untouched(), "and its release writes nothing");
+            expect(selected() == Trees {c4, e4}, "the selection is as the press made it");
+
+            // A press whose release never came is given up by the next, and writes nothing either
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            press(noBar);
+            release(noBar, noBar);
+            expect(untouched() && shownOf(e4) == 64, "a lost drag");
+
+            // Along the lane, and back to the row the press was in
+            press(onE4);
+            drag(onE4, onE4 + alongLane);
+            expectEquals(shownOf(e4), 64);
+            release(onE4, onE4 + alongLane);
+            expect(untouched(), "a drag along the lane");
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            drag(onE4, onE4 + Point<float>(2.0f, 0.0f));
+            release(onE4, onE4 + Point<float>(2.0f, 0.0f));
+            expect(untouched(), "a drag that comes back");
+            expect(selected() == Trees {c4, e4}, "which is no click: the others stay selected");
+
+            // Where no selected note can take the change
+            click(onC4);
+            press(onC4);
+            drag(onC4, onC4 + up10);
+            release(onC4, onC4 + up10);
+            expect(untouched(), "the loudest note, up");
+            click(onG4);
+            press(onG4);
+            drag(onG4, onG4 + down10);
+            release(onG4, onG4 + down10);
+            expect(untouched(), "the quietest, down");
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("While a button is down on a bar the left column reads its note's velocity, as the drag would leave it");
+        {
+            undo.clearUndoHistory();
+            expectEquals(lane.getLabelText(), String("Velocity"));
+            const auto named = snapshotOf(lane);
+            press(onE4);
+            expectEquals(lane.getLabelText(), String("64"), "pressed: the note's velocity");
+            const auto at64 = snapshotOf(lane);
+            expect(differIn(named, at64, labelColumn), "which the left column draws");
+            drag(onE4, onE4 + up10);
+            expectEquals(lane.getLabelText(), String("90"), "dragged: as the drag would leave it");
+            expect(differIn(at64, snapshotOf(lane), labelColumn));
+            drag(onE4, onE4 + Point<float>(0.0f, -12.0f));
+            expectEquals(lane.getLabelText(), String("96"));
+            drag(onE4, onE4 + Point<float>(0.0f, -48.0f));
+            expectEquals(lane.getLabelText(), String("127"), "no more than a note can have");
+            drag(onE4, onE4 + Point<float>(0.0f, 48.0f));
+            expectEquals(lane.getLabelText(), String("1"), "and no less");
+            drag(onE4, onE4 + up10);
+            release(onE4, onE4 + up10);
+            expectEquals(lane.getLabelText(), String("Velocity"), "let go, the lane has its name again");
+            expect(! differIn(named, snapshotOf(lane), labelColumn));
+            expectEquals(velocityOf(e4), 90);
+            expect(undo.undo() && ! undo.canUndo());
+
+            // A click, a press with Cmd, and a press given up
+            press(onG4);
+            expectEquals(lane.getLabelText(), String("1"));
+            release(onG4, onG4);
+            expectEquals(lane.getLabelText(), String("Velocity"));
+            press(onC4, withCmd);
+            expectEquals(lane.getLabelText(), String("127"), "with Cmd too");
+            release(onC4, onC4, withCmd);
+            expectEquals(lane.getLabelText(), String("Velocity"));
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            expect(lane.keyPressed(esc));
+            expectEquals(lane.getLabelText(), String("Velocity"), "Esc: the name");
+            release(onE4, onE4 + up10);
+            press(noBar);
+            expectEquals(lane.getLabelText(), String("Velocity"), "a press on no bar has no note to read");
+            release(noBar, noBar);
+
+            // The pressed note's number, whatever the others of the selection come to
+            notes.selectOnly(c4);
+            notes.toggle(e4);
+            press(onC4);
+            drag(onC4, onC4 + up10);
+            expect(lane.getLabelText() == "127" && shownOf(e4) == 90, "C4 stays at 127 while E4 goes up with it");
+            release(onC4, onC4 + up10);
+            expect(velocityOf(c4) == 127 && velocityOf(e4) == 90);
+            expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("A dragged bar whose note or clip goes from under the press changes nothing");
+        {
+            // A note just added, at 2.5 s, selected with E4. With its bar dragged, Undo takes the note away: the
+            // lane has no focus and no use for the key, so the app's command has it
+            undo.clearUndoHistory();
+            undo.beginNewTransaction("Add");
+            const auto added = verse->getSequence().addNote(72, at(5.0), beats(1.0), 50, 0, &undo)->state;
+            TestHelpers::flushMessageQueue();
+            const Point<float> onAdded {187.0f, 30.0f};
+            notes.selectOnly(e4);
+            notes.toggle(added);
+            press(onAdded);
+            drag(onAdded, onAdded + up10);
+            expect(lane.getLabelText() == "76" && shownOf(e4) == 90, "dragged, with E4");
+            expect(undo.undo());
+            TestHelpers::flushMessageQueue();
+            expectEquals(lane.getLabelText(), String("Velocity"), "the note gone, the lane has no number to read");
+            expectEquals(shownOf(e4), 64, "and draws the notes as they are");
+            expect(snapshotOf(lane).getPixelAt(labelWidth + 50, laneHeight - 1) == primary, "it paints");
+            drag(onAdded, onAdded + Point<float>(0.0f, -20.0f));
+            expectEquals(shownOf(e4), 64);
+            release(onAdded, onAdded + Point<float>(0.0f, -20.0f));
+            expectEquals(velocityOf(e4), 64, "let go, nothing is written in the name of a note that is gone");
+            expect(! undo.canUndo(), "and no undo step is made");
+            expect(undo.redo(), "the note can come back");
+            TestHelpers::flushMessageQueue();
+            expect(undo.undo() && ! undo.canUndo());
+            TestHelpers::flushMessageQueue();
+
+            // Chorus's A4 dragged with Verse's E4, and Chorus removed
+            const auto chorusID = chorus->itemID;
+            notes.selectOnly(e4);
+            notes.toggle(a4);
+            press(onA4);
+            drag(onA4, onA4 + down10);
+            expect(lane.getLabelText() == "74" && shownOf(e4) == 38);
+            undo.beginNewTransaction("Remove");
+            chorus->removeFromParent();
+            TestHelpers::flushMessageQueue();
+            expect(lane.getLabelText() == "Velocity" && shownOf(e4) == 64);
+            release(onA4, onA4 + down10);
+            expectEquals(velocityOf(e4), 64);
+            expectEquals(undo.getUndoDescription(), String("Remove"), "the removal is the last step");
+            expect(undo.undo() && ! undo.canUndo());
+            TestHelpers::flushMessageQueue();
+            chorus = dynamic_cast<tracktion::MidiClip*>(tracktion::findClipForID(*edit, chorusID));  // another object now
+            expect(chorus != nullptr && velocityOf(a4) == 100);
+            view.clipEditorClip = tracktion::EditItemID();
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
         beginTest("After a click on a bar, an arrow key and Delete's command act on the bar's note, as after a click on the note");
         {
             click(onE4);

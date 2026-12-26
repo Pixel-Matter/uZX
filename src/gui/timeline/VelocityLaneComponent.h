@@ -9,6 +9,7 @@
 #include "../../viewmodels/timeline/TrackNotes.h"
 
 #include <optional>
+#include <vector>
 
 namespace MoTool {
 
@@ -38,10 +39,22 @@ namespace MoTool {
     and grabReach beside it are its own. Where no bar is, a press does nothing: a miss loses no selection.
     Two presses are two presses, however soon the second follows: a double-click is nothing more here.
 
+    A drag of a bar up or down changes the velocity of every selected note, of which the bar's note is one:
+    by getVelocityChange() of the pointer's way from the press, the bars' own scale, so the head of the
+    dragged bar goes with the pointer. Each note takes of the change what it can alone, between 1 and 127
+    (NoteEdits::changedVelocity), so a drag back gives the notes their differences again. Until the button
+    is let go nothing is written: the lane draws the bars as the drag would leave them (getShownNotes). The
+    release writes once, as one undo step (TrackNotes::changeSelectedVelocities), and a drag that would
+    change no note writes nothing and is no step. With Cmd or Shift a press changed what is selected, and
+    its drag changes nothing. Nor does the drag of a bar whose note is gone from under the press.
+
+    While a button is down on a bar the left column reads the velocity of the bar's note, as the lane draws
+    it, in place of the lane's name (getLabelText).
+
     From the press to its end the view is held, as by a press in the note editor: playback does not scroll
     the bars away under the pointer (ZoomViewState::beginDrag), and after a press in playback the view stays
     where it is (ZoomViewState::suspendFollow). A press that is given up, by Esc or as DragGesture says,
-    leaves the selection as the press made it.
+    leaves the selection as the press made it, and the velocities as they were.
 
     It wants no keyboard focus: the note editor has the keys, also after a press here. Its owner gives it the
     keys that the editor leaves (keyPressed), of which it takes Esc while a button is down. A wheel and a
@@ -78,6 +91,15 @@ public:
         the notes of a chord are, a selected one before the others, and then the one whose head is nearest
         above or below the point. A bar that does not show, as left of the time axis, is not taken. */
     std::optional<TrackNotes::Note> barAt(Point<float> position) const;
+    /** How many units of velocity a way up the lane is, in px: by the scale of getBarTop(), 127 units over
+        valueHeight, to the nearest unit. A way down is less than none. */
+    static int getVelocityChange(float pixelsUp);
+    /** The rows the lane draws a bar for: the notes it was given, and while a bar is dragged those with the
+        selected notes' velocities as the drag would leave them. */
+    std::vector<TrackNotes::Note> getShownNotes() const;
+    /** What the left column reads: the lane's name, and while a button is down on a bar the velocity of the
+        bar's note among getShownNotes(). */
+    String getLabelText() const;
 
     void paint(Graphics& g) override;
     void mouseDown(const MouseEvent& e) override;
@@ -105,6 +127,9 @@ private:
 
     void paintBar(Graphics& g, const TrackNotes::Note& note) const;
     void pressEnded(DragGesture::End how);
+    /** The change of velocity that the pointer's way from the press asks for. None unless the press has hold
+        of its note and that note is still among the notes. */
+    int getPressedChange() const;
 
     EditViewState& editViewState;
     TimelineGrid& grid;

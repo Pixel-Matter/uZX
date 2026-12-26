@@ -3,6 +3,7 @@
 #include "NoteLook.h"
 #include "../common/LookAndFeel.h"
 
+#include <algorithm>
 #include <cmath>
 #include <tuple>
 #include <utility>
@@ -97,6 +98,39 @@ std::optional<TrackNotes::Note> VelocityLaneComponent::barAt(Point<float> positi
     return taken;
 }
 
+int VelocityLaneComponent::getVelocityChange(float pixelsUp) {
+    const float units = pixelsUp * static_cast<float>(NoteEdits::highestVelocity) / static_cast<float>(valueHeight);
+    return static_cast<int>(std::round(units));
+}
+
+int VelocityLaneComponent::getPressedChange() const {
+    auto* shown = notes.get();
+    // With Shift or Cmd the press changed what is selected, and a drag changes no more
+    if (shown == nullptr || pressedAs != NotePress::Outcome::held)
+        return 0;
+    // A note that went from under the press, as by Undo or with its clip: nothing is changed in its name
+    const auto rows = shown->getNotes();
+    if (std::ranges::none_of(rows, [this](const TrackNotes::Note& note) { return note.state == pressedNote; }))
+        return 0;
+    return getVelocityChange(-press.getOffset().y);
+}
+
+std::vector<TrackNotes::Note> VelocityLaneComponent::getShownNotes() const {
+    auto* shown = notes.get();
+    if (shown == nullptr)
+        return {};
+    const int change = press.isDragging() ? getPressedChange() : 0;
+    return change != 0 ? shown->getNotesWithVelocityChangedBy(change) : shown->getNotes();
+}
+
+String VelocityLaneComponent::getLabelText() const {
+    if (press.isPressed())
+        for (const auto& note : getShownNotes())
+            if (note.state == pressedNote)
+                return String(note.velocity);
+    return "Velocity";
+}
+
 void VelocityLaneComponent::mouseDown(const MouseEvent& e) {
     press.cancel();  // one whose release never came
     auto* shown = notes.get();
@@ -109,10 +143,12 @@ void VelocityLaneComponent::mouseDown(const MouseEvent& e) {
     pressedNote = note->state;
     // What the press is to the selected notes and to the open clip, as a press on the note is anywhere
     pressedAs = NotePress::begin(editViewState, *shown, *note, openClip.get(), e.mods);
+    repaint();  // the left column reads the note's velocity
 }
 
 void VelocityLaneComponent::mouseDrag(const MouseEvent& e) {
-    press.mouseDrag(e);
+    if (press.mouseDrag(e) && pressedAs == NotePress::Outcome::held)
+        repaint();  // the bars where the drag has them, and the left column the pressed note's velocity
 }
 
 void VelocityLaneComponent::mouseUp(const MouseEvent& e) {
@@ -124,17 +160,24 @@ bool VelocityLaneComponent::keyPressed(const KeyPress& key) {
 }
 
 void VelocityLaneComponent::pressEnded(DragGesture::End how) {
+    // What a drag asks of the velocities, while the press still says which bar it has
+    const int change = getPressedChange();
     const auto pressed = std::exchange(pressedNote, ValueTree());
     // The view is let go, and in playback stays where it is, as after a press in the note editor
     const ScopeGuard letViewGo {[this] {
         zoom.suspendFollow();
         zoom.endDrag();
     }};
+    repaint();  // the bars are where the notes have them, and the left column has the lane's name
     auto* shown = notes.get();
     if (shown == nullptr || how == DragGesture::End::cancel)
-        return;  // given up: the selection is as the press made it
-    if (pressedAs == NotePress::Outcome::held && how == DragGesture::End::click)
+        return;  // given up: the selection is as the press made it, and the velocities as they were
+    if (pressedAs != NotePress::Outcome::held)
+        return;  // with Shift or Cmd: the press changed what is selected
+    if (how == DragGesture::End::click)
         NotePress::endAsClick(*shown, pressed);
+    else
+        shown->changeSelectedVelocities(change);  // the drag is written here, once
 }
 
 //==============================================================================
@@ -147,21 +190,19 @@ void VelocityLaneComponent::paint(Graphics& g) {
     g.fillRect(label);
     g.setColour(Colors::Theme::textPrimary);
     g.setFont(Fonts::ui(Fonts::body));
-    g.drawText("Velocity", label.reduced(Space::margin, 0), Justification::centredLeft, true);
+    g.drawText(getLabelText(), label.reduced(Space::margin, 0), Justification::centredLeft, true);
 
     // The bars, over the grid's lines, and nothing left of the time axis
     const auto area = getBarsArea();
     if (const Graphics::ScopedSaveState saved(g); g.reduceClipRegion(area)) {
         g.fillAll(Colors::Theme::background);
         MoLookAndFeel::drawTimelineGrid(g, area, grid.getTicks(), editViewState.getLineWidth());
-        if (auto* shown = notes.get()) {
-            // The selected notes' last: over a bar that stands where theirs does
-            const auto rows = shown->getNotes();
-            for (const bool selected : {false, true})
-                for (const auto& note : rows)
-                    if (note.selected == selected)
-                        paintBar(g, note);
-        }
+        // The selected notes' last: over a bar that stands where theirs does
+        const auto rows = getShownNotes();
+        for (const bool selected : {false, true})
+            for (const auto& note : rows)
+                if (note.selected == selected)
+                    paintBar(g, note);
     }
 
     // A line parts the lane from the notes over it

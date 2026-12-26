@@ -1482,13 +1482,33 @@ public:
                         target->mouseDoubleClick(mouseEventFor(*target, point, point, left, clicks));
                 }
                 expect(transport.isPlaying() && ! transport.isUserDragging(), "the tune plays on: nothing grabbed the line");
-                transport.stop(false, false);
                 TestHelpers::flushMessageQueue();
                 expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {c3});
                 expectEquals((int) trackNotes->getNotes().size(), 2, "the second click of two deletes no note, and adds none");
                 expect(! undo.canUndo(), "nothing is written");
+
+                // A drag from the line on the bar is the bar's too: 10 px down the lane are 26 units of velocity
+                auto* target = notesPanel->getComponentAt(lineX, velocityLane->getY() + 20);
+                const auto from = target->getLocalPoint(notesPanel, Point<int>(lineX, velocityLane->getY() + 20)).toFloat();
+                const auto to = from.translated(0.0f, 10.0f);
+                target->mouseDown(mouseEventFor(*target, from, from, left));
+                target->mouseDrag(mouseEventFor(*target, to, from, left));
+                expect(! transport.isUserDragging() && ! undo.canUndo(), "dragged, the line is not scrubbed and nothing is written");
+                target->mouseUp(mouseEventFor(*target, to, from, left));
+                expect(transport.isPlaying(), "the tune plays on");
+                transport.stop(false, false);
+                TestHelpers::flushMessageQueue();
+                expectEquals(bridgeNotes->getSequence().getNoteFor(c3)->getVelocity(), 74, "let go, the note is 26 units quieter");
+                expectEquals(undo.getUndoDescription(), String("Change Velocity"));
+                expect(undo.undo() && ! undo.canUndo(), "one undo step");
+                expectEquals(bridgeNotes->getSequence().getNoteFor(c3)->getVelocity(), 100);
                 trackNotes->deselectAll();
+                TestHelpers::flushMessageQueue();
+                // The playhead goes back off C3's bar. With no audio device the engine's own playhead stays
+                // where the playback graph was last built, which the note write above did at 3 s, and the
+                // transport's timer takes the transport back there. Built again, the graph is at 3.5 s too
                 transport.setPosition(te::TimePosition::fromSeconds(3.5));
+                transport.ensureContextAllocated(true);
             }
 
             beginTest("Esc, which the note editor leaves to the panel, gives up a press that is down on a bar of the velocity lane");
@@ -1522,6 +1542,18 @@ public:
                 velocityLane->mouseUp(mouseEventFor(*velocityLane, onBar, onBar, left));
                 expect(trackNotes->getSelectedNotes() == both, "the press given up, its release is no click: both stay selected");
                 expect(! notesPanel->keyPressed(esc), "and a second Esc goes on");
+
+                // A bar dragged, and given up
+                const auto dragged = onBar.translated(0.0f, 10.0f);
+                velocityLane->mouseDown(mouseEventFor(*velocityLane, onBar, onBar, left));
+                velocityLane->mouseDrag(mouseEventFor(*velocityLane, dragged, onBar, left));
+                expectEquals(velocityLane->getLabelText(), String("74"), "dragged 10 px down: the lane reads C3 26 units quieter");
+                expect(notesPanel->keyPressed(esc), "Esc with a bar dragged is the lane's");
+                expectEquals(velocityLane->getLabelText(), String("Velocity"));
+                velocityLane->mouseUp(mouseEventFor(*velocityLane, dragged, onBar, left));
+                for (const auto& note : trackNotes->getNotes())
+                    expectEquals(note.velocity, 100, "the drag it gave up changes no velocity");
+                expect(trackNotes->getSelectedNotes() == both && ! undo.canUndo());
                 velocityLane->mouseDown(mouseEventFor(*velocityLane, onBar, onBar, left));
                 velocityLane->mouseUp(mouseEventFor(*velocityLane, onBar, onBar, left));
                 expect(trackNotes->getSelectedNotes() == std::vector<ValueTree> {taken->state}, "a click that is not given up selects the note alone");

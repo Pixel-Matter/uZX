@@ -1417,6 +1417,8 @@ private:
             return;
         notes->deselectAll();
         transport.setPosition(row().time.getStart());  // the line on the note's bar
+        const int velocity = row().velocity;
+        expect(velocity > 30, "a velocity with room under it");
         const auto bar = velocityLane->getBarBounds(row());
         const auto onBar = studio.getLocalPoint(velocityLane, Point<int>(roundToInt(bar.getX()) + 1, 12));
         expect(studio.getComponentAt(onBar) == velocityLane, "the lane takes a press on the line");
@@ -1454,7 +1456,23 @@ private:
             peer->handleKeyPress(KeyPress(KeyPress::escapeKey));
             expect(keys.got == Array<KeyPress> {KeyPress(KeyPress::escapeKey)}, "and with no button down it goes on to the window");
             keys.got.clear();
+
+            // A bar dragged down, and the drag given up
+            dragThroughWindow(onBar, onBar.translated(0, 10));
+            expectEquals(velocityLane->getLabelText(), String(velocity - 26), "dragged, the lane reads what the drag asks for");
+            peer->handleKeyPress(KeyPress(KeyPress::escapeKey));
+            expect(keys.got.isEmpty(), "Esc with a bar dragged is the lane's");
+            mouseThroughWindow(studio, onBar.translated(0, 10), {}, time + 200);
+            expect(row().velocity == velocity && ! undo.canUndo(), "and the drag it gave up changes nothing");
         }
+        // A bar dragged 10 px down the lane: its note is 26 units of velocity quieter when the button is let go
+        dragThroughWindow(onBar, onBar.translated(0, 10));
+        expect(row().velocity == velocity && ! undo.canUndo(), "dragged, nothing is written");
+        mouseThroughWindow(studio, onBar.translated(0, 10), {}, time + 200);
+        expectEquals(row().velocity, velocity - 26, "let go, the velocity is changed");
+        expectEquals(undo.getUndoDescription(), String("Change Velocity"));
+        expect(undo.undo());
+        expect(row().velocity == velocity && ! undo.canUndo(), "one undo step");
         // Two clicks on a bar are two clicks: no note is deleted, as by two on the note, nor added
         click(onBar);
         click(onBar, true);

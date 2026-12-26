@@ -148,6 +148,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A clip of another kind has its name in its band.
 - **Velocity**: the lane under the notes has a bar for each note, where the note starts. The higher the note's velocity, the taller its bar.
 - A selected note's bar has the selected notes' colour. The bars of the other clips' notes are dim, as those notes are.
+- While you drag notes or a rectangle in the note area, the bars stay as they were until you let the button go.
 - A press takes a bar anywhere above or below it in the lane, and up to 3 pixels beside it.
 - Where notes start together, a press takes a selected note's bar. With none or several selected there, it takes the bar whose top is nearest the pointer.
 - With `Cmd` or `Shift` held, a press there always takes the bar whose top is nearest, so each note of a chord can be added.
@@ -192,7 +193,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Press `Esc` before you let the button go to give the rectangle up. The selection stays as it was.
 - Click an empty part of a lane to select no note. With `Shift` or `Cmd` held, the selected notes stay.
 - A click on a note of another MIDI clip of the track makes that clip the open one. Its name is at the editor's top left, and its notes are the bright ones.
-- A click on a note's bar in the **Velocity** lane selects as a click on the note does, with `Cmd` or `Shift` too. The note sounds for a moment when you let the button go.
+- A click on a note's bar in the **Velocity** lane selects as a click on the note does, with `Cmd` or `Shift` too. The note sounds for a moment when you let the button go, unless `Cmd` took it out of the selection.
 - Selecting a note deselects the clip or the track that was selected. [Track Devices](#track-devices) show the notes' track.
 
 ### Move Notes
@@ -362,7 +363,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Click | A note, in the clip editor | Select it alone. It sounds while the button is down. A note of another MIDI clip of the track also makes that clip the open one |
 | `Cmd`+click | A note, in the clip editor | Add it to the selected notes, or take it out |
 | `Shift`+click | A note, in the clip editor | Add it to the selected notes |
-| Click | A bar, in the clip editor's **Velocity** lane | Select the bar's note, as a click on the note does. `Cmd` and `Shift` work as on a note. The note sounds for a moment after the click |
+| Click | A bar, in the clip editor's **Velocity** lane | Select the bar's note, as a click on the note does. `Cmd` and `Shift` work as on a note. The note sounds for a moment after the click, unless `Cmd` took it out of the selection |
 | Drag up or down | A bar, in the clip editor's **Velocity** lane | Make the selected notes louder or quieter. The lane's left column shows the velocity of the note you drag, which sounds for a moment when you let go |
 | Click | An empty part of a lane, in the clip editor's note area | Move the playhead there, and select no note. With `Shift` or `Cmd`, the selected notes stay |
 | Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |

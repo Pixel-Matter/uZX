@@ -177,7 +177,7 @@ What the panel shows for a MIDI clip.
 | Drag | A note | Move it, with the rest of the selection. It sounds on the key the drag has it on. `Esc` gives the drag up |
 | Drag | A note's end, its last 6 px | Change its length, with the rest of the selection. `Esc` gives the drag up |
 | Drag | An empty lane | Select the notes in the rectangle; with `Shift` or `Cmd`, add them to the selection. `Esc` gives the drag up |
-| Click | A bar of the velocity lane | Select its note, as a click on the note does, with `Cmd` or `Shift` too. It sounds for a moment when the button is let go |
+| Click | A bar of the velocity lane | Select its note, as a click on the note does, with `Cmd` or `Shift` too. It sounds for a moment when the button is let go, unless `Cmd` took it out of the selection |
 | Drag | A bar of the velocity lane | Change its note's velocity, with the rest of the selection, each note within 1 to 127. The note sounds for a moment at its new velocity. `Esc` gives the drag up |
 | `Delete` | | Delete the selected notes |
 | Arrow keys | | Move the selected notes: `Left` and `Right` a grid step, `Up` and `Down` a semitone; with `Shift`, a bar or an octave |
@@ -377,6 +377,7 @@ The arrangement's clips get the notes' operations after this branch: a drag, a r
 - **A held arrow key.** Each repeat is an undo step of its own, so a long hold fills the undo history with steps. One step for a hold needs the key's release, and the engine ends a step by itself 350 ms after the last write.
 - **`Shift` with an arrow where the grid's step is a bar or more.** Zoomed far out, the plain arrow moves further than the arrow with `Shift`, which is always one bar.
 - **A drag off the grid.** `Cmd` and `Shift` at a press change the selection, so no key turns the grid off for a move or a resize. `Cmd` does for a new note. A key held during the drag is the likely answer.
+- **The velocity lane under a drag in the notes.** The lane draws the notes as they are written. While notes or a rectangle are dragged in the notes' area, the bars stay under the old starts and in their old colours until the release: the rows a drag shows are the editor's own (`NoteEditorComponent::getShownNotes`). Handing those rows to the lane, with a repaint at each move of the drag, is the likely answer.
 - **A view scrolled under a drag.** A wheel turned while notes or a rectangle are dragged scrolls the time under the pointer, and the drag still counts the pointer's pixels from the press.
 - **A drag past the editor's edge.** The view does not go after a dragged note or a rectangle, as it goes after the playhead's line and after notes an arrow key moves. A note dragged over an edge is written out of sight, and a rectangle ends at the edge. A wheel turned in the drag brings other keys under the pointer. Scrolling at the edges, as `PlayheadComponent::mouseDrag` does, is the likely answer.
 - **`Delete` with no note selected.** A clip stays selected from opening it until a note is selected, so `Delete` in the editor then deletes the clip, and the editor closes. A click on a lane could deselect it, but then **Add → MIDI Clip** has no track to add to. `Delete` could do nothing while the editor has the keys.

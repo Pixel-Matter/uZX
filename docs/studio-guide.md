@@ -272,7 +272,7 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 - **Lit**, a pitch wheel on channels 2 to 16 bends the notes of its own channel, by up to 48 semitones. So a MIDI clip or an MPE controller bends each note on its own. The wheel on channel 1, where a keyboard plays, bends every note by up to two semitones, a chord whole.
 - **Unlit**, every channel is an ordinary one: its wheel bends its own notes and no others, by up to two semitones. Turn MPE off for a keyboard that plays on a channel other than 1: lit, its wheel bends up to 48 semitones.
 - A MIDI clip plays its notes either way. Unlit, a pitch bend of a note in the clip comes out 24 times too small.
-- A controller that sends its pitch bend sensitivity (RPN 0) sets its wheel's depth itself, lit or unlit. Clicking the button returns the depths above.
+- A keyboard that sends its pitch bend sensitivity (RPN 0) sets the depth of its wheel: unlit on any channel, lit on channel 1. Lit, channels 2 to 16 keep their 48 semitones, which a MIDI clip's bends are written for. Set an MPE controller's bend range to 48. A depth lasts until the button is clicked or the project is opened again.
 - Clicking the button ends the notes that sound. **Undo** switches it back.
 - A project saved by a version without the button opens with it lit.
 

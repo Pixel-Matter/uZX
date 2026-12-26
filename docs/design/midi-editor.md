@@ -333,7 +333,7 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | Creating a MIDI clip | `MainAppCommands::addMidiClip`, in Studio's Add menu. `Helpers::addMidiClip` (`src/util/Helpers.*`) adds the clip, and `Helpers::canAddMidiClip` is the menu item's state. `Helpers::ensureMidiDevicesOnTrack` is the one place that says which devices play a MIDI clip and where they go on a track. The functions above it in `Helpers.cpp` say which clips and devices share a track, for this command and for `Helpers::importPsgFiles`. The new clip is selected, and has its track's colour as a PSG clip does: `getTrackColour` in `src/models/TrackColour.*`. The command's handler in `MainController` calls `ClipEditor::addMidiClip`, which is `Helpers::addMidiClip` and `ClipEditor::openFitted` for the new clip: `Helpers` knows nothing of the editor |
 | Emitting the selector | `ExtEngineBehaviour::createPlaybackMidiSequence` in `src/models/Behavior.h` |
 | An instrument per slot | Nothing: `ChipInstrumentPlugin` has one set of parameters |
-| Controller lanes of an MPE clip | A clip sends them on its own channel, 1, where the instrument reads them for channel 1's notes only |
+| Controller lanes of an MPE clip | A clip sends them on its own channel, 1. The instrument reads its controllers, pressure and pedals there for channel 1's notes only. Its pitch wheel bends every note while the instrument reads MPE, as the first channel's does ([midi-ay-pipeline.md](midi-ay-pipeline.md#the-wires)) |
 
 ## Order of work
 

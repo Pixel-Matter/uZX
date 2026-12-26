@@ -198,6 +198,75 @@ public:
             expectEquals(played.letGo(1, 86), String("60 64 67"));
         }
 
+        beginTest("A key struck below the notes that sound is the newest all the same");
+        {
+            // Only the notes of one time are put in the order of their keys, and each block starts a new time:
+            // a key of a keyboard and a click always come at a block's start
+            Song song(engine, 120.0, 2);
+            song.add(48, 7.5, 0.25);  // not reached
+            {
+                Played played(song);
+                played.strike(1, 72);
+                played.strike(1, 67);
+                expectEquals(played.strike(1, 64), String("64 67 72"));
+                expectEquals(played.strike(1, 60), String("60 64 67"), "four keys downwards: the first and highest waits");
+                for (const int key : {60, 64, 67, 72})
+                    played.letGo(1, key);
+            }
+            Song clip(engine, 120.0, 2);
+            for (const int key : {60, 64, 67})
+                clip.add(key, 0.0, 8.0);
+            Played played(clip);
+            clip.playTo(1.0, played.states);
+            clip.audition.play(*clip.track, NoteAudition::getLiveChannel(), 48, 100);
+            expectEquals(played.playOn(), String("48 64 67"), "a click on a note under the clip's chord");
+            clip.audition.stop();
+            expectEquals(played.playOn(), String("60 64 67"));
+        }
+
+        beginTest("Where playback starts or a loop turns inside more than three notes, the highest play");
+        {
+            // What the engine leaves of the rule there: it strikes the notes that sound at that place at one
+            // time, a hair after a note that starts right there. With the fix in its fork (docs/TODO.md,
+            // Tracktion fork) both clips play as from the top, and the expectations change to that.
+            // C4 is the newest of four, but the lowest
+            Song four(engine, 120.0, 2);
+            four.add(69, 2.0, 4.0);
+            four.add(65, 2.25, 3.75);
+            four.add(67, 2.5, 3.5);
+            four.add(60, 3.0, 3.0);
+            expectEquals(four.keysAt(four.playFromTop(), 2.2), String("60 65 67"), "from the top, the newest");
+            std::vector<ChipState> states;
+            four.play(2.0);
+            four.playTo(2.3, states);
+            four.stop();
+            expectEquals(four.keysAt(states, 2.2), String("65 67 69"), "from beat 4, the highest");
+            const tracktion::TimeRange loop {tracktion::TimePosition::fromSeconds(2.0), tracktion::TimePosition::fromSeconds(3.0)};
+            auto looped = four.playLooped(loop, 1.0);
+            four.playToPass(looped, 3);
+            four.stop();
+            expect(looped.passes.size() >= 3, "playback goes round the loop");
+            if (looped.passes.size() < 3)
+                return;
+            expectEquals(four.keysAt(looped.passes[0], 2.2), String("60 65 67"), "rolling in from before the loop");
+            expectEquals(four.keysAt(looped.passes[1], 2.2), String("65 67 69"), "and once the loop has turned");
+
+            // C5 starts right where playback does, on a frame of the instrument, over three that sound: it is
+            // heard for that frame, and then waits
+            Song over(engine, 120.0, 2);
+            for (const int key : {52, 55, 59})
+                over.add(key, 0.0, 8.0);
+            over.add(72, 4.0, 1.0);
+            expectEquals(over.keysAt(over.playFromTop(), 2.2), String("55 59 72"), "from the top, C5 and two others");
+            states.clear();
+            over.play(2.0);
+            over.playTo(2.3, states);
+            over.stop();
+            expectEquals(over.keysAt(states, 2.0001), String("72"), "from beat 4, C5 in its first frame");
+            expectEquals(over.keysAt(states, 2.04), String("52 55 59"), "and the three older in the next");
+            expectEquals(over.keysAt(states, 2.2), String("52 55 59"));
+        }
+
         beginTest("Controller 86 on a channel still sets its notes' priority, over and under the others'");
         {
             Song song(engine, 120.0, 2);

@@ -91,6 +91,24 @@ public:
             expectEquals(report.describeFaults(), none);
         }
 
+        beginTest("Notes that ended before playback started excuse no silent note");
+        {
+            // Four short notes in the first bar and one that sounds at 2 s, where playback starts, against a
+            // chip that plays nothing: no more than three sound there, so the one note is a fault
+            Song song(engine, 120.0, 2);
+            for (int i = 0; i < 4; ++i)
+                song.add(60 + i, i, 0.5);
+            song.add(72, 3.5, 2.0);
+            std::vector<ChipState> silence;
+            for (int i = 1; i <= 40; ++i) {
+                silence.emplace_back();
+                silence.back().time = 2.0 + 0.01 * i;
+            }
+            const auto report = song.check(silence, -1.0, 2.0);
+            expect(report.describeFaults().startsWith("key 72 "), report.describeFaults());
+            expectEquals(static_cast<int>(report.getSilent().size()), 1, "and none that ended before is asked");
+        }
+
         beginTest("Of four notes held at once the chip plays three: the one struck last, and two of the chord under it");
         {
             // Which note of the chord gives way, where the three start at once, is the order they reach the

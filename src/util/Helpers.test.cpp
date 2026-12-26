@@ -3,6 +3,7 @@
 #include "../models/Behavior.h"
 #include "../models/EditUtilities.h"
 #include "../models/ProjectMetadata.h"
+#include "../controllers/MainController.h"
 #include "../controllers/PlayWholeEdit.h"
 #include "../models/PsgClip.h"
 #include "../formats/TuneFile.h"
@@ -432,8 +433,7 @@ public:
             expect(testUI.warning.contains("MIDI to PSG"));
 
             beginTest("A render to PSG keeps what the chip is told: a file, and a clip on a new track with a chip");
-            engine.getPluginManager().createBuiltInType<uZX::NotesToPsgPlugin>();
-            engine.getPluginManager().createBuiltInType<uZX::AYChipPlugin>();
+            registerPlugins(engine);
             source->pluginList.insertPlugin(edit->getPluginCache().createNewPlugin(uZX::NotesToPsgPlugin::xmlTypeName, {}),
                                             0, nullptr);
             // A4 for a tenth of a second, in a clip of 0.15 s
@@ -1133,9 +1133,7 @@ private:
             tracktion::HostedAudioDeviceInterface::Parameters deviceParams;
             deviceParams.useMidiDevices = false;
             engine.getDeviceManager().getHostedAudioDeviceInterface().initialise(deviceParams);
-            engine.getPluginManager().createBuiltInType<uZX::ChipInstrumentPlugin>();
-            engine.getPluginManager().createBuiltInType<uZX::NotesToPsgPlugin>();
-            engine.getPluginManager().createBuiltInType<uZX::AYChipPlugin>();
+            registerPlugins(engine);
 
             auto edit = tracktion::Edit::createSingleTrackEdit(engine);
             tracktion::SelectionManager selection(engine);

@@ -170,6 +170,16 @@ struct Report
             }
         return silentOfThem <= together - 3;
     }
+    /** The notes asked that the chip does not play at its first reading after the note's first frame, as text:
+        empty when every note is heard from there. One that is not has come late, or had no chip channel in
+        that frame. */
+    String describeLate() const {
+        StringArray late;
+        for (const auto& note : notes)
+            if (note.asked && ! note.atOnce)
+                late.add(String(note.key) + " at " + String(note.start, 2) + " s");
+        return late.joinIntoString(", ");
+    }
     /** The silent notes and the strays, as text: empty when every note sounds and nothing else does. A note
         that starts is the newest, so a silent one is a fault unless it had to wait. */
     String describeFaults() const {
@@ -404,8 +414,8 @@ struct Song
         past it is asked: the write ends the clip's notes that sound (EndEditedNotes), so a note that starts
         before is not asked, and a tone before, of the notes as they were, is no stray.
 
-        With `playedFrom`, the time playback began at inside the clip: a note that had ended by then is not
-        asked, and one that sounds there is asked from the first frame of the instrument at or after that
+        With `playedFrom`, the time playback began at inside the clip: a note that had ended by then is left
+        out, and one that sounds there is asked from the first frame of the instrument at or after that
         time, where the engine strikes it with the others that sound there.
 
         A note's tone is its own for the instrument's release after its end as well: no stray while it fades. */
@@ -422,8 +432,10 @@ struct Song
             heard.key = note->getNoteNumber();
             heard.start = std::max(clipStart, clip->getTimeOfContentBeat(note->getStartBeat()).inSeconds());
             heard.end = std::min(clipEnd, clip->getTimeOfContentBeat(note->getEndBeat()).inSeconds());
+            if (heard.end <= playedFrom + 1.0e-9)
+                continue;  // it takes no chip channel from those that sound there
             heard.period = periodOf(heard.key);
-            heard.asked = heard.start >= askedFrom && heard.end > playedFrom + 1.0e-9;
+            heard.asked = heard.start >= askedFrom;
             report.notes.push_back(heard);
         }
         for (auto& heard : report.notes) {
@@ -502,6 +514,24 @@ struct Song
             states.push_back(stateOf(chip, (static_cast<double>(states.size()) + 0.5) / recording.options.frameRate));
         }
         return states;
+    }
+
+    /** The frames of a recording (readFrames) that a note's tone is in and should not be, or is not in and
+        should be, as text: empty when every note sounds from the frame it starts in to the last before its
+        end, or to that many frames before its end, and no longer. For a clip without a release, and with no
+        two notes of one key near each other. */
+    String describeWrongFrames(const std::vector<ChipState>& frames, int endsEarlier = 0) const {
+        StringArray wrong;
+        for (const auto& note : check(frames).notes)
+            for (const auto& state : frames) {
+                // Another note of its key may sound further off
+                const double end = note.end - endsEarlier / uZX::noteFrameRate;
+                const bool inside = note.start < state.time && state.time < end;
+                if (state.time > note.start - 0.05 && state.time < note.end + 0.05 && state.plays(note.period) != inside)
+                    wrong.add(String(note.key) + " of " + String(note.start, 2) + "-" + String(note.end, 2) + " s "
+                              + (inside ? "silent" : "sounding") + " at " + String(state.time, 2) + " s");
+            }
+        return wrong.joinIntoString(", ");
     }
 
     /** The keys the chip plays at a time of a playback, one for each of its channels that sounds, lowest

@@ -34,7 +34,20 @@ public:
                 Song song(engine, 125.0);
                 for (int i = 0; i < 64; ++i)
                     song.addOnGrid(48 + i % 13, 6 * i, 6);  // sixteenths all along
-                expectEquals(song.hear().describeFaults(), String());
+                const auto report = song.hear();
+                expectEquals(report.describeFaults(), String());
+                expectEquals(report.describeLate(), String(), "the notes not heard from their first frame");
+
+                // Which of those start a hair before the block's end is the rounding's to say, on this machine.
+                // A note on each beat from 0.3 of a sample before it does so on every one
+                Song before(engine, 125.0);
+                const double samplesInBeat = 45.0 * 512.0;
+                for (int beat = 1; beat < 16; ++beat)
+                    before.add(48 + beat % 13, beat - 0.3 / samplesInBeat, 0.25);
+                const auto reportBefore = before.hear();
+                expectEquals(static_cast<int>(reportBefore.notes.size()), 15);
+                expectEquals(reportBefore.describeFaults(), String(), "0.3 of a sample before the block's end");
+                expectEquals(reportBefore.describeLate(), String(), "and from their first frame");
             }
             expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "and at 44.1 kHz again for what follows");
         }
@@ -234,7 +247,9 @@ public:
                 Song song(engine, 125.0);
                 for (int i = 0; i < 64; ++i)
                     song.addOnGrid(48 + i % 13, 6 * i, 6);
-                expectEquals(song.hear().describeFaults(), String(), "blocks of " + String(blockSize));
+                const auto report = song.hear();
+                expectEquals(report.describeFaults(), String(), "blocks of " + String(blockSize));
+                expectEquals(report.describeLate(), String(), "late notes in blocks of " + String(blockSize));
             }
             expectEquals(engine.getDeviceManager().getBlockSize(), 512, "and blocks of 512 again for what follows");
             expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "at 44.1 kHz");
@@ -242,7 +257,7 @@ public:
 
         beginTest("An automated instrument in audio blocks longer than its frame plays each note in its own frames");
         {
-            // The engine plays a plugin with an automated parameter in parts of 128 samples, and the MIDI out
+            // The engine plays a plugin with an automated parameter in parts of 128 samples at this rate, and the MIDI out
             // of each part has times from that part's start. A frame of the instrument then reached MIDI to
             // PSG up to a block early, and of two frames in one block of 1024 the second first: a note of one
             // frame ended before it started, and sounded on. Our MIDI effects are played in whole blocks
@@ -258,14 +273,23 @@ public:
                 if (level == nullptr)
                     return;
                 level->getCurve().addPoint(tracktion::TimePosition(), 100.0f, 0.0f, nullptr);
-                level->getCurve().addPoint(tracktion::TimePosition::fromSeconds(8.0), 90.0f, 0.0f, nullptr);
+                level->getCurve().addPoint(tracktion::TimePosition::fromSeconds(4.0), 50.0f, 0.0f, nullptr);
                 song.settle();
                 expect(song.instrument->isAutomationNeeded(), "the instrument follows a curve");
 
                 // Notes of one frame, shorter than a block: told from a recording of the chip's frames
                 for (int i = 0; i < 40; ++i)
                     song.addOnGrid(48 + i % 13, 5 * i, 1);
-                expectEquals(song.check(Song::readFrames(song.recordFromTop())).describeFaults(), String());
+                const auto frames = Song::readFrames(song.recordFromTop());
+                expectEquals(song.check(frames).describeFaults(), String());
+                expectEquals(song.describeWrongFrames(frames), String());
+
+                // And the notes follow the curve: the last is quieter than the first
+                const auto levelIn = [&](size_t frame) {
+                    return frame < frames.size() ? *std::ranges::max_element(frames[frame].volume) : -1;
+                };
+                expect(levelIn(0) > levelIn(195) && levelIn(195) > 0,
+                       "levels " + String(levelIn(0)) + " and " + String(levelIn(195)));
             }
             expectEquals(engine.getDeviceManager().getBlockSize(), 512, "and blocks of 512 again for what follows");
         }
@@ -284,7 +308,10 @@ public:
                 song.removeInstrument();
                 for (int i = 0; i < 64; ++i)
                     song.addOnGrid(48 + i % 13, 6 * i, 6);
-                expectEquals(song.check(Song::readFrames(song.recordFromTop())).describeFaults(), String());
+                const auto frames = Song::readFrames(song.recordFromTop());
+                expectEquals(song.check(frames).describeFaults(), String());
+                // The engine ends a clip's note 0.1 ms early, so the frame before its end already has it silent
+                expectEquals(song.describeWrongFrames(frames, 1), String(), "from its own frame to the last but one");
             }
             expectEquals(engine.getDeviceManager().getSampleRate(), 44100.0, "and at 44.1 kHz again for what follows");
         }
@@ -363,11 +390,7 @@ public:
                     // A block is shorter than a frame, so the first reading of the chip after a note's first
                     // frame tells of that frame alone
                     const auto report = song.check(states);
-                    StringArray late;
-                    for (const auto& note : report.notes)
-                        if (! note.atOnce)
-                            late.add(String(note.key) + " at " + String(note.start, 2) + " s");
-                    expectEquals(late.joinIntoString(", "), String(), "the notes not heard from their first frame, in " + passName);
+                    expectEquals(report.describeLate(), String(), "the notes not heard from their first frame, in " + passName);
                     expectEquals(report.describeFaults(), String(), "silent notes, and tones that are no note's, in " + passName);
                 }
                 expectEquals(edgePasses.joinIntoString(" "),

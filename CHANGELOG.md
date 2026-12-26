@@ -10,6 +10,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Track Devices are always shown at the bottom of the window, and show the track of a selected clip or of selected notes too
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
 - Fixed: a PSG file imported onto a track with **MIDI to PSG** or **μZX Instrument** was silent; it now goes on a new track
+- **μZX Instrument**: the **MPE** button in its title bar turns MPE off, for a keyboard that plays on any MIDI channel. See [Track Devices](docs/studio-guide.md#track-devices)
 - **μZX Instrument** takes the depth of a pitch wheel from the pitch bend sensitivity (RPN 0) its keyboard or controller sends
 - Fixed: **μZX Instrument** bent only the last note of a chord with the pitch wheel, and played MPE bends 24 times too small
 - Fixed: a PSG parameter's curve stopped at its last change, and a parameter set only once had none

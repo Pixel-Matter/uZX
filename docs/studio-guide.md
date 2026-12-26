@@ -267,7 +267,14 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 
 **μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo, and sends it on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch. **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. The controllers above still go to the instrument on the channel the notes are played on: they apply to those notes, and a note's priority is that channel's number.
 
-μZX Instrument reads the pitch wheels as MPE has them. A wheel on channels 2 to 16 bends the notes of its own channel, by up to 48 semitones. So a clip in MPE mode or an MPE controller bends each note on its own. The wheel on channel 1, where a keyboard plays, bends every note by up to two semitones, a chord whole. A controller that sends its pitch bend sensitivity (RPN 0) sets its wheel's depth itself.
+**MPE** in μZX Instrument's title bar sets how the instrument reads the MIDI channels it is played on. MPE (MIDI Polyphonic Expression) plays each note on a channel of its own, from 2 to 16, so each has its own pitch bend. The button is lit in a new instrument. Click it to turn MPE off, and again to turn it on.
+
+- **Lit**, a pitch wheel on channels 2 to 16 bends the notes of its own channel, by up to 48 semitones. So a MIDI clip or an MPE controller bends each note on its own. The wheel on channel 1, where a keyboard plays, bends every note by up to two semitones, a chord whole.
+- **Unlit**, every channel is an ordinary one: its wheel bends its own notes and no others, by up to two semitones. Turn MPE off for a keyboard that plays on a channel other than 1: lit, its wheel bends up to 48 semitones.
+- A MIDI clip plays its notes either way. Unlit, a pitch bend of a note in the clip comes out 24 times too small.
+- A controller that sends its pitch bend sensitivity (RPN 0) sets its wheel's depth itself, lit or unlit. Clicking the button returns the depths above.
+- Clicking the button ends the notes that sound. **Undo** switches it back.
+- A project saved by a version without the button opens with it lit.
 
 **PSG output channels** in the device's menu are the four MIDI channels MIDI to PSG sends the chip's controllers on; set them to the AY chip's **MIDI channel range**. No MIDI on any channel passes through MIDI to PSG.
 

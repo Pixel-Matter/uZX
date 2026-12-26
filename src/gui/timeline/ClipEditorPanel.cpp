@@ -26,9 +26,11 @@ ClipEditorPanel::ClipEditorPanel(EditViewState& evs)
     playhead.setAlwaysOnTop(true);
     // Every press in the note editor is the editor's, also under the playhead's line: a click on a lane puts
     // the line under the pointer, where the next press is a note's, a rectangle's or a double-click's. Over
-    // the notes the line is grabbed in the ruler
+    // the notes the line is grabbed in the ruler. The velocity lane under the notes has its presses likewise
     playhead.givesWayAt = [this](Point<int> position) {
-        return noteEditor != nullptr && noteEditor->getBounds().contains(getLocalPoint(&playhead, position));
+        const auto inPanel = getLocalPoint(&playhead, position);
+        return (noteEditor != nullptr && noteEditor->getBounds().contains(inPanel))
+            || (velocityLane != nullptr && velocityLane->getBounds().contains(inPanel));
     };
 
     addAndMakeVisible(closeButton);
@@ -56,8 +58,10 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
     auto* midi = psg == nullptr ? dynamic_cast<tracktion::MidiClip*>(&clip) : nullptr;
     if (psg == nullptr)
         psgParameters.reset();
-    if (midi == nullptr)
+    if (midi == nullptr) {
         noteEditor.reset();
+        velocityLane.reset();  // it draws the editor's notes
+    }
 
     if (psg != nullptr) {
         if (psgParameters == nullptr) {
@@ -70,9 +74,16 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
         if (noteEditor == nullptr) {
             noteEditor = std::make_unique<NoteEditorComponent>(editViewState, grid);
             noteEditor->setKeysWidth(leftColumnWidth);
+            velocityLane = std::make_unique<VelocityLaneComponent>(editViewState, grid);
+            velocityLane->setLabelWidth(leftColumnWidth);
+            // The lane draws the editor's notes: it is drawn again when the editor is for a change in them
+            noteEditor->onNotesChange = [this] { velocityLane->repaint(); };
+            addAndMakeVisible(*velocityLane);
             addContent(*noteEditor);
         }
         noteEditor->setClip(midi);
+        // The editor's notes are those of the clip's track, made anew for a clip of another track
+        velocityLane->setNotes(noteEditor->getTrackNotes(), midi);
     }
 }
 
@@ -129,6 +140,8 @@ void ClipEditorPanel::setLeftColumnWidth(int width) {
         psgParameters->setListWidth(width);
     if (noteEditor != nullptr)
         noteEditor->setKeysWidth(width);
+    if (velocityLane != nullptr)
+        velocityLane->setLabelWidth(width);
     resized();
     repaint();
 }
@@ -151,7 +164,10 @@ ClipEditorPanel::Rows ClipEditorPanel::getRows() const {
     auto r = getLocalBounds();
     rows.header = r.removeFromTop(headerHeight);
     rows.scrollBar = r.removeFromBottom(getLookAndFeel().getDefaultScrollbarWidth());
-    rows.content = r;  // what is between them
+    // The lane under the notes, where it leaves them enough of the room between the two
+    if (velocityLane != nullptr && r.getHeight() >= minNotesHeight + VelocityLaneComponent::height)
+        rows.lane = r.removeFromBottom(VelocityLaneComponent::height);
+    rows.content = r;  // what is left between them
     return rows;
 }
 
@@ -161,9 +177,12 @@ void ClipEditorPanel::resized() {
     ruler.setBounds(getTimeAxisArea(rows.header));
     if (auto* content = getContent())
         content->setBounds(rows.content);
+    if (velocityLane != nullptr)
+        velocityLane->setBounds(rows.lane);
     timeScrollBar.setBounds(getTimeAxisArea(rows.scrollBar));
-    // The line runs down the ruler and the content, and is grabbed anywhere but on the loop strip
-    playhead.setBounds(getTimeAxisArea(rows.header.getUnion(rows.content)));
+    // The line runs down the ruler, the content and the lane under it, and is grabbed anywhere but on the
+    // loop strip
+    playhead.setBounds(getTimeAxisArea(rows.header.getUnion(rows.content).getUnion(rows.lane)));
     playhead.noGrabArea = playhead.getLocalArea(&ruler, ruler.getLoopStripBounds());
 
     zoom.setViewWidthPx(ruler.getWidth());

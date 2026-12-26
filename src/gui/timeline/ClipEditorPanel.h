@@ -8,6 +8,7 @@
 #include "Ruler.h"
 #include "TimeScrollBar.h"
 #include "TimelineGrid.h"
+#include "VelocityLaneComponent.h"
 #include "../common/LookAndFeel.h"
 #include "../devices/DevicePanelItem.h"
 #include "../../controllers/EditState.h"
@@ -25,13 +26,20 @@ namespace MoTool {
     open clip; the width of the left column, which the content fills with what stands beside its time axis;
     and the room between the header and the time scroll bar.
 
+    A MIDI clip's notes have a lane under them, between the notes and the time scroll bar: the notes'
+    velocities (VelocityLaneComponent), on the same time axis and with a left column as wide as the keys'.
+    It comes and goes with the note editor, whose notes it draws: the panel gives it those, tells it when
+    they change, and lays it out. It has VelocityLaneComponent::height of the notes' room where that leaves
+    the notes minNotesHeight, and in a shorter panel the notes have it all. A PSG clip's parameters have
+    no lane.
+
     It is a time view of its own over the edit. Its zoom is saved with the edit, apart from the arrangement's
     (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the
     playhead's line, a time scroll bar below the content and the frame clock that moves them in playback.
     Scrolling or zooming either view leaves the other alone. The playhead is the edit's one: this ruler seeks
-    it and this line scrubs it, as the arrangement's do. The line lies over the content, and leaves every press
-    in the note editor to it: over the notes it is grabbed in the ruler. Follow is the arrangement's setting,
-    copied; a view
+    it and this line scrubs it, as the arrangement's do. The line lies over the content and the lane, and
+    leaves every press in the note editor and in the velocity lane to them: over those it is grabbed in the
+    ruler. Follow is the arrangement's setting, copied; a view
     scrolled by hand in playback is held alone, and the editor follows again when the arrangement is let go.
     All of it comes and goes with the panel: with no clip open the edit has one zoom, one grid and one frame
     clock.
@@ -72,6 +80,9 @@ public:
     static constexpr int headerHeight = Controls::height;
     /** What a fitted clip leaves free at each side of the view, in pixels: its neighbours show there. */
     static constexpr int fitMargin = 16;
+    /** What a MIDI clip's notes keep, at the least, over the lane under them: six keys. Where the lane would
+        leave them less, it is not shown. */
+    static constexpr int minNotesHeight = 6 * MidiPitchAxis::keyHeight;
 
 private:
     void viewRangeChanged() override {}  // the arrangement's range is nothing to the editor
@@ -86,6 +97,7 @@ private:
     {
         Rectangle<int> header;     // the close button and the clip's name over the left column, then the ruler
         Rectangle<int> content;    // what the open clip's type shows
+        Rectangle<int> lane;       // under a MIDI clip's notes, their velocities; empty when there is none
         Rectangle<int> scrollBar;  // the time scroll bar, right of the left column
     };
     Rows getRows() const;
@@ -113,6 +125,9 @@ private:
     TimeScrollBar timeScrollBar {editViewState.edit, ruler};
     // The content: one of the two, for the open clip's type
     std::unique_ptr<PsgParamEditorWrapper> psgParameters;
+    // The lane under the note editor: there while the editor is, and declared before it, as the editor
+    // tells of its notes for the lane until it goes
+    std::unique_ptr<VelocityLaneComponent> velocityLane;
     std::unique_ptr<NoteEditorComponent> noteEditor;
 
     // The display's frame clock for this view: in playback its playhead and its scrolling move once per frame

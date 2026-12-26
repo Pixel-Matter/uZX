@@ -172,12 +172,48 @@ public:
             Rig rig;
             rig.play(1, {{0, on(60)}});
             rig.take();
-            rig.play(1, {{0, on(64)}, {0, on(60)}});
+            rig.play(2, {{5, on(64)}, {9, on(60)}});  // four samples apart, both in the frame at 1920
             expectEquals(rig.take(),
-                         String("960 Note off C3 Velocity 0 Channel 2; ") + start(960, 3)
-                             + "960 Pitch wheel 8192 Channel 3; 960 Note on E3 Velocity 100 Channel 3; " + start(960, 4)
-                             + "960 Pitch wheel 8192 Channel 4; 960 Note on C3 Velocity 100 Channel 4",
-                         "E3 first, though C3 has the voice that started first");
+                         String("1920 Note off C3 Velocity 0 Channel 2; ") + start(1920, 3)
+                             + "1920 Pitch wheel 8192 Channel 3; 1920 Note on E3 Velocity 100 Channel 3; " + start(1920, 4)
+                             + "1920 Pitch wheel 8192 Channel 4; 1920 Note on C3 Velocity 100 Channel 4",
+                         "E3 first, though C3 has the voice that started first and the lower key");
+        }
+
+        beginTest("Notes struck at one time go out in the order of their keys, whatever order they came in");
+        {
+            // The order such notes come in is not the player's: a clip's chord comes in the order the engine's
+            // sort leaves its notes in, which a note added elsewhere changes. The later of the voices is the
+            // newer to MIDI to PSG, so of more than three the lowest keys wait
+            const auto noteOns = [](const String& sent) {
+                StringArray keys;
+                for (const auto& message : StringArray::fromTokens(sent, ";", ""))
+                    if (message.contains("Note on"))
+                        keys.add(message.fromFirstOccurrenceOf("Note on ", false, false).upToFirstOccurrenceOf(" ", false, false));
+                return keys.joinIntoString(" ");
+            };
+            Rig rig;
+            rig.play(1, {{0, on(67)}, {0, on(48)}, {0, on(64)}, {0, on(60)}});
+            expectEquals(noteOns(rig.take()), String("C2 C3 E3 G3"), "a chord at a block's start");
+
+            // Not the order of the voices either: a key struck again keeps the voice it had, the first here
+            rig.play(1, {{0, off(67)}, {0, off(48)}, {0, off(64)}, {0, on(67)}, {0, on(64)}, {0, on(60)}});
+            expectEquals(noteOns(rig.take()), String("C3 E3 G3"), "three of them again, the top one first");
+
+            Rig inside;
+            inside.play(2, {{7, on(64)}, {7, on(60)}, {7, on(60, 3)}, {7, on(48)}, {300, on(36)}});
+            expectEquals(noteOns(inside.take()), String("C2 C3 C3 E3 C1"),
+                         "a chord inside a block, and a note struck after it comes after it, whatever its key");
+
+            // Of one key the lower channel first, and a key struck twice at that time is one note
+            Rig again;
+            again.state.setProperty(uZX::IDs::mpe, false, nullptr);
+            again.play(1, {{0, on(60, 5)}, {0, on(60, 2)}, {0, on(72, 1)}, {0, on(60, 2)}});
+            const auto sent = again.take();
+            expectEquals(noteOns(sent), String("C3 C3 C4"));
+            expect(sent.indexOf("86: 2 ") >= 0 && sent.indexOf("86: 2 ") < sent.indexOf("86: 5 ")
+                       && sent.indexOf("86: 5 ") < sent.indexOf("86: 1 "),
+                   "channel 2's C3, channel 5's, then C4: " + sent);
         }
 
         beginTest("A note that fades after its key is let go says so with controller 87, a frame after it starts");

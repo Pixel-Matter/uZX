@@ -87,6 +87,26 @@ public:
             expectLateNote(song.playFromTop(), "with the first C4 deleted");
         }
 
+        beginTest("Of a chord of four the lowest note waits, whatever order it was drawn in and whatever is added to the clip");
+        {
+            // The engine sorts a clip's notes by their start alone, and its sort leaves the notes of one start
+            // in another order from 17 notes on. Before the instrument put the notes of one time in the order
+            // of their keys, a note added anywhere changed which note of the chord was silent
+            Song song(engine, 120.0, 2);
+            for (const int key : {67, 48, 64, 60})
+                song.add(key, 4.0, 2.0);  // 2 to 3 s
+            expectEquals(song.keysAt(song.playFromTop(), 2.5), String("60 64 67"), "the chord alone, drawn top note first");
+            for (int extra = 0; extra < 20; ++extra) {
+                song.add(36 + extra % 10, 0.25 * (extra % 14), 0.125);  // short notes in the first two seconds
+                if (extra < 10)
+                    continue;
+                expectEquals(song.keysAt(song.playFromTop(), 2.5),
+                             String("60 64 67"),
+                             "with " + String(5 + extra) + " notes in the clip");
+            }
+            expectEquals(song.keysAt(song.playReopenedFromTop(), 2.5), String("60 64 67"), "saved and opened again");
+        }
+
         beginTest("Two notes of one pitch on each other are two voices, and a note struck after them plays");
         {
             Song song(engine, 120.0, 2);

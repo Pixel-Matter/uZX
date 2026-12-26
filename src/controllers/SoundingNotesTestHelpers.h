@@ -41,8 +41,9 @@ namespace MoTool::Tests::SoundingNotes {
     note that hangs.
 
     Of more than three notes at once the chip plays the newest, so every note is heard at its start. Only of
-    more than three that reach the chip in one frame must some be silent, all but three of them, and which is
-    the instrument's to say: those are not counted as faults (Report::describeFaults()).
+    more than three that reach the chip in one frame must some be silent, all but three of them. Which they
+    are is the instrument's to say: of notes struck at one time the lowest, and where playback starts inside
+    notes, of those it finds sounding. They are not counted as faults (Report::describeFaults()).
 
     What it cannot tell: a note is heard by its tone period alone, so one that is silent under another note of
     its own key counts as heard. And it starts playback as the tests do, on a block of the device; the audio

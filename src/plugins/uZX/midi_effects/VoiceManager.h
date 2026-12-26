@@ -181,12 +181,34 @@ public:
         return low;
     }
 
-    /** Starts a voice playing the given note. */
+    /** Says that time has moved on: a note that starts from now on was struck after every note before it.
+
+        The notes that start between two calls were struck at one time. They count as struck in the order of
+        their keys, the lowest first, and of one key in the order of their channels, whatever order they came
+        in: that order is not the player's. A clip's chord comes in the order the engine's sort leaves its
+        notes in, which a note added elsewhere in the clip changes. */
+    void startNewMoment() noexcept { firstOrderOfMoment = lastNoteOnCounter; }
+
+    /** Starts a voice playing the given note: struck after the notes of earlier moments and, among those of
+        this moment, in the place of its key (startNewMoment). */
     void startVoice(Voice* voice, MPENote noteToStart) {
         jassert(voice != nullptr);
 
         voice->currentlyPlayingNote = noteToStart;
-        voice->noteOnOrder = lastNoteOnCounter++;
+        // The notes of this moment above it move one place on, and it takes the place of the lowest of them
+        uint32 order = lastNoteOnCounter++;
+        for (auto* other : voices) {
+            if (other == voice || !other->isActive() || other->noteOnOrder < firstOrderOfMoment)
+                continue;
+            const auto& its = other->currentlyPlayingNote;
+            const bool isAbove = its.initialNote != noteToStart.initialNote ? its.initialNote > noteToStart.initialNote
+                                                                             : its.midiChannel > noteToStart.midiChannel;
+            if (isAbove) {
+                order = jmin(order, other->noteOnOrder);
+                ++other->noteOnOrder;
+            }
+        }
+        voice->noteOnOrder = order;
         voice->noteStarted();
     }
 
@@ -297,8 +319,8 @@ public:
     //==============================================================================
     // Voice Finding Utilities
 
-    /** Calls a function for each active voice, in the order their notes started: a voice is where a note found
-        room, and a key struck again keeps the voice it had. */
+    /** Calls a function for each active voice, in the order their notes were struck (startVoice): a voice is
+        where a note found room, and a key struck again keeps the voice it had. */
     void forEachActiveVoice(std::function<void(Voice*)> callback) {
         const ScopedLock sl(voicesLock);
 
@@ -324,6 +346,7 @@ private:
 
     std::atomic<bool> reuseSameVoiceForSameNote {true};
     uint32 lastNoteOnCounter = 0;
+    uint32 firstOrderOfMoment = 0;  // the noteOnOrder of the first note of this moment: startNewMoment
     double currentPlayRate = 0.0;
     Array<Voice*> activeVoicesInOrder;  // forEachActiveVoice's, with room for every voice: no allocation in a block
 

@@ -48,7 +48,8 @@ public:
     // Render
 
     // Renders the frames that start in the range: each active voice adds itself to the frame, in the order
-    // the notes were struck, with the priority of a note of the channel it was played on
+    // the notes were struck, those of one time in the order of their keys (VoiceManager::startNewMoment),
+    // with the priority of a note of the channel it was played on
     // (performancePriority), the controllers of that channel give it its timbre and pan, and another priority
     // if they have one, and the encoder sends what changed. A voice says whether its key was let go; where
     // that puts it among the others is the reader's to say (NoteDecoder).
@@ -115,7 +116,9 @@ public:
         };
 
         // What is outside the range, or behind a later message, is left out. A plugin's block has neither:
-        // MidiFxPluginBase hands it over fitted (fitToBlock), so of an engine block every message is played
+        // MidiFxPluginBase hands it over fitted (fitToBlock), so of an engine block every message is played.
+        // The notes on one sample were struck at one time, and the voices are told when the time moves on
+        voices.startNewMoment();
         for (auto& m : c.buffer) {
             auto eventSample = c.getSampleForTimeRel(m.getTimeStamp());
             if (eventSample < currentSample) {
@@ -130,6 +133,7 @@ public:
                 auto subBlock = outBlock.sliced(currentSample, eventSample - currentSample);
                 renderNextSubBlock(subBlock);
                 currentSample = eventSample;
+                voices.startNewMoment();
             }
             handleMidiEvent(m);
             // DBG("> " << m.getDescription()

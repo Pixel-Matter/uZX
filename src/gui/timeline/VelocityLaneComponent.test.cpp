@@ -155,6 +155,7 @@ public:
             expectEquals(lane.getBarTop(127), 5.0f, "five pixels under the lane's top edge: a line and four free");
             expectEquals(lane.getBarTop(64), 29.0f, "64 of 127 of 48 px is 24.2: 24 over the head of 0");
             expectEquals(lane.getBarTop(1), 53.0f, "1 is less than a pixel over 0, and its head shows whole");
+            expectEquals(lane.getBarTop(97), 16.0f, "97 of 127 of 48 px is 36.7: to the nearest pixel, 37 over the head of 0");
             for (int velocity = 1; velocity <= 127; ++velocity)
                 expect(lane.getBarTop(velocity) <= lane.getBarTop(velocity - 1)
                            && lane.getBarTop(velocity) >= lane.getBarTop(velocity - 1) - 1.0f,
@@ -507,6 +508,11 @@ public:
             zoom.setRange({tracktion::TimePosition::fromSeconds(1.5), tracktion::TimePosition::fromSeconds(9.5)});
             expectEquals(barOf(e4).getRight(), static_cast<float>(labelWidth - 20));
             expect(! takes(static_cast<float>(labelWidth), 30.0f).isValid() && ! takes(static_cast<float>(labelWidth) + 2.0f, 30.0f).isValid());
+            // Nor one whose last column is the left column's last: beside the axis's first columns, and not shown
+            zoom.setRange({tracktion::TimePosition::fromSeconds(1.12), tracktion::TimePosition::fromSeconds(9.12)});
+            expectEquals(barOf(e4).getRight(), static_cast<float>(labelWidth - 1));
+            expect(! takes(static_cast<float>(labelWidth), 44.0f).isValid() && ! takes(static_cast<float>(labelWidth) + 1.0f, 44.0f).isValid(),
+                   "a bar that is all under the left column is not taken from beside it");
             // One that the axis's left edge cuts is taken by what shows of it: the columns 60 to 62
             zoom.setRange({tracktion::TimePosition::fromSeconds(1.04), tracktion::TimePosition::fromSeconds(9.04)});
             expectEquals(barOf(e4).getX(), static_cast<float>(labelWidth - 2));
@@ -959,6 +965,54 @@ public:
             release(onC4, onC4 + up10);
             expect(velocityOf(c4) == 127 && velocityOf(e4) == 90);
             expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+        }
+
+        beginTest("A press on a bar, its drag and its end are drawn when they come: the lane asks to be painted again at each");
+        {
+            // Buffered: what the lane painted last is shown until it asks to be painted again. E4 is selected
+            // alone, so a press on its bar changes nothing that another would tell the lane of
+            notes.selectOnly(e4);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+            lane.setBufferedToImage(true);
+            const auto shown = [&] { return holder.createComponentSnapshot(lane.getBounds(), false, 1.0f); };
+            const int headOf64 = roundToInt(lane.getBarTop(64)), headOf90 = roundToInt(lane.getBarTop(90));
+            const int besideStem = labelWidth + 50 + stemWidth + 1;  // a column of E4's head that its stem is not on
+            const auto before = shown();
+            expect(before.getPixelAt(besideStem, headOf64) == primary);
+
+            press(onE4);
+            const auto pressed = shown();
+            expect(differIn(before, pressed, labelColumn), "pressed: the left column reads the note's velocity");
+            expect(! differIn(before, pressed, barsRoom), "and the bars are as they were");
+            // A hand's tremble is no drag yet: the lane shows the notes as they are
+            drag(onE4, onE4 + Point<float>(0.0f, -3.0f));
+            expectEquals(shownOf(e4), 64, "three pixels are no drag: no note is shown changed");
+            expectEquals(lane.getLabelText(), String("64"), "nor read changed");
+            expect(! differIn(pressed, shown(), lane.getLocalBounds()));
+            drag(onE4, onE4 + up10);
+            const auto dragged = shown();
+            expect(dragged.getPixelAt(besideStem, headOf90) == primary && dragged.getPixelAt(besideStem, headOf64) != primary,
+                   "dragged: the bar is drawn where the drag has it");
+            expect(differIn(pressed, dragged, labelColumn), "and the left column reads what the note would get");
+            drag(onE4, onE4 + Point<float>(0.0f, -20.0f));
+            expect(differIn(dragged, shown(), barsRoom) && differIn(dragged, shown(), labelColumn), "and again as the drag goes on");
+            expect(lane.keyPressed(esc));
+            expect(! differIn(before, shown(), lane.getLocalBounds()), "given up: all is drawn as before the press");
+            release(onE4, onE4 + Point<float>(0.0f, -20.0f));
+
+            // Let go after a drag: the bar stays where the drag had it, and the left column has the lane's name
+            press(onE4);
+            drag(onE4, onE4 + up10);
+            release(onE4, onE4 + up10);
+            expect(shown().getPixelAt(besideStem, headOf90) == primary, "let go: the bar is where the note now is");
+            expect(! differIn(before, shown(), labelColumn), "and the left column has the lane's name again");
+            expect(undo.undo() && ! undo.canUndo());
+            TestHelpers::flushMessageQueue();
+            expect(! differIn(before, shown(), lane.getLocalBounds()), "undone: as before");
+            lane.setBufferedToImage(false);
             notes.deselectAll();
             TestHelpers::flushMessageQueue();
         }

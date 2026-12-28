@@ -40,8 +40,8 @@ struct PsgPatch
 /** Renders the assigned voices into PSG parameters. The tuning callback returns 0 for an undefined period. */
 template <typename PeriodFor>
 PsgPatch renderPsg(const ChipAllocator::Voices& voices, PeriodFor&& periodFor) noexcept {
-    const auto getPeriod = [&](const NoteVoice& voice, PsgPeriodMode mode) -> std::optional<std::uint16_t> {
-        if (const auto period = periodFor(voice.pitch, mode); period != 0)
+    const auto getPeriod = [&](double pitch, PsgPeriodMode mode) -> std::optional<std::uint16_t> {
+        if (const auto period = periodFor(pitch, mode); period != 0)
             return static_cast<std::uint16_t>(period);
         return std::nullopt;
     };
@@ -56,7 +56,7 @@ PsgPatch renderPsg(const ChipAllocator::Voices& voices, PeriodFor&& periodFor) n
         // JUCE's roundToInt rounds halfway levels to even under the default rounding mode.
         channel.volume = static_cast<std::uint16_t>(std::nearbyint(voice->level * 15.0f));
         channel.envelopeOn = voice->timbre.envelope;
-        channel.tonePeriod = getPeriod(*voice, PsgPeriodMode::Tone);
+        channel.tonePeriod = getPeriod(voice->pitch, PsgPeriodMode::Tone);
         channel.toneOn = voice->timbre.tone;
         channel.noiseOn = voice->timbre.noise;
     }
@@ -69,7 +69,7 @@ PsgPatch renderPsg(const ChipAllocator::Voices& voices, PeriodFor&& periodFor) n
         const auto mode = isTriangle(shape)
             ? PsgPeriodMode::EnvelopeTriangle
             : PsgPeriodMode::Envelope;
-        patch.envelopePeriod = getPeriod(*voice, mode);
+        patch.envelopePeriod = getPeriod(voice->pitch + voice->envelopeOffset, mode);
         patch.envelopeShape = static_cast<std::uint16_t>(toRegister(shape));
         patch.retriggerEnvelope = voice->restartEnvelope;
     }

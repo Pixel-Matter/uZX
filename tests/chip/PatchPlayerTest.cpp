@@ -87,7 +87,7 @@ int main() {
     {
         PatchPlayer player;
         player.noteOn(
-            patchOf({{.target = PatchTarget::TonePitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}}),
+            patchOf({{.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}}),
             frameRate);
         check(pitchesAre(player, {66.0, 60.0, 60.0}), "an ADSR on Pitch adds its amount in semitones, scaled");
         check(!player.isFinished(), "an envelope on Pitch does not end the note");
@@ -97,7 +97,7 @@ int main() {
         // 12.5 Hz is a quarter of the sine a frame
         PatchPlayer player;
         player.noteOn(
-            patchOf({{.target = PatchTarget::TonePitch, .modifier = Lfo{.rate = 12.5f, .delay = 0.04f}, .amount = 2.0f}}),
+            patchOf({{.target = PatchTarget::InstrumentPitch, .modifier = Lfo{.rate = 12.5f, .delay = 0.04f}, .amount = 2.0f}}),
             frameRate);
         check(pitchesAre(player, {60.0, 60.0}), "an LFO waits for its delay");
         check(pitchesAre(player, {60.0, 62.0, 60.0, 58.0, 60.0}), "then swings its amount each way, starting at zero");
@@ -114,8 +114,8 @@ int main() {
         PatchPlayer player;
         player.noteOn(patchOf({{.target = PatchTarget::LayerLevel, .modifier = Adsr{0.0f, 0.0f, 0.5f, 0.0f}},
                                {.target = PatchTarget::LayerLevel, .modifier = Lfo{.rate = 12.5f}, .amount = 0.5f},
-                               {.target = PatchTarget::TonePitch, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}, .amount = 7.0f},
-                               {.target = PatchTarget::TonePitch, .modifier = Lfo{.rate = 12.5f}, .amount = 1.0f}}),
+                               {.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}, .amount = 7.0f},
+                               {.target = PatchTarget::InstrumentPitch, .modifier = Lfo{.rate = 12.5f}, .amount = 1.0f}}),
                       frameRate);
         const auto first = frame(player);
         const auto second = frame(player);
@@ -143,7 +143,7 @@ int main() {
         ChipPatch patch;
         const auto adsr = patch.addModifier(Adsr{0.04f, 0.0f, 1.0f, 0.0f});
         patch.addRoute({.source = adsr, .target = PatchTarget::LayerLevel});
-        patch.addRoute({.source = adsr, .target = PatchTarget::TonePitch, .amount = 12.0f});
+        patch.addRoute({.source = adsr, .target = PatchTarget::InstrumentPitch, .amount = 12.0f});
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto first = frame(player);
@@ -164,6 +164,59 @@ int main() {
         patch.addRoute({.source = patch.addModifier(Lfo{})});
         check(patch.numModifiers == ChipPatch::maxModifiers && patch.numRoutes == 0,
               "a full patch drops the modifier, and its route with it");
+    }
+
+    // The next frame of a key, with the timbre of the patch's oscillators
+    const auto play = [](PatchPlayer& player, double key, bool attack = false) {
+        NoteVoice voice{.key = static_cast<int>(key), .pitch = key, .level = 1.0f, .attack = attack, .timbre = player.timbre()};
+        player.render(voice);
+        return voice;
+    };
+
+    {
+        // A drum: a fixed tone and a fixed noise, whose pitch envelope still moves the tone
+        ChipPatch patch = patchOf(
+            {{.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}});
+        patch.tone = {.on = true, .pitch = -24.0f, .keyFollow = 0.0f};
+        patch.noise = {.on = true, .period = 8};
+        PatchPlayer player;
+        player.noteOn(patch, frameRate);
+        const auto first = play(player, 96.0, true);
+        const auto second = play(player, 30.0);
+        check(first.pitch == 42.0 && second.pitch == 36.0, "a tone that follows no key has its own pitch from C4");
+        check(first.timbre.tone && first.timbre.noise && !first.timbre.envelope && !first.timbre.drivesEnvelope,
+              "the oscillators that are on are the voice's timbre");
+        check(first.timbre.noisePeriod == 8 && second.timbre.noisePeriod == 8, "a noise that follows no key stays");
+        check(!first.restartEnvelope, "a patch without an envelope restarts none");
+    }
+
+    {
+        ChipPatch patch;
+        patch.noise = {.on = true, .period = 8, .keyFollow = 1.0f};
+        PatchPlayer player;
+        player.noteOn(patch, frameRate);
+        const auto at = [&](double key) { return play(player, key).timbre.noisePeriod; };
+        check(at(60.0) == 8 && at(72.0) == 4 && at(48.0) == 16, "noise that follows the keys halves its period an octave up");
+        check(at(120.0) == 1 && at(0.0) == 31, "and stays in the chip's range");
+    }
+
+    {
+        // A buzzer an octave under its tone, and one whose envelope stays where it is
+        ChipPatch patch;
+        patch.envelope = {.on = true, .pitch = -12.0f, .shape = EnvelopeShapeEnum::Saw};
+        PatchPlayer player;
+        player.noteOn(patch, frameRate);
+        const auto first = play(player, 64.0, true);
+        check(first.pitch == 64.0 && first.envelopeOffset == -12.0, "the envelope has a pitch beside the tone's");
+        check(first.timbre.envelope && first.timbre.drivesEnvelope && first.timbre.envelopeShape == EnvelopeShapeEnum::Saw,
+              "it shapes the level and is driven");
+        check(first.restartEnvelope && !play(player, 64.0).restartEnvelope, "a note restarts it once");
+
+        patch.envelope = {.on = true, .keyFollow = 0.0f, .restart = false};
+        player.noteOn(patch, frameRate);
+        const auto fixed = play(player, 67.0, true);
+        check(fixed.pitch + fixed.envelopeOffset == 60.0, "an envelope that follows no key has a fixed pitch");
+        check(!fixed.restartEnvelope, "a note lets it run on when it is not to restart");
     }
 
     std::cout << "PatchPlayerTest: ok\n";

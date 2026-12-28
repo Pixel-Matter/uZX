@@ -335,6 +335,55 @@ public:
             expectEquals(controls(trip(next)), String("1000 14 0 7 0.0; 0011 10 7 3 1.0"));
         }
 
+        beginTest("An envelope's offset from its voice makes the trip, and moves while the voice sounds");
+        {
+            NoteEncoder encoder;
+            NoteDecoder decoder;
+            const auto trip = [&](NoteVoice voice, double offset) {
+                voice.envelopeOffset = offset;
+                NoteFrame frame;
+                frame.add(voice);
+                tracktion::MidiMessageArray midi;
+                encoder.encode(frame, midi, 0.0);
+                for (const auto& m : midi)
+                    decoder.decode(m);
+                return decoder.takeFrame().begin()->envelopeOffset;
+            };
+            const NoteVoice buzz{.channel = 1, .key = 60, .pitch = 60.0, .level = 1.0f,
+                                 .timbre = {.envelope = true, .drivesEnvelope = true}};
+            expectEquals(trip(buzz, -12.0), -12.0, "whole semitones exactly");
+            expectWithinAbsoluteError(trip(buzz, 7.02), 7.02, 1.0 / 256.0);
+            expectEquals(trip(buzz, 0.0), 0.0);
+            expectEquals(trip(buzz, -90.0), -64.0, "as far as the controllers go");
+
+            decoder.reset();
+            decoder.decode(MidiMessage::controllerEvent(3, 22, 52));
+            decoder.decode(MidiMessage::noteOn(3, 60, (uint8) 100));
+            expectEquals(decoder.takeFrame().begin()->envelopeOffset, -12.0, "a knob's controller is in semitones, 64 none");
+        }
+
+        beginTest("A voice that starts far from its key is sent from where it sounds, and keeps its wheel");
+        {
+            NoteEncoder encoder;
+            NoteDecoder decoder;
+            const auto trip = [&](double pitch, bool attack) {
+                NoteFrame frame;
+                frame.add({.channel = 1, .key = 120, .pitch = pitch, .level = 1.0f, .attack = attack});
+                tracktion::MidiMessageArray midi;
+                encoder.encode(frame, midi, 0.0);
+                for (const auto& m : midi)
+                    decoder.decode(m);
+                return describe(decoder.takeFrame());
+            };
+            expectEquals(trip(36.0, true), String("2:36 36.00 1.0 attack"));
+            expectEquals(trip(60.0, false), String("2:36 60.00 1.0"));
+            tracktion::MidiMessageArray midi;
+            encoder.encode({}, midi, 0.0);
+            for (const auto& m : midi)
+                decoder.decode(m);
+            expect(decoder.takeFrame().isEmpty(), "and its note off is that note's");
+        }
+
         beginTest("Every noise period and envelope shape has its own part of a controller's range");
         {
             for (int period = 0; period < numNoisePeriods; ++period)

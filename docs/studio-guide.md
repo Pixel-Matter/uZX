@@ -292,7 +292,7 @@ When more than three notes sound, the ones with the highest priority play, and a
 - Controller 10 (pan) on a MIDI channel puts its notes on the chip channel nearest to that place in the AY chip's **Layout**. They play nowhere else: of the notes that ask for one chip channel, the one with the highest priority plays. Notes without a pan play on the chip channels left.
 - A clip in MPE mode needs **μZX Instrument** before MIDI to PSG for its newest notes to play. Alone, MIDI to PSG ranks the clip's notes by the channels they were dealt.
 
-Controllers on a MIDI channel set how its notes sound. A switch is on from 64 and off below, so a button or the upper half of a knob turns it on. Controllers 80, 81 and 82 switch the tone, noise and envelope, and controller 2 sweeps the noise period from the highest noise at 0 to the lowest at 127. Controller 85 is a switch that makes the channel's notes drive the chip's envelope: their pitch is the envelope's pitch, whatever its shape. A triangle takes two of the envelope's periods to repeat, so it gets half the period a sawtooth has at the same note. With the tone off as well, such a note takes no chip channel and only moves the envelope under the other notes; with its envelope on, it is a buzzer by itself. A note that drives the envelope lets it run on; controller 83 on its channel, from 64, restarts the envelope, with a note or inside one.
+Controllers on a MIDI channel set how its notes sound. A switch is on from 64 and off below, so a button or the upper half of a knob turns it on. Controllers 80, 81 and 82 switch the tone, noise and envelope, and controller 2 sweeps the noise period from the highest noise at 0 to the lowest at 127. Controller 85 is a switch that makes the channel's notes drive the chip's envelope: their pitch is the envelope's pitch, whatever its shape. A triangle takes two of the envelope's periods to repeat, so it gets half the period a sawtooth has at the same note. With the tone off as well, such a note takes no chip channel and only moves the envelope under the other notes; with its envelope on, it is a buzzer by itself, and moves the envelope only while it has a chip channel. A note that drives the envelope lets it run on; controller 83 on its channel, from 64, restarts the envelope, with a note or inside one.
 
 Controller 70 picks the envelope shape, restarting the envelope when the shape is another. The eight shapes share the controller's range:
 
@@ -307,7 +307,25 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 | 96–111 | Attack, then silent | `/___` |
 | 112–127 | Decay, then full | `\‾‾‾` |
 
-**μZX Instrument** before MIDI to PSG shapes each note with its amp and pitch envelopes, a vibrato and a tremolo. It sends each note on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
+Controller 22 sets the envelope's pitch apart from its note's, a semitone a step: 64 is the same pitch, 52 an octave under it. Controller 54 adds up to a semitone in fine steps.
+
+**μZX Instrument** before MIDI to PSG makes each note of a tone, a noise and the chip's envelope, and shapes it with amp and pitch envelopes, a vibrato and a tremolo. It sends each note on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
+
+**Tone**, **Noise** and **Envelope** share the note's one chip channel, each with an **On** button. A new instrument is a tone alone.
+
+| Control | What it does |
+| --- | --- |
+| **Pitch** of Tone and Envelope | Moves it up or down from the note, in semitones |
+| **Key** | How far it follows the keys. At 100% it plays the note. At 0% every key plays the same pitch: C4, moved by **Pitch** |
+| **Period** of Noise | The noise from the highest, 0, to the lowest, 31. With **Key** above 0% it is the period at C4, and higher keys make the noise higher |
+| Shape of Envelope | One of the eight shapes in the table above |
+| **Restart** | Each note starts the shape anew. Unlit, the envelope runs on from note to note |
+
+- For a drum, turn **Noise** on, set **Key** of the tone to 0% and give **Pitch** a short **D** with some **Depth**.
+- For a buzzing bass, turn **Envelope** on and set its **Pitch** to -12. For the envelope alone, turn **Tone** off.
+- The **Pitch** envelope and the vibrato move the tone and the envelope together. They move the noise as far as its **Key** says.
+- The chip has one noise and one envelope. When several notes use them, the one with the highest priority sets them for all.
+- The controllers above, sent to the instrument on a note's channel, replace what these controls say. Controller 22 adds to the envelope's **Pitch**.
 
 **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
 

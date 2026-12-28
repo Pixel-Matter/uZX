@@ -56,6 +56,7 @@ public:
             .attack = triggerNote,
             // Not in the frame it starts in: a note that is let go before its first frame is still heard to start
             .released = this->isPlayingButReleased() && !triggerNote,
+            .timbre = player.timbre(),
         };
     }
 

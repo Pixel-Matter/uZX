@@ -5,10 +5,42 @@
 #include <cstdint>
 #include <variant>
 
+#include "EnvelopeShape.h"
 #include "LinearAdsr.h"
 
 namespace MoTool::uZX {
 
+//==============================================================================
+/** The key an oscillator that follows the keys in part, or not at all, counts them from: C4. */
+inline constexpr double keyFollowCentre = 60.0;
+
+/** The square wave of a layer. */
+struct ToneOscillator
+{
+    bool on = true;
+    float pitch = 0.0f;      ///< semitones, added to what it follows of the key
+    float keyFollow = 1.0f;  ///< 0..1: how much of the played pitch's way from keyFollowCentre it goes; 0 is a fixed pitch
+};
+
+/** The noise of a layer. Its period falls as its pitch rises. */
+struct NoiseOscillator
+{
+    bool on = false;
+    int period = 0;          ///< the chip's, 0..31, at keyFollowCentre
+    float keyFollow = 0.0f;  ///< 0..1, of the pitch as it sounds, vibrato and pitch envelope included
+};
+
+/** The chip's envelope as an oscillator: it shapes the layer's level, at a pitch of its own. */
+struct EnvelopeOscillator
+{
+    bool on = false;
+    float pitch = 0.0f;  ///< semitones, as a tone's
+    float keyFollow = 1.0f;
+    EnvelopeShapeEnum::Enum shape{};
+    bool restart = true;  ///< a note restarts it, or lets it run on
+};
+
+//==============================================================================
 /** An LFO: a sine that starts at zero once the note is `delay` old. */
 struct Lfo
 {
@@ -22,22 +54,23 @@ using PatchModifier = std::variant<Adsr, Lfo>;
 /** A parameter a route drives, named by what has it. Each has its unit and its rule for combining routes. */
 enum class PatchTarget
 {
-    TonePitch,   ///< semitones, added to the played pitch
-    LayerLevel,  ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its bottom
+    InstrumentPitch,  ///< semitones, added to the pitch of the tone and the envelope
+    LayerLevel,       ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its bottom
 };
 
 /** Takes a modifier's value, times an amount, to one target. */
 struct PatchRoute
 {
     std::uint8_t source = 0;  ///< which of the patch's modifiers
-    PatchTarget target = PatchTarget::TonePitch;
+    PatchTarget target = PatchTarget::InstrumentPitch;
     float amount = 1.0f;  ///< in the target's unit: semitones for a pitch, the share a route can take for a level
 };
 
 //==============================================================================
 /**
     What an instrument or a chip effect does to a voice, as modifiers and the routes from them: plain data of
-    a fixed size, copied to swap it. It is one layer with one tone. PatchPlayer plays it.
+    a fixed size, copied to swap it. It is one layer: a tone, a noise and an envelope that share a chip
+    channel, each on or off. PatchPlayer plays it.
     See docs/design/chip-patch.md.
 */
 struct ChipPatch
@@ -59,6 +92,9 @@ struct ChipPatch
             routes[numRoutes++] = route;
     }
 
+    ToneOscillator tone{};
+    NoiseOscillator noise{};
+    EnvelopeOscillator envelope{};
     std::array<PatchModifier, maxModifiers> modifiers{};
     std::size_t numModifiers = 0;
     std::array<PatchRoute, maxRoutes> routes{};

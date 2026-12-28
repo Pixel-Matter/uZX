@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -54,8 +55,22 @@ public:
             adsr.reset();
     }
 
-    /** Plays the next frame on a voice that comes with its played pitch and level. */
+    /** The timbre of the patch's oscillators, for a voice to come to render() with, changed or not. */
+    NoteTimbre timbre() const noexcept {
+        return {.tone = patch_.tone.on,
+                .noise = patch_.noise.on,
+                .envelope = patch_.envelope.on,
+                .drivesEnvelope = patch_.envelope.on,
+                .envelopeShape = patch_.envelope.shape,
+                .noisePeriod = patch_.noise.period};
+    }
+
+    /** Plays the next frame on a voice that comes with its played pitch and level, and its timbre. */
     void render(NoteVoice& voice) noexcept {
+        const double played = voice.pitch;
+        const double tone = oscillatorPitch(played, patch_.tone);
+        voice.pitch = tone;
+
         // Each modifier once, however many routes read it
         std::array<Value, ChipPatch::maxModifiers> values{};
         for (std::size_t i = 0; i < patch_.numModifiers; ++i)
@@ -65,7 +80,7 @@ public:
             const auto& route = patch_.routes[i];
             const auto& value = values[route.source];
             switch (route.target) {
-                case PatchTarget::TonePitch:
+                case PatchTarget::InstrumentPitch:
                     voice.pitch += static_cast<double>(route.amount) * value.raw;
                     break;
                 case PatchTarget::LayerLevel:
@@ -73,6 +88,11 @@ public:
                     break;
             }
         }
+
+        if (voice.timbre.drivesEnvelope)
+            voice.envelopeOffset += oscillatorPitch(played, patch_.envelope) - tone;
+        voice.restartEnvelope = voice.restartEnvelope || (voice.attack && patch_.envelope.on && patch_.envelope.restart);
+        voice.timbre.noisePeriod = noisePeriod(voice.timbre.noisePeriod, played + (voice.pitch - tone));
         ++age_;
     }
 
@@ -92,6 +112,23 @@ public:
     }
 
 private:
+    /** Where a tone or an envelope sounds for a played pitch. At full key follow and no pitch of its own that is
+        the played pitch, exactly. */
+    static double oscillatorPitch(double played, const auto& oscillator) noexcept {
+        return played + (static_cast<double>(oscillator.keyFollow) - 1.0) * (played - keyFollowCentre)
+             + static_cast<double>(oscillator.pitch);
+    }
+
+    /** A noise period moved as far as the noise follows a pitch. */
+    int noisePeriod(int period, double pitch) const noexcept {
+        if (!(patch_.noise.keyFollow > 0.0f))
+            return period;
+        const auto semitones = static_cast<double>(patch_.noise.keyFollow) * (pitch - keyFollowCentre);
+        // The chip plays period 0 as 1
+        const auto moved = std::max(period, 1) * std::exp2(-semitones / 12.0);
+        return static_cast<int>(std::lround(std::clamp(moved, 1.0, 31.0)));
+    }
+
     /** A modifier's value in a frame. */
     struct Value
     {

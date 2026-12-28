@@ -119,9 +119,10 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 | --- | --- |
 | Start and end | Note on, note off; a note on for a key that sounds starts it again |
 | Level | Note-on velocity, then the pressure of its channel, from the frame after it starts |
-| Pitch | The pitch wheel of its channel, from the key: ±48 semitones on channels 2 to 16 and ±2 on channel 1, an MPE lower zone's ranges (`notePitchBendRange`) |
+| Pitch | The pitch wheel of its channel, from the key, or from the key nearest to where it starts if that is over 24 semitones away: ±48 semitones on channels 2 to 16 and ±2 on channel 1, an MPE lower zone's ranges (`notePitchBendRange`) |
 | Tone, noise, envelope on | Controllers 80, 81, 82 on its channel; on from 64 |
 | Its pitch drives the envelope | Controller 85 on its channel; on from 64 |
+| The envelope's pitch, where it is not the voice's | Controllers 22 and 54 on its channel, the coarse and the fine part of 14 bits: 128 steps a semitone from the voice's pitch, 8192 being none |
 | Envelope shape | Controller 70 on its channel: the eight shapes over 0 to 127, sixteen values each |
 | Noise period | Controller 2 on its channel: the 32 periods over 0 to 127, four values each |
 | Envelope restart | Controller 83 on the channel of a voice that drives the envelope, from 64. Another shape on controller 70 is only a value here; the chip restarts when it gets one, since it cannot sound without a write |
@@ -129,7 +130,7 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 | Its key let go | Controller 87 on its channel; on from 64. The voice sounds on until its note off, and a reader has it in front of the held voices |
 | Pan | Controller 10 on its channel, 0 left to 127 right; no place asked for until it is sent |
 
-| A fresh channel | Controller 121, reset all controllers: tone on, noise and envelope off, no pan, the channel's own priority, no key let go, the wheel in the middle |
+| A fresh channel | Controller 121, reset all controllers: tone on, noise and envelope off, the envelope at the voice's pitch, no pan, the channel's own priority, no key let go, the wheel in the middle |
 
 Level travels as MPE's pressure does, so a voice's level is a message of two bytes and a clip in MPE mode can hold it. A reader takes the pressure of channels 2 to 16 only: on channel 1 a keyboard's one pressure would level every note it holds, so those notes keep their velocity. A note that starts in a frame sounds at its velocity whatever pressure the frame has, since an MPE clip sends a pressure of 0 with every note on. Polyphonic aftertouch is read as a note's level on any channel, for a keyboard that has it; `NoteEncoder` does not send it.
 

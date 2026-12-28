@@ -32,6 +32,8 @@ enum class NoteCC
 {
     NoisePeriod = 2,       ///< the 32 noise periods
     Pan = 10,
+    EnvelopeOffset = 22,      ///< semitones from the voice's pitch to the envelope's, 64 being none
+    EnvelopeOffsetFine = 54,  ///< the same in 128ths of a semitone, on top
     EnvelopeShape = 70,    ///< the 8 envelope shapes
     Tone = 80,             ///< a switch
     Noise = 81,            ///< a switch
@@ -47,6 +49,12 @@ constexpr int stepToController(int value, int steps) noexcept { return value * 1
 constexpr int controllerToStep(int controller, int steps) noexcept { return controller * steps / 128; }
 
 inline constexpr int numNoisePeriods = 32;
+
+/** An envelope's offset as the two controllers have it, 14 bits, and back. */
+constexpr int semitonesToOffset(double semitones) noexcept {
+    return juce::jlimit(0, 0x3fff, juce::roundToInt(semitones * 128.0) + 0x2000);
+}
+constexpr double offsetToSemitones(int offset) noexcept { return (offset - 0x2000) / 128.0; }
 
 //==============================================================================
 /**
@@ -78,7 +86,15 @@ public:
 private:
     static constexpr int firstChannel = 2;
 
-    std::array<std::optional<NoteVoice>, maxVoices> sent_{};  // the voice on each channel, from firstChannel
+    /** A voice as it was last sent, and the key of its note on: the voice's own, or where it started to sound
+        when that is too far from its key for the pitch wheel to follow it on from there. */
+    struct Sent
+    {
+        NoteVoice voice{};
+        int key = 0;
+    };
+
+    std::array<std::optional<Sent>, maxVoices> sent_{};  // the voice on each channel, from firstChannel
     size_t next_ = 0;  // where the search for a free channel starts
 };
 
@@ -115,6 +131,7 @@ private:
         std::optional<bool> tone{}, noise{}, envelope{}, drivesEnvelope{};
         std::optional<EnvelopeShapeEnum::Enum> envelopeShape{};
         std::optional<int> noisePeriod{}, priority{};
+        int envelopeOffset = 0x2000;  // of 14 bits: none
         std::optional<float> pan{};
         bool restartEnvelope = false;  // asked for, and no voice of the channel has taken it yet
         bool released = false;

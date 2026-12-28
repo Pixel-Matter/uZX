@@ -97,7 +97,6 @@ Not upstream either, to fix in the fork:
   - [ ] MIDI learn to parameters
   - [ ] Labels for parameter groups
   - [ ] PlayRate (tempo sync, 1/4, 1/8., etc, frame sync, 25, 50, 100, 150, 200, 400Hz)
-  - [ ] Shape params (tone, noise, env shapes)
   - [ ] Envelope visualization/editing (ADSR, Steps, LFO)
   - [ ] ampVelocity
   - [ ] Snap to envelope period (tune2env)

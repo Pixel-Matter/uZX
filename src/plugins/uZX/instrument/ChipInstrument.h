@@ -11,6 +11,17 @@ namespace MoTool::uZX {
 
 namespace IDs {
     #define DECLARE_ID(name)  inline const Identifier name(#name);
+    DECLARE_ID(toneOn)
+    DECLARE_ID(tonePitch)
+    DECLARE_ID(toneKeyFollow)
+    DECLARE_ID(noiseOn)
+    DECLARE_ID(noisePeriod)
+    DECLARE_ID(noiseKeyFollow)
+    DECLARE_ID(envelopeOn)
+    DECLARE_ID(envelopePitch)
+    DECLARE_ID(envelopeKeyFollow)
+    DECLARE_ID(envelopeShape)
+    DECLARE_ID(envelopeRestart)
     DECLARE_ID(ampAttack)
     DECLARE_ID(ampDecay)
     DECLARE_ID(ampSustain)
@@ -50,9 +61,8 @@ public:
         //==============================================================================
         /**
          * TODO: Parameters to implement
-         * - shape (square, saw, triangle, noise)
          */
-        // shape (square, saw, triangle, noise)
+        // [x] tone, noise and envelope, each with a pitch and a key follow
         // [x] amp adsr
         // [x] amp lfo: tremolo
         // amp steps, etc
@@ -62,8 +72,22 @@ public:
         // snap to envelope period
         // [x] pitch envelope
         // [x] pitch lfo: vibrato
-        // AY env shape, retrigger
+        // [x] AY env shape, retrigger
         // unison voices, detune
+
+        // As they start, a tone that plays the notes as they are: what a project saved before them has
+        ParameterValue<bool>  toneOn            {{"toneOn",            IDs::toneOn,            "On",     "Tone On/Off", true}};
+        ParameterValue<float> tonePitch         {{"tonePitch",         IDs::tonePitch,         "Pitch",  "Tone Pitch",  0.0f, {-48.0f, 48.0f}, "st"}};
+        ParameterValue<float> toneKeyFollow     {{"toneKeyFollow",     IDs::toneKeyFollow,     "Key",    "Tone Key Follow", 100.0f, {0.0f, 100.0f}, "%"}};
+        ParameterValue<bool>  noiseOn           {{"noiseOn",           IDs::noiseOn,           "On",     "Noise On/Off", false}};
+        ParameterValue<int>   noisePeriod       {{"noisePeriod",       IDs::noisePeriod,       "Period", "Noise Period", 0, {0, 31}}};
+        ParameterValue<float> noiseKeyFollow    {{"noiseKeyFollow",    IDs::noiseKeyFollow,    "Key",    "Noise Key Follow", 0.0f, {0.0f, 100.0f}, "%"}};
+        ParameterValue<bool>  envelopeOn        {{"envelopeOn",        IDs::envelopeOn,        "On",     "Envelope On/Off", false}};
+        ParameterValue<float> envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0.0f, {-48.0f, 48.0f}, "st"}};
+        ParameterValue<float> envelopeKeyFollow {{"envelopeKeyFollow", IDs::envelopeKeyFollow, "Key",    "Envelope Key Follow", 100.0f, {0.0f, 100.0f}, "%"}};
+        ParameterValue<EnvelopeShape> envelopeShape {{"envelopeShape", IDs::envelopeShape,     "Shape",  "Envelope Shape", EnvelopeShape::Triangle,
+                                                      EnvelopeShape::getShortLabels()}};
+        ParameterValue<bool>  envelopeRestart   {{"envelopeRestart",   IDs::envelopeRestart,   "Restart", "Envelope Restart on Note", true}};
 
         ParameterValue<float> ampAttack    {{"ampAttack",   IDs::ampAttack,   "A", "Amp Attack Time",   0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> ampDecay     {{"ampDecay",    IDs::ampDecay,    "D", "Amp Decay Time",    0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
@@ -86,6 +110,18 @@ public:
         /** The instrument's own patch, from the parameters as they are now. */
         ChipPatch patch() const {
             ChipPatch result;
+            result.tone = {.on = toneOn.getLiveValue(),
+                           .pitch = tonePitch.getLiveValue(),
+                           .keyFollow = toneKeyFollow.getLiveValue() / 100.0f};
+            result.noise = {.on = noiseOn.getLiveValue(),
+                            .period = noisePeriod.getLiveValue(),
+                            .keyFollow = noiseKeyFollow.getLiveValue() / 100.0f};
+            result.envelope = {.on = envelopeOn.getLiveValue(),
+                               .pitch = envelopePitch.getLiveValue(),
+                               .keyFollow = envelopeKeyFollow.getLiveValue() / 100.0f,
+                               .shape = envelopeShape.getLiveValue(),
+                               .restart = envelopeRestart.getLiveValue()};
+
             const auto amp = result.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
                                                       ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
             const auto pitch = result.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
@@ -96,8 +132,8 @@ public:
             const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
 
             result.addRoute({.source = amp, .target = PatchTarget::LayerLevel});
-            result.addRoute({.source = pitch, .target = PatchTarget::TonePitch, .amount = pitchDepth.getLiveValue()});
-            result.addRoute({.source = vibrato, .target = PatchTarget::TonePitch,
+            result.addRoute({.source = pitch, .target = PatchTarget::InstrumentPitch, .amount = pitchDepth.getLiveValue()});
+            result.addRoute({.source = vibrato, .target = PatchTarget::InstrumentPitch,
                              .amount = vibratoDepth.getLiveValue()});
             result.addRoute({.source = tremolo, .target = PatchTarget::LayerLevel,
                              .amount = tremoloDepth.getLiveValue() / 100.0f});
@@ -106,6 +142,17 @@ public:
 
         template<typename Visitor>
         void visit(Visitor&& visitor) {
+            visitor(toneOn);
+            visitor(tonePitch);
+            visitor(toneKeyFollow);
+            visitor(noiseOn);
+            visitor(noisePeriod);
+            visitor(noiseKeyFollow);
+            visitor(envelopeOn);
+            visitor(envelopePitch);
+            visitor(envelopeKeyFollow);
+            visitor(envelopeShape);
+            visitor(envelopeRestart);
             visitor(ampAttack);
             visitor(ampDecay);
             visitor(ampSustain);

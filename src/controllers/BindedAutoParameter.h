@@ -92,20 +92,17 @@ public:
     }
 
     StringArray getAllLabels() const override {
-        if constexpr (Util::EnumChoiceConcept<Type>) {
-            StringArray labels;
-            for (const auto& label : Type::getLabels())
-                labels.add(String(std::string(label)));
-            return labels;
-        }
-        return {};
+        if constexpr (Util::EnumChoiceConcept<Type>)
+            return definition.labels;
+        else
+            return {};
     }
 
     String getLabelForValue(float val) const override {
         if constexpr (Util::EnumChoiceConcept<Type>) {
             int s = getStateForValue(val);
             if (isPositiveAndBelow(s, getNumberOfStates()))
-                return TypeTraits::template to<String>(TypeTraits::from(s));
+                return definition.stateToLabel(s);
         }
         return {};
     }

@@ -25,6 +25,9 @@ void sendControllers(const NoteVoice& before, const NoteVoice& now, int channel,
         return stepToController(static_cast<int>(voice.timbre.envelopeShape), static_cast<int>(EnvelopeShape::size()));
     };
     sendIfChanged(NoteCC::EnvelopeShape, shapeOf(before), shapeOf(now));
+    const int offsetBefore = semitonesToOffset(before.envelopeOffset), offsetNow = semitonesToOffset(now.envelopeOffset);
+    sendIfChanged(NoteCC::EnvelopeOffset, offsetBefore >> 7, offsetNow >> 7);
+    sendIfChanged(NoteCC::EnvelopeOffsetFine, offsetBefore & 0x7f, offsetNow & 0x7f);
     sendIfChanged(NoteCC::NoisePeriod, stepToController(before.timbre.noisePeriod, numNoisePeriods),
                   stepToController(now.timbre.noisePeriod, numNoisePeriods));
     sendIfChanged(NoteCC::Priority, before.priority, jlimit(0, 127, now.priority));
@@ -48,7 +51,7 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
     for (size_t slot = 0; slot < sent_.size(); ++slot) {
         if (!sent_[slot])
             continue;
-        const auto* now = frame.find(sent_[slot]->id());
+        const auto* now = frame.find(sent_[slot]->voice.id());
         if (now == nullptr || now->attack) {
             out.addMidiMessage(MidiMessage::noteOff(channelOf(slot), sent_[slot]->key, 0.0f), time, 0);
             sent_[slot].reset();
@@ -57,8 +60,8 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
 
     for (const auto& voice : frame) {
         auto slot = static_cast<size_t>(
-            std::find_if(sent_.begin(), sent_.end(), [&](const std::optional<NoteVoice>& s) {
-                return s && s->id() == voice.id();
+            std::find_if(sent_.begin(), sent_.end(), [&](const std::optional<Sent>& s) {
+                return s && s->voice.id() == voice.id();
             }) - sent_.begin());
         const bool starts = slot == sent_.size();
 
@@ -74,31 +77,33 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
         }
 
         const int channel = channelOf(slot);
+        const auto range = static_cast<float>(notePitchBendRange(channel));
+        const bool farFromKey = starts && std::abs(voice.pitch - voice.key) > range / 2;
+        const int key = starts ? (farFromKey ? jlimit(0, 127, roundToInt(voice.pitch)) : voice.key) : sent_[slot]->key;
         // A new voice finds the controllers of whichever voice had the channel before, so they are reset
         NoteVoice before{.priority = -1};
         if (starts)
             out.addMidiMessage(MidiMessage::allControllersOff(channel), time, 0);
         else
-            before = *sent_[slot];
+            before = sent_[slot]->voice;
         sendControllers(before, voice, channel, out, time);
 
         if (starts || !approximatelyEqual(before.pitch, voice.pitch)) {
-            const auto range = static_cast<float>(notePitchBendRange(channel));
-            const auto bend = jlimit(-range, range, static_cast<float>(voice.pitch - voice.key));
+            const auto bend = jlimit(-range, range, static_cast<float>(voice.pitch - key));
             out.addMidiMessage(MidiMessage::pitchWheel(channel, MidiMessage::pitchbendToPitchwheelPos(bend, range)), time, 0);
         }
 
         // At least 1: a note on with velocity 0 is a note off
         if (starts)
             out.addMidiMessage(
-                MidiMessage::noteOn(channel, voice.key, static_cast<uint8>(jlimit(1, 127, roundToInt(voice.level * 127.0f)))),
+                MidiMessage::noteOn(channel, key, static_cast<uint8>(jlimit(1, 127, roundToInt(voice.level * 127.0f)))),
                 time,
                 0);
         else if (!approximatelyEqual(before.level, voice.level))
             out.addMidiMessage(MidiMessage::channelPressureChange(channel, roundToInt(voice.level * 127.0f)), time, 0);
 
-        sent_[slot] = voice;
-        sent_[slot]->priority = jlimit(0, 127, voice.priority);
+        sent_[slot] = Sent{voice, key};
+        sent_[slot]->voice.priority = jlimit(0, 127, voice.priority);
     }
 }
 
@@ -138,6 +143,12 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
         case NoteCC::NoisePeriod:
             chan.noisePeriod = controllerToStep(value, numNoisePeriods);
             break;
+        case NoteCC::EnvelopeOffset:
+            chan.envelopeOffset = (value << 7) | (chan.envelopeOffset & 0x7f);
+            break;
+        case NoteCC::EnvelopeOffsetFine:
+            chan.envelopeOffset = (chan.envelopeOffset & ~0x7f) | value;
+            break;
         case NoteCC::Priority:
             chan.priority = value;
             break;
@@ -161,6 +172,7 @@ void NoteControllers::applyTo(NoteVoice& voice) const noexcept {
     voice.timbre.drivesEnvelope = chan.drivesEnvelope.value_or(voice.timbre.drivesEnvelope);
     voice.timbre.envelopeShape = chan.envelopeShape.value_or(voice.timbre.envelopeShape);
     voice.timbre.noisePeriod = chan.noisePeriod.value_or(voice.timbre.noisePeriod);
+    voice.envelopeOffset = offsetToSemitones(chan.envelopeOffset);
     voice.priority = chan.priority.value_or(voice.priority);
     if (chan.pan)
         voice.pan = chan.pan;

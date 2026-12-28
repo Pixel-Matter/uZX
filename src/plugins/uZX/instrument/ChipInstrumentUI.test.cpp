@@ -148,7 +148,7 @@ public:
             expectEquals(bar->getNumChildComponents(), 3, "on/off, the menu, and MPE");
         }
 
-        beginTest("Pitch is under Amp and the LFOs under both, whole in Studio's devices, in a narrow device");
+        beginTest("The oscillators are one under another, what moves them right of them, all whole in Studio's devices");
         {
             Song song(engine);
             expect(song.isWhole());
@@ -166,17 +166,56 @@ public:
                         return studio.panel.getLocalArea(controls, found->getBounds());
                 return Rectangle<int>();
             };
+            const auto tone = boundsOf("Tone"), noise = boundsOf("Noise"), envelope = boundsOf("Envelope");
+            expect(! tone.isEmpty() && noise.getX() == tone.getX() && noise.getY() > tone.getBottom());
+            expect(envelope.getX() == tone.getX() && envelope.getY() > noise.getBottom());
             const auto amp = boundsOf("Amp"), pitch = boundsOf("Pitch"), vibrato = boundsOf("Vibrato"), tremolo = boundsOf("Tremolo");
+            expect(amp.getX() > envelope.getRight() && amp.getY() == tone.getY());
             expect(! amp.isEmpty() && pitch.getX() == amp.getX() && pitch.getY() > amp.getBottom());
             expect(vibrato.getX() == amp.getX() && vibrato.getY() > pitch.getBottom());
             expect(tremolo.getX() > vibrato.getRight() && tremolo.getY() == vibrato.getY());
             const auto device = studio.panel.getLocalArea(item, item->getLocalBounds());
             const auto shown = device.getIntersection(studio.panel.getLocalBounds());
-            for (const auto& group : {amp, pitch, vibrato, tremolo})
+            for (const auto& group : {tone, noise, envelope, amp, pitch, vibrato, tremolo})
                 expect(shown.contains(group), group.toString() + " in " + shown.toString());
-            expect(item->getWidth() < 260, String(item->getWidth()));
+            expect(item->getWidth() < 480, String(item->getWidth()));
+            for (auto* child : controls->getChildren())
+                expect(controls->getLocalBounds().contains(child->getBounds()) && ! child->getBounds().isEmpty(),
+                       child->getName() + " " + child->getBounds().toString());
             expect(item->getMinimumHeight() <= 300 && item->getMinimumHeight() >= vibrato.getBottom() - device.getY(),
                    "and the lowest row it is shown in has them all: " + String(item->getMinimumHeight()));
+        }
+
+        beginTest("The switches and the shape in the device are the oscillators' own");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* controls = item != nullptr ? findDescendant<uZX::ChipOscillatorControls>(*item) : nullptr;
+            expect(controls != nullptr);
+            if (controls == nullptr)
+                return;
+            auto& params = song.instrument->instrument.oscParams;
+            Array<Button*> switches;
+            collectButtons(*controls, "On", switches);
+            expectEquals(switches.size(), 3);
+            if (switches.size() != 3)
+                return;
+            expect(switches[0]->getToggleState() && ! switches[1]->getToggleState() && ! switches[2]->getToggleState(),
+                   "a new instrument is a tone");
+            click(*switches[0]);
+            click(*switches[1]);
+            click(*switches[2]);
+            expect(! params.toneOn.getStoredValue() && params.noiseOn.getStoredValue() && params.envelopeOn.getStoredValue());
+
+            auto* shape = findChild<ComboBox>(*controls);
+            expect(shape != nullptr && shape->getNumItems() == 8);
+            if (shape == nullptr)
+                return;
+            shape->setSelectedItemIndex(3, sendNotificationSync);
+            TestHelpers::flushMessageQueue();
+            expect(params.envelopeShape.getStoredValue() == uZX::EnvelopeShape::SawDown);
+            expectEquals(shape->getText(), String("\\|\\|"), "drawn, as the names do not fit the box");
         }
 
         beginTest("The Player's track devices show no MPE button");

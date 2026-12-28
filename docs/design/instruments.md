@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Step 1 of the [order of work](#order-of-work), the refactoring, is done; the rest is not implemented. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Steps 1 and 3 of the [order of work](#order-of-work), the refactoring and the noise and envelope oscillators, are built; the rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -119,8 +119,8 @@ The last two need a direction. It can be added as an attribute on an oscillator,
 
 - **Key follow 0 is a fixed pitch.** The key counts from a centre, C4: `centre + follow × (key − centre) + Pitch`. A drum's tone and a tracker's absolute step need nothing more.
 - **Noise has a pitch too.** Semitones scale its period, `period × 2^(−semitones / 12)`, rounded and held to 1 to 31. Keyfollow and vibrato then act on it as on a tone, and a tracker's lane still writes exact periods.
-- **Bends and glide move every oscillator** whose key follow is above 0. A fixed one stays.
-- **Instrument Pitch** moves all the layers: one vibrato for the whole sound.
+- **Bends and glide move every oscillator** as far as its key follow says. A fixed one stays.
+- **Instrument Pitch** moves all the layers: one vibrato for the whole sound. A noise takes of it what its key follow says.
 
 **A timer oscillator is a fourth kind, for later**: pulse width, sync, wavetables and samples. The AY emulator plays timers already ([timer-fx.md](timer-fx.md)), from TAYM clips. What is missing is the way there: a voice that carries a timer on the note wire, and a mixer that writes its commands. Nothing in the layer has to change for it.
 
@@ -131,9 +131,9 @@ The last two need a direction. It can be added as an attribute on an oscillator,
 | None | Nothing: the layer gives up its chip channel, and may take one again |
 | Tone, noise, or both | One voice |
 | Envelope, with or without noise | One voice whose pitch is the envelope's |
-| Tone and envelope | Two: the one that sounds, and one that only drives the envelope and takes no chip channel |
+| Tone and envelope | One, whose pitch is the tone's, with the envelope's as an offset from it (`envelopeOffset`) |
 
-A voice has one pitch, which is why the last row needs two. The mixer plays such a pair today. A field for the envelope's own pitch would do it in one, and is left until fifteen voices prove too few.
+The offset was two voices in an earlier draft, one of them only driving the envelope. When the sounding one lost its chip channel, the other moved the envelope on under other notes. As one voice they cannot part, and a note takes one of the wire's fifteen channels.
 
 **The chip has one noise and one envelope.** Two layers may both use them, and the better one's period is heard in both. The device marks an oscillator that lost.
 
@@ -278,6 +278,7 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 - **Right: the chosen oscillator.** Its own values, then a lane for each parameter that something moves, a column a frame. Beside a lane is the name of its modifier.
 - **A modifier's controls open under its lane**: click its name. An ADSR's four knobs, an LFO's shape and rate, a route's amount and scale are there.
 - **+ on a parameter** adds a new ADSR, LFO or Steps, or one the instrument has already. So a simple sound needs no routing, and one ADSR can move two oscillators.
+- **Vibrato and tremolo are not things of their own**: they are LFOs routed to pitch and to level, which is what the patch has today. The device's two fixed groups for them go when an LFO can be added to any parameter, in step 7.
 - **There is no row of all the modifiers.** It would repeat the lanes. If finding a shared modifier proves hard, a list of them with their targets can come back.
 - **The lanes are drawn by playing the instrument** on a test note. ADSRs, LFOs and steps show as the chip gets them.
 - **Steps are drawn in their lane** with the pointer. An ADSR's corners are dragged there.
@@ -290,18 +291,20 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 | **Playback that starts inside a note loses its instrument.** For an MPE clip the engine restates timbre, pressure, bend and the note on, and no other controller | `MPEStartTrimmer::reconstructExpression` in the Tracktion fork | Every start, locate and loop inside a held note would play the wrong slot. The fork has to restate the last value of controller 103, before the note on. No other way was found: the sequence cannot fix it. The fork's list in [TODO.md](../TODO.md) has two more fixes to the same functions |
 | A selector added at a note's time comes behind the note | `MidiMessageSequence::addEvent` puts equal times in the order they were added | The sequence is written anew, with the selector in front. The instrument also reads the selectors of a moment before its notes |
 | A full frame drops the newest voice | `NoteFrame::add`, sixteen voices | A note of four layers sends up to four voices and an envelope for each, so a few notes can fill it. It has to drop the worst |
-| An envelope voice can outlive its partner | `ChipAllocator::allocate` gives the envelope to the best voice that drives it, with a chip channel or not | When the sounding half of a pair gets no channel, its other half still moves the envelope under another note. It needs to know its partner |
 
 ## Order of work
 
 Refactor first, then change behaviour. Each behaviour step leaves something to play.
 
 1. **Refactoring**: done.
-    - A patch is modifiers and routes; a target is named by its owner, `TonePitch` and `LayerLevel`. The patch has one layer with one tone, so a route has no layer number until step 5.
-    - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices, an envelope's driver too. Nothing after it knows of layers.
+    - A patch is modifiers and routes; a target is named by its owner, `InstrumentPitch` and `LayerLevel`. The patch has one layer, so a route has no layer number until step 5.
+    - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices. Nothing after it knows of layers.
     - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
 2. **The fork restates controller 103**, with the test that playback from inside a note plays its slot. It can go beside step 1.
-3. **Noise and envelope oscillators** in the one layer, with On, Pitch, Key follow, Period, Shape. Drums and buzzers can be made. The controllers then have to say which of them were sent, as the others leave the patch's values.
+3. **Noise and envelope oscillators** in the one layer: done.
+    - On, Pitch, Key follow, Shape and Restart, and the noise's Period. The controllers say which of them were sent, and replace those alone.
+    - Not built, as nothing uses them yet: a Period of the tone and the envelope, which comes with a tracker's steps, and a Pitch of the noise, which without a route is another way to set its Period.
+    - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and the noise as far as it follows the keys. So a kick's fall does not sweep a fixed noise.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.
 5. **Layers.** The example above, except its steps.
 6. **Steps and the frames view**: the display first, then drawing in it. This is behaviour step 3 of `module-import.md`.

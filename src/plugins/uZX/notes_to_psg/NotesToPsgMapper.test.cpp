@@ -156,6 +156,12 @@ public:
             expectEquals(value(mixer.mix(frameOf({driver}), *tuning), P::RetriggerEnvelope), 1,
                          "a restart, inside a lasting note too");
 
+            driver.envelopeOffset = 12.0;
+            expectEquals(value(mixer.mix(frameOf({driver}), *tuning), P::EnvelopePeriod),
+                         tuning->midiNoteToPeriod(driver.pitch + 12.0, TuningSystem::EnvelopeTriangle),
+                         "the envelope's pitch is as far from the voice's as it says");
+            driver.envelopeOffset = 0.0;
+
             driver.timbre.envelope = true;
             params = mixer.mix(frameOf({driver}), *tuning);
             expectEquals(value(params, P::EnvelopeIsOnA), 1, "a buzzer: one voice is the envelope and its channel");

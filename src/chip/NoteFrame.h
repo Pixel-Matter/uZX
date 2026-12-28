@@ -16,7 +16,7 @@ struct NoteTimbre
     bool tone = true;       ///< the square wave sounds
     bool noise = false;     ///< the noise sounds
     bool envelope = false;  ///< the chip's envelope shapes the level
-    bool drivesEnvelope = false;  ///< its pitch is the pitch of the chip's envelope
+    bool drivesEnvelope = false;  ///< its pitch and its envelopeOffset are the pitch of the chip's envelope
     EnvelopeShapeEnum::Enum envelopeShape{};  ///< the chip's envelope shape, from the voice that drives the envelope
     int noisePeriod = 0;    ///< the chip's noise period, 0..31, from a voice with the noise on
 };
@@ -37,6 +37,7 @@ struct NoteVoice
     int key = 0;          ///< the MIDI note it started as
     int part = 0;         ///< which of its note's voices it is, when an instrument plays a note with several
     double pitch = 0.0;   ///< what sounds, in semitones on the MIDI note scale
+    double envelopeOffset = 0.0;  ///< semitones from its pitch to the pitch of the chip's envelope, if it drives it
     float level = 0.0f;   ///< 0..1
     bool attack = false;  ///< starts in this frame, even if the same voice sounded in the frame before
     bool released = false;  ///< its key was let go and it sounds on, fading

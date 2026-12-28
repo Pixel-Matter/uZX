@@ -23,3 +23,10 @@ constexpr TuningSystem::PeriodMode envelopePeriodMode(EnvelopeShape shape) noexc
 }
 
 }  // namespace MoTool::uZX
+
+namespace juce {
+
+template <>
+struct VariantConverter<MoTool::uZX::EnvelopeShape> : public EnumVariantConverter<MoTool::uZX::EnvelopeShape> {};
+
+}  // namespace juce

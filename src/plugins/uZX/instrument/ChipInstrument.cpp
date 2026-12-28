@@ -31,16 +31,17 @@ void ChipInstrumentFx::restoreStateFromValueTree(const ValueTree& v) {
     shownSlot_.store(getShownSlot());
 }
 
-ChipPatch ChipInstrumentFx::patchFor(int channel) const {
+InstrumentSound ChipInstrumentFx::soundFor(int channel) const {
+    const int slot = getSelectedSlot(channel).value_or(shownSlot_.load());
     if (palette_ != nullptr)
-        if (const auto patch = palette_->get(getSelectedSlot(channel).value_or(shownSlot_.load())))
-            return *patch;
+        if (const auto patch = palette_->get(slot))
+            return {slot, *patch};
     ChipPatch layers;
     {
         const SpinLock::ScopedLockType locked(layersLock_);
         layers = layers_;
     }
-    return oscParams.patch(layers);
+    return {InstrumentPalette::ownSlot, oscParams.patch(layers)};
 }
 
 ValueTree ChipInstrumentFx::copyInstrument() {

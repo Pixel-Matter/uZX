@@ -229,7 +229,7 @@ public:
 
     /** What a note that starts now on a MIDI channel plays: the slot selected on the channel, and where none
         was, as for a note played by hand, the one that is shown. Its own instrument for a slot that is empty. */
-    ChipPatch patchFor(int channel) const;
+    InstrumentSound soundFor(int channel) const;
 
     /** The palette's slot whose instrument the device shows, kept in the state. No undo step. */
     int getShownSlot() const { return state[IDs::shownInstrument]; }

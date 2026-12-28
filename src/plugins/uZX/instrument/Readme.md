@@ -63,7 +63,7 @@ classDiagram
     class ChipInstrumentVoice {
         -PatchPlayer player
         -bool triggerNote
-        +noteStarted()
+        +noteStarted(ChipPatch)
         +noteStopped()
         +renderFrame(NoteFrame, number, modWheel, direct)
     }

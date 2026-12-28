@@ -24,9 +24,9 @@ public:
         : MPEEffectVoice<ChipInstrumentVoice<OwnerMidiFx>, OwnerMidiFx>(owner) {}
 
     //==============================================================================
-    /** Called by VoiceManager when a new note starts on this voice. Its patch is asked for once, here. */
-    void noteStarted() {
-        player.noteOn(this->midiFx.patchFor(this->currentlyPlayingNote.midiChannel), noteFrameRate);
+    /** Called by VoiceManager when a new note starts on this voice, with what it plays. */
+    void noteStarted(const ChipPatch& patch) {
+        player.noteOn(patch, noteFrameRate);
         triggerNote = true;
     }
 
@@ -39,9 +39,7 @@ public:
     }
 
     /** Called when the note's pressure, pitchbend or timbre changes (MPE): each frame reads them from the note. */
-    void notePressureChanged() {}
-    void notePitchbendChanged() {}
-    void noteTimbreChanged() {}
+    void noteChanged() {}
 
     /** Plays the next frame, of this number since the start of time, with its channel's mod wheel at 0..1: adds a
         voice to it for each layer that has an oscillator on, numbered as its part, or ends the note once its patch

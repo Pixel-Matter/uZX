@@ -237,9 +237,9 @@ public:
                                                                tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))});
             for (auto* track : tracktion::getAudioTracks(*reopened))
                 if (auto* device = uZX::findInstrument(*track)) {
-                    expectEquals((int) device->instrument.patchFor(1).numLayers, 1, "the slot's, which it shows");
+                    expectEquals((int) device->instrument.soundFor(1).patch.numLayers, 1, "the slot's, which it shows");
                     device->showSlot(Palette::ownSlot);
-                    expectEquals((int) device->instrument.patchFor(1).numLayers, 2, "and its own");
+                    expectEquals((int) device->instrument.soundFor(1).patch.numLayers, 2, "and its own");
                 }
         }
 

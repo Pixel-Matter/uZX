@@ -47,22 +47,25 @@ void sendControllers(const NoteVoice& before, const NoteVoice& now, int channel,
 void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& out, double time) {
     const auto channelOf = [](size_t slot) { return firstChannel + static_cast<int>(slot); };
 
-    // Voices that are gone, or start again: their channels are free
+    // Each voice that goes on has the channel it had. Of those that are gone, or start again, the channels are free
+    std::array<size_t, NoteFrame::maxVoices> slots;
+    slots.fill(sent_.size());
     for (size_t slot = 0; slot < sent_.size(); ++slot) {
         if (!sent_[slot])
             continue;
-        const auto* now = frame.find(sent_[slot]->voice.id());
-        if (now == nullptr || now->attack) {
+        const auto* now = std::find_if(frame.begin(), frame.end(), [&](const NoteVoice& voice) {
+            return !voice.attack && voice.id() == sent_[slot]->voice.id();
+        });
+        if (now != frame.end()) {
+            slots[static_cast<size_t>(now - frame.begin())] = slot;
+        } else {
             out.addMidiMessage(MidiMessage::noteOff(channelOf(slot), sent_[slot]->key, 0.0f), time, 0);
             sent_[slot].reset();
         }
     }
 
     for (const auto& voice : frame) {
-        auto slot = static_cast<size_t>(
-            std::find_if(sent_.begin(), sent_.end(), [&](const std::optional<Sent>& s) {
-                return s && s->voice.id() == voice.id();
-            }) - sent_.begin());
+        auto slot = slots[static_cast<size_t>(&voice - frame.begin())];
         const bool starts = slot == sent_.size();
 
         if (starts) {

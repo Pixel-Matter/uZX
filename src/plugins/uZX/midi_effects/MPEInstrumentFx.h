@@ -182,14 +182,14 @@ protected:
     // /** Called when an MPE note's pressure changes. */
     void notePressureChanged(MPENote changedNote) override {
         // DBG("Note pressure changed: " << changedNote.initialNote << " to " << changedNote.pressure.as7BitInt());
-        voices.pressureNote(bent(changedNote));
+        voices.changeNote(bent(changedNote));
     }
 
     // No notePitchbendChanged: JUCE is given no pitch wheel, see takeBend
 
     // /** Called when an MPE note's timbre changes. */
     void noteTimbreChanged(MPENote changedNote) override {
-        voices.timbreNote(bent(changedNote));
+        voices.changeNote(bent(changedNote));
         // DBG("Note timbre changed: " << changedNote.initialNote << " to " << changedNote.timbre.asUnsignedFloat());
     }
 
@@ -227,7 +227,7 @@ private:
         for (int i = 0; i < mpeInstrument.getNumPlayingNotes(); ++i)
             if (const auto note = mpeInstrument.getNote(i);
                 ! exactlyEqual(before[static_cast<size_t>(note.midiChannel - 1)], bends.getBend(note.midiChannel)))
-                voices.pitchbendNote(bent(note));
+                voices.changeNote(bent(note));
         return true;
     }
 

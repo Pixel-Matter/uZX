@@ -4,8 +4,16 @@
 #include <functional>
 
 #include "MPEEffectVoice.h"
+#include "../../../chip/ChipPatch.h"
 
 namespace MoTool::uZX {
+
+/** What a note that starts plays: one of its owner's instruments, by number, and that one's patch as it is now. */
+struct InstrumentSound
+{
+    int instrument = 0;
+    ChipPatch patch;
+};
 
 //==============================================================================
 /**
@@ -191,7 +199,7 @@ public:
 
     /** Starts a voice playing the given note: struck after the notes of earlier moments and, among those of
         this moment, in the place of its key (startNewMoment). */
-    void startVoice(Voice* voice, MPENote noteToStart) {
+    void startVoice(Voice* voice, MPENote noteToStart, const InstrumentSound& sound) {
         jassert(voice != nullptr);
 
         voice->currentlyPlayingNote = noteToStart;
@@ -209,13 +217,13 @@ public:
             }
         }
         voice->noteOnOrder = order;
-        voice->noteStarted();
+        voice->noteStarted(sound.patch);
     }
 
     void addNote(MPENote newNote) {
         const ScopedLock sl(voicesLock);
         if (auto* voice = findFreeVoice(newNote, true)) {
-            startVoice(voice, newNote);
+            startVoice(voice, newNote, midiFx.soundFor(newNote.midiChannel));
         } else {
             DBG("No voice available to play note " << newNote.initialNote);
         }
@@ -232,43 +240,14 @@ public:
         }
     }
 
-    void pitchbendNote(MPENote bendNote) {
+    /** A held note is bent, pressed or moved another way: this is what it is now. */
+    void changeNote(MPENote note) {
         const ScopedLock sl(voicesLock);
-
-        for (auto i = voices.size(); --i >= 0;) {
-            auto* voice = voices.getUnchecked(i);
-
-            if (voice->isCurrentlyPlayingNote(bendNote)) {
-                voice->currentlyPlayingNote = bendNote;
-                voice->notePitchbendChanged();
+        for (auto* voice : voices)
+            if (voice->isCurrentlyPlayingNote(note)) {
+                voice->currentlyPlayingNote = note;
+                voice->noteChanged();
             }
-        }
-    }
-
-    void pressureNote(MPENote pressureNote) {
-        const ScopedLock sl(voicesLock);
-
-        for (auto i = voices.size(); --i >= 0;) {
-            auto* voice = voices.getUnchecked(i);
-
-            if (voice->isCurrentlyPlayingNote(pressureNote)) {
-                voice->currentlyPlayingNote = pressureNote;
-                voice->notePressureChanged();
-            }
-        }
-    }
-
-    void timbreNote(MPENote timbreNote) {
-        const ScopedLock sl(voicesLock);
-
-        for (auto i = voices.size(); --i >= 0;) {
-            auto* voice = voices.getUnchecked(i);
-
-            if (voice->isCurrentlyPlayingNote(timbreNote)) {
-                voice->currentlyPlayingNote = timbreNote;
-                voice->noteTimbreChanged();
-            }
-        }
     }
 
     /** Stops a voice playing the given note. */

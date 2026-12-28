@@ -226,7 +226,7 @@ public:
             for (int i = 0; i < 5; ++i)
                 preset.appendChild(juce::ValueTree(MoTool::IDs::LAYER), nullptr);
             rig.fx.restoreStateFromValueTree(preset);
-            expectEquals((int) rig.fx.patchFor(1).numLayers, 4, "and no more than there can be");
+            expectEquals((int) rig.fx.soundFor(1).patch.numLayers, 4, "and no more than there can be");
             expect(! InstrumentLayers::canAdd(rig.state));
         }
 
@@ -266,12 +266,12 @@ public:
             InstrumentLayers::add(rig.state, 0, undo);
             expect(InstrumentSteps::get(InstrumentLayers::getLayer(rig.state, 2), laneOf("pitch")).values == std::vector<int> {0, 7});
             const auto copy = rig.fx.copyInstrument();
-            expectEquals((int) InstrumentLayers::compilePatch(copy).numRoutes, (int) rig.fx.patchFor(1).numRoutes);
+            expectEquals((int) InstrumentLayers::compilePatch(copy).numRoutes, (int) rig.fx.soundFor(1).patch.numRoutes);
             expectEquals((int) InstrumentLayers::compilePatch(copy).numStepValues, 12);
             rig.fx.restoreStateFromValueTree(juce::ValueTree("instrument"));
-            expectEquals((int) rig.fx.patchFor(1).numStepValues, 0, "a state without steps has none");
+            expectEquals((int) rig.fx.soundFor(1).patch.numStepValues, 0, "a state without steps has none");
             rig.fx.restoreStateFromValueTree(copy);
-            expectEquals((int) rig.fx.patchFor(1).numStepValues, 12);
+            expectEquals((int) rig.fx.soundFor(1).patch.numStepValues, 12);
         }
 
         beginTest("A lane's steps are kept as they are set, held to what they can be, and a change is undone");

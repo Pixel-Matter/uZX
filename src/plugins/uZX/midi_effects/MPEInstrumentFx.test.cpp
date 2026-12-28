@@ -17,11 +17,9 @@ struct FrameVoice : MPEEffectVoice<FrameVoice, FrameFx>
 {
     using MPEEffectVoice::MPEEffectVoice;
 
-    void noteStarted() {}
+    void noteStarted(const ChipPatch&) {}
     void noteStopped(bool) { clearCurrentNote(); }
-    void notePressureChanged() { ++changes; }
-    void notePitchbendChanged() { ++changes; }
-    void noteTimbreChanged() { ++changes; }
+    void noteChanged() { ++changes; }
     void setCurrentPlayRate(double) {}
 
     template <typename Direct>
@@ -41,6 +39,7 @@ struct FrameVoice : MPEEffectVoice<FrameVoice, FrameFx>
 struct FrameFx : MPEInstrumentFx<FrameVoice, FrameFx>
 {
     FrameFx() : MPEInstrumentFx(*this) {}
+    InstrumentSound soundFor(int) const { return {}; }
 
     bool isPlaying() { return voices.getVoice(0)->isActive(); }
     int changesOf(int voice) { return voices.getVoice(voice)->changes; }

@@ -13,7 +13,12 @@ class ToggleButton : public TextButton,
 {
 public:
     ToggleButton(te::AutomatableEditItem& plugin, ParameterValue<bool>& value)
-        : binding(*this, makeResolveParamEndpoint(plugin, value), value.definition.shortLabel)
+        : ToggleButton(value, plugin.getAutomatableParameterByID(value.definition.identifier))
+    {}
+
+    /** Sets the value through its automatable parameter, where it has one. */
+    explicit ToggleButton(ParameterValue<bool>& value, te::AutomatableParameter::Ptr parameter = {})
+        : binding(*this, makeResolveParamEndpoint(value, std::move(parameter)), value.definition.shortLabel)
     {
         binding.midiMapping.addChangeListener(this);
         setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)

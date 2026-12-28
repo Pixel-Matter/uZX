@@ -33,7 +33,7 @@ void ChipInstrumentUI::MpeButton::paintButton(Graphics& g, bool highlighted, boo
 ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     : PluginDeviceUI(pluginPtr)
     , instrument(instrumentPlugin()->instrument)
-    , oscillatorControls(pluginPtr, instrument.oscParams, 0)
+    , oscillatorControls(instrument.oscParams)
     , mpeButton(*instrumentPlugin(), instrument.staticParams.mpe)
 {
     jassert(pluginPtr != nullptr);

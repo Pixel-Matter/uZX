@@ -14,9 +14,8 @@ namespace MoTool::uZX {
 */
 class ChipOscillatorControls : public Component {
 public:
-    ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
-                           ChipInstrumentFx::OscParameters& params,
-                           int oscNumber);
+    /** A value with an automatable parameter is set through it. */
+    explicit ChipOscillatorControls(ChipInstrumentFx::OscParameters& params);
 
     void paint(Graphics& g) override;
     void resized() override;

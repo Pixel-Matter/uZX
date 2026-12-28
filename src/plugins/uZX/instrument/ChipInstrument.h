@@ -55,9 +55,10 @@ public:
     ChipInstrumentFx(const ValueTree& vt, UndoManager* um = nullptr);
     ~ChipInstrumentFx() override;
 
+    /** An instrument's values, in the tree they refer to (referTo): the plugin's state for its own. */
     class OscParameters : public ParamsBase<OscParameters> {
     public:
-        OscParameters(ChipInstrumentFx& inst, int oscNum);
+        OscParameters() = default;
 
         //==============================================================================
         /**
@@ -111,7 +112,10 @@ public:
         ParameterValue<float> tremoloRate  {{"tremoloRate", IDs::tremoloRate, "Rate",  "Tremolo Rate",   4.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
         ParameterValue<float> tremoloDepth {{"tremoloDepth",IDs::tremoloDepth,"Depth", "Tremolo Depth",  0.0f,  {0.0f, 100.0f}, "%"}};
 
-        /** The instrument's own patch, from the parameters as they are now. */
+        /** What a note that starts now plays: the patch and the Level knob, from the values as they are. */
+        ChipInstrumentSound sound() const { return {.patch = patch(), .level = ampLevel.getLiveValue() / 100.0f}; }
+
+        /** The instrument's patch, from the values as they are now. */
         ChipPatch patch() const {
             ChipPatch result;
             result.tone = {.on = toneOn.getLiveValue(),
@@ -200,7 +204,9 @@ public:
         }
     };
 
-    // void updateParams();
+    /** What a note that starts now on a MIDI channel plays. */
+    ChipInstrumentSound soundFor(int /*channel*/) const { return oscParams.sound(); }
+
     void restoreStateFromValueTree(const ValueTree& v);
 
 public:

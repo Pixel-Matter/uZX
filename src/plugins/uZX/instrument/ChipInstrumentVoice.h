@@ -6,6 +6,13 @@
 
 namespace MoTool::uZX {
 
+/** What a note plays: a patch, under the instrument's Level knob. */
+struct ChipInstrumentSound
+{
+    ChipPatch patch;
+    float level = 1.0f;  // 0..1
+};
+
 //==============================================================================
 /**
     One note of a chip instrument: an MPE note played through the instrument's patch.
@@ -24,11 +31,11 @@ public:
         : MPEEffectVoice<ChipInstrumentVoice<OwnerMidiFx>, OwnerMidiFx>(owner) {}
 
     //==============================================================================
-    /** Called by VoiceManager when a new note starts on this voice. The parameters are read once, here. */
+    /** Called by VoiceManager when a new note starts on this voice. Its sound is asked for once, here. */
     void noteStarted() {
-        auto& params = this->midiFx.oscParams;
-        ampLevel = params.ampLevel.getLiveValue() / 100.0f;
-        player.noteOn(params.patch(), noteFrameRate);
+        const auto sound = this->midiFx.soundFor(this->currentlyPlayingNote.midiChannel);
+        ampLevel = sound.level;
+        player.noteOn(sound.patch, noteFrameRate);
         triggerNote = true;
     }
 

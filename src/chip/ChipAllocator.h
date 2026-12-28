@@ -14,7 +14,7 @@ namespace MoTool::uZX {
     all: the best voice that asks for a channel gets it. The best voices without a pan share the channels left:
     each keeps its previous channel if free, then takes the lowest free channel. The best voice that has a
     channel and noise enabled drives the noise generator. The highest-ranked envelope driver controls the
-    envelope generator, even when it has no channel.
+    envelope generator: one that sounds through the envelope only with a channel, any other also without.
 */
 class ChipAllocator
 {

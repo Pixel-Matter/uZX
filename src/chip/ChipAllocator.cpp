@@ -25,8 +25,6 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
     std::size_t numFree = numToneChannels;
     for (std::size_t i = 0; i < count; ++i) {
         const auto* voice = best[i];
-        if (voices.envelope == nullptr && voice->timbre.drivesEnvelope)
-            voices.envelope = voice;
         if (!voice->pan || !sounds(*voice))
             continue;
         const auto nearest = std::min_element(pans_.begin(), pans_.end(), [&](double a, double b) {
@@ -60,11 +58,16 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
         for (std::size_t n = 0; n < numToneChannels; ++n)
             place(i, n);
 
-    // The best voice with a channel and noise
-    for (std::size_t i = 0; i < count && voices.noise == nullptr; ++i)
-        if (best[i]->timbre.noise
-            && std::find(voices.channels.begin(), voices.channels.end(), best[i]) != voices.channels.end())
-            voices.noise = best[i];
+    // The best voice with a channel and noise, and the best envelope driver. One that sounds through the envelope
+    // drives it for its own channel, so without a channel it leaves the envelope to the others
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto* voice = best[i];
+        const bool plays = std::find(voices.channels.begin(), voices.channels.end(), voice) != voices.channels.end();
+        if (voices.noise == nullptr && voice->timbre.noise && plays)
+            voices.noise = voice;
+        if (voices.envelope == nullptr && voice->timbre.drivesEnvelope && (plays || !voice->timbre.envelope))
+            voices.envelope = voice;
+    }
 
     for (std::size_t n = 0; n < numToneChannels; ++n)
         held_[n] = voices.channels[n] != nullptr ? voices.channels[n]->id() : VoiceId{};

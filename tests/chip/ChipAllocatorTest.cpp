@@ -119,6 +119,23 @@ int main() {
     }
 
     {
+        // A buzzer's envelope is for its own channel: without one it leaves the envelope to the next best driver
+        ChipAllocator allocator;
+        auto buzzer = voice(1, 36);
+        buzzer.timbre.envelope = buzzer.timbre.drivesEnvelope = true;
+        auto alone = frameOf({buzzer});
+        check(allocator.allocate(alone).envelope == alone.begin(), "a buzzer with a channel drives the envelope");
+        auto lost = frameOf({buzzer, voice(1, 60, 1), voice(1, 62, 1), voice(1, 64, 1)});
+        check(allocator.allocate(lost).envelope == nullptr, "a buzzer without a channel drives nothing");
+        auto lower = voice(1, 40, -1);
+        lower.timbre.tone = false;
+        lower.timbre.drivesEnvelope = true;
+        lost.add(lower);
+        const auto voices = allocator.allocate(lost);
+        check(voices.envelope != nullptr && voices.envelope->key == 40, "the next best driver has the envelope");
+    }
+
+    {
         ChipAllocator allocator;
         auto lower = voice(1, 60, 1);
         lower.timbre.noise = true;

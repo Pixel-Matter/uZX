@@ -19,6 +19,8 @@ public:
 
     void paint(Graphics& g) override;
     void resized() override;
+    /** The rows of knobs: a track's row in the Player is no lower. */
+    int getMinimumHeight() const override;
 
     ChipInstrumentPlugin* instrumentPlugin();
 
@@ -33,6 +35,8 @@ private:
         MpeButton(ChipInstrumentPlugin& device, ParameterValue<bool>& mode);
         void paintButton(Graphics& g, bool highlighted, bool down) override;
     };
+
+    static constexpr int marginX = 8, marginY = 4;
 
     ChipInstrumentFx& instrument;
 

@@ -58,19 +58,13 @@ void ChipOscillatorControls::paint(Graphics&) {
 }
 
 void ChipOscillatorControls::resized() {
-    static constexpr int knobSize = 32;
-    static constexpr int spacing = 8;
-    static constexpr int groupPadding = 8;
-    static constexpr int groupHeaderHeight = spacing;
-
-    const auto groupHeight = groupHeaderHeight + groupPadding * 2 + knobSize + ampLevelSlider.getLabelHeight();
+    const auto groupHeight = getGroupHeight();
 
     // Puts a group at the left of the row, as wide as its knobs in a line, and takes it and the gap after it
     // off the row
     const auto place = [groupHeight](Rectangle<int>& row, GroupComponent& group,
                                      std::initializer_list<LabeledSlider*> knobs) {
-        const auto width = groupPadding * 2 + (knobSize + spacing) * static_cast<int>(knobs.size()) - spacing;
-        const auto bounds = row.removeFromLeft(width).withHeight(groupHeight);
+        const auto bounds = row.removeFromLeft(getGroupWidth(static_cast<int>(knobs.size()))).withHeight(groupHeight);
         row.removeFromLeft(spacing);
         group.setBounds(bounds);
 
@@ -82,11 +76,14 @@ void ChipOscillatorControls::resized() {
         }
     };
 
-    // The envelopes in the first row, the LFOs in the second
+    // The envelopes, each in a row of its own, and the LFOs in the third
     auto rows = getLocalBounds();
     auto row = rows.removeFromTop(groupHeight);
     place(row, ampGroup,
           {&ampLevelSlider, &adsrAttackSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
+
+    rows.removeFromTop(spacing);
+    row = rows.removeFromTop(groupHeight);
     place(row, pitchGroup,
           {&pitchDepthSlider, &pitchAttackSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
 

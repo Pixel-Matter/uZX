@@ -20,7 +20,16 @@ public:
     void paint(Graphics& g) override;
     void resized() override;
 
+    /** The room the groups take, as resized() places them: as wide as the widest row, and all the rows. */
+    static constexpr int getNeededWidth() { return jmax(getGroupWidth(5), getGroupWidth(3) + spacing + getGroupWidth(2)); }
+    int getNeededHeight() const { return numRows * getGroupHeight() + (numRows - 1) * spacing; }
+
 private:
+    static constexpr int knobSize = 32, spacing = 8, groupPadding = 8, groupHeaderHeight = spacing;
+    static constexpr int numRows = 3;
+    static constexpr int getGroupWidth(int knobs) { return groupPadding * 2 + (knobSize + spacing) * knobs - spacing; }
+    int getGroupHeight() const { return groupHeaderHeight + groupPadding * 2 + knobSize + ampLevelSlider.getLabelHeight(); }
+
     GroupComponent ampGroup;
     GroupComponent pitchGroup;
     GroupComponent vibratoGroup;

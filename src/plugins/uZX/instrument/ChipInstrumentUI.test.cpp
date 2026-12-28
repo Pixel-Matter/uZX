@@ -148,6 +148,37 @@ public:
             expectEquals(bar->getNumChildComponents(), 3, "on/off, the menu, and MPE");
         }
 
+        beginTest("Pitch is under Amp and the LFOs under both, whole in Studio's devices, in a narrow device");
+        {
+            Song song(engine);
+            expect(song.isWhole());
+            if (! song.isWhole())
+                return;
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* controls = item != nullptr ? findDescendant<uZX::ChipOscillatorControls>(*item) : nullptr;
+            expect(controls != nullptr);
+            if (controls == nullptr)
+                return;
+            const auto boundsOf = [&](const String& group) {
+                for (auto* child : controls->getChildren())
+                    if (auto* found = dynamic_cast<GroupComponent*>(child); found != nullptr && found->getText() == group)
+                        return studio.panel.getLocalArea(controls, found->getBounds());
+                return Rectangle<int>();
+            };
+            const auto amp = boundsOf("Amp"), pitch = boundsOf("Pitch"), vibrato = boundsOf("Vibrato"), tremolo = boundsOf("Tremolo");
+            expect(! amp.isEmpty() && pitch.getX() == amp.getX() && pitch.getY() > amp.getBottom());
+            expect(vibrato.getX() == amp.getX() && vibrato.getY() > pitch.getBottom());
+            expect(tremolo.getX() > vibrato.getRight() && tremolo.getY() == vibrato.getY());
+            const auto device = studio.panel.getLocalArea(item, item->getLocalBounds());
+            const auto shown = device.getIntersection(studio.panel.getLocalBounds());
+            for (const auto& group : {amp, pitch, vibrato, tremolo})
+                expect(shown.contains(group), group.toString() + " in " + shown.toString());
+            expect(item->getWidth() < 260, String(item->getWidth()));
+            expect(item->getMinimumHeight() <= 300 && item->getMinimumHeight() >= vibrato.getBottom() - device.getY(),
+                   "and the lowest row it is shown in has them all: " + String(item->getMinimumHeight()));
+        }
+
         beginTest("The Player's track devices show no MPE button");
         {
             Song song(engine);

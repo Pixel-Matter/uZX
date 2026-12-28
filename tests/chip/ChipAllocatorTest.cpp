@@ -167,6 +167,18 @@ int main() {
     }
 
     {
+        // Two voices of one note, told apart by their part
+        ChipAllocator allocator;
+        auto second = voice(1, 60);
+        second.part = 1;
+        auto frame = frameOf({second, voice(1, 60)});
+        allocator.allocate(frame);
+        frame = frameOf({second});
+        const auto voices = allocator.allocate(frame);
+        expectChannels(voices, {-1, 60, -1}, "the voice left keeps its own slot");
+    }
+
+    {
         // Two voices that ask for A and one for B outrank the one that asks for C, which still plays
         ChipAllocator allocator;
         const auto panned = [](int key, int priority, float pan) {

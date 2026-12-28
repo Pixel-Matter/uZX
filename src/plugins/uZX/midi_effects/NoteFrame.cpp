@@ -48,7 +48,7 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
     for (size_t slot = 0; slot < sent_.size(); ++slot) {
         if (!sent_[slot])
             continue;
-        const auto* now = frame.find(sent_[slot]->channel, sent_[slot]->key);
+        const auto* now = frame.find(sent_[slot]->id());
         if (now == nullptr || now->attack) {
             out.addMidiMessage(MidiMessage::noteOff(channelOf(slot), sent_[slot]->key, 0.0f), time, 0);
             sent_[slot].reset();
@@ -58,7 +58,7 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
     for (const auto& voice : frame) {
         auto slot = static_cast<size_t>(
             std::find_if(sent_.begin(), sent_.end(), [&](const std::optional<NoteVoice>& s) {
-                return s && s->channel == voice.channel && s->key == voice.key;
+                return s && s->id() == voice.id();
             }) - sent_.begin());
         const bool starts = slot == sent_.size();
 
@@ -153,16 +153,17 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
     return true;
 }
 
-void NoteControllers::applyTo(NoteFrame& frame) noexcept {
-    for (auto& voice : frame) {
-        const auto& chan = channels_[static_cast<size_t>(voice.channel - 1)];
-        voice.timbre = chan.timbre;
-        voice.restartEnvelope = chan.restartEnvelope;
-        if (chan.priority >= 0)
-            voice.priority = chan.priority;
-        voice.released = voice.released || chan.released;
-        voice.pan = chan.pan;
-    }
+void NoteControllers::applyTo(NoteVoice& voice) const noexcept {
+    const auto& chan = channels_[static_cast<size_t>(voice.channel - 1)];
+    voice.timbre = chan.timbre;
+    voice.restartEnvelope = chan.restartEnvelope;
+    if (chan.priority >= 0)
+        voice.priority = chan.priority;
+    voice.released = voice.released || chan.released;
+    voice.pan = chan.pan;
+}
+
+void NoteControllers::takeRestarts(const NoteFrame& frame) noexcept {
     for (const auto& voice : frame)
         channels_[static_cast<size_t>(voice.channel - 1)].restartEnvelope = false;
 }
@@ -175,12 +176,12 @@ bool NoteDecoder::decode(const juce::MidiMessage& m) noexcept {
 
     if (m.isNoteOn()) {
         // ponytail: a seventeenth note is dropped; steal the oldest if anything ever plays that many
-        held_.remove(channel, m.getNoteNumber());
+        held_.remove({channel, m.getNoteNumber()});
         held_.add({.channel = channel, .key = m.getNoteNumber(), .level = m.getFloatVelocity(), .attack = true});
     } else if (m.isNoteOff()) {
-        held_.remove(channel, m.getNoteNumber());
+        held_.remove({channel, m.getNoteNumber()});
     } else if (m.isAftertouch()) {
-        if (auto* voice = held_.find(channel, m.getNoteNumber()))
+        if (auto* voice = held_.find({channel, m.getNoteNumber()}))
             voice->level = static_cast<float>(m.getAfterTouchValue()) / 127.0f;
     } else if (m.isChannelPressure()) {
         // Not on channel 1, where a keyboard's one pressure would level all the notes it holds. And not a note
@@ -207,8 +208,9 @@ NoteFrame NoteDecoder::takeFrame() noexcept {
     for (auto& voice : frame) {
         voice.pitch = voice.key + bends_[static_cast<size_t>(voice.channel - 1)];
         voice.priority = voice.channel;  // "the higher channel wins" for plain MIDI
+        controllers_.applyTo(voice);
     }
-    controllers_.applyTo(frame);
+    controllers_.takeRestarts(frame);
     frame.putReleasedFirst();
     for (auto& voice : held_)
         voice.attack = false;

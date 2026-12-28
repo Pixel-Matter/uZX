@@ -95,16 +95,19 @@ public:
         that is neither. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
-    /** Gives each voice of a frame what the controllers of its channel say. It keeps the priority it comes
+    /** Gives a voice what the controllers of its channel say. It keeps the priority it comes
         with until the priority controller sets another, it asks for no place until the pan controller names
         one, and it was let go if it came so or the controller says so.
 
         A voice has `restartEnvelope` set in the first frame it is in after its channel got the restart
-        controller. A note starting does not set it: the envelope's pitch can move, and a note last, with the
+        controller (takeRestarts). A note starting does not set it: the envelope's pitch can move, and a note last, with the
         envelope running on. Nor does another envelope shape, which is a value here; the chip restarts by itself
         when the shape it is given is another, since that cannot sound without a write.
     */
-    void applyTo(NoteFrame& frame) noexcept;
+    void applyTo(NoteVoice& voice) const noexcept;
+
+    /** Says that a frame is done: the voices in it have had the restarts asked for on their channels. */
+    void takeRestarts(const NoteFrame& frame) noexcept;
 
 private:
     struct Channel

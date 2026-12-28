@@ -46,7 +46,6 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
         if (!best[i]->pan && sounds(*best[i]))
             playing[numPlaying++] = best[i];
 
-    const auto idOf = [](const NoteVoice& voice) { return VoiceId{voice.channel, voice.key}; };
     const auto place = [&](std::size_t i, std::size_t n) {
         if (playing[i] != nullptr && voices.channels[n] == nullptr)
             voices.channels[n] = std::exchange(playing[i], nullptr);
@@ -54,7 +53,7 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
     // The channel it had
     for (std::size_t i = 0; i < numPlaying; ++i)
         for (std::size_t n = 0; n < numToneChannels; ++n)
-            if (playing[i] != nullptr && held_[n] == idOf(*playing[i]))
+            if (playing[i] != nullptr && held_[n] == playing[i]->id())
                 place(i, n);
     // The lowest free one
     for (std::size_t i = 0; i < numPlaying; ++i)
@@ -68,7 +67,7 @@ ChipAllocator::Voices ChipAllocator::allocate(const NoteFrame& frame) noexcept {
             voices.noise = best[i];
 
     for (std::size_t n = 0; n < numToneChannels; ++n)
-        held_[n] = voices.channels[n] != nullptr ? idOf(*voices.channels[n]) : VoiceId{};
+        held_[n] = voices.channels[n] != nullptr ? voices.channels[n]->id() : VoiceId{};
     return voices;
 }
 

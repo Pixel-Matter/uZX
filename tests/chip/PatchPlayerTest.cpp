@@ -23,10 +23,18 @@ void check(bool condition, std::string_view message) {
 
 constexpr double frameRate = 50.0;  // a frame is 0.02 s
 
-ChipPatch patchOf(std::initializer_list<PatchLine> lines) {
+/** A modifier with one route. */
+struct Line
+{
+    PatchTarget target;
+    PatchModifier modifier;
+    float amount = 1.0f;
+};
+
+ChipPatch patchOf(std::initializer_list<Line> lines) {
     ChipPatch patch;
     for (const auto& line : lines)
-        patch.add(line);
+        patch.addRoute({.source = patch.addModifier(line.modifier), .target = line.target, .amount = line.amount});
     return patch;
 }
 
@@ -67,7 +75,7 @@ int main() {
     {
         // Attack and decay of two frames each, as is the release from a full level
         PatchPlayer player;
-        player.noteOn(patchOf({{.target = PatchTarget::Level, .modifier = Adsr{0.04f, 0.04f, 0.5f, 0.04f}}}),
+        player.noteOn(patchOf({{.target = PatchTarget::LayerLevel, .modifier = Adsr{0.04f, 0.04f, 0.5f, 0.04f}}}),
                       frameRate);
         check(levelsAre(player, {0.5f, 1.0f, 0.5f, 0.5f}), "an ADSR on Level is the level's envelope");
         player.noteOff();
@@ -79,7 +87,7 @@ int main() {
     {
         PatchPlayer player;
         player.noteOn(
-            patchOf({{.target = PatchTarget::Pitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}}),
+            patchOf({{.target = PatchTarget::TonePitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}}),
             frameRate);
         check(pitchesAre(player, {66.0, 60.0, 60.0}), "an ADSR on Pitch adds its amount in semitones, scaled");
         check(!player.isFinished(), "an envelope on Pitch does not end the note");
@@ -89,7 +97,7 @@ int main() {
         // 12.5 Hz is a quarter of the sine a frame
         PatchPlayer player;
         player.noteOn(
-            patchOf({{.target = PatchTarget::Pitch, .modifier = Lfo{.rate = 12.5f, .delay = 0.04f}, .amount = 2.0f}}),
+            patchOf({{.target = PatchTarget::TonePitch, .modifier = Lfo{.rate = 12.5f, .delay = 0.04f}, .amount = 2.0f}}),
             frameRate);
         check(pitchesAre(player, {60.0, 60.0}), "an LFO waits for its delay");
         check(pitchesAre(player, {60.0, 62.0, 60.0, 58.0, 60.0}), "then swings its amount each way, starting at zero");
@@ -97,29 +105,29 @@ int main() {
 
     {
         PatchPlayer player;
-        player.noteOn(patchOf({{.target = PatchTarget::Level, .modifier = Lfo{.rate = 12.5f}, .amount = 0.5f}}),
+        player.noteOn(patchOf({{.target = PatchTarget::LayerLevel, .modifier = Lfo{.rate = 12.5f}, .amount = 0.5f}}),
                       frameRate);
         check(levelsAre(player, {0.75f, 1.0f, 0.75f, 0.5f}), "an LFO on Level takes its amount away at its lowest");
     }
 
     {
         PatchPlayer player;
-        player.noteOn(patchOf({{.target = PatchTarget::Level, .modifier = Adsr{0.0f, 0.0f, 0.5f, 0.0f}},
-                               {.target = PatchTarget::Level, .modifier = Lfo{.rate = 12.5f}, .amount = 0.5f},
-                               {.target = PatchTarget::Pitch, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}, .amount = 7.0f},
-                               {.target = PatchTarget::Pitch, .modifier = Lfo{.rate = 12.5f}, .amount = 1.0f}}),
+        player.noteOn(patchOf({{.target = PatchTarget::LayerLevel, .modifier = Adsr{0.0f, 0.0f, 0.5f, 0.0f}},
+                               {.target = PatchTarget::LayerLevel, .modifier = Lfo{.rate = 12.5f}, .amount = 0.5f},
+                               {.target = PatchTarget::TonePitch, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}, .amount = 7.0f},
+                               {.target = PatchTarget::TonePitch, .modifier = Lfo{.rate = 12.5f}, .amount = 1.0f}}),
                       frameRate);
         const auto first = frame(player);
         const auto second = frame(player);
         check(std::abs(first.level - 0.375f) < 1e-5f && std::abs(second.level - 0.5f) < 1e-5f,
-              "lines on Level each leave their share");
-        check(std::abs(first.pitch - 67.0) < 1e-5 && std::abs(second.pitch - 68.0) < 1e-5, "lines on Pitch add up");
+              "routes to the level each leave their share");
+        check(std::abs(first.pitch - 67.0) < 1e-5 && std::abs(second.pitch - 68.0) < 1e-5, "routes to the pitch add up");
     }
 
     {
         // An attack and a release of four frames
         PatchPlayer player;
-        const auto patch = patchOf({{.target = PatchTarget::Level, .modifier = Adsr{0.08f, 0.0f, 1.0f, 0.08f}}});
+        const auto patch = patchOf({{.target = PatchTarget::LayerLevel, .modifier = Adsr{0.08f, 0.0f, 1.0f, 0.08f}}});
         player.noteOn(patch, frameRate);
         check(levelsAre(player, {0.25f, 0.5f, 0.75f, 1.0f}), "the attack rises to a full level in its time");
         player.noteOff();
@@ -131,10 +139,31 @@ int main() {
     }
 
     {
+        // An attack of two frames
         ChipPatch patch;
-        for (std::size_t i = 0; i < ChipPatch::maxLines + 1; ++i)
-            patch.add({.target = PatchTarget::Pitch, .modifier = Lfo{}});
-        check(patch.numLines == ChipPatch::maxLines, "a full patch drops the line");
+        const auto adsr = patch.addModifier(Adsr{0.04f, 0.0f, 1.0f, 0.0f});
+        patch.addRoute({.source = adsr, .target = PatchTarget::LayerLevel});
+        patch.addRoute({.source = adsr, .target = PatchTarget::TonePitch, .amount = 12.0f});
+        PatchPlayer player;
+        player.noteOn(patch, frameRate);
+        const auto first = frame(player);
+        const auto second = frame(player);
+        check(std::abs(first.level - 0.5f) < 1e-5f && std::abs(first.pitch - 66.0) < 1e-5
+                  && std::abs(second.level - 1.0f) < 1e-5f && std::abs(second.pitch - 72.0) < 1e-5,
+              "one modifier moves two targets, a frame at a time");
+    }
+
+    {
+        ChipPatch patch;
+        for (std::size_t i = 0; i < ChipPatch::maxModifiers; ++i)
+            patch.addRoute({.source = patch.addModifier(Lfo{})});
+        patch.addRoute({.source = 0});
+        check(patch.numRoutes == ChipPatch::maxRoutes, "a full patch drops the route");
+
+        patch.numRoutes = 0;
+        patch.addRoute({.source = patch.addModifier(Lfo{})});
+        check(patch.numModifiers == ChipPatch::maxModifiers && patch.numRoutes == 0,
+              "a full patch drops the modifier, and its route with it");
     }
 
     std::cout << "PatchPlayerTest: ok\n";

@@ -66,7 +66,8 @@ classDiagram
         -bool triggerNote
         +noteStarted()
         +noteStopped()
-        +renderFrame(NoteFrame)
+        +playedVoice() NoteVoice
+        +renderFrame(NoteVoice, NoteFrame)
     }
 
     class PatchPlayer {
@@ -167,7 +168,7 @@ classDiagram
 
     note for ChipInstrumentVoice "The MPE side of a note:\nits pitch, velocity and pressure\ngo through the patch into a frame"
 
-    note for PatchPlayer "Plays the instrument's patch:\nlines of a modifier on one field\nof the voice, a frame at a time"
+    note for PatchPlayer "Plays the instrument's patch:\nmodifiers and the routes from them\nto the voice, a frame at a time"
 ```
 
 ## Architecture Overview

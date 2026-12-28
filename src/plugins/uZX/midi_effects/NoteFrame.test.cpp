@@ -226,6 +226,17 @@ public:
                          "one voice moves on its channel, the other ends and starts again on the next free one");
 
             expectEquals(describe(trip({})), String());
+
+            NoteFrame layered;
+            layered.add({.channel = 1, .key = 60, .pitch = 60.0, .level = 1.0f, .attack = true});
+            layered.add({.channel = 1, .key = 60, .part = 1, .pitch = 67.0, .level = 1.0f, .attack = true});
+            const auto both = describe(trip(layered));
+            for (auto& voice : layered)
+                voice.attack = false;
+            layered.begin()->pitch = 61.0;
+            expectEquals(both + " | " + describe(trip(layered)),
+                         String("5:60 60.00 1.0 attack; 6:60 67.00 1.0 attack | 5:60 61.00 1.0; 6:60 67.00 1.0"),
+                         "two voices of one note are two voices, and each moves on its own channel");
         }
 
         beginTest("A voice whose key is let go says so once, and the frame makes the trip with it in front");

@@ -47,11 +47,11 @@ public:
     //==========================================================================
     // Render
 
-    // Renders the frames that start in the range: each active voice adds itself to the frame, in the order
-    // the notes were struck, those of one time in the order of their keys (VoiceManager::startNewMoment),
-    // with the priority of a note of the channel it was played on
-    // (performancePriority), the controllers of that channel give it its timbre and pan, and another priority
-    // if they have one, and the encoder sends what changed. A voice says whether its key was let go; where
+    // Renders the frames that start in the range, each active voice in the order the notes were struck, those
+    // of one time in the order of their keys (VoiceManager::startNewMoment). A voice comes with the priority of
+    // a note of the channel it was played on (performancePriority), the controllers of that channel give it its
+    // timbre and pan, and another priority if they have one, then it plays its instrument on that and adds
+    // itself to the frame, and the encoder sends what changed. A voice says whether its key was let go; where
     // that puts it among the others is the reader's to say (NoteDecoder).
     // Frames sit on a grid counted from the start of time, whatever the block size.
     void renderNextSubBlock(MidiBufferContext& c) {
@@ -64,12 +64,13 @@ public:
             if (s < c.start)
                 continue;
             NoteFrame frame;
-            voices.forEachActiveVoice([&frame](auto* voice) {
-                voice->renderFrame(frame);
+            voices.forEachActiveVoice([&](auto* voice) {
+                auto played = voice->playedVoice();
+                played.priority = performancePriority(bends.isMpe(), played.channel);
+                controllers.applyTo(played);
+                voice->renderFrame(played, frame);
             });
-            for (auto& voice : frame)
-                voice.priority = performancePriority(bends.isMpe(), voice.channel);
-            controllers.applyTo(frame);
+            controllers.takeRestarts(frame);
             encoder.encode(frame, c.buffer, s / c.sampleRate);
         }
     }

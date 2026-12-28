@@ -21,11 +21,21 @@ struct NoteTimbre
     int noisePeriod = 0;    ///< the chip's noise period, 0..31, from a voice with the noise on
 };
 
+/** Which voice one is, from frame to frame. */
+struct VoiceId
+{
+    int channel = 0;  ///< 0 for none
+    int key = 0;
+    int part = 0;
+    bool operator==(const VoiceId&) const = default;
+};
+
 /** One voice sounding in a frame. */
 struct NoteVoice
 {
-    int channel = 1;      ///< the MIDI channel it was played or read on; with the key, which voice this is
+    int channel = 1;      ///< the MIDI channel it was played or read on
     int key = 0;          ///< the MIDI note it started as
+    int part = 0;         ///< which of its note's voices it is, when an instrument plays a note with several
     double pitch = 0.0;   ///< what sounds, in semitones on the MIDI note scale
     float level = 0.0f;   ///< 0..1
     bool attack = false;  ///< starts in this frame, even if the same voice sounded in the frame before
@@ -34,6 +44,8 @@ struct NoteVoice
     int priority = 0;  ///< who plays when the chip has too few channels: the higher, then the later in the frame
     std::optional<float> pan{};  ///< where it asks to sound, 0 left .. 1 right; anywhere without one
     NoteTimbre timbre{};
+
+    VoiceId id() const noexcept { return {channel, key, part}; }
 };
 
 /** The voices sounding in one frame, in the order they were added: to the mixer, the later of two is the better. */
@@ -53,20 +65,18 @@ public:
         count_ = static_cast<std::size_t>(std::remove_if(begin(), end(), matches) - begin());
     }
 
-    void remove(int channel, int key) noexcept {
-        removeIf([=](const NoteVoice& v) { return v.channel == channel && v.key == key; });
+    void remove(const VoiceId& id) noexcept {
+        removeIf([&](const NoteVoice& v) { return v.id() == id; });
     }
 
-    const NoteVoice* find(int channel, int key) const noexcept {
+    const NoteVoice* find(const VoiceId& id) const noexcept {
         for (const auto& v : *this)
-            if (v.channel == channel && v.key == key)
+            if (v.id() == id)
                 return &v;
         return nullptr;
     }
 
-    NoteVoice* find(int channel, int key) noexcept {
-        return const_cast<NoteVoice*>(std::as_const(*this).find(channel, key));
-    }
+    NoteVoice* find(const VoiceId& id) noexcept { return const_cast<NoteVoice*>(std::as_const(*this).find(id)); }
 
     /** Puts the voices that were let go in front of the others, each kind in the order it had. Where the later
         voice of a frame is the better one, a held note then outranks one that fades, and of two alike the

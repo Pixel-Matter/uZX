@@ -86,19 +86,21 @@ public:
         /** The instrument's own patch, from the parameters as they are now. */
         ChipPatch patch() const {
             ChipPatch result;
-            result.add({.target = PatchTarget::Level,
-                        .modifier = Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
-                                          ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()}});
-            result.add({.target = PatchTarget::Pitch,
-                        .modifier = Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
-                                          pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()},
-                        .amount = pitchDepth.getLiveValue()});
-            result.add({.target = PatchTarget::Pitch,
-                        .modifier = Lfo {.rate = vibratoRate.getLiveValue(), .delay = vibratoDelay.getLiveValue()},
-                        .amount = vibratoDepth.getLiveValue()});
-            result.add({.target = PatchTarget::Level,
-                        .modifier = Lfo {.rate = tremoloRate.getLiveValue()},
-                        .amount = tremoloDepth.getLiveValue() / 100.0f});
+            const auto amp = result.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
+                                                      ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
+            const auto pitch = result.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
+                                                        pitchSustain.getLiveValue() / 100.0f,
+                                                        pitchRelease.getLiveValue()});
+            const auto vibrato = result.addModifier(Lfo {.rate = vibratoRate.getLiveValue(),
+                                                         .delay = vibratoDelay.getLiveValue()});
+            const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
+
+            result.addRoute({.source = amp, .target = PatchTarget::LayerLevel});
+            result.addRoute({.source = pitch, .target = PatchTarget::TonePitch, .amount = pitchDepth.getLiveValue()});
+            result.addRoute({.source = vibrato, .target = PatchTarget::TonePitch,
+                             .amount = vibratoDepth.getLiveValue()});
+            result.addRoute({.source = tremolo, .target = PatchTarget::LayerLevel,
+                             .amount = tremoloDepth.getLiveValue() / 100.0f});
             return result;
         }
 

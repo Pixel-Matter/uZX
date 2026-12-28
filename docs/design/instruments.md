@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal, not implemented.** One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Step 1 of the [order of work](#order-of-work), the refactoring, is done; the rest is not implemented. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -160,7 +160,9 @@ Layer 3   Envelope   On ◄ Steps: 4 frames, then off    Pitch ◄ Steps around 
 
 ## Modifiers and routes
 
-Today's `PatchLine` is a modifier and its target in one. They come apart, as in Bitwig Studio, whose [modulation system](https://www.bitwig.com/userguide/latest/the_unified_modulation_system/) gives the pattern.
+A patch is modifiers and the routes from them, as in Bitwig Studio, whose [modulation system](https://www.bitwig.com/userguide/latest/the_unified_modulation_system/) gives the pattern.
+
+`PatchRoute` in `src/chip/ChipPatch.h` has the source, the target and the amount. The whole of it is to be:
 
 ```cpp
 struct Route
@@ -286,10 +288,7 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 | Found | Where | Means |
 | --- | --- | --- |
 | **Playback that starts inside a note loses its instrument.** For an MPE clip the engine restates timbre, pressure, bend and the note on, and no other controller | `MPEStartTrimmer::reconstructExpression` in the Tracktion fork | Every start, locate and loop inside a held note would play the wrong slot. The fork has to restate the last value of controller 102, before the note on. No other way was found: the sequence cannot fix it. The fork's list in [TODO.md](../TODO.md) has two more fixes to the same functions |
-| Two voices of one note are one voice | `NoteEncoder::encode` names a voice by the channel and key of its note | A voice gets its layer, and whether it only drives the envelope, as part of its name. The wire does not change: each voice has a channel of its own there, so the mixer already tells them apart |
-| Controllers wipe a patch's timbre | `NoteControllers::applyTo` runs after the voices and writes the whole timbre | It has to run before the patch, and say what was sent |
 | A selector added at a note's time comes behind the note | `MidiMessageSequence::addEvent` puts equal times in the order they were added | The sequence is written anew, with the selector in front. The instrument also reads the selectors of a moment before its notes |
-| JUCE reads 102, and 70, as pressure | `juce::MPEInstrument`, known in `TODO.md` | The instrument takes both before JUCE does |
 | A full frame drops the newest voice | `NoteFrame::add`, sixteen voices | A note of four layers sends up to four voices and an envelope for each, so a few notes can fill it. It has to drop the worst |
 | An envelope voice can outlive its partner | `ChipAllocator::allocate` gives the envelope to the best voice that drives it, with a chip channel or not | When the sounding half of a pair gets no channel, its other half still moves the envelope under another note. It needs to know its partner |
 
@@ -297,11 +296,12 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 
 Refactor first, then change behaviour. Each behaviour step leaves something to play.
 
-1. **Refactoring**, with every register as before.
-    - `PatchLine` becomes a modifier and a route; a target names its owner. The patch has one layer with one tone.
-    - A voice's name gets its layer. Controllers come before the patch. The instrument takes 70 and 102 before JUCE.
+1. **Refactoring**: done.
+    - A patch is modifiers and routes; a target is named by its owner, `TonePitch` and `LayerLevel`. The patch has one layer with one tone, so a route has no layer number until step 5.
+    - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices, an envelope's driver too. Nothing after it knows of layers.
+    - Controllers come before the patch.
 2. **The fork restates controller 102**, with the test that playback from inside a note plays its slot. It can go beside step 1.
-3. **Noise and envelope oscillators** in the one layer, with On, Pitch, Key follow, Period, Shape. Drums and buzzers can be made.
+3. **Noise and envelope oscillators** in the one layer, with On, Pitch, Key follow, Period, Shape. Drums and buzzers can be made. The controllers then have to say which of them were sent, as the others leave the patch's values.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.
 5. **Layers.** The example above, except its steps.
 6. **Steps and the frames view**: the display first, then drawing in it. This is behaviour step 3 of `module-import.md`.

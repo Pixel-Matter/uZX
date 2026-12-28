@@ -37,13 +37,6 @@ public:
     void setChannelPans(const std::array<double, numToneChannels>& pans) noexcept { pans_ = pans; }
 
 private:
-    struct VoiceId
-    {
-        int channel = 0;  // 0 for none
-        int key = 0;
-        bool operator==(const VoiceId&) const = default;
-    };
-
     std::array<VoiceId, numToneChannels> held_{};
     std::array<double, numToneChannels> pans_{0.0, 0.5, 1.0};
 };

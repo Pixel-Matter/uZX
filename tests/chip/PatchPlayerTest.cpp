@@ -198,6 +198,10 @@ int main() {
         const auto at = [&](double key) { return noisePeriodAt(play(player, key).timbre.noisePitch); };
         check(at(60.0) == 8 && at(72.0) == 4 && at(48.0) == 16, "noise that follows the keys halves its period an octave up");
         check(at(120.0) == 1 && at(0.0) == 31, "and stays in the chip's range");
+
+        patch.noise.period = 3;
+        player.noteOn(patch, frameRate);
+        check(at(60.0) == 11 && at(72.0) == 7 && at(0.0) == 31, "its period is added to the pitch's, in the chip's steps");
     }
 
     {

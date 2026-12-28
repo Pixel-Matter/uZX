@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -93,6 +94,9 @@ public:
         voice.restartEnvelope = voice.restartEnvelope || (voice.attack && patch_.envelope.on && patch_.envelope.restart);
         voice.timbre.noisePitch += patch_.noise.keyFollow
                                  * static_cast<float>(played + (voice.pitch - tone) - keyFollowCentre);
+        if (patch_.noise.period != 0)
+            voice.timbre.noisePitch = noisePitchOf(
+                std::clamp(noisePeriodAt(voice.timbre.noisePitch) + patch_.noise.period, 1, 31));
         ++age_;
     }
 

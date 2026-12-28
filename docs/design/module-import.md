@@ -87,7 +87,7 @@ PT3 and VT2. "Channel controller" means a controller on channel 1 of the channel
 | Rest | The note before it ends | Yes |
 | Note held past the pattern's end | Its clip runs on until the note ends, over the next clip | Yes |
 | Volume column | Velocity of the notes that follow; under a sounding note, a pressure point | Yes, except volume 0 with the envelope on |
-| Sample lines | Steps lines of the slot's patch, sharing the sample's loop: Level, the Tone, Noise and Envelope switches, Period offset, Noise pitch. An offset with its accumulate flag, and the volume slide, are steps that add to a running sum | Yes |
+| Sample lines | Steps lines of the slot's patch, sharing the sample's loop: Level, the Tone, Noise and Envelope switches, Period offset, Noise period. An offset with its accumulate flag, and the volume slide, are steps that add to a running sum | Yes |
 | Ornament lines | A steps line on Pitch, in semitones, with the ornament's own loop | Yes |
 | Volume times sample level | The instrument's volume law: PT 3.3–3.4 table, PT 3.5 table, by the module's version | Yes |
 | Glissando | Bend points on the note, one per slide step | Within 1 |
@@ -100,7 +100,7 @@ PT3 and VT2. "Channel controller" means a controller on channel 1 of the channel
 | Envelope slide | Bend points on the Env note | Within 1 |
 | Envelope offset in a sample line | Not expressed in the first version | Counted |
 | Noise base | Controller 2 on all three channel tracks, as the pitch of that period; the clip's first base at its start | Yes |
-| Noise offset in a sample line | A steps line on Noise pitch, with the pitch of each period | Yes, over a base of 0. PT3 adds the offset to the base in periods, and pitches do not add up to that: over another base the importer has to make a slot for it, or the steps need a unit of periods |
+| Noise offset in a sample line | A steps line on the noise's Period, added to the base's | Yes; where the sum goes over 31 PT3 starts again from 0, and here it stays at 31 |
 | Which channel's noise wins (the last) | Priority C over B over A | Yes |
 | Speed and speed changes | Row lengths in frames; nothing stored | Yes |
 | Order list, loop position | Clips, the transport's loop range, markers | Yes |
@@ -135,7 +135,7 @@ In order. Steps 2 to 4 are useful without the import: they are step 3 of `midi-e
 3. **Steps in the patch.** The Steps modifier of `chip-patch.md`, step 1 of its order of work: steps with a loop, steps that add to a running sum, and the volume law, following `Vortex::DataRenderer`. They are added to `ChipPatch` and `PatchPlayer`, which the instrument already plays through, so a sample with its ornament is played by the player that plays the ADSR patch, not by a second voice implementation. How a sample's level and its volume slide go through the volume law is an open question there, left to this step's test. With it:
     - `NoteVoice::periodOffset`, its controller on the note wire, and `ChipMixer` adding it after the tuning, wrapped to 12 bits as PT3 does.
     - `TuningTable` interpolates between neighbouring periods for a fractional pitch.
-    - The voice's noise pitch includes the patch's.
+    - The voice's noise pitch includes the patch's offset.
 4. **Palette and selector.** The palette as a tree in the edit, slots holding patches. `NoteClipSequence` sends controller 103 from the note's colour. The instrument latches the slot at note on, reads channel 1's controllers for its whole zone, and has a priority and an output channel range as parameters. Decide the `.uzx` format version here: an older app would play every note with one patch, so a bump is likely.
 5. **Arrange and insert, without effects.** `arrangeSong` walks the positions keeping each channel's state as the player does (sample, ornament, volume, envelope switch, sounding note) and gives notes, each clip's length with its tail, velocities, the Env track's notes and the channel controllers. `insertArrangement` makes the tracks, routes them, fills the palette and calls the functions split out of `importPsgFiles`. File → Import Module as Notes. After this step a module without effect commands plays exactly.
 6. **Effects.** Glissando, slide to note and envelope slide as bend points; volume changes as pressure; sample offset as the timbre start; on/off vibrato. `arrangeSong` returns the count of what it could not express, by kind, and the import shows it once.

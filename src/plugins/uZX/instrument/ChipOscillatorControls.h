@@ -43,7 +43,7 @@ private:
 
     ToggleButton toneOnButton, noiseOnButton, envelopeOnButton;
     LabeledSlider tonePitchSlider, toneKeySlider;
-    LabeledSlider noisePitchSlider, noiseKeySlider;
+    LabeledSlider noisePitchSlider, noisePeriodSlider, noiseKeySlider;
     LabeledSlider envelopePitchSlider, envelopeKeySlider;
     ComboBox envelopeShapeBox;
     ComboBoxParamEndpointBinding envelopeShapeBinding;

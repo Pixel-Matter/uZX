@@ -16,6 +16,7 @@ namespace IDs {
     DECLARE_ID(toneKeyFollow)
     DECLARE_ID(noiseOn)
     DECLARE_ID(noisePitch)
+    DECLARE_ID(noisePeriod)
     DECLARE_ID(noiseKeyFollow)
     DECLARE_ID(envelopeOn)
     DECLARE_ID(envelopePitch)
@@ -82,6 +83,8 @@ public:
         ParameterValue<bool>  noiseOn           {{"noiseOn",           IDs::noiseOn,           "On",     "Noise On/Off", false}};
         // From the lowest noise up: the chip has five octaves of it
         ParameterValue<float> noisePitch        {{"noisePitch",        IDs::noisePitch,        "Pitch",  "Noise Pitch", NoteTimbre{}.noisePitch, {0.0f, 60.0f}, "st"}};
+        // Added to the pitch's period, for sounds made in the chip's steps, as a tracker's are
+        ParameterValue<int>   noisePeriod       {{"noisePeriod",       IDs::noisePeriod,       "Period", "Noise Period", 0, {-31, 31}}};
         ParameterValue<float> noiseKeyFollow    {{"noiseKeyFollow",    IDs::noiseKeyFollow,    "Key",    "Noise Key Follow", 0.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<bool>  envelopeOn        {{"envelopeOn",        IDs::envelopeOn,        "On",     "Envelope On/Off", false}};
         ParameterValue<float> envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0.0f, {-48.0f, 48.0f}, "st"}};
@@ -116,6 +119,7 @@ public:
                            .keyFollow = toneKeyFollow.getLiveValue() / 100.0f};
             result.noise = {.on = noiseOn.getLiveValue(),
                             .pitch = noisePitch.getLiveValue(),
+                            .period = noisePeriod.getLiveValue(),
                             .keyFollow = noiseKeyFollow.getLiveValue() / 100.0f};
             result.envelope = {.on = envelopeOn.getLiveValue(),
                                .pitch = envelopePitch.getLiveValue(),
@@ -148,6 +152,7 @@ public:
             visitor(toneKeyFollow);
             visitor(noiseOn);
             visitor(noisePitch);
+            visitor(noisePeriod);
             visitor(noiseKeyFollow);
             visitor(envelopeOn);
             visitor(envelopePitch);

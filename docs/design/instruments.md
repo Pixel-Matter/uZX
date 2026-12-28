@@ -114,11 +114,11 @@ The last two need a direction. It can be added as an attribute on an oscillator,
 | **On** | Yes | Yes | Yes |
 | **Pitch**, semitones | Yes | Yes | Yes |
 | **Key follow**, 0 to 100% | 100% at first | 0% at first | 100% at first |
-| **Period**, in the chip's steps | Added after the tuning | | Added after the tuning |
+| **Period**, in the chip's steps | Added after the tuning | Added to its pitch's | Added after the tuning |
 | **Shape**, **Restart** | | | The eight shapes; whether a note restarts it |
 
 - **Key follow 0 is a fixed pitch.** The key counts from a centre, C4: `centre + follow × (key − centre) + Pitch`. A drum's tone and a tracker's absolute step need nothing more.
-- **Noise has a pitch in place of a period.** It counts semitones up from the lowest noise, 0 to 60: `period = 32 × 2^(−pitch / 12)`, rounded and held to 1 to 31. Key follow and vibrato act on it as on a tone. Half a semitone is fine enough to reach each of the 31 periods, so a tracker's lane still gets exact ones.
+- **Noise has a pitch, and a period added to it.** The pitch counts semitones up from the lowest noise, 0 to 60: `period = 32 × 2^(−pitch / 12)`, rounded and held to 1 to 31. Key follow and vibrato act on it as on a tone. Half a semitone is fine enough to reach each of the 31 periods, so the note wire carries the pitch alone, and the exact period gets through.
 - **Bends and glide move every oscillator** as far as its key follow says. A fixed one stays.
 - **Instrument Pitch** moves all the layers: one vibrato for the whole sound. A noise takes of it what its key follow says.
 
@@ -301,7 +301,7 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
 2. **The fork restates controller 103** and a channel's other controllers when playback starts inside a note: done. `StartInsideNote.test.cpp` has them before the note on, and a clip's noise from inside its note as from the top. Step 4 adds the test with a slot.
 3. **Noise and envelope oscillators** in the one layer: done.
-    - On, Pitch, Key follow, Shape and Restart. The controllers say which of them were sent, and replace those alone.
+    - On, Pitch, Key follow, Shape and Restart, and the noise's Period. The controllers say which of them were sent, and replace those alone.
     - Not built, as nothing uses it yet: a Period of the tone and the envelope, which comes with a tracker's steps.
     - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and the noise as far as it follows the keys. So a kick's fall does not sweep a fixed noise.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.

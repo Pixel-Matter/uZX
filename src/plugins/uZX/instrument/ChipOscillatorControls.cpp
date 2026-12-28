@@ -21,6 +21,7 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
     , tonePitchSlider(*plugin, params.tonePitch)
     , toneKeySlider(*plugin, params.toneKeyFollow)
     , noisePitchSlider(*plugin, params.noisePitch)
+    , noisePeriodSlider(*plugin, params.noisePeriod)
     , noiseKeySlider(*plugin, params.noiseKeyFollow)
     , envelopePitchSlider(*plugin, params.envelopePitch)
     , envelopeKeySlider(*plugin, params.envelopeKeyFollow)
@@ -45,7 +46,7 @@ ChipOscillatorControls::ChipOscillatorControls(tracktion::Plugin::Ptr plugin,
     ignoreUnused(oscNumber);
     for (auto* component : std::initializer_list<Component*> {
              &toneGroup, &noiseGroup, &envelopeGroup, &toneOnButton, &noiseOnButton, &envelopeOnButton,
-             &tonePitchSlider, &toneKeySlider, &noisePitchSlider, &noiseKeySlider, &envelopePitchSlider,
+             &tonePitchSlider, &toneKeySlider, &noisePitchSlider, &noisePeriodSlider, &noiseKeySlider, &envelopePitchSlider,
              &envelopeKeySlider, &envelopeShapeBox, &envelopeRestartButton})
         addAndMakeVisible(component);
 
@@ -112,7 +113,7 @@ void ChipOscillatorControls::resized() {
     auto row = nextRow(column);
     place(row, toneGroup, {&toneOnButton, &tonePitchSlider, &toneKeySlider});
     row = nextRow(column);
-    place(row, noiseGroup, {&noiseOnButton, &noisePitchSlider, &noiseKeySlider});
+    place(row, noiseGroup, {&noiseOnButton, &noisePitchSlider, &noisePeriodSlider, &noiseKeySlider});
     row = nextRow(column);
     place(row, envelopeGroup, {&envelopeOnButton, &envelopePitchSlider, &envelopeKeySlider});
     envelopeGroup.setBounds(envelopeGroup.getBounds().withWidth(getOscillatorsWidth()));

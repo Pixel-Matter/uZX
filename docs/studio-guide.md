@@ -318,6 +318,7 @@ Controller 22 sets the envelope's pitch apart from its note's, a semitone a step
 | **Pitch** of Tone and Envelope | Moves it up or down from the note, in semitones |
 | **Key** | How far it follows the keys. At 100% it plays the note. At 0% every key plays the same pitch: C4, moved by **Pitch** |
 | **Pitch** of Noise | The noise from the lowest, 0, to the highest, 60 semitones up. With **Key** above 0% it is the pitch at C4, and higher keys make the noise higher |
+| **Period** of Noise | Moves the noise from its pitch in steps of the chip's period, 1 to 31: up in number is lower in sound |
 | Shape of Envelope | One of the eight shapes in the table above |
 | **Restart** | Each note starts the shape anew. Unlit, the envelope runs on from note to note |
 

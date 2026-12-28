@@ -88,6 +88,7 @@ Each target has a unit and one rule for combining its lines. Pitch and Level are
 | Period offset | The chip's tone period | Added. The field is planned in `module-import.md`; the mixer adds it after the tuning |
 | Level | 0 to 1 | Each line leaves a share of the level, `1 − amount × (1 − value)`, with an LFO's value taken as 0 to 1. At amount 1 an ADSR is the level's envelope. At 0.5 an LFO is a tremolo that takes half away at its lowest |
 | Noise pitch | Semitones, 0 to 60 from the lowest noise | Added to the note's |
+| Noise period | The chip's steps | Added to the pitch's period |
 | Pan | 0 to 1 | Added to the note's pan, or to the centre when it asks for no place |
 | Tone, Noise, Envelope, Drives envelope | Switch | The last line sets it; on from 0.5 |
 | Envelope shape | The eight of `EnvelopeShape` | The last line sets it |

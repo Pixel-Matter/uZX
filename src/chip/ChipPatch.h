@@ -28,6 +28,7 @@ struct NoiseOscillator
 {
     bool on = false;
     float pitch = NoteTimbre{}.noisePitch;  ///< semitones above the lowest noise, at keyFollowCentre
+    int period = 0;          ///< steps of the chip's period, added to its pitch's
     float keyFollow = 0.0f;  ///< 0..1, of the pitch as it sounds, vibrato and pitch envelope included
 };
 

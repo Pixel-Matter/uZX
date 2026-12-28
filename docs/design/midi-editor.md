@@ -66,6 +66,8 @@ Timbre, bend and pressure exist only in a clip in MPE mode (`MidiClip::setMPEMod
 
 ## The palette and the selector
 
+[instruments.md](instruments.md) proposes what a slot holds, an instrument for a whole clip, and a fix in the engine that the selector needs: playback that starts inside a note of an MPE clip does not restate controller 102.
+
 **The palette** is up to 128 numbered slots, stored in the project. A slot has a name, a display colour and a reference to a library instrument. **Slot 0 is the instrument plugin's own patch.** A clip that never sets a colour plays as a track with one instrument, as an imported MIDI file or a recorded take does.
 
 **The selector** is controller 102 with the slot's number as its value. The instrument latches it at note on: a note keeps the instrument it started with. `ExtEngineBehaviour` in `src/models/Behavior.h` already overrides `createPlaybackMidiSequence` for PSG clips. For a MIDI clip it will add the selector before each note on of Tracktion's default sequence, on that note's channel. It is sent before every note, slot 0 included, because an MPE clip hands channels out in turn and a channel still holds the last note's selector.

@@ -1,0 +1,320 @@
+# Instruments: layers, oscillators and modifiers
+
+> **Status: proposal, not implemented.** One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+
+How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
+
+## The answer
+
+**One plugin, one kind of instrument.** A layer sounds on one channel of the chip. In it are oscillators: tone, noise, envelope. Modifiers belong to the instrument, and a route takes one to any parameter.
+
+```
+Instrument      name, colour, Poly / Mono / Legato, glide, Pitch, Level
+ ├ Layer ×1–4           one chip channel: Level, Pan, Priority
+ │  └ Oscillator ×1–3   Tone, Noise or Envelope: On, Pitch, Key follow, Period, Shape
+ ├ Modifier ×n          ADSR, LFO, Steps; velocity, key, pressure, timbre, a controller
+ └ Route ×n             modifier ─► parameter: an amount, and a second modifier that scales it
+```
+
+| Wanted | Is |
+| --- | --- |
+| Synth | One layer, ADSRs and LFOs |
+| Stack, such as a double kick | Two or more layers |
+| Tracker instrument | One layer, Steps |
+| A synth lead with a tracker's arpeggio | One layer, an ADSR on Level and Steps on Pitch |
+
+No instrument stores its kind, and no code asks for it.
+
+### Why not a plugin for each kind
+
+With one instrument plugin on a track, several kinds of plugin over one palette do work. What they cost:
+
+- **A track plays only its plugin's kind.** A slot of another kind could be chosen for a note and could not sound. In ChipNomad one track plays all its kinds.
+- **The kinds do not mix**: no ADSR over a drawn arpeggio.
+- **Mono, glide, priority, the palette's editing and the frames view** are made once for each kind.
+
+A second plugin is right where the wires differ: an arpeggiator before the instrument, a chip effect after it.
+
+## From a clip to MIDI to PSG
+
+```
+MIDI clip, MPE            note: key, velocity, colour, bend, pressure, timbre
+   │  which instrument    note's colour, else the clip's instrument, else 0
+   ▼
+playback sequence         channel 3:  CC 102 = 5, then note on
+   │
+   ▼  μZX Instrument
+selector                  channel 3 plays slot 5; the note keeps the slot it started with
+voice mode                a new voice, or the one that sounds takes the note (Mono, Legato)
+modifiers, routes         every frame: each modifier's value, then each parameter
+layers                    each layer with an oscillator on: one voice, or two
+   │
+   ▼
+note wire                 a channel for each voice: pitch, level, timbre, priority. No slot, no layer
+   │
+   ▼  MIDI to PSG         three voices to A, B, C; envelope; noise; tuning ─► registers
+```
+
+**After the instrument nothing knows of instruments.** MIDI to PSG and the chip effects get voices.
+
+### Which instrument a note plays
+
+The first that is set:
+
+1. **The note's colour**, 1 to 127: a slot of the project's palette. As decided in `midi-editor.md`.
+2. **The clip's instrument**: a slot number on the clip. New here: until now only the note had one. A bass clip then needs no colour on its notes, a copy of it with another slot is one change, and a recorded take keeps the instrument it was played with.
+3. **0: the plugin's own instrument**, whose knobs are the plugin's parameters.
+
+The playback sequence resolves 1 to 3, so the wire carries one number and the plugin knows nothing of clips.
+
+**Live notes** have no colour. A channel that was sent no selector plays the slot the device shows, a value in the plugin's state. The device shows the selected note's slot, so a clicked note is heard with its own instrument. All notes off, as a stop or a jump sends, forgets the channels' selectors.
+
+## Oscillators in a layer
+
+On the AY a channel sounds its tone and its noise through one gate: both on, each chops the other. Its loudness is one, a volume or the envelope. So:
+
+- **A layer is a list of oscillators that share a channel.** On the AY it holds at most one of each kind.
+- **Level, Pan and Priority belong to the layer.** The chip has no volume for the noise alone.
+- **None of them is the parent.** Noise under a tone and a tone under noise are the same registers. With a parent there would be two ways to write one sound.
+- **An oscillator in a layer of its own is freestanding** and takes a channel of its own.
+
+### Three ways to say it
+
+| | N and E inside each tone | Oscillators nested in oscillators | A layer with a list (recommended) |
+| --- | --- | --- | --- |
+| A noise or an envelope alone | A tone layer with its tone off | Yes | Yes |
+| The same sound written two ways | No | Yes: which one is the parent | No |
+| A timer oscillator, as ChipNomad's software one | One more special section | Yes | One more kind |
+| A chip whose noise has a channel of its own | The switches mean nothing | Yes | A layer with one oscillator |
+| Work now | A noise and an envelope section, each with its parameters and routes | The same, and a tree to walk | The same |
+| Changing later | Convert the files, raise the format version | | |
+
+**The list costs what N and E cost**, because the noise and the envelope need the same parameters and routes either way. So there is no cheaper first version to start from.
+
+**On screen it still reads as nesting**: noise added to a tone shows indented under it, and dragging it out makes a layer.
+
+### Other chips
+
+From general knowledge, except the SAA1099, which was looked up. Nothing is built for them.
+
+| Chip | How its noise and tones meet | As layers |
+| --- | --- | --- |
+| YM2149, the SSG part of YM2203 and its family | As the AY | The same |
+| SAA1099 | Tone and noise switches for each of six channels | The same, other counts |
+| SN76489, NES, Game Boy | Noise is a channel of its own | One oscillator a layer |
+| SID | One oscillator changes another **across** channels: sync, ring modulation | One a layer, and a link between layers |
+| FM | One operator modulates another, in one direction | The list needs an order or a link |
+
+The last two need a direction. It can be added as an attribute on an oscillator, whose absence means the gate of today. That does not break old files.
+
+### An oscillator's parameters
+
+| | Tone | Noise | Envelope |
+| --- | --- | --- | --- |
+| **On** | Yes | Yes | Yes |
+| **Pitch**, semitones | Yes | Yes | Yes |
+| **Key follow**, 0 to 100% | 100% at first | 0% at first | 100% at first |
+| **Period**, in the chip's steps | Added after the tuning | The base, 0 to 31 | Added after the tuning |
+| **Shape**, **Restart** | | | The eight shapes; whether a note restarts it |
+
+- **Key follow 0 is a fixed pitch.** The key counts from a centre, C4: `centre + follow × (key − centre) + Pitch`. A drum's tone and a tracker's absolute step need nothing more.
+- **Noise has a pitch too.** Semitones scale its period, `period × 2^(−semitones / 12)`, rounded and held to 1 to 31. Keyfollow and vibrato then act on it as on a tone, and a tracker's lane still writes exact periods.
+- **Bends and glide move every oscillator** whose key follow is above 0. A fixed one stays.
+- **Instrument Pitch** moves all the layers: one vibrato for the whole sound.
+
+**A timer oscillator is a fourth kind, for later**: pulse width, sync, wavetables and samples. The AY emulator plays timers already ([timer-fx.md](timer-fx.md)), from TAYM clips. What is missing is the way there: a voice that carries a timer on the note wire, and a mixer that writes its commands. Nothing in the layer has to change for it.
+
+### What a layer sends
+
+| The layer's oscillators that are on | On the wire |
+| --- | --- |
+| None | Nothing: the layer gives up its chip channel, and may take one again |
+| Tone, noise, or both | One voice |
+| Envelope, with or without noise | One voice whose pitch is the envelope's |
+| Tone and envelope | Two: the one that sounds, and one that only drives the envelope and takes no chip channel |
+
+A voice has one pitch, which is why the last row needs two. The mixer plays such a pair today. A field for the envelope's own pitch would do it in one, and is left until fifteen voices prove too few.
+
+**The chip has one noise and one envelope.** Two layers may both use them, and the better one's period is heard in both. The device marks an oscillator that lost.
+
+## The example
+
+One note, four oscillators:
+
+```
+Layer 1   Tone       Pitch ◄ ADSR 1
+          Noise      On ◄ Steps: 8 frames, then off    Period ◄ Steps    Key follow 30%
+          Level ◄ ADSR 2
+Layer 2   Tone       Pitch +7
+          Level ◄ Steps
+Layer 3   Envelope   On ◄ Steps: 4 frames, then off    Pitch ◄ Steps around +12    Shape ◄ Steps
+```
+
+| Frames | Layer 1 | Layer 2 | Layer 3 | Chip channels |
+| --- | --- | --- | --- | --- |
+| 0–3 | Tone and noise | Tone | Envelope | 3 |
+| 4–7 | Tone and noise | Tone | | 2 |
+| from 8 | Tone | Tone | | 2 |
+
+**For four frames this note is the whole chip.** A bass held at the same priority loses its channel for those frames and has it back after. Layer 3 at a lower priority gives way to the bass instead.
+
+## Modifiers and routes
+
+Today's `PatchLine` is a modifier and its target in one. They come apart, as in Bitwig Studio, whose [modulation system](https://www.bitwig.com/userguide/latest/the_unified_modulation_system/) gives the pattern.
+
+```cpp
+struct Route
+{
+    std::uint8_t source;       // which modifier
+    Parameter target;          // instrument, layer, oscillator or modifier; which one; which parameter
+    float amount;              // in the target's unit
+    std::int8_t scale = -1;    // a modifier that scales the amount, or none
+};
+```
+
+| In Bitwig | Here |
+| --- | --- |
+| One modulator moves many parameters | Yes: a route each |
+| Many modulators move one parameter | Yes: the target's rule combines them |
+| A second source scales a route | Yes, `scale` |
+| A modulator moves another's settings | Yes: a modifier's settings are targets |
+| Each note has its own | Always |
+| Curves on a route; Math, Mix, Quantize, Sample and Hold | Later. Curves are a field of the route, the others are kinds of modifier that read other modifiers |
+| Voice stacking | Layers |
+
+**What combining gives, with nothing more than routes:**
+
+| Wanted | Routes |
+| --- | --- |
+| Vibrato that grows in | LFO ─► Pitch, scaled by an ADSR |
+| Vibrato on the mod wheel | LFO ─► Pitch, scaled by controller 1 |
+| A kick that falls further when hit harder | ADSR ─► Pitch, scaled by velocity |
+| An LFO that speeds up | ADSR ─► the LFO's rate |
+| Noise that is brighter on high keys | Key follow of the noise, or key ─► its Period for another curve |
+| An arpeggio over a slow pitch fall | Steps ─► Pitch and ADSR ─► Pitch: they add up |
+
+### Why not Tracktion's own modifiers
+
+The engine has the same idea: an LFO, a step or a random modifier assigned to parameters, each with an amount, an offset and a curve. A modifier's settings are parameters too, so one can move another. It does not fit inside an instrument:
+
+| | Tracktion's | Needed here |
+| --- | --- | --- |
+| Whose | A track's: one value for all its notes. A note on restarts it for every note that sounds | Each note's own |
+| When | Once a block of audio | Once a frame, on the frame |
+| Moves | Automatable parameters of plugins | A slot's values, which are not parameters |
+| Kinds | LFO, breakpoints, step, random, envelope follower, MIDI tracker | An ADSR with a release, steps with a release point |
+| Scaling one by another | No | Yes |
+
+It would also tie the player to the engine, and `src/chip/` is to run on hardware.
+
+**They fit outside the instrument**: slow movement of a whole track, such as an LFO on the plugin's own knobs or on macros. Nothing here stands in the way of that. Studio has no interface for them yet.
+
+### How routes to one parameter combine
+
+| Parameter | Rule |
+| --- | --- |
+| Pitch, Key follow, Period, Pan, a modifier's settings | Added to the parameter's own value |
+| Level | Each takes its share, as `PatchPlayer` does today |
+| On, Shape | The last route sets it, on from 0.5; no route, the parameter's own value |
+
+The rule belongs to the parameter, so a route has no mode to choose.
+
+### In which order
+
+A modifier may read another, by a scale or by a route to its settings. Compiling the instrument puts each after those it reads. **A route that would close a circle cannot be made.** The player then goes once through the modifiers and once through the routes.
+
+### The modifiers
+
+| Modifier | Settings | Who needs it |
+| --- | --- | --- |
+| **ADSR** | Built. Added: hold, and one-shot, which runs to its end whatever the key does | ChipNomad's AHD |
+| **LFO** | Built as a sine. Added: shape; free, per note, once, hold | ChipNomad's ten shapes, four triggers |
+| **Steps** | Values; loop; release point; frames per step; add up or not | PT3, Bitphase, ChipNomad |
+| **Velocity, Key, Pressure, Timbre, Controller, Random** | Which controller | Everyone |
+
+**Steps** are one lane each, with a loop and a speed of its own. The editor shows lanes under each other on one ruler. A tracker's sample is several lanes with one loop.
+
+**Velocity, pressure and the Level knob** stay outside the routes as `chip-patch.md` has them, until they are modifiers. The first instrument then has the routes that give today's sound.
+
+**First sizes**: 4 layers, 24 modifiers, 32 routes, 1024 step values. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
+
+## Mono, Legato, glide
+
+Settings of the instrument, not of a layer. They are about two notes, so they are not modifiers.
+
+| Mode | A new note of this instrument |
+| --- | --- |
+| Poly | Starts a voice beside the others, as today |
+| Mono | Ends the one before it, and starts anew |
+| Legato | While another key is held: takes over its voice. The pitch moves, and the envelopes run on. When its key goes up, the held key has the voice again |
+
+**Glide** is a time. In Mono and Legato the pitch goes to the new note from where it was. The notes of other slots are not touched: a bass in Mono does not cut the lead on the same track.
+
+**The ChipNomad import uses Legato** for a note without an instrument: the pitch changes and the sound runs on. PT3 has no such note, as every note there restarts its sample. Slides are bends, as `module-import.md` has them.
+
+## Where it is kept
+
+| | |
+| --- | --- |
+| **Palette** | A tree in the project: an `INSTRUMENT` for each slot, with `LAYER` ─ `OSCILLATOR`, `MODIFIER` and `ROUTE` children |
+| **The plugin's own instrument** | The same tree in the plugin's state. Copying it to a slot is copying a tree |
+| **A route's ends** | Ids, not positions: removing a layer or a modifier removes its routes and moves no others |
+| **Automation** | The plugin's own instrument keeps the fifteen parameters it has. Macros, a fixed set of knobs that are modifiers, give the rest when someone needs them |
+| **On the audio thread** | The plugin compiles a changed slot to a `ChipPatch` of fixed size, with positions for ids. A note copies it when it starts, as now |
+
+A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four routes, and sounds as it did.
+
+**The format version** goes up with the palette and again with the layers: an older app would play every note with the plugin's own first tone.
+
+**The palette is large enough.** In 915 chips of the corpus, a tune plays 23 pairs of sample and ornament at the median and 99 at most.
+
+## The device
+
+300 px tall, as Track Devices is. The owner has seen a sketch of it and agreed to the concept; the details are open.
+
+- **Left: the layers**, each a box with its oscillators and its Level. One oscillator is chosen.
+- **Right: the chosen oscillator.** Its own values, then a lane for each parameter that something moves, a column a frame. Beside a lane is the name of its modifier.
+- **A modifier's controls open under its lane**: click its name. An ADSR's four knobs, an LFO's shape and rate, a route's amount and scale are there.
+- **+ on a parameter** adds a new ADSR, LFO or Steps, or one the instrument has already. So a simple sound needs no routing, and one ADSR can move two oscillators.
+- **There is no row of all the modifiers.** It would repeat the lanes. If finding a shared modifier proves hard, a list of them with their targets can come back.
+- **The lanes are drawn by playing the instrument** on a test note. ADSRs, LFOs and steps show as the chip gets them.
+- **Steps are drawn in their lane** with the pointer. An ADSR's corners are dragged there.
+- **Later: Turn into steps**, which writes what a lane shows as Steps.
+
+## What stands in the way
+
+| Found | Where | Means |
+| --- | --- | --- |
+| **Playback that starts inside a note loses its instrument.** For an MPE clip the engine restates timbre, pressure, bend and the note on, and no other controller | `MPEStartTrimmer::reconstructExpression` in the Tracktion fork | Every start, locate and loop inside a held note would play the wrong slot. The fork has to restate the last value of controller 102, before the note on. No other way was found: the sequence cannot fix it. The fork's list in [TODO.md](../TODO.md) has two more fixes to the same functions |
+| Two voices of one note are one voice | `NoteEncoder::encode` names a voice by the channel and key of its note | A voice gets its layer, and whether it only drives the envelope, as part of its name. The wire does not change: each voice has a channel of its own there, so the mixer already tells them apart |
+| Controllers wipe a patch's timbre | `NoteControllers::applyTo` runs after the voices and writes the whole timbre | It has to run before the patch, and say what was sent |
+| A selector added at a note's time comes behind the note | `MidiMessageSequence::addEvent` puts equal times in the order they were added | The sequence is written anew, with the selector in front. The instrument also reads the selectors of a moment before its notes |
+| JUCE reads 102, and 70, as pressure | `juce::MPEInstrument`, known in `TODO.md` | The instrument takes both before JUCE does |
+| A full frame drops the newest voice | `NoteFrame::add`, sixteen voices | A note of four layers sends up to four voices and an envelope for each, so a few notes can fill it. It has to drop the worst |
+| An envelope voice can outlive its partner | `ChipAllocator::allocate` gives the envelope to the best voice that drives it, with a chip channel or not | When the sounding half of a pair gets no channel, its other half still moves the envelope under another note. It needs to know its partner |
+
+## Order of work
+
+Refactor first, then change behaviour. Each behaviour step leaves something to play.
+
+1. **Refactoring**, with every register as before.
+    - `PatchLine` becomes a modifier and a route; a target names its owner. The patch has one layer with one tone.
+    - A voice's name gets its layer. Controllers come before the patch. The instrument takes 70 and 102 before JUCE.
+2. **The fork restates controller 102**, with the test that playback from inside a note plays its slot. It can go beside step 1.
+3. **Noise and envelope oscillators** in the one layer, with On, Pitch, Key follow, Period, Shape. Drums and buzzers can be made.
+4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.
+5. **Layers.** The example above, except its steps.
+6. **Steps and the frames view**: the display first, then drawing in it. This is behaviour step 3 of `module-import.md`.
+7. **Free routing**: scale, a modifier's settings as targets, played values as modifiers, adding and removing in the device.
+8. **LFO shapes and triggers, hold and one-shot.**
+9. **Mono, Legato, glide.** It needs step 1 only, and can come earlier.
+
+The import of PT3 follows step 6. ChipNomad's follows step 8.
+
+## Open questions
+
+- **A layer's priority.** Every layer has its note's priority unless it is set, so the example takes three channels from older notes. The other choice is that added layers give way by themselves.
+- **An envelope locked to its tone.** ChipNomad can take the envelope's period from the tone's by a ratio, so the two never drift. Two pitches an interval apart are each rounded, and beat slowly. A ratio in place of Pitch would need the mixer to know the pair.
+- **A knob turned while a note sounds** is heard at the next note, as today. A long pad may want it at once.
+- **The clip's instrument and an explicit 0.** In a clip with an instrument, no note can ask for the plugin's own.
+- **The library** of instruments that projects share: `midi-editor.md` has it as a design of its own.

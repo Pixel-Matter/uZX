@@ -25,6 +25,8 @@ Wired by hand, each row is its own code in the voice: the instrument had two env
 
 ## The model
 
+[instruments.md](instruments.md) proposes the next model: layers of tone, noise and envelope oscillators with values of their own in place of the Constant modifier below, and a line split into a modifier and a route, so that modifiers combine and one moves many parameters. Where the two differ, that note is the newer.
+
 ```
 played note, its age ─► PatchPlayer ─► NoteVoice
                         each line: its modifier's value, times its amount, applied to its target

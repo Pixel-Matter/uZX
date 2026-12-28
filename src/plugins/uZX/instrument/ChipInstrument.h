@@ -44,6 +44,7 @@ namespace IDs {
     DECLARE_ID(tremoloDepth)
     DECLARE_ID(mpe)
     DECLARE_ID(shownInstrument)
+    DECLARE_ID(framesShown)
     #undef DECLARE_ID
 }
 

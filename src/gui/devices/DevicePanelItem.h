@@ -133,6 +133,8 @@ public:
     // Component overrides
     void resized() override;
     void paint(Graphics& g) override;
+    /** A device that makes itself wider or narrower takes its frame with it. */
+    void childBoundsChanged(Component* child) override;
 
     void setCollapsed(bool collapsed);
     /** Only the title bar collapses it: without one, never. */

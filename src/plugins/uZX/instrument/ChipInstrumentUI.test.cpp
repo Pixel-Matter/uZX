@@ -276,6 +276,40 @@ public:
             expect(find("4")->isVisible(), "an undo is shown");
         }
 
+        beginTest("Frames opens beside the knobs and makes the device wider; it stays open with the project, and the Player has none");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* frames = item != nullptr ? findDescendant<uZX::FramesView>(*item) : nullptr;
+            Array<Button*> buttons;
+            collectButtons(studio.panel, "Frames", buttons);
+            expect(frames != nullptr && buttons.size() == 1);
+            if (frames == nullptr || buttons.size() != 1)
+                return;
+            auto* next = findItem(studio.panel, song.toPsg);
+            const int width = item->getWidth(), nextX = next->getX();
+            expect(! frames->isVisible());
+            const int undoSteps = song.edit->getUndoManager().getNumberOfUnitsTakenUpByStoredCommands();
+            click(*buttons[0]);
+            expect(frames->isVisible() && buttons[0]->getToggleState());
+            expect(item->getLocalBounds().contains(item->getLocalArea(frames, frames->getLocalBounds())), frames->getBounds().toString());
+            expect(item->getWidth() >= width + uZX::FramesView::getNeededWidth());
+            expectEquals(next->getX() - nextX, item->getWidth() - width, "the devices after it move");
+            expect(item->getMinimumHeight() <= 300, String(item->getMinimumHeight()));
+            expectEquals(song.edit->getUndoManager().getNumberOfUnitsTakenUpByStoredCommands(), undoSteps, "no undo step");
+
+            Song opened(engine, song.toFileXml());
+            Strip again(opened);
+            auto* shown = findDescendant<uZX::FramesView>(again.panel);
+            expect(shown != nullptr && shown->isVisible());
+            Strip player(opened, false);
+            auto* hidden = findDescendant<uZX::FramesView>(player.panel);
+            expect(hidden != nullptr && ! hidden->isVisible());
+            click(*buttons[0]);
+            expect(! frames->isVisible() && item->getWidth() == width && next->getX() == nextX);
+        }
+
         beginTest("The Player's track devices show no MPE button");
         {
             Song song(engine);

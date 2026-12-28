@@ -154,7 +154,7 @@ public:
     /** True when a layer is over: every ADSR on its level has ended or, without one, the gate has closed. Also
         when steps on its level have come to an end at 0, whatever the gate. */
     bool isFinished(std::size_t layer) const noexcept {
-        bool hasLevelAdsr = false;
+        bool hasLevelAdsr = false, adsrsGoOn = false;
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
             if (route.target != PatchTarget::LayerLevel || route.layer != layer)
@@ -162,13 +162,12 @@ public:
             if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[route.source]);
                 steps != nullptr && steps_[route.source].next == steps->count && steps_[route.source].sum <= 0)
                 return true;
-            if (adsrOf(route.source) == nullptr)
-                continue;
-            if (!adsrs_[route.source].isIdle())
-                return false;
-            hasLevelAdsr = true;
+            if (adsrOf(route.source) != nullptr) {
+                hasLevelAdsr = true;
+                adsrsGoOn = adsrsGoOn || !adsrs_[route.source].isIdle();
+            }
         }
-        return hasLevelAdsr || !gate_;
+        return hasLevelAdsr ? !adsrsGoOn : !gate_;
     }
 
 private:

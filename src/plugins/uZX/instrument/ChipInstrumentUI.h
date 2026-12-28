@@ -6,6 +6,7 @@
 #include <vector>
 #include "ChipInstrumentPlugin.h"
 #include "ChipOscillatorControls.h"
+#include "FramesView.h"
 #include "../../../gui/common/ToggleButton.h"
 #include "../../../gui/devices/PluginDeviceUI.h"
 #include "../../../viewmodels/InstrumentChoices.h"
@@ -30,6 +31,8 @@ public:
 
     /** The MPE switch. */
     juce::Component* getTitleBarControl() override { return &mpeButton; }
+    /** The Player shows no frames. */
+    void showForPlayer() override;
 
 private:
     /** The switch of ChipInstrumentFx::StaticParams::mpe, lit for MPE: the app's toggle, as small as a
@@ -44,6 +47,8 @@ private:
         project's it is, its layers, and the knobs of the one that is chosen. */
     void update();
     void showLayer(size_t layer);
+    /** Shows the frames beside the knobs, or the knobs alone, as wide as that needs. */
+    void showFrames(bool shown);
     ChipInstrumentFx::OscParameters& getInstrumentValues();
     ChipInstrumentFx::LayerValues& getLayerValues();  // of the layer that is shown
 
@@ -65,6 +70,8 @@ private:
     std::unique_ptr<ChipInstrumentFx::LayerParameters> shownLayerParams;  // the values of one of addedLayers
 
     std::unique_ptr<ChipOscillatorControls> oscillatorControls;
+    TextButton framesButton {"Frames"};
+    FramesView frames;
     MpeButton mpeButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentUI)

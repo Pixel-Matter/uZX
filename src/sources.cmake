@@ -150,6 +150,7 @@ set(GUI_SOURCES
     plugins/uZX/aychip/ChipClockPresets.cpp
     plugins/uZX/aychip/AYPluginEditor.cpp
     plugins/uZX/instrument/ChipOscillatorControls.cpp
+    plugins/uZX/instrument/FramesView.cpp
     plugins/uZX/instrument/ChipInstrumentUI.cpp
     plugins/uZX/notes_to_psg/NotesToPsgPluginUI.cpp
     plugins/uZX/scope/ScopePluginUI.cpp
@@ -270,6 +271,7 @@ set(TEST_SOURCES
     plugins/uZX/instrument/ChipInstrument.test.cpp
     plugins/uZX/instrument/ChipInstrumentPlugin.test.cpp
     plugins/uZX/instrument/ChipInstrumentUI.test.cpp
+    plugins/uZX/instrument/FramesView.test.cpp
     plugins/uZX/midi_logger/MidiLoggerPlugin.test.cpp
     plugins/uZX/notes_to_psg/NotesToPsgMapper.test.cpp
     plugins/uZX/notes_to_psg/NotesToPsgPlugin.test.cpp

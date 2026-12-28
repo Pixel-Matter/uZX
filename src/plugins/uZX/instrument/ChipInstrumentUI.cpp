@@ -60,8 +60,16 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
         InstrumentLayers::remove(removed, plugin->edit.getUndoManager());
         showLayer(shownLayer - 1);
     };
+    framesButton.setTooltip("Show the layer frame by frame, as the chip gets it");
+    framesButton.onClick = [this] {
+        const bool toShow = ! frames.isVisible();
+        plugin->state.setProperty(IDs::framesShown, toShow, nullptr);  // how it is looked at, so no undo step
+        showFrames(toShow);
+    };
     for (auto& button : layerButtons)
         addChildComponent(button);
+    addAndMakeVisible(framesButton);
+    addChildComponent(frames);
     addAndMakeVisible(addLayerButton);
     addAndMakeVisible(removeLayerButton);
     for (auto* child : getChildren())
@@ -71,7 +79,20 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     choices.onChange = [this] { update(); };
     update();
 
-    setSize(ChipOscillatorControls::getNeededWidth() + 2 * marginX, 360);
+    setSize(0, 360);
+    showFrames(plugin->state[IDs::framesShown]);
+}
+
+void ChipInstrumentUI::showForPlayer() {
+    framesButton.setVisible(false);
+    showFrames(false);
+}
+
+void ChipInstrumentUI::showFrames(bool toShow) {
+    frames.setVisible(toShow);
+    framesButton.setToggleState(toShow, dontSendNotification);
+    setSize(ChipOscillatorControls::getNeededWidth() + 2 * marginX + (toShow ? FramesView::getNeededWidth() + marginX : 0),
+            getHeight());
 }
 
 void ChipInstrumentUI::update() {
@@ -109,6 +130,7 @@ void ChipInstrumentUI::update() {
     }
     addLayerButton.setEnabled(addedLayers.size() + 1 < layerButtons.size());
     removeLayerButton.setEnabled(shownLayer > 0);
+    frames.show(shown.isValid() ? shown : plugin->state, shownLayer);
     resized();
 }
 
@@ -140,25 +162,31 @@ void ChipInstrumentUI::paint(Graphics& g) {
 
 void ChipInstrumentUI::resized() {
     auto area = getLocalBounds().reduced(marginX, marginY);
+    if (frames.isVisible()) {
+        frames.setBounds(area.removeFromRight(FramesView::getNeededWidth()));
+        area.removeFromRight(marginX);
+    }
     // The instrument over its oscillators, the layers over what moves the one that is shown
     auto top = area.removeFromTop(choiceHeight);
     choice.setBounds(top.removeFromLeft(ChipOscillatorControls::getOscillatorsWidth()));
     top.removeFromLeft(Space::related);
-    layersCaption = top.removeFromLeft(44);
+    framesButton.setBounds(top.removeFromRight(50));
+    layersCaption = top.removeFromLeft(40);
     for (auto& button : layerButtons) {
         button.setBounds(top.removeFromLeft(choiceHeight));
-        top.removeFromLeft(Space::tight);
+        top.removeFromLeft(1);
     }
-    top.removeFromLeft(Space::related);
-    addLayerButton.setBounds(top.removeFromLeft(choiceHeight));
     top.removeFromLeft(Space::tight);
+    addLayerButton.setBounds(top.removeFromLeft(choiceHeight));
+    top.removeFromLeft(1);
     removeLayerButton.setBounds(top.removeFromLeft(choiceHeight));
     area.removeFromTop(marginY);
     oscillatorControls->setBounds(area);
 }
 
 int ChipInstrumentUI::getMinimumHeight() const {
-    return choiceHeight + oscillatorControls->getNeededHeight() + 3 * marginY;
+    return jmax(choiceHeight + oscillatorControls->getNeededHeight() + 3 * marginY,
+                frames.isVisible() ? FramesView::getNeededHeight() + 2 * marginY : 0);
 }
 
 REGISTER_PLUGIN_UI_ADAPTER(ChipInstrumentPlugin, ChipInstrumentUI)

@@ -301,6 +301,17 @@ int main() {
         check(levelsAre(player, {1.0f, 0.6f}) && !player.isFinished(), "a drum sounds");
         player.nextFrame();
         check(player.isFinished(), "and ends at its last step of 0, though the key is held");
+
+        // And though an envelope on the level goes on, which an instrument always has
+        ChipPatch drum;
+        drum.addLayer({});
+        drum.addRoute({.source = drum.addModifier(Adsr{.sustain = 1.0f}), .target = PatchTarget::LayerLevel});
+        drum.addRoute({.source = drum.addSteps(std::vector<int>{15, 0}, {}), .target = PatchTarget::LayerLevel});
+        player.noteOn(drum, frameRate);
+        player.nextFrame();
+        check(!player.isFinished(), "the envelope and the steps go on");
+        player.nextFrame();
+        check(player.isFinished(), "the steps end it");
     }
 
     {

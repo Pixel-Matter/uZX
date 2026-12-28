@@ -345,6 +345,11 @@ void FramedDeviceItem::resized() {
     }
 }
 
+void FramedDeviceItem::childBoundsChanged(Component* child) {
+    if (child == ui_.get() && ! isCollapsed())
+        setSize(ui_->getWidth(), getHeight());
+}
+
 void FramedDeviceItem::paint(Graphics& g) {
     auto bounds = getLocalBounds().toFloat();
     if (isCollapsed()) {

@@ -41,6 +41,7 @@ The Player draws with `Colors`, `Fonts` and `Space` from `src/gui/common/LookAnd
 - [ ] Track level knob/slider
 - [ ] Track devices intermediate level meters
 - [ ] Zoom slider
+- [ ] The zoom keys (`Cmd+1` to `Cmd+4`, in, out, **Previous Zoom**, to project, to selection) act on the time view used last, the timeline or the clip editor; `Home` and `End` scroll that view to the playhead. Today they are the timeline's alone. Not by JUCE's keyboard focus: the timeline takes none, and a text field, a menu or a plugin's window would take it away. One value in `EditViewState`, not saved: a press in the timeline or its ruler sets it to the timeline; a press in the editor, its ruler or the **Velocity** lane, and opening a clip, to the editor; closing the editor, or deleting its clip, back to the timeline. A press on devices, the transport bar or a menu, a wheel and a hover leave it. The active view needs a mark, such as a brighter ruler. In the editor **Zoom to Selection** fits the selected notes, or the open clip when none is
 - [ ] Moving clips around
 - [ ] Moving tracks around
 - [ ] BPM automation

@@ -85,6 +85,8 @@ A time ruler runs along the top of the timeline. The display format switches bet
 - Drag the resizable edge on the track header area to resize the header column.
 - Drag the bottom edge of a track row to resize track height.
 
+A project opens with the zoom, the scroll and the playhead where you left them. Studio saves them when you close the project, also when nothing else has changed. It leaves them out for a project saved by an older version, and for a file another program has changed meanwhile.
+
 ## Clip Editor
 
 The clip editor shows one clip in detail, among the other clips of its track. It lies between the tracks and [Track Devices](#track-devices), and is there only while a clip is open.
@@ -96,7 +98,7 @@ The clip editor shows one clip in detail, among the other clips of its track. It
 - A PSG clip opens as its [parameters](#psg-parameter-editor), and a MIDI clip as its [notes](#note-editor). A double-click on an audio clip does nothing.
 - A double-click in a clip's body also moves the playhead there, as a single click does. A tune that is playing plays on.
 - The editor keeps its clip while you select other clips and tracks.
-- The open clip, the editor's height and the part of the tune it shows are saved with the project. The project opens with the editor as it was saved. Opening, resizing, scrolling or zooming the editor is not a change by itself: **File → Save** keeps it when nothing else has changed.
+- The open clip, the editor's height and the part of the tune it shows are saved with the project. The project opens with the editor as it was saved. They are saved when you close the project, as the timeline's [zoom and scroll](#zoom-and-scroll) are.
 - Deleting the open clip closes the editor, and **Undo** brings both back.
 - The tracks keep their ruler, their scroll bar and one row, and Track Devices keep their height. The editor gets no more than the rest.
 - A window too short for the editor hides it, and a taller window shows it again at the height you gave it.

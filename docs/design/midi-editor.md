@@ -232,7 +232,7 @@ Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until t
 
 What steps 1 and 2 of [Order of work](#order-of-work) add. [What the code has](#what-the-code-has) says which parts are in the code. GUI code depends on view models, and view models on models and Tracktion.
 
-**State**, all in `EditViewState` (`src/controllers/EditState.h`). It is saved with the edit and kept out of undo, as today's view settings are.
+**State**, all in `EditViewState` (`src/controllers/EditState.h`). It is saved with the edit and kept out of undo, as today's view settings are. A view that moved is no change of the edit: `OpenedView` (`src/controllers/`) has Studio save it when the edit is let go.
 
 | State | Holds |
 | --- | --- |

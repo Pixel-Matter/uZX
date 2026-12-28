@@ -210,6 +210,7 @@ set(TEST_SOURCES
     controllers/MainCommands.test.cpp
     controllers/PlayHeadLoop.test.cpp
     controllers/PlayheadClock.test.cpp
+    controllers/OpenedView.test.cpp
     controllers/PlayWholeEdit.test.cpp
     controllers/RememberedStereo.test.cpp
     controllers/Parameters.test.cpp

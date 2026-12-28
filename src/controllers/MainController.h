@@ -4,6 +4,7 @@
 
 #include "EditState.h"
 #include "EndEditedNotes.h"
+#include "OpenedView.h"
 #include "PropertyStorage.h"
 #include "PlayWholeEdit.h"
 
@@ -130,6 +131,9 @@ protected:
     virtual void releaseEditDependents() {}
     /** Builds the app's own state for the new edit_, the window content and the title. */
     virtual void showEdit() = 0;
+    /** Whether a view or a playhead that moved is saved when the edit is let go (OpenedView), though the edit
+        has not changed. */
+    virtual bool keepsMovedView() const { return false; }
     virtual void devicesChanged() {}
     /** Whether the app opens this kind of file, from a command line or Finder. */
     virtual bool canOpen(const File&) const { return false; }
@@ -144,6 +148,10 @@ protected:
     std::unique_ptr<EditViewState> editViewState_;  // after edit_, so destroyed before it
 
 private:
+    /** The save the app makes on its own when edit_ goes. */
+    void autoSaveOnLeaving();
+
+    std::unique_ptr<OpenedView> openedView_;  // of edit_, in an app that keepsMovedView()
     // Called when the selection changes
     void changeListenerCallback(ChangeBroadcaster*) override;
     void valueChanged(Value&) override;
@@ -178,6 +186,7 @@ public:
 private:
     std::unique_ptr<te::Edit> createOrLoadStartupEdit() override;
     void showEdit() override;
+    bool keepsMovedView() const override { return true; }
 
     bool canOpen(const File& file) const override;
     /** Opens the first project; Studio registers only projects as its documents. */

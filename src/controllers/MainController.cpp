@@ -1033,9 +1033,16 @@ BaseController::~BaseController() {
     window_.clearContentComponent();
 
     if (edit_ != nullptr) {
-        EditFileOps::autoSaveEdit(*edit_);
+        autoSaveOnLeaving();
         edit_->getTempDirectory(false).deleteRecursively();
     }
+}
+
+void BaseController::autoSaveOnLeaving() {
+    if (openedView_ != nullptr)
+        openedView_->autoSave();
+    else
+        EditFileOps::autoSaveEdit(*edit_);
 }
 
 void BaseController::initialize() {
@@ -1170,7 +1177,8 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
         return;
 
     if (savePrev && edit_ != nullptr)
-        EditFileOps::autoSaveEdit(*edit_);
+        autoSaveOnLeaving();
+    openedView_.reset();
 
     const auto w = window_.getWidth(), h = window_.getHeight();
 
@@ -1202,6 +1210,8 @@ void BaseController::setEdit(std::unique_ptr<te::Edit> edit, bool savePrev) {
     showEdit();
     window_.setSize(w, h);
     window_.repaint();
+    if (keepsMovedView())  // from here on: showing the edit may have placed its view
+        openedView_ = std::make_unique<OpenedView>(*edit_);
 }
 
 // ================================= MainController =============================================

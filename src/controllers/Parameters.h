@@ -128,10 +128,15 @@ struct ParameterDef {
     std::function<Type(const String&)> stringToValueFunction = {};
     StringArray entries = {};
 
+    /** A whole number's steps are ones where the range has none: without them it would have no states, and every
+        value would snap to the lowest. */
     constexpr NormalisableRange<float> getFloatValueRange() const {
+        auto interval = static_cast<float>(valueRange.interval);
+        if constexpr (std::is_integral_v<Type>)
+            interval = jmax(1.0f, interval);
         return {static_cast<float>(valueRange.start),
                 static_cast<float>(valueRange.end),
-                static_cast<float>(valueRange.interval),
+                interval,
                 static_cast<float>(valueRange.skew)};
     }
 
@@ -157,7 +162,7 @@ struct ParameterDef {
             return 0;
 
         const auto floatRange = getFloatValueRange();
-        if (static_cast<float>(valueRange.interval) <= 0.0f)
+        if (floatRange.interval <= 0.0f)
             return 0;
         const auto steps = (floatRange.end - floatRange.start) / floatRange.interval;
         return jmax(0, static_cast<int>(std::floor(steps + 0.5f)) + 1);

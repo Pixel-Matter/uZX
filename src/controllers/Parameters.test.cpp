@@ -135,6 +135,21 @@ public:
             expectEquals(autoParam.getAllLabels()[1], String("YM"), "All labels from enum labels");
         }
 
+        beginTest("A whole-number parameter keeps its value where its range names no step");
+        {
+            ValueTree pluginState {te::IDs::PLUGIN};
+            pluginState.setProperty(te::IDs::type, "TestPlugin", nullptr);
+            ParameterValue<int> parameter {{"steps", "steps", "Steps", "Steps", 0, {-31, 31}}};
+            parameter.referTo(pluginState, nullptr);
+            TestPlugin plugin({*edit, pluginState, true});
+            BindedAutoParameter<int> autoParam(plugin, parameter);
+
+            expectEquals(parameter.getLiveValue(), 0);
+            expectEquals(autoParam.getNumberOfStates(), 63);
+            autoParam.setParameter(5.0f, dontSendNotification);
+            expectEquals(parameter.getLiveValue(), 5);
+        }
+
         beginTest("BindedAutoParameter uses automation CachedValue");
         {
             ValueTree pluginState {te::IDs::PLUGIN};

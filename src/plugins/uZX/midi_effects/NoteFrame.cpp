@@ -28,8 +28,8 @@ void sendControllers(const NoteVoice& before, const NoteVoice& now, int channel,
     const int offsetBefore = semitonesToOffset(before.envelopeOffset), offsetNow = semitonesToOffset(now.envelopeOffset);
     sendIfChanged(NoteCC::EnvelopeOffset, offsetBefore >> 7, offsetNow >> 7);
     sendIfChanged(NoteCC::EnvelopeOffsetFine, offsetBefore & 0x7f, offsetNow & 0x7f);
-    sendIfChanged(NoteCC::NoisePeriod, stepToController(before.timbre.noisePeriod, numNoisePeriods),
-                  stepToController(now.timbre.noisePeriod, numNoisePeriods));
+    sendIfChanged(NoteCC::NoisePitch, noisePitchToController(before.timbre.noisePitch),
+                  noisePitchToController(now.timbre.noisePitch));
     sendIfChanged(NoteCC::Priority, before.priority, jlimit(0, 127, now.priority));
     sendIfChanged(NoteCC::Released, onOff(before.released), onOff(now.released));
     // ponytail: a voice cannot give its pan up while it sounds; a reset and everything again if one ever does
@@ -140,8 +140,8 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
         case NoteCC::EnvelopeDriver:
             chan.drivesEnvelope = on;
             break;
-        case NoteCC::NoisePeriod:
-            chan.noisePeriod = controllerToStep(value, numNoisePeriods);
+        case NoteCC::NoisePitch:
+            chan.noisePitch = controllerToNoisePitch(value);
             break;
         case NoteCC::EnvelopeOffset:
             chan.envelopeOffset = (value << 7) | (chan.envelopeOffset & 0x7f);
@@ -171,7 +171,7 @@ void NoteControllers::applyTo(NoteVoice& voice) const noexcept {
     voice.timbre.envelope = chan.envelope.value_or(voice.timbre.envelope);
     voice.timbre.drivesEnvelope = chan.drivesEnvelope.value_or(voice.timbre.drivesEnvelope);
     voice.timbre.envelopeShape = chan.envelopeShape.value_or(voice.timbre.envelopeShape);
-    voice.timbre.noisePeriod = chan.noisePeriod.value_or(voice.timbre.noisePeriod);
+    voice.timbre.noisePitch = chan.noisePitch.value_or(voice.timbre.noisePitch);
     voice.envelopeOffset = offsetToSemitones(chan.envelopeOffset);
     voice.priority = chan.priority.value_or(voice.priority);
     if (chan.pan)

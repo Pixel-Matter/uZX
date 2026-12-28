@@ -86,7 +86,7 @@ public:
                        .key = 60,
                        .pitch = 60.0,
                        .level = 1.0f,
-                       .timbre = {.tone = false, .noise = true, .envelope = true, .noisePeriod = 7}});
+                       .timbre = {.tone = false, .noise = true, .envelope = true, .noisePitch = noisePitchOf(7)}});
             const auto params = mixer.mix(frame, *tuning);
             expectEquals(value(params, P::ToneIsOnA), 0);
             expectEquals(value(params, P::NoiseIsOnA), 1);
@@ -141,7 +141,7 @@ public:
             ChipMixer mixer;
             auto driver = voice(8, 36);
             driver.attack = true;
-            driver.timbre = {.tone = false, .drivesEnvelope = true, .envelopeShape = EnvelopeShape::TriangleDown, .noisePeriod = 7};
+            driver.timbre = {.tone = false, .drivesEnvelope = true, .envelopeShape = EnvelopeShape::TriangleDown, .noisePitch = noisePitchOf(7)};
             auto params = mixer.mix(frameOf({driver}), *tuning);
             expectEquals(value(params, P::EnvelopePeriod), tuning->midiNoteToPeriod(36.0, TuningSystem::EnvelopeTriangle),
                          "a triangle takes two periods to repeat, so half a sawtooth's period sounds at the voice's pitch");
@@ -185,11 +185,11 @@ public:
         {
             ChipMixer mixer;
             auto waiting = voice(1, 60, 1);
-            waiting.timbre = {.noise = true, .noisePeriod = 3};
+            waiting.timbre = {.noise = true, .noisePitch = noisePitchOf(3)};
             auto quiet = voice(1, 62, 5);
-            quiet.timbre = {.noise = true, .noisePeriod = 9};
+            quiet.timbre = {.noise = true, .noisePitch = noisePitchOf(9)};
             auto loud = voice(1, 64, 6);
-            loud.timbre = {.noise = true, .noisePeriod = 20};
+            loud.timbre = {.noise = true, .noisePitch = noisePitchOf(20)};
             expectEquals(value(mixer.mix(frameOf({waiting, quiet, loud, voice(1, 65, 7), voice(1, 67, 8)}), *tuning),
                                P::NoisePeriod), 20);
         }

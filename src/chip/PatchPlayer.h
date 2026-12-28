@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -62,7 +61,7 @@ public:
                 .envelope = patch_.envelope.on,
                 .drivesEnvelope = patch_.envelope.on,
                 .envelopeShape = patch_.envelope.shape,
-                .noisePeriod = patch_.noise.period};
+                .noisePitch = patch_.noise.pitch};
     }
 
     /** Plays the next frame on a voice that comes with its played pitch and level, and its timbre. */
@@ -92,7 +91,8 @@ public:
         if (voice.timbre.drivesEnvelope)
             voice.envelopeOffset += oscillatorPitch(played, patch_.envelope) - tone;
         voice.restartEnvelope = voice.restartEnvelope || (voice.attack && patch_.envelope.on && patch_.envelope.restart);
-        voice.timbre.noisePeriod = noisePeriod(voice.timbre.noisePeriod, played + (voice.pitch - tone));
+        voice.timbre.noisePitch += patch_.noise.keyFollow
+                                 * static_cast<float>(played + (voice.pitch - tone) - keyFollowCentre);
         ++age_;
     }
 
@@ -117,16 +117,6 @@ private:
     static double oscillatorPitch(double played, const auto& oscillator) noexcept {
         return played + (static_cast<double>(oscillator.keyFollow) - 1.0) * (played - keyFollowCentre)
              + static_cast<double>(oscillator.pitch);
-    }
-
-    /** A noise period moved as far as the noise follows a pitch. */
-    int noisePeriod(int period, double pitch) const noexcept {
-        if (!(patch_.noise.keyFollow > 0.0f))
-            return period;
-        const auto semitones = static_cast<double>(patch_.noise.keyFollow) * (pitch - keyFollowCentre);
-        // The chip plays period 0 as 1
-        const auto moved = std::max(period, 1) * std::exp2(-semitones / 12.0);
-        return static_cast<int>(std::lround(std::clamp(moved, 1.0, 31.0)));
     }
 
     /** A modifier's value in a frame. */

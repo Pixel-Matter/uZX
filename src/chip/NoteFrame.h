@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -9,6 +10,15 @@
 #include "EnvelopeShape.h"
 
 namespace MoTool::uZX {
+
+/** The chip's noise period at a pitch, in semitones above the lowest noise. An octave halves it, from 32 at 0 to 1
+    at 60, held to what the chip has: 1 to 31. */
+inline int noisePeriodAt(double pitch) noexcept {
+    return static_cast<int>(std::lround(std::clamp(32.0 * std::exp2(-pitch / 12.0), 1.0, 31.0)));
+}
+
+/** The pitch of a noise period from 1 to 31. */
+inline float noisePitchOf(int period) noexcept { return static_cast<float>(12.0 * std::log2(32.0 / period)); }
 
 /** A voice's chip timbre. */
 struct NoteTimbre
@@ -18,7 +28,7 @@ struct NoteTimbre
     bool envelope = false;  ///< the chip's envelope shapes the level
     bool drivesEnvelope = false;  ///< its pitch and its envelopeOffset are the pitch of the chip's envelope
     EnvelopeShapeEnum::Enum envelopeShape{};  ///< the chip's envelope shape, from the voice that drives the envelope
-    int noisePeriod = 0;    ///< the chip's noise period, 0..31, from a voice with the noise on
+    float noisePitch = 30.0f;  ///< semitones above the lowest noise, 0..60, from a voice with the noise on: noisePeriodAt()
 };
 
 /** Which voice one is, from frame to frame. */

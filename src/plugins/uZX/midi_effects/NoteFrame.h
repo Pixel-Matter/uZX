@@ -30,7 +30,7 @@ constexpr int notePitchBendRange(int channel) noexcept { return channel == 1 ? 2
 */
 enum class NoteCC
 {
-    NoisePeriod = 2,       ///< the 32 noise periods
+    NoisePitch = 2,        ///< half semitones above the lowest noise
     Pan = 10,
     EnvelopeOffset = 22,      ///< semitones from the voice's pitch to the envelope's, 64 being none
     EnvelopeOffsetFine = 54,  ///< the same in 128ths of a semitone, on top
@@ -48,7 +48,12 @@ enum class NoteCC
 constexpr int stepToController(int value, int steps) noexcept { return value * 127 / (steps - 1); }
 constexpr int controllerToStep(int controller, int steps) noexcept { return controller * steps / 128; }
 
-inline constexpr int numNoisePeriods = 32;
+/** A noise's pitch as its controller has it, and back. Half semitones, as the two lowest noises are 0.57 of a
+    semitone apart: every period has a value, and the 60 semitones to the highest take 120 of the 128. */
+constexpr int noisePitchToController(float semitones) noexcept {
+    return juce::jlimit(0, 127, juce::roundToInt(semitones * 2.0f));
+}
+constexpr float controllerToNoisePitch(int controller) noexcept { return static_cast<float>(controller) / 2.0f; }
 
 /** An envelope's offset as the two controllers have it, 14 bits, and back. */
 constexpr int semitonesToOffset(double semitones) noexcept {
@@ -130,7 +135,8 @@ private:
     {
         std::optional<bool> tone{}, noise{}, envelope{}, drivesEnvelope{};
         std::optional<EnvelopeShapeEnum::Enum> envelopeShape{};
-        std::optional<int> noisePeriod{}, priority{};
+        std::optional<float> noisePitch{};
+        std::optional<int> priority{};
         int envelopeOffset = 0x2000;  // of 14 bits: none
         std::optional<float> pan{};
         bool restartEnvelope = false;  // asked for, and no voice of the channel has taken it yet

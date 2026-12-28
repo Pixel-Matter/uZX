@@ -292,7 +292,7 @@ When more than three notes sound, the ones with the highest priority play, and a
 - Controller 10 (pan) on a MIDI channel puts its notes on the chip channel nearest to that place in the AY chip's **Layout**. They play nowhere else: of the notes that ask for one chip channel, the one with the highest priority plays. Notes without a pan play on the chip channels left.
 - A clip in MPE mode needs **μZX Instrument** before MIDI to PSG for its newest notes to play. Alone, MIDI to PSG ranks the clip's notes by the channels they were dealt.
 
-Controllers on a MIDI channel set how its notes sound. A switch is on from 64 and off below, so a button or the upper half of a knob turns it on. Controllers 80, 81 and 82 switch the tone, noise and envelope, and controller 2 sweeps the noise period from the highest noise at 0 to the lowest at 127. Controller 85 is a switch that makes the channel's notes drive the chip's envelope: their pitch is the envelope's pitch, whatever its shape. A triangle takes two of the envelope's periods to repeat, so it gets half the period a sawtooth has at the same note. With the tone off as well, such a note takes no chip channel and only moves the envelope under the other notes; with its envelope on, it is a buzzer by itself, and moves the envelope only while it has a chip channel. A note that drives the envelope lets it run on; controller 83 on its channel, from 64, restarts the envelope, with a note or inside one.
+Controllers on a MIDI channel set how its notes sound. A switch is on from 64 and off below, so a button or the upper half of a knob turns it on. Controllers 80, 81 and 82 switch the tone, noise and envelope, and controller 2 is the noise's pitch, two values to a semitone, from the lowest noise at 0 to the highest at 120. Controller 85 is a switch that makes the channel's notes drive the chip's envelope: their pitch is the envelope's pitch, whatever its shape. A triangle takes two of the envelope's periods to repeat, so it gets half the period a sawtooth has at the same note. With the tone off as well, such a note takes no chip channel and only moves the envelope under the other notes; with its envelope on, it is a buzzer by itself, and moves the envelope only while it has a chip channel. A note that drives the envelope lets it run on; controller 83 on its channel, from 64, restarts the envelope, with a note or inside one.
 
 Controller 70 picks the envelope shape, restarting the envelope when the shape is another. The eight shapes share the controller's range:
 
@@ -317,7 +317,7 @@ Controller 22 sets the envelope's pitch apart from its note's, a semitone a step
 | --- | --- |
 | **Pitch** of Tone and Envelope | Moves it up or down from the note, in semitones |
 | **Key** | How far it follows the keys. At 100% it plays the note. At 0% every key plays the same pitch: C4, moved by **Pitch** |
-| **Period** of Noise | The noise from the highest, 0, to the lowest, 31. With **Key** above 0% it is the period at C4, and higher keys make the noise higher |
+| **Pitch** of Noise | The noise from the lowest, 0, to the highest, 60 semitones up. With **Key** above 0% it is the pitch at C4, and higher keys make the noise higher |
 | Shape of Envelope | One of the eight shapes in the table above |
 | **Restart** | Each note starts the shape anew. Unlit, the envelope runs on from note to note |
 

@@ -178,7 +178,7 @@ int main() {
         ChipPatch patch = patchOf(
             {{.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}});
         patch.tone = {.on = true, .pitch = -24.0f, .keyFollow = 0.0f};
-        patch.noise = {.on = true, .period = 8};
+        patch.noise = {.on = true, .pitch = 24.0f};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto first = play(player, 96.0, true);
@@ -186,16 +186,16 @@ int main() {
         check(first.pitch == 42.0 && second.pitch == 36.0, "a tone that follows no key has its own pitch from C4");
         check(first.timbre.tone && first.timbre.noise && !first.timbre.envelope && !first.timbre.drivesEnvelope,
               "the oscillators that are on are the voice's timbre");
-        check(first.timbre.noisePeriod == 8 && second.timbre.noisePeriod == 8, "a noise that follows no key stays");
+        check(first.timbre.noisePitch == 24.0f && second.timbre.noisePitch == 24.0f, "a noise that follows no key stays");
         check(!first.restartEnvelope, "a patch without an envelope restarts none");
     }
 
     {
         ChipPatch patch;
-        patch.noise = {.on = true, .period = 8, .keyFollow = 1.0f};
+        patch.noise = {.on = true, .pitch = 24.0f, .keyFollow = 1.0f};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
-        const auto at = [&](double key) { return play(player, key).timbre.noisePeriod; };
+        const auto at = [&](double key) { return noisePeriodAt(play(player, key).timbre.noisePitch); };
         check(at(60.0) == 8 && at(72.0) == 4 && at(48.0) == 16, "noise that follows the keys halves its period an octave up");
         check(at(120.0) == 1 && at(0.0) == 31, "and stays in the chip's range");
     }

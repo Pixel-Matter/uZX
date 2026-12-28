@@ -15,7 +15,7 @@ namespace IDs {
     DECLARE_ID(tonePitch)
     DECLARE_ID(toneKeyFollow)
     DECLARE_ID(noiseOn)
-    DECLARE_ID(noisePeriod)
+    DECLARE_ID(noisePitch)
     DECLARE_ID(noiseKeyFollow)
     DECLARE_ID(envelopeOn)
     DECLARE_ID(envelopePitch)
@@ -80,7 +80,8 @@ public:
         ParameterValue<float> tonePitch         {{"tonePitch",         IDs::tonePitch,         "Pitch",  "Tone Pitch",  0.0f, {-48.0f, 48.0f}, "st"}};
         ParameterValue<float> toneKeyFollow     {{"toneKeyFollow",     IDs::toneKeyFollow,     "Key",    "Tone Key Follow", 100.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<bool>  noiseOn           {{"noiseOn",           IDs::noiseOn,           "On",     "Noise On/Off", false}};
-        ParameterValue<int>   noisePeriod       {{"noisePeriod",       IDs::noisePeriod,       "Period", "Noise Period", 0, {0, 31}}};
+        // From the lowest noise up: the chip has five octaves of it
+        ParameterValue<float> noisePitch        {{"noisePitch",        IDs::noisePitch,        "Pitch",  "Noise Pitch", NoteTimbre{}.noisePitch, {0.0f, 60.0f}, "st"}};
         ParameterValue<float> noiseKeyFollow    {{"noiseKeyFollow",    IDs::noiseKeyFollow,    "Key",    "Noise Key Follow", 0.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<bool>  envelopeOn        {{"envelopeOn",        IDs::envelopeOn,        "On",     "Envelope On/Off", false}};
         ParameterValue<float> envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0.0f, {-48.0f, 48.0f}, "st"}};
@@ -114,7 +115,7 @@ public:
                            .pitch = tonePitch.getLiveValue(),
                            .keyFollow = toneKeyFollow.getLiveValue() / 100.0f};
             result.noise = {.on = noiseOn.getLiveValue(),
-                            .period = noisePeriod.getLiveValue(),
+                            .pitch = noisePitch.getLiveValue(),
                             .keyFollow = noiseKeyFollow.getLiveValue() / 100.0f};
             result.envelope = {.on = envelopeOn.getLiveValue(),
                                .pitch = envelopePitch.getLiveValue(),
@@ -146,7 +147,7 @@ public:
             visitor(tonePitch);
             visitor(toneKeyFollow);
             visitor(noiseOn);
-            visitor(noisePeriod);
+            visitor(noisePitch);
             visitor(noiseKeyFollow);
             visitor(envelopeOn);
             visitor(envelopePitch);

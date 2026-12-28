@@ -71,7 +71,7 @@ One layer each.
 | Modulation on Pitch, and on one oscillator's pitch | Instrument Pitch, the oscillator's Pitch | Yes |
 | Table: pitch | Steps on instrument Pitch. An absolute row is Steps on Key follow at 0 | Yes |
 | Table: volume | Steps on Level | With ChipNomad's volume law |
-| Table: `AYM`, `NOA`, `ENT` | Steps on On and Shape, on the noise's Period, on the envelope's Pitch | Yes |
+| Table: `AYM`, `NOA`, `ENT` | Steps on On and Shape, on the noise's Pitch, on the envelope's Pitch | Yes |
 | Table: `NOI`, `PBN`, `VOL`, `EPT` | Steps that add up | Yes |
 | Table: `PVB`, `EVB` | An LFO; from a later row, played out as Steps | Yes |
 | Table: `HOP`, `THO`, `TIC` | Played out at import until the column repeats: that is the loop | Up to the size of Steps |

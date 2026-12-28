@@ -62,7 +62,7 @@ PsgPatch renderPsg(const ChipAllocator::Voices& voices, PeriodFor&& periodFor) n
     }
 
     if (const auto* voice = voices.noise)
-        patch.noisePeriod = static_cast<std::uint16_t>(voice->timbre.noisePeriod);
+        patch.noisePeriod = static_cast<std::uint16_t>(noisePeriodAt(voice->timbre.noisePitch));
 
     if (const auto* voice = voices.envelope) {
         const auto shape = voice->timbre.envelopeShape;

@@ -30,7 +30,8 @@ NoteVoice voice(int channel, int key, double pitch, float level, int priority, b
     NoteVoice value{.channel = channel, .key = key, .pitch = pitch, .level = level, .priority = priority};
     value.timbre.tone = tone;
     value.timbre.noise = noise;
-    value.timbre.noisePeriod = noisePeriod;
+    if (noise)
+        value.timbre.noisePitch = noisePitchOf(noisePeriod);
     return value;
 }
 

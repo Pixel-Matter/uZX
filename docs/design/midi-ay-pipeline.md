@@ -48,7 +48,7 @@ Each domain has one value and one codec:
 
 | Domain | Value | Codec | State |
 | --- | --- | --- | --- |
-| Note | `NoteFrame`: the voices sounding in one frame. A voice has a channel, a pitch in fractional semitones, a level, a priority, an optional pan, whether its key was let go, and timbre fields (tone, noise and envelope on, whether its pitch drives the envelope, envelope shape, noise period) | Note codec: one voice per MIDI channel, on the member channels of an MPE lower zone | In the shared decoder and encoder |
+| Note | `NoteFrame`: the voices sounding in one frame. A voice has a channel, a pitch in fractional semitones, a level, a priority, an optional pan, whether its key was let go, and timbre fields (tone, noise and envelope on, whether its pitch drives the envelope, envelope shape, noise pitch) | Note codec: one voice per MIDI channel, on the member channels of an MPE lower zone | In the shared decoder and encoder |
 | PSG | `PsgPatch`: the PSG parameters set in one frame. The envelope shape is a value to hold, and the envelope retrigger is the event that writes the register and restarts the envelope; a frame can then state the shape without restarting, as the first frame of a clip that begins inside an envelope note must. Today this is `PsgParamFrameData` | `PsgCC` | The chip's registers |
 
 Every note-domain stage has the same shape:
@@ -124,7 +124,7 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 | Its pitch drives the envelope | Controller 85 on its channel; on from 64 |
 | The envelope's pitch, where it is not the voice's | Controllers 22 and 54 on its channel, the coarse and the fine part of 14 bits: 128 steps a semitone from the voice's pitch, 8192 being none |
 | Envelope shape | Controller 70 on its channel: the eight shapes over 0 to 127, sixteen values each |
-| Noise period | Controller 2 on its channel: the 32 periods over 0 to 127, four values each |
+| Noise pitch | Controller 2 on its channel, in half semitones up from the lowest noise: 0 is period 31, 24 values halve the period, 120 is period 1. Controller 60, period 6, until it is sent |
 | Envelope restart | Controller 83 on the channel of a voice that drives the envelope, from 64. Another shape on controller 70 is only a value here; the chip restarts when it gets one, since it cannot sound without a write |
 | Priority | Controller 86 on its channel, 0 to 127; the channel's number until it is sent. The instrument sends it with every voice |
 | Its key let go | Controller 87 on its channel; on from 64. The voice sounds on until its note off, and a reader has it in front of the held voices |

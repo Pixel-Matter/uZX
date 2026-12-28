@@ -113,7 +113,7 @@ public:
             expectEquals(rig.take(), String("1920 Note off C3 Velocity 0 Channel 2; 1920 Pitch wheel 8192 Channel 3"));
         }
 
-        // The voices the instrument sends, read back: "key pitch[/envelope's pitch] TNE period shape [restart]"
+        // The voices the instrument sends, read back: "key pitch[/envelope's pitch] TNE noise's-pitch shape [restart]"
         const auto voicesOf = [](NoteDecoder& decoder, Rig& rig) {
             for (const auto& m : rig.takeMessages())
                 decoder.decode(m);
@@ -122,7 +122,7 @@ public:
                 const auto& t = v.timbre;
                 text.add(String(v.pitch, 1) + (t.drivesEnvelope ? "/" + String(v.pitch + v.envelopeOffset, 1) : String())
                          + " " + (t.tone ? "T" : "") + (t.noise ? "N" : "") + (t.envelope ? "E" : "") + " "
-                         + String(t.noisePeriod) + " " + String(std::string(t.envelopeShape == EnvelopeShape::Saw ? "saw" : "-"))
+                         + String(t.noisePitch, 1) + " " + String(std::string(t.envelopeShape == EnvelopeShape::Saw ? "saw" : "-"))
                          + (v.restartEnvelope ? " restart" : ""));
             }
             return text.joinIntoString("; ");
@@ -136,13 +136,13 @@ public:
             p.tonePitch.setStoredValue(-24.0f);
             p.toneKeyFollow.setStoredValue(0.0f);
             p.noiseOn.setStoredValue(true);
-            p.noisePeriod.setStoredValue(9);
+            p.noisePitch.setStoredValue(22.0f);
             p.pitchDepth.setStoredValue(12.0f);
             p.pitchDecay.setStoredValue(0.04f);
             rig.play(1, {{0, on(100)}});
-            expectEquals(voicesOf(decoder, rig), String("42.0 TN 9 -"));
+            expectEquals(voicesOf(decoder, rig), String("42.0 TN 22.0 -"));
             rig.play(3);
-            expectEquals(voicesOf(decoder, rig), String("36.0 TN 9 -"));
+            expectEquals(voicesOf(decoder, rig), String("36.0 TN 22.0 -"));
         }
 
         beginTest("A buzzer: an envelope an octave under its tone, moved with it, restarted by each note");
@@ -154,15 +154,15 @@ public:
             p.envelopePitch.setStoredValue(-12.0f);
             p.envelopeShape.setStoredValue(EnvelopeShape::Saw);
             rig.play(1, {{0, on(48, 2)}});
-            expectEquals(voicesOf(decoder, rig), String("48.0/36.0 TE 0 saw restart"));
+            expectEquals(voicesOf(decoder, rig), String("48.0/36.0 TE 30.0 saw restart"));
             rig.play(1, {{0, MidiMessage::pitchWheel(2, 16383)}});
-            expectEquals(voicesOf(decoder, rig), String("96.0/84.0 TE 0 saw"), "bent whole");
+            expectEquals(voicesOf(decoder, rig), String("96.0/84.0 TE 30.0 saw"), "bent whole");
 
             p.toneOn.setStoredValue(false);
             p.envelopeRestart.setStoredValue(false);
             rig.play(1, {{0, MidiMessage::pitchWheel(2, 8192)}, {0, off(48, 2)}, {1, on(50, 2)}});
             rig.play(1);
-            expectEquals(voicesOf(decoder, rig), String("50.0/38.0 E 0 saw"), "the envelope alone, running on");
+            expectEquals(voicesOf(decoder, rig), String("50.0/38.0 E 30.0 saw"), "the envelope alone, running on");
         }
 
         beginTest("A controller sent on a note's channel overrides its oscillators; a reset of them gives those back");
@@ -170,12 +170,12 @@ public:
             Rig rig;
             NoteDecoder decoder;
             rig.fx.oscParams.noiseOn.setStoredValue(true);
-            rig.fx.oscParams.noisePeriod.setStoredValue(9);
+            rig.fx.oscParams.noisePitch.setStoredValue(22.0f);
             rig.play(1, {{0, MidiMessage::controllerEvent(3, 81, 0)}, {0, on(60, 3)}, {0, on(64, 4)}});
-            expectEquals(voicesOf(decoder, rig), String("60.0 T 9 -; 64.0 TN 9 -"));
+            expectEquals(voicesOf(decoder, rig), String("60.0 T 22.0 -; 64.0 TN 22.0 -"));
             rig.play(1, {{0, MidiMessage::allControllersOff(3)}, {1, on(62, 3)}});
             rig.play(1);
-            expectEquals(voicesOf(decoder, rig), String("64.0 TN 9 -; 62.0 TN 9 -"));
+            expectEquals(voicesOf(decoder, rig), String("64.0 TN 22.0 -; 62.0 TN 22.0 -"));
         }
 
         beginTest("The controllers of the channel a note is played on go with the note");

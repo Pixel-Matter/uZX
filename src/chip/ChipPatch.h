@@ -7,6 +7,7 @@
 
 #include "EnvelopeShape.h"
 #include "LinearAdsr.h"
+#include "NoteFrame.h"
 
 namespace MoTool::uZX {
 
@@ -22,11 +23,11 @@ struct ToneOscillator
     float keyFollow = 1.0f;  ///< 0..1: how much of the played pitch's way from keyFollowCentre it goes; 0 is a fixed pitch
 };
 
-/** The noise of a layer. Its period falls as its pitch rises. */
+/** The noise of a layer. */
 struct NoiseOscillator
 {
     bool on = false;
-    int period = 0;          ///< the chip's, 0..31, at keyFollowCentre
+    float pitch = NoteTimbre{}.noisePitch;  ///< semitones above the lowest noise, at keyFollowCentre
     float keyFollow = 0.0f;  ///< 0..1, of the pitch as it sounds, vibrato and pitch envelope included
 };
 

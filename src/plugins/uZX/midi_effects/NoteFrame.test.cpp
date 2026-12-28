@@ -80,7 +80,7 @@ public:
             const auto& first = frame.begin()[0].timbre;
             expect(!first.tone && first.noise && first.envelope && first.drivesEnvelope);
             expect(first.envelopeShape == EnvelopeShape::SawDown, "the fourth sixteen of the controller's range");
-            expectEquals(first.noisePeriod, 5, "a controller's four values to a noise period");
+            expectEquals(first.noisePitch, 10.0f, "two of a controller's values to a semitone of the noise");
 
             decoder.decode(MidiMessage::controllerEvent(1, 82, 63));
             expect(!decoder.takeFrame().begin()->timbre.envelope, "a switch is on from 64, as a pedal is");
@@ -296,13 +296,13 @@ public:
                     decoder.decode(m);
                 return decoder.takeFrame();
             };
-            // "tone noise envelope driver shape noisePeriod priority pan restart" of each voice
+            // "tone noise envelope driver shape noisePitch priority pan restart" of each voice
             const auto controls = [](const NoteFrame& frame) {
                 StringArray voices;
                 for (const auto& v : frame)
                     voices.add(String(int(v.timbre.tone)) + String(int(v.timbre.noise)) + String(int(v.timbre.envelope))
                                + String(int(v.timbre.drivesEnvelope)) + " " + String(toRegister(v.timbre.envelopeShape)) + " "
-                               + String(v.timbre.noisePeriod) + " " + String(v.priority) + " "
+                               + String(v.timbre.noisePitch, 1) + " " + String(v.priority) + " "
                                + (v.pan ? String(*v.pan, 1) : String("-")) + (v.restartEnvelope ? " R" : ""));
                 return voices.joinIntoString("; ");
             };
@@ -317,11 +317,11 @@ public:
                            .priority = 100,
                            .pan = 1.0f,
                            .timbre = {.tone = false, .noise = true, .envelope = true, .drivesEnvelope = true,
-                                      .envelopeShape = EnvelopeShape::TriangleDown, .noisePeriod = 7}};
+                                      .envelopeShape = EnvelopeShape::TriangleDown, .noisePitch = 7.5f}};
             NoteFrame frame;
             frame.add(plain);
             frame.add(buzz);
-            expectEquals(controls(trip(frame)), String("1000 14 0 7 -; 0111 10 7 100 1.0 R"),
+            expectEquals(controls(trip(frame)), String("1000 14 30.0 7 -; 0111 10 7.5 100 1.0 R"),
                          "the priority a voice had on the channel it came from goes with it");
 
             plain.attack = buzz.attack = false;
@@ -332,7 +332,7 @@ public:
             NoteFrame next;
             next.add(plain);
             next.add(buzz);
-            expectEquals(controls(trip(next)), String("1000 14 0 7 0.0; 0011 10 7 3 1.0"));
+            expectEquals(controls(trip(next)), String("1000 14 30.0 7 0.0; 0011 10 7.5 3 1.0"));
         }
 
         beginTest("An envelope's offset from its voice makes the trip, and moves while the voice sounds");
@@ -386,12 +386,14 @@ public:
 
         beginTest("Every noise period and envelope shape has its own part of a controller's range");
         {
-            for (int period = 0; period < numNoisePeriods; ++period)
-                expectEquals(controllerToStep(stepToController(period, numNoisePeriods), numNoisePeriods), period);
+            for (int period = 1; period <= 31; ++period)
+                expectEquals(noisePeriodAt(controllerToNoisePitch(noisePitchToController(noisePitchOf(period)))), period);
+            expectEquals(noisePeriodAt(controllerToNoisePitch(0)), 31, "the lowest noise is at the bottom");
+            expectEquals(noisePeriodAt(controllerToNoisePitch(127)), 1);
             const int numShapes = static_cast<int>(EnvelopeShape::size());
             for (int shape = 0; shape < numShapes; ++shape)
                 expectEquals(controllerToStep(stepToController(shape, numShapes), numShapes), shape);
-            expectEquals(stepToController(numNoisePeriods - 1, numNoisePeriods), 127, "the last step is the top of the range");
+            expectEquals(stepToController(numShapes - 1, numShapes), 127, "the last step is the top of the range");
             expectEquals(controllerToStep(127, numShapes), numShapes - 1);
 
             juce::String registers;

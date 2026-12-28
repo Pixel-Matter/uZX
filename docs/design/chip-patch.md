@@ -14,10 +14,10 @@ Everything asked of the instrument so far is the same thing, a modifier on one f
 | Pitch envelope (built) | ADSR | Pitch |
 | Vibrato (built) | LFO | Pitch |
 | Tremolo (built) | LFO | Level |
-| Noise sweep | LFO or ADSR | Noise period |
+| Noise sweep | LFO or ADSR | Noise pitch |
 | A tracker's ornament, its arpeggio | Steps, looped | Pitch |
 | A tracker's sample | Steps | Level, the three switches, period offset, noise period |
-| A drum's timbre | Constant | The switches, noise period |
+| A drum's timbre | Constant | The switches, noise pitch |
 | Velocity sensitivity | Velocity | Level |
 | Keyfollow | Key | Any |
 
@@ -69,7 +69,7 @@ Planned beside them: `Constant { float value; }` and `Steps { StepTable values; 
 | --- | --- | --- | --- |
 | ADSR | The gate, and its own running value | 0 to 1 | Yes |
 | LFO | Age | −1 to 1: a sine that starts at 0 after its delay | Yes |
-| Constant | Nothing | Its value | No: with the first target that needs it, a switch or the noise period |
+| Constant | Nothing | Its value | No: with the first target that needs it, a switch or the noise pitch |
 | Steps | Age | The step's value, in the target's unit. After the last step it returns to its loop step, or holds the last value | No: with module import |
 | Velocity, Pressure, Timbre, Controller | The played note and its channel | 0 to 1 | Later, same shape |
 | Key (keyfollow) | The played key | Semitones from a centre key | Later, same shape |
@@ -87,7 +87,7 @@ Each target has a unit and one rule for combining its lines. Pitch and Level are
 | Pitch | Semitones | Added to the played pitch |
 | Period offset | The chip's tone period | Added. The field is planned in `module-import.md`; the mixer adds it after the tuning |
 | Level | 0 to 1 | Each line leaves a share of the level, `1 − amount × (1 − value)`, with an LFO's value taken as 0 to 1. At amount 1 an ADSR is the level's envelope. At 0.5 an LFO is a tremolo that takes half away at its lowest |
-| Noise period | 0 to 31 | Added to the note's |
+| Noise pitch | Semitones, 0 to 60 from the lowest noise | Added to the note's |
 | Pan | 0 to 1 | Added to the note's pan, or to the centre when it asks for no place |
 | Tone, Noise, Envelope, Drives envelope | Switch | The last line sets it; on from 0.5 |
 | Envelope shape | The eight of `EnvelopeShape` | The last line sets it |
@@ -118,7 +118,7 @@ The vibrato and the tremolo are two lines and their knobs; the LFO is written on
 { PatchTarget::PeriodOffset, Steps { { 0, 256, 512, 640, 640, 768, 896, 1024, 1152 } } },  // falls from the note
 { PatchTarget::LayerLevel,   Steps { volumes({ 15, 14, 12, 10, 8, 6, 4, 2, 1, 0 }) } },
 { PatchTarget::Noise,        Steps { { 1, 0 } } },  // the first frame only
-{ PatchTarget::NoisePeriod,  Constant { 8 } },
+{ PatchTarget::NoisePitch,   Constant { 24 } },    // period 8
 ```
 
 Played at full velocity on a note whose tone period is 512, it comes out as:

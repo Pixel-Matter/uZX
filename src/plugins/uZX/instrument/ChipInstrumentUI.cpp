@@ -8,27 +8,6 @@ namespace te = tracktion;
 namespace MoTool::uZX {
 
 //==============================================================================
-// ChipInstrumentUI::MpeButton
-//==============================================================================
-ChipInstrumentUI::MpeButton::MpeButton(ChipInstrumentPlugin& device, ParameterValue<bool>& mode)
-    : ToggleButton(device, mode)
-{
-    // Off, it is a dark slot in the bar; on, the app's lit button
-    setColour(TextButton::buttonColourId, Colors::Theme::backgroundAlt);
-    setColour(TextButton::textColourOffId, Colors::Theme::textSecondary);
-    setSize(30, 12);
-}
-
-void ChipInstrumentUI::MpeButton::paintButton(Graphics& g, bool highlighted, bool down) {
-    const bool on = getToggleState();
-    getLookAndFeel().drawButtonBackground(g, *this, findColour(on ? buttonOnColourId : buttonColourId), highlighted, down);
-    // The bar's lettering: a text button's own font wants a taller button than fits here
-    g.setFont(Font(Fonts::ui(Fonts::caption)).withStyle(Font::bold));
-    g.setColour(findColour(on ? textColourOnId : textColourOffId));
-    g.drawText(getButtonText(), getLocalBounds(), Justification::centred, false);
-}
-
-//==============================================================================
 // ChipInstrumentUI
 //==============================================================================
 ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
@@ -37,6 +16,7 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     , mpeButton(*instrumentPlugin(), instrument.staticParams.mpe)
 {
     jassert(pluginPtr != nullptr);
+    mpeButton.setSize(30, 12);
 
     choice.setTooltip("The instrument the knobs set, which new notes get and notes played by hand play");
     choice.setWantsKeyboardFocus(false);

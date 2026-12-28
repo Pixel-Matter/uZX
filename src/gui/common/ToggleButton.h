@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "LookAndFeel.h"
 #include "ParamBindings.h"
 #include "../../controllers/Parameters.h"
 
@@ -38,6 +39,29 @@ private:
 
     ToggleParamEndpointBinding binding;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToggleButton)
+};
+
+//==============================================================================
+/** A toggle as low as a line of small text, for a device's title bar or beside a group's title. Off, it is a dark
+    slot; on, the app's lit button. */
+class SmallToggleButton : public ToggleButton
+{
+public:
+    template <typename... Args>
+    explicit SmallToggleButton(Args&&... args) : ToggleButton(std::forward<Args>(args)...) {
+        setColour(buttonColourId, Colors::Theme::backgroundAlt);
+        setColour(textColourOffId, Colors::Theme::textSecondary);
+    }
+
+    void paintButton(Graphics& g, bool highlighted, bool down) override {
+        const bool on = getToggleState();
+        getLookAndFeel().drawButtonBackground(
+            g, *this, findColour(on ? buttonOnColourId : buttonColourId), highlighted, down);
+        // A text button's own font wants a taller button than this
+        g.setFont(Font(Fonts::ui(Fonts::caption)).withStyle(Font::bold));
+        g.setColour(findColour(on ? textColourOnId : textColourOffId));
+        g.drawText(getButtonText(), getLocalBounds(), Justification::centred, false);
+    }
 };
 
 }  // namespace MoTool

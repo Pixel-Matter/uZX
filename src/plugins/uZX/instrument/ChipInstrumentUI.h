@@ -36,14 +36,6 @@ public:
     void showForPlayer() override;
 
 private:
-    /** The switch of ChipInstrumentFx::StaticParams::mpe, lit for MPE: the app's toggle, as small as a
-        device's title bar and with its lettering. It follows the state, so an undo shows on it. */
-    struct MpeButton : ToggleButton
-    {
-        MpeButton(ChipInstrumentPlugin& device, ParameterValue<bool>& mode);
-        void paintButton(Graphics& g, bool highlighted, bool down) override;
-    };
-
     /** Shows the instrument that the device is to show (ChipInstrumentPlugin::getShownSlot): which of the
         project's it is, its layers, and the knobs of the one that is chosen. */
     void update();
@@ -82,7 +74,7 @@ private:
     int shownModifier = 0;
     TextButton framesButton {"Frames"};
     FramesView frames {plugin->edit.getUndoManager()};
-    MpeButton mpeButton;
+    SmallToggleButton mpeButton;  // ChipInstrumentFx::StaticParams::mpe, lit for MPE
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentUI)
 };

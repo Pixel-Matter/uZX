@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Steps 1 to 4 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, and the palette with its selector. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Steps 1 to 6 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, and the steps with the frames view. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -231,14 +231,14 @@ A modifier may read another, by a scale or by a route to its settings. Compiling
 | --- | --- | --- |
 | **ADSR** | Built. Added: hold, and one-shot, which runs to its end whatever the key does | ChipNomad's AHD |
 | **LFO** | Built as a sine. Added: shape; free, per note, once, hold | ChipNomad's ten shapes, four triggers |
-| **Steps** | Values; loop; release point; frames per step; add up or not | PT3, Bitphase, ChipNomad |
+| **Steps** | Built: values; loop; frames per step; add up or not. The steps after a loop play when the key is let go | PT3, Bitphase, ChipNomad |
 | **Velocity, Key, Pressure, Timbre, Controller, Random** | Which controller | Everyone |
 
 **Steps** are one lane each, with a loop and a speed of its own. The editor shows lanes under each other on one ruler. A tracker's sample is several lanes with one loop.
 
 **Velocity, pressure and the Level knob** stay outside the routes as `chip-patch.md` has them, until they are modifiers. The first instrument then has the routes that give today's sound.
 
-**First sizes**: 4 layers, 24 modifiers, 32 routes, 1024 step values. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
+**Sizes**: 4 layers, 42 modifiers, 45 routes, 2048 step values: all that four layers can have, with 64 steps in each of eight lanes. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
 
 ## Mono, Legato, glide
 
@@ -311,7 +311,7 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - The slot the device shows is in the plugin's state, and no undo step. A note played by hand plays it, and a new note gets it.
     - Without a colour a note plays its clip's instrument, so in a clip that has one no note can play slot 0.
     - Not built: a colour somebody chooses for a slot, and a recorded take that keeps the instrument it was played with.
-5. **Layers**: the example above, except its steps: done.
+5. **Layers**: the example above: done.
     - `ChipPatch` has layers, and a route the number of its layer. `PatchPlayer` steps the modifiers once a frame and plays each layer on a voice, whose `part` is the layer's number.
     - Each layer has its oscillators, its Level and two ADSRs, for its level and its pitch. The vibrato and the tremolo are the instrument's: one LFO each, routed to all the layers.
     - `InstrumentLayers` has where they are stored: the first layer's values on the instrument's tree, the others each in a `LAYER`.
@@ -319,7 +319,13 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - `NoteFrame` holds the fifteen voices the wire carries, and a full one drops the worst.
     - In the device the layers are numbers at its top, and the controls are those of the chosen one. The boxes come with the lanes, in step 6 or 7.
     - Not built: a layer's Pan and Priority, and a mark on an oscillator that lost the chip's noise or envelope.
-6. **Steps and the frames view**: the display first, then drawing in it. This is behaviour step 3 of `module-import.md`.
+6. **Steps and the frames view**: done.
+    - Each layer has a lane of steps for its level, its pitch, the three switches, the pitches of the noise and the envelope, and the envelope's shape. They are the layer's own: a step is routed to one target, at full amount.
+    - `InstrumentSteps` has where they are stored: a `STEPS` child for each lane, in the tree that has the layer's values.
+    - `FramesView` plays the shown layer on a test note with the instrument's own `PatchPlayer`, and draws what it gives. The steps are drawn over it by their number, so those after a loop are not where they are played.
+    - A layer ends when steps on its level end at 0, whatever its ADSR does.
+    - Not built, and left to the import of PT3, which can test it against zxtune: a period offset for the tone and the envelope with its controller, the volume law, and the tuning's interpolation. With them behaviour step 3 of `module-import.md` is done.
+    - Not built: ornaments of over 64 steps, one loop for several lanes at once, dragging an ADSR's corners, and Turn into steps.
 7. **Free routing**: scale, a modifier's settings as targets, played values as modifiers, adding and removing in the device.
 8. **LFO shapes and triggers, hold and one-shot.**
 9. **Mono, Legato, glide.** It needs step 1 only, and can come earlier.

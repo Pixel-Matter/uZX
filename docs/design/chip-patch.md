@@ -1,6 +1,6 @@
 # Chip patches: modifiers on a voice
 
-> **Status: partly implemented.** `ChipPatch` and `PatchPlayer` are in `src/chip/` with two modifiers, ADSR and LFO, on three targets, the instrument's pitch and a layer's pitch and level, on up to four layers of tone, noise and envelope oscillators, and μZX Instrument plays its notes through them. Steps, the other modifiers and targets, chip effects and editing a patch's lines are not built; [What the code has today](#what-the-code-has-today) and [Order of work](#order-of-work) say which is which. Settled: a patch is modifiers and the routes that take them to a voice's parameters, and one player evaluates it for instruments and chip effects alike. Below, a **line** is a modifier with one route. The rest is a recommendation, and [Open questions](#open-questions) lists what still needs an answer.
+> **Status: partly implemented.** `ChipPatch` and `PatchPlayer` are in `src/chip/` with three modifiers, ADSR, LFO and steps. Their targets are the instrument's pitch and a layer's pitch, level, switches, noise pitch, envelope pitch and envelope shape, on up to four layers of tone, noise and envelope oscillators, and μZX Instrument plays its notes through them. The other modifiers and targets, chip effects and editing a patch's lines are not built; [What the code has today](#what-the-code-has-today) and [Order of work](#order-of-work) say which is which. Settled: a patch is modifiers and the routes that take them to a voice's parameters, and one player evaluates it for instruments and chip effects alike. Below, a **line** is a modifier with one route. The rest is a recommendation, and [Open questions](#open-questions) lists what still needs an answer.
 
 How a chip instrument and a chip effect say what they do to a voice, frame by frame. This is the **Modifiers system** of [ROADMAP.md](../ROADMAP.md). It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md), where a stage's logic takes a frame and gives a frame. It gives `ChipPatch` of [module-import.md](module-import.md) its shape, and a patch is what a palette slot of [midi-editor.md](midi-editor.md) holds. Code it touches: `src/chip/`, `src/plugins/uZX/instrument/`, `src/plugins/uZX/midi_effects/`.
 
@@ -57,12 +57,13 @@ struct ChipLayer           // sounds as a voice of its own
 struct ChipPatch
 {
     std::array<ChipLayer, maxLayers> layers;            // four, and numLayers
-    std::array<PatchModifier, maxModifiers> modifiers;  // 24, and numModifiers
-    std::array<PatchRoute, maxRoutes> routes;           // 32, and numRoutes
+    std::array<PatchModifier, maxModifiers> modifiers;  // 42, and numModifiers
+    std::array<PatchRoute, maxRoutes> routes;           // 45, and numRoutes
+    std::array<std::int8_t, maxStepValues> stepValues;  // 2048, which each Steps has its part of
 };
 ```
 
-Planned beside them: `Constant { float value; }` and `Steps { StepTable values; int loopFrom = -1; int framesPerStep = 1; }` in the variant, the other targets, and a patch's `priority`.
+Planned beside them: `Constant { float value; }` in the variant, the other targets, and a patch's `priority`.
 
 - **One modifier can have several routes.** The player steps it once a frame, whatever reads it.
 - **A route reads only its own modifier**, never another route's result. The order of routes then matters only where two set the same switch.
@@ -76,8 +77,8 @@ Planned beside them: `Constant { float value; }` and `Steps { StepTable values; 
 | --- | --- | --- | --- |
 | ADSR | The gate, and its own running value | 0 to 1 | Yes |
 | LFO | Age | −1 to 1: a sine that starts at 0 after its delay | Yes |
-| Constant | Nothing | Its value | No: with the first target that needs it, a switch or the noise pitch |
-| Steps | Age | The step's value, in the target's unit. After the last step it returns to its loop step, or holds the last value | No: with module import |
+| Constant | Nothing | Its value | No: with the first patch that needs it |
+| Steps | Age and the gate | The step's value, in the target's unit, or the sum of the steps so far. They repeat their loop while the gate is open, then go on after it. The last value stays | Yes |
 | Velocity, Pressure, Timbre, Controller | The played note and its channel | 0 to 1 | Later, same shape |
 | Key (keyfollow) | The played key | Semitones from a centre key | Later, same shape |
 | Random | Age | −1 to 1: a new value for each note or each step | Later, same shape |
@@ -87,7 +88,7 @@ An ADSR's times and an LFO's rate are in seconds and Hz, as the knobs show them.
 
 ### Targets
 
-Each target has a unit and one rule for combining its lines. Pitch and Level are built; the others are planned.
+Each target has a unit and one rule for combining its lines. Pitch, Level, the noise's and the envelope's pitch, the switches and the shape are built; the others are planned.
 
 | Target | Unit | How its lines combine |
 | --- | --- | --- |
@@ -95,17 +96,17 @@ Each target has a unit and one rule for combining its lines. Pitch and Level are
 | Period offset | The chip's tone period | Added. The field is planned in `module-import.md`; the mixer adds it after the tuning |
 | Level | 0 to 1 | Each line leaves a share of the level, `1 − amount × (1 − value)`, with an LFO's value taken as 0 to 1. At amount 1 an ADSR is the level's envelope. At 0.5 an LFO is a tremolo that takes half away at its lowest |
 | Noise pitch | Semitones, 0 to 60 from the lowest noise | Added to the note's |
+| Envelope pitch | Semitones | Added to the envelope's own |
 | Noise period | The chip's steps | Added to the pitch's period |
 | Pan | 0 to 1 | Added to the note's pan, or to the centre when it asks for no place |
-| Tone, Noise, Envelope, Drives envelope | Switch | The last line sets it; on from 0.5 |
+| Tone, Noise, Envelope | Switch | The last line sets it; on above 0. The envelope's drives the chip's envelope too, and restarts it when it comes on |
 | Envelope shape | The eight of `EnvelopeShape` | The last line sets it |
-| Envelope restart | Event | Fires in the frame its line turns on |
 
 Pitch and period offset are the same sound in two units: semitones for what a musician sets, chip periods for what a tracker's sample states exactly.
 
 ### When a note ends
 
-A note ends when every ADSR on Level has ended, which is after its release; the instrument ended a note the same way before, when its amp envelope was idle. A layer with no ADSR on Level ends with its gate, and a note ends with the last of its layers. Planned with steps: a note ends at once when steps on Level without a loop reach a last value of 0.
+A note ends when every ADSR on Level has ended, which is after its release; the instrument ended a note the same way before, when its amp envelope was idle. A layer with no ADSR on Level ends with its gate, and a note ends with the last of its layers. A layer ends at once when steps on its Level come to their end at 0, though its ADSR goes on.
 
 ## Examples
 
@@ -120,7 +121,7 @@ A note ends when every ADSR on Level has ended, which is after its release; the 
 
 The vibrato and the tremolo are two lines and their knobs; the LFO is written once in the player, for both. A lead with a late vibrato and a soft tremolo is their knobs at 6 Hz, 0.2 s and 0.3 semitones, and at 4 Hz and 25%.
 
-**A kick as a tracker's sample**, line by line, once Steps and Constant are built. `volumes` makes steps from chip volumes, 15 being a level of 1:
+**A kick as a tracker's sample**, line by line, once Period offset and Constant are built. `volumes` makes steps from chip volumes, 15 being a level of 1:
 
 ```cpp
 { PatchTarget::PeriodOffset, Steps { { 0, 256, 512, 640, 640, 768, 896, 1024, 1152 } } },  // falls from the note
@@ -151,7 +152,7 @@ One player serves both. What differs is what the played note is.
 | Bookkeeping | `VoiceManager`, as today | The age of each voice, written once for all effects |
 
 - **Velocity, pressure and the Level knob are not lines yet.** A note comes to the player with its velocity as its level, the lines take their shares of it, the note's pressure is added beside that, and the layer's Level scales the sum: `level × (velocity × shares + pressure)`, the instrument's law from before the patch. `ChipInstrumentVoice` adds the pressure until velocity and pressure are modifiers.
-- **Once a patch has timbre targets**, it is played on what its channel's controllers say, which `MPEInstrumentFx` applies before the patch. A line then overrides a controller, and a field without a line keeps the controller's value. This is a recommended answer to the open question of `midi-editor.md` about the timbre controllers on the instrument's input: they stay the defaults under any patch. Today no line sets what a controller sets.
+- **Once a patch has timbre targets**, it is played on what its channel's controllers say, which `MPEInstrumentFx` applies before the patch. A line then overrides a controller, and a field without a line keeps the controller's value. This is a recommended answer to the open question of `midi-editor.md` about the timbre controllers on the instrument's input: they stay the defaults under any patch. Steps on a switch, the noise pitch or the shape do so.
 - **A chip effect** is a decoder, the player run on each voice of the frame, and an encoder. A vibrato effect is a patch of one LFO line whose rate, delay and amount are the plugin's three parameters. The age of each voice is the one piece of state an effect needs beside the player's: a small table keyed by channel and key, reset when a voice has `attack` set and dropped when the voice is gone from the frame.
 - **Inside the instrument or after it** is then only a matter of which plugin holds the line, as `midi-ay-pipeline.md` says of packaging. A vibrato line in a patch belongs to that instrument; a vibrato effect bends every voice on the track.
 
@@ -166,18 +167,18 @@ Each of these needs something that a function of one note and its age does not h
 
 ## Where a patch lives
 
-- **Code.** `ChipPatch`, `PatchPlayer` and `LinearAdsr` in `src/chip/`, beside `NoteFrame`: no JUCE, tested frame in and frame out, and they go wherever the mixer goes ([Where the stages run](midi-ay-pipeline.md#where-the-stages-run)). The player's state for a voice is its age, its gate and the running value of each ADSR; a steps line that accumulates will keep its sum the same way.
+- **Code.** `ChipPatch`, `PatchPlayer` and `LinearAdsr` in `src/chip/`, beside `NoteFrame`: no JUCE, tested frame in and frame out, and they go wherever the mixer goes ([Where the stages run](midi-ay-pipeline.md#where-the-stages-run)). The player's state for a voice is its age, its gate and the running value of each ADSR; steps keep where they are and their sum the same way.
 - **Slot 0**, the plugin's own patch, is the instrument's parameters: `OscParameters::patch` makes its lines from them each time a note starts. Knobs and automation are parameters, as before.
 - **A palette slot** holds a patch as a tree in the project, once step 3 of `midi-editor.md` builds the palette. The `.uzx` format version is decided there, as `module-import.md` says.
-- **A PT3 sample with its ornament** is a patch of steps lines: the sample's lines share its loop, and the ornament's line has its own. One patch type and one player then serve the ADSR instrument and an imported module, as `module-import.md` plans. Steps need one thing more for it: a step can add its value to a running sum, as a sample's tone and noise offsets and its volume slide do.
+- **A PT3 sample with its ornament** is a patch of steps lines: the sample's lines share its loop, and the ornament's line has its own. One patch type and one player then serve the ADSR instrument and an imported module, as `module-import.md` plans. A step can add its value to a running sum, as a sample's tone and noise offsets and its volume slide do.
 
 ## What the code has today
 
 | Need | Today |
 | --- | --- |
-| The voice's logic | `PatchPlayer` in `src/chip/`: layers of three oscillators, ADSRs and LFOs routed to the instrument's pitch and a layer's pitch and level. `ChipInstrumentVoice` is the MPE side: it gives the player a note's pitch and velocity for each layer, then adds the pressure |
-| Its parameters | `ChipInstrumentFx::OscParameters`: the `LayerValues` of the first layer, the vibrato and the tremolo; `patch()` makes the patch from them at note start. The other layers are in `InstrumentLayers` |
-| Its controls | `ChipOscillatorControls`: a control for each parameter, in the groups Tone, Noise, Envelope, Amp, Pitch, Vibrato and Tremolo |
+| The voice's logic | `PatchPlayer` in `src/chip/`: layers of three oscillators, ADSRs, LFOs and steps routed to the instrument's pitch and to a layer's parameters. `ChipInstrumentVoice` is the MPE side: it gives the player a note's pitch and velocity for each layer, then adds the pressure |
+| Its parameters | `ChipInstrumentFx::OscParameters`: the `LayerValues` of the first layer, the vibrato and the tremolo; `patch()` makes the patch from them at note start. The other layers are in `InstrumentLayers`, the steps in `InstrumentSteps` |
+| Its controls | `ChipOscillatorControls`: a control for each parameter, in the groups Tone, Noise, Envelope, Amp, Pitch, Vibrato and Tremolo. `FramesView`: the steps |
 | Tests | `tests/chip/PatchPlayerTest.cpp`, without JUCE; `LinearAdsr` and `ChipInstrumentFx` in `ChipInstrument.test.cpp` |
 | Timbre | The oscillators' (`PatchPlayer::timbre`); `NoteControllers` replaces what its channel was sent |
 | Frame rate | The constant `noteFrameRate`, 50 |
@@ -186,13 +187,13 @@ Each of these needs something that a function of one note and its age does not h
 
 ## Order of work
 
-The voice's logic is out of the MPE template, and the player has ADSR and LFO lines on Pitch and Level. What is left:
+The voice's logic is out of the MPE template, and the player has ADSR, LFO and steps lines. What is left:
 
-1. **Steps**, together with behaviour step 3 of `module-import.md`, whose fidelity test checks them against zxtune.
+1. **Period offset and the volume law**, the rest of behaviour step 3 of `module-import.md`, whose fidelity test checks them against zxtune.
 2. **The first chip effect**: the player on the chip-note stream, with the age table. This is the one item left in `midi-ay-pipeline.md`'s order of work.
-3. **Editing a patch's lines** in the device: adding a line, choosing its modifier and target, drawing an ADSR, steps and an LFO.
+3. **Editing a patch's lines** in the device: adding a line, choosing its modifier and target, drawing an ADSR and an LFO. Steps are drawn.
 
-Constant and the other targets come with the first line that needs them: a drum's timbre, a noise sweep, a sample's switches.
+Constant and the other targets come with the first line that needs them.
 
 ## Open questions
 

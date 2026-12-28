@@ -71,7 +71,7 @@ private:
 
     std::unique_ptr<ChipOscillatorControls> oscillatorControls;
     TextButton framesButton {"Frames"};
-    FramesView frames;
+    FramesView frames {plugin->edit.getUndoManager()};
     MpeButton mpeButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentUI)

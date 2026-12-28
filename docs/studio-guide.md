@@ -337,7 +337,7 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 - Click a layer's number to show its controls. **+** adds a copy of the layer that is shown, and **−** removes it. The first layer stays.
 - For a fifth over every note, click **+** and set **Pitch** of the new layer's tone to 7.
 - **Vibrato** and **Tremolo** are the same for all the layers. Everything else is the layer's own, its **Level** included.
-- A layer with no oscillator on takes no chip channel. Neither does one whose **Amp** envelope has ended.
+- A layer with no oscillator on takes no chip channel. Neither does one whose **Amp** envelope has ended, or whose **Level** [steps](#draw-steps) have ended at 0.
 - The chip has three channels, so a note of three layers is all of it. When there are too few, the newest note's layers play first, and of one note the first layer.
 
 **Tone**, **Noise** and **Envelope** share their layer's one chip channel, each with an **On** button. A new instrument is a tone alone.
@@ -356,6 +356,8 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 - The **Pitch** envelope and the vibrato move the tone and the envelope together. They move the noise as far as its **Key** says.
 - The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
 - The controllers above, sent to the instrument on a note's channel, replace what these controls say, in all of the note's layers. Controller 22 adds to the envelope's **Pitch**.
+
+**Frames** at the top of the device shows the chosen layer frame by frame, 50 a second, beside its knobs. There you draw [steps](#draw-steps), as in a tracker's sample or ornament.
 
 **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
 
@@ -390,6 +392,33 @@ The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG wh
 
 Track Devices show the selected track's devices, including the AY chip emulator.
 <!-- /guide-figure:studio-devices -->
+
+### Draw Steps
+
+Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst of noise at a note's start.
+
+1. Click **Frames** at the top of **μZX Instrument**. The lanes of the chosen layer open right of its knobs.
+2. Drag across a lane. Each frame you pass gets a step at the pointer's height, and its value is shown beside the lane's name.
+3. In **Tone**, **Noise** and **Env**, click a frame to turn the oscillator on or off there, or drag to give more frames the same.
+4. Right-click a step and choose **Loop from Here**, then another and choose **Loop to Here**. The steps between them repeat.
+
+| Lane | What a step sets |
+| --- | --- |
+| **Level** | The chip's volume, 0 to 15. The **Amp** envelope and the velocity still shape it. Steps that end at 0 end the layer's sound |
+| **Pitch** | Semitones up or down for the whole layer. It adds to the **Pitch** envelope and the vibrato |
+| **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button. An envelope that comes on restarts, unless **Restart** is unlit |
+| **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
+| **E Shape** | The envelope's shape, in place of the one chosen |
+
+- The bars are what the chip gets from a test note, C4 at full velocity. Pale bars are not heard, as their oscillator is off or the envelope sets the level. The light lines are the steps.
+- The yellow line is where the test note's key is let go. Drag its mark on the ruler to see a shorter or longer note.
+- Without a loop, the last step stays until the note ends.
+- A loop repeats while the key is held. Steps after it play when the key is let go. Without any, the loop goes on.
+- Drag past a pitch lane's edge for more than it shows, up to 48 semitones, or 60 for the noise.
+- **Frames per Step** in the right-click menu makes every step of the lane longer. **Steps Add Up** adds each step to those before it, so −1 in a loop is a slide down.
+- **End Here** removes the steps after this one, and **Clear Steps** all of the lane's.
+- Steps go before a controller sent to the instrument for the same switch or shape.
+- A lane holds up to 64 steps. **Undo** takes back a whole drag. A change is heard from the next note.
 
 ## AY Chip
 
@@ -448,6 +477,10 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Click | An instrument beside the notes, in the clip editor | Choose it: the device shows it, and new notes get it |
 | Double-click | An instrument beside the notes, in the clip editor | Rename it |
 | Right-click | An instrument beside the notes, in the clip editor | Rename or delete it |
+| Drag | A lane of **Frames**, in μZX Instrument | Draw the layer's [steps](#draw-steps) |
+| Click or drag | The **Tone**, **Noise** or **Env** lane of **Frames** | Turn the oscillator on or off in those frames |
+| Right-click | A lane of **Frames** | The steps' loop and speed, and clearing them |
+| Drag | The ruler of **Frames** | Move where the test note's key is let go |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

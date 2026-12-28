@@ -85,7 +85,7 @@ Grouped by theme, not ordered.
 
 - [ ] **LFO** for noise and shape in ChipInstrument (pitch and amplitude are its vibrato and tremolo)
 - [ ] **Portamento and legato** modes for ChipInstrument
-- [ ] **Modifiers system**: Steps, Random, MIDI CC, Keyfollow, Sidechain; ADSR and LFO on pitch and level are built ([chip-patch.md](design/chip-patch.md))
+- [ ] **Modifiers system**: Random, MIDI CC, Keyfollow, Sidechain, free routing; ADSR, LFO and steps are built ([chip-patch.md](design/chip-patch.md))
 - [ ] **Velocity/pressure sensitivity** module (offset, gain, curve)
 - [ ] **Drum rack track**: map each MIDI note to a separate instrument
 - [ ] **Chip mixing track**: downmix instrument tracks to PSG register values ([track-types.md](design/track-types.md))

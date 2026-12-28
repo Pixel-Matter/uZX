@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include <functional>
 #include <optional>
 
 #include "InstrumentSteps.h"
@@ -12,7 +13,7 @@ namespace MoTool::uZX {
 /**
     A layer of an instrument frame by frame, a lane for each parameter steps can move, one under another on one
     ruler. What the chip gets is found by playing the instrument on a test note, so envelopes, LFOs and steps all
-    show. The steps are drawn over it, by their number.
+    show. The steps are drawn over it, by their number, and with the pointer.
     See docs/design/instruments.md.
 */
 class FramesView : public Component,
@@ -23,7 +24,7 @@ class FramesView : public Component,
 public:
     static constexpr int numFrames = 64;
 
-    FramesView();
+    explicit FramesView(UndoManager&);
     ~FramesView() override;
 
     /** Shows a layer by its number (InstrumentLayers::getLayer). */
@@ -46,7 +47,11 @@ public:
     void mouseExit(const MouseEvent&) override;
     void mouseDown(const MouseEvent&) override;
     void mouseDrag(const MouseEvent&) override;
+    void mouseUp(const MouseEvent&) override;
     String getTooltip() override;
+
+    /** Shows a lane's menu: a test chooses from it instead. */
+    std::function<void(PopupMenu)> showMenu = [](PopupMenu menu) { menu.showMenuAsync({}); };
 
 private:
     static constexpr int labelWidth = 64, frameWidth = 6, rulerHeight = 14, laneGap = 3;
@@ -59,15 +64,29 @@ private:
         std::array<bool, stepLanes.size()> heard {};  // whether the value is of something that is on
     };
 
+    /** A press that draws, in one lane. */
+    struct Stroke
+    {
+        size_t lane;
+        Point<float> last;           // where the pointer was
+        std::optional<int> painted;  // what a switch's lane is painted with
+    };
+
     ValueTree getLayer() const;
     LaneSteps getSteps(size_t lane) const;
+    /** The value that a lane goes on with where it has no steps. */
+    int getValueAfter(size_t lane, const LaneSteps&) const;
+    /** Draws from where the pointer was to where it is. */
+    void drawTo(Point<float>);
+    PopupMenu makeMenu(size_t lane, int frame);
 
     void play();
 
     Rectangle<int> getLaneArea(size_t lane) const { return lanes_[lane]; }
-    std::optional<size_t> laneAt(int y) const;
+    std::optional<size_t> laneAt(float y) const;
     static int frameAt(float x);
     float yOf(size_t lane, float value) const;
+    int valueAt(size_t lane, float y) const;
     static String describe(size_t lane, float value);
 
     void paintLane(Graphics&, size_t lane) const;
@@ -79,13 +98,16 @@ private:
     void valueTreeChildRemoved(ValueTree&, ValueTree&, int) override { triggerAsyncUpdate(); }
     void handleAsyncUpdate() override { play(); }
 
+    UndoManager& undo_;
     ValueTree instrument_;
     size_t layerNumber_ = 0;
     int keyUp_ = numFrames * 3 / 4;
 
+    ChipLayer layer_;  // as its knobs set it
     std::array<Frame, numFrames> frames_ {};
     std::array<int, stepLanes.size()> ranges_ {};  // the value at the top edge of a lane that goes both ways: enough for what it shows
     std::array<Rectangle<int>, stepLanes.size()> lanes_ {};
+    std::optional<Stroke> stroke_;
     std::optional<Point<int>> hover_;  // a frame, and a lane by its place
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FramesView)

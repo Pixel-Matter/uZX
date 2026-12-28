@@ -102,15 +102,10 @@ void TrackNotes::forEachNote(Visit&& visit) const {
             visit(*clip, *note);
 }
 
-/** The selection's pointers, sorted to look one up. Not to be read: see the class. */
-std::vector<const tracktion::MidiNote*> TrackNotes::getSelectedPointers() const {
-    std::vector<const tracktion::MidiNote*> selected;
-    if (selection_ != nullptr && selectionManager_.isSelected(selection_.get())) {
-        const auto& notes = selection_->getSelectedNotes();
-        selected.assign(notes.begin(), notes.end());
-        std::ranges::sort(selected);
-    }
-    return selected;
+NoteEdits::SelectedNotes TrackNotes::getSelected() const {
+    if (selection_ != nullptr && selectionManager_.isSelected(selection_.get()))
+        return NoteEdits::SelectedNotes(*selection_);
+    return {};
 }
 
 /** Makes `notes`, found in the clips just now, the selected ones. */
@@ -126,11 +121,11 @@ void TrackNotes::select(const juce::Array<tracktion::MidiNote*>& notes) {
 template <typename Change>
 std::vector<TrackNotes::Note> TrackNotes::makeNotes(Change&& changeSelected) {
     update();
-    const auto selected = getSelectedPointers();
+    const auto selected = getSelected();
     std::vector<Note> notes;
     forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
         Note row {&clip, note.state, note.getNoteNumber(), note.getVelocity(), getProjectBeats(clip, note), {},
-                  std::ranges::binary_search(selected, &note)};
+                  selected.contains(note)};
         if (row.selected)
             changeSelected(row);
         row.time = getSoundingTime(clip, row.beats);
@@ -164,18 +159,22 @@ std::vector<TrackNotes::Note> TrackNotes::getNotesWithVelocityChangedBy(int chan
 
 std::vector<juce::ValueTree> TrackNotes::getSelectedNotes() {
     update();
-    const auto selected = getSelectedPointers();
-    std::vector<juce::ValueTree> notes;
-    if (! selected.empty())
-        forEachNote([&](tracktion::MidiClip&, tracktion::MidiNote& note) {
-            if (std::ranges::binary_search(selected, &note))
-                notes.push_back(note.state);
-        });
-    return notes;
+    return getSelected().findIn(clips_);
 }
 
 //==============================================================================
-/** Edits of the selected notes */
+/** Edits, each an undo step */
+
+juce::ValueTree TrackNotes::addNote(tracktion::MidiClip& clip, int key, tracktion::BeatPosition start,
+                                    tracktion::BeatDuration length, int velocity) {
+    if (! NoteEdits::canAddNote(clip, start, length))
+        return {};
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Add Note");
+    const auto added = NoteEdits::addNote(clip, key, start, length, velocity, undo);
+    selectOnly(added);
+    return added;
+}
 
 void TrackNotes::moveSelectedNotes(NoteEdits::NoteMove wanted) {
     const auto clips = getClips();
@@ -221,13 +220,13 @@ void TrackNotes::selectOnly(const juce::ValueTree& state) {
 
 void TrackNotes::toggle(const juce::ValueTree& state) {
     update();
-    const auto selected = getSelectedPointers();
+    const auto selected = getSelected();
     juce::Array<tracktion::MidiNote*> notes;
     bool isNote = false;
     forEachNote([&](tracktion::MidiClip&, tracktion::MidiNote& note) {
         const bool toggled = note.state == state;
         isNote = isNote || toggled;
-        if (std::ranges::binary_search(selected, &note) != toggled)
+        if (selected.contains(note) != toggled)
             notes.add(&note);
     });
     if (isNote)
@@ -238,12 +237,12 @@ void TrackNotes::selectInRect(tracktion::TimeRange time, int lowestKey, int high
     update();
     // Those selected already are found among the clips' notes again, as toggle() finds them: the selection
     // is given whole, and none of its own pointers is kept
-    const auto selected = addToSelected ? getSelectedPointers() : std::vector<const tracktion::MidiNote*>();
+    const auto selected = addToSelected ? getSelected() : NoteEdits::SelectedNotes();
     juce::Array<tracktion::MidiNote*> notes;
     forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
         const auto sounding = getSoundingTime(clip, getProjectBeats(clip, note));
         if (isInRect(sounding, note.getNoteNumber(), time, lowestKey, highestKey)
-            || std::ranges::binary_search(selected, &note))
+            || selected.contains(note))
             notes.add(&note);
     });
     select(notes);

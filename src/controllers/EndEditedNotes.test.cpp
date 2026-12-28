@@ -2,14 +2,11 @@
 
 #include "EndEditedNotes.h"
 
-#include "../models/NoteEdits.h"
-#include "../plugins/uZX/aychip/AYPlugin.h"
-#include "../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
-#include "../util/Helpers.h"
-#include "../util/TestHelpers.h"
-#include "../viewmodels/timeline/NoteAudition.h"
+#include "SoundingNotesTestHelpers.h"
 
 namespace MoTool::Tests {
+
+using namespace SoundingNotes;
 
 /** Notes written in playback: what the chip plays of them afterwards, through the devices of a track that
     Add > MIDI Clip made. Played as offline blocks, at 120 bpm: a beat is half a second. */
@@ -19,73 +16,7 @@ public:
     EndEditedNotesTests() : juce::UnitTest("EndEditedNotes", "MoTool") {}
 
     using Trees = std::vector<juce::ValueTree>;
-    static tracktion::BeatPosition at(double beat) { return tracktion::BeatPosition::fromBeats(beat); }
-    static tracktion::BeatDuration beats(double count) { return tracktion::BeatDuration::fromBeats(count); }
     static constexpr int c4 = 60, e4 = 64, a4 = 69, b4 = 71, c5 = 72;
-
-    /** A track with a MIDI clip in MPE mode over the first four bars and the devices that play it, and the
-        thing under test on its edit. */
-    struct Song
-    {
-        explicit Song(tracktion::Engine& e) : engine(e) {
-            track = Helpers::addAndSelectAudioTrack(*edit, selection);
-            clip = Helpers::addMidiClip(*edit, selection);
-            TestHelpers::flushMessageQueue();
-            ay = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>();
-            toPsg = track->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
-        }
-        ~Song() {
-            edit->getTransport().stop(false, false);
-            TestHelpers::processBlocks(engine, 4);
-        }
-
-        bool isWhole() const { return clip != nullptr && ay != nullptr && toPsg != nullptr; }
-        juce::ValueTree put(int key, double start, double length) {
-            return clip->getSequence().addNote(key, at(start), beats(length), 100, 0, nullptr)->state;
-        }
-        /** The tone periods the chip plays now, lowest channel first: "252", "252+212", "-" for silence. */
-        String sounding() const {
-            const auto registers = ay->getChipRegisters();
-            StringArray periods;
-            for (size_t channel = 0; channel < 3; ++channel)
-                if (registers.getVolume(channel) > 0 && registers.getToneOn(channel))
-                    periods.add(String(static_cast<int>(registers.getTonePeriod(channel))));
-            return periods.isEmpty() ? String("-") : periods.joinIntoString("+");
-        }
-        String periodOf(int key) const {
-            return String(toPsg->getTuningSystem().midiNoteToPeriod(key, TuningSystem::PeriodMode::Tone));
-        }
-        double position() const { return edit->getTransport().getCurrentPlaybackContext()->getPosition().inSeconds(); }
-        /** Plays on to a time, and says what sounds there. */
-        String playTo(double seconds) {
-            while (position() < seconds)
-                TestHelpers::processBlocks(engine, 1);
-            return sounding();
-        }
-        /** Starts playback from the top, with the notes as they are. */
-        void play() {
-            engine.getDeviceManager().dispatchPendingUpdates();
-            edit->dispatchPendingUpdatesSynchronously();
-            auto& transport = edit->getTransport();
-            transport.setPosition(tracktion::TimePosition());
-            transport.play(false);
-        }
-        /** What the app's message loop does after a write: the queued calls, and the graph built again. */
-        void settle() {
-            TestHelpers::flushMessageQueue();
-            engine.getDeviceManager().dispatchPendingUpdates();
-            edit->dispatchPendingUpdatesSynchronously();
-        }
-
-        tracktion::Engine& engine;
-        std::unique_ptr<tracktion::Edit> edit = tracktion::Edit::createSingleTrackEdit(engine);
-        tracktion::SelectionManager selection {engine};
-        tracktion::AudioTrack* track = nullptr;
-        tracktion::MidiClip::Ptr clip;
-        uZX::AYChipPlugin* ay = nullptr;
-        uZX::NotesToPsgPlugin* toPsg = nullptr;
-        EndEditedNotes endEditedNotes {*edit};
-    };
 
     void runTest() override {
         auto& engine = *tracktion::Engine::getEngines()[0];
@@ -117,13 +48,13 @@ public:
                     return;
                 const Trees note {song.put(a4, 0.0, 4.0)};
                 song.play();
-                expectEquals(song.playTo(0.26), song.periodOf(a4), "the clip's note sounds");
+                expectEquals(song.playTo(0.26), song.toneOf(a4), "the clip's note sounds");
                 test.write(song, note);
                 song.settle();
                 expectEquals(song.playTo(0.5), silence, "ended once it is " + test.what);
                 if (test.laterEnd > 0.0) {
                     expectEquals(song.playTo(test.laterStart - 0.05), silence, "silent until its new start");
-                    expectEquals(song.playTo(test.laterStart + 0.25), song.periodOf(a4), "where it is struck again");
+                    expectEquals(song.playTo(test.laterStart + 0.25), song.toneOf(a4), "where it is struck again");
                     expectEquals(song.playTo(test.laterEnd + 0.1), silence, "and ends: " + test.what);
                 } else {
                     expectEquals(song.playTo(2.1), silence, "and silent past its old end: " + test.what);
@@ -139,7 +70,7 @@ public:
                 Song song(engine);
                 song.put(a4, 0.0, 4.0);
                 song.play();
-                expectEquals(song.playTo(0.26), song.periodOf(a4));
+                expectEquals(song.playTo(0.26), song.toneOf(a4));
                 NoteEdits::addNote(*song.clip, c5, at(0.0), beats(4.0), 100, song.edit->getUndoManager());
                 song.settle();
                 expectEquals(song.playTo(0.5), silence, "a note added under the playhead is not struck, and ends the other");
@@ -149,11 +80,11 @@ public:
                 Song song(engine);
                 song.put(a4, 0.0, 4.0);
                 song.play();
-                expectEquals(song.playTo(0.26), song.periodOf(a4));
+                expectEquals(song.playTo(0.26), song.toneOf(a4));
                 NoteEdits::addNote(*song.clip, c5, at(2.0), beats(1.0), 100, song.edit->getUndoManager());
                 song.settle();
                 expectEquals(song.playTo(0.9), silence);
-                expectEquals(song.playTo(1.25), song.periodOf(c5), "a note added ahead plays at its time");
+                expectEquals(song.playTo(1.25), song.toneOf(c5), "a note added ahead plays at its time");
                 expectEquals(song.playTo(1.6), silence, "to its end");
             }
             {
@@ -161,11 +92,11 @@ public:
                 const Trees note {song.put(a4, 0.0, 4.0)};
                 song.put(c5, 3.0, 1.0);
                 song.play();
-                expectEquals(song.playTo(0.26), song.periodOf(a4));
+                expectEquals(song.playTo(0.26), song.toneOf(a4));
                 NoteEdits::resizeNotes({song.clip}, note, beats(-2.0), beats(0.25), song.edit->getUndoManager());
                 song.settle();
                 expectEquals(song.playTo(0.5), silence, "made shorter to an end still ahead: ended at the write");
-                expectEquals(song.playTo(1.75), song.periodOf(c5), "the next note at its time");
+                expectEquals(song.playTo(1.75), song.toneOf(c5), "the next note at its time");
             }
         }
 
@@ -179,12 +110,12 @@ public:
             const Trees note {song.put(a4, 0.0, 4.0)};
             song.put(c5, 3.0, 1.0);
             song.play();
-            expectEquals(song.playTo(0.26), song.periodOf(a4), "the clip's note sounds");
+            expectEquals(song.playTo(0.26), song.toneOf(a4), "the clip's note sounds");
             expectEquals(NoteEdits::changeVelocities({song.clip}, note, -40, song.edit->getUndoManager()), 1);
             song.settle();
             expectEquals(song.playTo(0.5), silence, "ended at the write, as by any write to the clip's notes");
             expectEquals(song.playTo(1.4), silence, "and not struck again at its new velocity");
-            expectEquals(song.playTo(1.75), song.periodOf(c5), "the next note at its time");
+            expectEquals(song.playTo(1.75), song.toneOf(c5), "the next note at its time");
         }
 
         beginTest("A note the write left alone does not hang where the write gave it another channel");
@@ -195,7 +126,7 @@ public:
             song.put(c4, 0.0, 0.25);
             song.put(a4, 1.0, 4.0);  // 0.5 to 2.5 s
             song.play();
-            expectEquals(song.playTo(0.76), song.periodOf(a4));
+            expectEquals(song.playTo(0.76), song.toneOf(a4));
             NoteEdits::addNote(*song.clip, e4, at(0.5), beats(0.25), 100, song.edit->getUndoManager());
             song.settle();
             expectEquals(song.playTo(1.0), silence, "ended at the write");
@@ -212,16 +143,15 @@ public:
             NoteEdits::moveNotes({song.clip}, note, {beats(0.0), 2}, undo);
             song.settle();
             song.play();
-            expectEquals(song.playTo(0.26), song.periodOf(b4), "the moved note");
+            expectEquals(song.playTo(0.26), song.toneOf(b4), "the moved note");
             expect(undo.undo());
             song.settle();
             expectEquals(song.playTo(0.5), silence, "undone while it sounds");
             expectEquals(song.playTo(2.1), silence);
 
-            song.edit->getTransport().stop(false, false);
-            TestHelpers::processBlocks(engine, 4);
+            song.stop();
             song.play();
-            expectEquals(song.playTo(0.26), song.periodOf(a4), "the note as it was");
+            expectEquals(song.playTo(0.26), song.toneOf(a4), "the note as it was");
             expect(undo.redo());
             song.settle();
             expectEquals(song.playTo(0.5), silence, "redone while it sounds");
@@ -252,14 +182,12 @@ public:
             expectEquals(live.take(), String(), "and no more");
 
             // A write stopped, and playback started before the queue is read: nothing is ended in its first block
-            song.edit->getTransport().stop(false, false);
-            TestHelpers::processBlocks(engine, 4);
+            song.stop();
             NoteEdits::moveNotes({song.clip}, notes, {beats(0.0), 1}, undo);
-            song.play();
+            song.playBeforeQueueIsRead();
             song.settle();
             expectEquals(live.take(), String());
-            song.edit->getTransport().stop(false, false);
-            TestHelpers::processBlocks(engine, 4);
+            song.stop();
 
             // A clip that is not in MPE mode plays on its own channel
             song.clip->setMPEMode(false);
@@ -282,15 +210,14 @@ public:
         {
             Song song(engine);
             const Trees note {song.put(a4, 0.0, 4.0)};
-            NoteAudition audition;
             song.play();
-            expectEquals(song.playTo(0.26), song.periodOf(a4));
-            audition.play(*song.track, NoteAudition::getLiveChannel(), c5, 100);
-            expectEquals(song.playTo(0.4), song.periodOf(a4) + "+" + song.periodOf(c5));
+            expectEquals(song.playTo(0.26), song.toneOf(a4));
+            song.audition.play(*song.track, NoteAudition::getLiveChannel(), c5, 100);
+            expectEquals(song.playTo(0.4), song.toneOf(a4) + "+" + song.toneOf(c5));
             NoteEdits::deleteNotes({song.clip}, note, song.edit->getUndoManager());
             song.settle();
-            expectEquals(song.playTo(0.6), song.periodOf(c5), "the clip's note is ended, the tried one is not");
-            audition.stop();
+            expectEquals(song.playTo(0.6), song.toneOf(c5), "the clip's note is ended, the tried one is not");
+            song.audition.stop();
             expectEquals(song.playTo(0.8), silence);
         }
 
@@ -302,7 +229,7 @@ public:
             TestHelpers::flushMessageQueue();
             undo.beginNewTransaction();
             song.play();
-            expectEquals(song.playTo(0.26), song.periodOf(a4));
+            expectEquals(song.playTo(0.26), song.toneOf(a4));
             TestHelpers::LiveNotes live(*song.track);
             song.clip->removeFromParent();
             song.settle();
@@ -315,17 +242,15 @@ public:
             expect(undo.undo());
             song.settle();
             expectEquals((int) song.track->getClips().size(), 1);
-            song.edit->getTransport().stop(false, false);
-            TestHelpers::processBlocks(engine, 4);
+            song.stop();
             song.play();
-            expectEquals(song.playTo(0.26), song.periodOf(a4), "from the top, its note again");
+            expectEquals(song.playTo(0.26), song.toneOf(a4), "from the top, its note again");
             expect(undo.redo());
             song.settle();
             expectEquals(song.playTo(0.5), silence, "deleted again by a redo");
 
             // Stopped, a clip that goes ends nothing
-            song.edit->getTransport().stop(false, false);
-            TestHelpers::processBlocks(engine, 4);
+            song.stop();
             expect(undo.undo());
             song.settle();
             live.take();
@@ -337,7 +262,7 @@ public:
             song.settle();
             live.take();
             expect(undo.redo());
-            song.play();
+            song.playBeforeQueueIsRead();
             song.settle();
             expectEquals(live.take(), String());
         }

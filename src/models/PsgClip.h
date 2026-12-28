@@ -35,9 +35,6 @@ public:
         return Colours::blue;
     }
 
-    /** Colour a new clip gets on the track at this index: the track's, getTrackColour(). */
-    static Colour colourForTrackIndex(int trackIndex);
-
     PsgList& getPsg() const noexcept {
         jassert(psgList != nullptr);
         return *psgList;

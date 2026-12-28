@@ -14,7 +14,7 @@ namespace MoTool {
 //==============================================================================
 /**
     The notes of one track, for the note editor: the track's MIDI clips, their notes in the project's beats and
-    time, which of them are selected, and the edits of the selected ones. A PSG clip is not one of them.
+    time, which of them are selected, and the edits of them. A PSG clip is not one of them.
 
     A note is named by its state tree, as NoteEdits names it. No tracktion::MidiNote* leaves this class.
 
@@ -29,8 +29,8 @@ namespace MoTool {
       is undone, the clip goes first and its sequence after it, unheard. So the selection goes at once when a
       MIDI clip joins or leaves the track, before Delete can read it, and when the track leaves the project.
       It goes too when a clip on the track loses its sequence, which nothing in μZX does.
-    - The selection's own pointers are compared with the clips' notes, and never read: here, and where Delete
-      reads the selection, in the SelectableClass of src/models/Selectable.cpp.
+    - The selection's own pointers are never read: NoteEdits::SelectedNotes looks the clips' notes up in it,
+      here and for Delete (src/models/Selectable.cpp).
 
     A clip's quantisation, which μZX never sets, is not applied: a row is the stored note, as NoteEdits edits it.
 
@@ -106,6 +106,11 @@ public:
     std::vector<juce::ValueTree> getSelectedNotes();
 
     //==============================================================================
+    /** Adds a note to one of the track's clips as NoteEdits::addNote() does, as the undo step "Add Note", and
+        selects it alone. No tree, and no step, where NoteEdits::canAddNote() is false. */
+    juce::ValueTree addNote(tracktion::MidiClip&, int key, tracktion::BeatPosition start, tracktion::BeatDuration length,
+                            int velocity);
+
     /** Moves the selected notes as NoteEdits::moveNotes() moves them by `wanted`: written once, as the undo
         step "Move Notes". What the group can't make, and a move of nothing, writes nothing and is no step. */
     void moveSelectedNotes(NoteEdits::NoteMove wanted);
@@ -135,7 +140,7 @@ private:
     void childrenChanged(const juce::ValueTree& parent, const juce::ValueTree& child);
     NoteEdits::Clips findClips() const;
     void update();
-    std::vector<const tracktion::MidiNote*> getSelectedPointers() const;
+    NoteEdits::SelectedNotes getSelected() const;
     void select(const juce::Array<tracktion::MidiNote*>&);
 
     template <typename Visit>

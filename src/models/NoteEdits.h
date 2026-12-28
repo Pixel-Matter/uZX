@@ -8,52 +8,44 @@ namespace MoTool::NoteEdits {
 
 //==============================================================================
 /**
-    The edits of the notes in a track's MIDI clips, and the rules they keep. A call takes the clips and the
-    notes: all of a track's clips and all the selected notes, in one call.
+    The edits of the notes in a track's MIDI clips, and the rules they keep. A call takes all of a track's
+    clips and all the selected notes.
 
-    Beats. A start and a length are in the clip's own beats: a note's start counts from where the clip's
-    content starts, which is the clip's start less its offset. tracktion::Clip::getContentBeatAtTime() gives
-    that beat for a project time. A difference between two such beats is the same in the project's beats, so
-    a delta is one number for every clip and for a clip with any offset. A MIDI clip has no speed.
-
-    Notes. A note is named by its state tree, tracktion::MidiNote::state: the tree stays the same through an
-    edit, an undo and a redo, where a MidiNote* does not. A tree that is no note of the given clips is left
-    out of a call, without an assertion: a note of another clip, or one deleted since. So is a note's second
-    mention, and a clip's. What is left is the call's group, in one clip or in several.
-
-    Groups. A group moves or stretches by one delta, so a chord keeps its shape, over the clips too.
-    limitMove() and limitResize() cut the delta to what every note of the group can take in its own clip; no
-    note is limited alone, and no clip. A delta that is no number is none, and so is one below
-    smallestChange. A call whose group is empty changes nothing and gives no delta. They give the numbers of
-    their notes and clips to limitGroupDelta() (GroupLimit.h), which has the arithmetic and knows no note.
-
-    The clip's ends. A note belongs inside its clip: past the clip's end it would not play, and in the
-    editor it would lie under the next clip. So no note is added, moved or stretched to before the clip's
-    start or past its end. A note that is outside already, as in a clip that was trimmed, stays where it is,
-    can move back in and can shrink, and goes no further out.
-
-    Velocities. A change of velocity is a whole number of units for the group, and each note takes of it what
-    it can alone: changedVelocity(). The group is not stopped as one here. In time and in keys the distances
-    between the notes are the music, a rhythm and a chord, and a note that went on alone would spoil them.
-    Velocities have no such shape: stopped as one, a group with a note at highestVelocity could not be made
-    louder at all.
-
-    Undo. Every write goes to the given UndoManager and none begins a transaction: the caller begins and
-    names it, and one undo() takes back all that a call wrote. A call that changes nothing writes nothing.
-
-    Expression. The bend, pressure and timbre of a note in an MPE clip are children of its tree, at beats
-    counted from the note's start, so they move with the note. A note made shorter keeps the points past its
-    end: they are not played, and are there again when it grows.
-
-    Not handled:
-    - A looped clip, which μZX never makes. Its notes stand in the loop's beats, so none is added to one, and
-      a group with a note in one is not moved or resized: canPlaceNotes() is false. Its notes can be deleted,
-      and their velocities changed, which places nothing.
-    - A clip's quantisation, which μZX never sets: the edits read and write the stored beats.
+    - Beats are the clip's own: a note's start counts from where the clip's content starts
+      (tracktion::Clip::getContentBeatAtTime). A delta is the same in the project's beats, so one serves
+      every clip.
+    - A note is named by its state tree, tracktion::MidiNote::state, which stays the same through an edit, an
+      undo and a redo, where a MidiNote* does not. A tree that is no note of the given clips is left out, and
+      so is a second mention.
+    - A group moves or stretches by one delta, cut to what every note of it can take in its own clip, so a
+      chord keeps its shape. Velocities are limited note by note: changedVelocity().
+    - No note is added, moved or stretched to outside its clip. One that is outside already, as in a clip that
+      was trimmed, can come back in, and goes no further out.
+    - Every write goes to the given UndoManager, and the caller begins and names the transaction. A call that
+      changes nothing writes nothing.
+    - A note made shorter keeps the bend, pressure and timbre points past its end, for when it grows again.
+    - In a looped clip, which μZX never makes, no note is placed (canPlaceNotes), but it can be deleted and
+      its velocity changed. A clip's quantisation, which μZX never sets, is not applied.
 */
 
 /** The clips of a call: a track's MIDI clips, as TrackNotes::getClips() gives them, or `{clip}` for one. */
 using Clips = std::vector<tracktion::MidiClip::Ptr>;
+
+/** The notes a selection holds, to look the clips' notes up in. Its pointers are compared and never read: the
+    engine can free a note without a word to a selection (see TrackNotes). */
+class SelectedNotes
+{
+public:
+    SelectedNotes() = default;  // none
+    explicit SelectedNotes(const tracktion::SelectedMidiEvents&);
+
+    bool contains(const tracktion::MidiNote&) const;
+    /** Those among the clips' notes, by their trees, clip by clip. */
+    std::vector<juce::ValueTree> findIn(const Clips&) const;
+
+private:
+    std::vector<const tracktion::MidiNote*> sorted_;
+};
 
 /** The keys a note can be on and the velocities it can have, as MIDI has them. */
 inline constexpr int lowestKey = 0, highestKey = 127;

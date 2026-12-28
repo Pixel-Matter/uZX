@@ -18,82 +18,17 @@
 namespace MoTool {
 
 //==============================================================================
-/** The clip editor's content for a MIDI clip: the notes of every MIDI clip on the open clip's track
-    (TrackNotes), each at its time in the project on the time axis of the grid it is given
-    (TimelineGrid::getZoom), and at its key on a pitch axis of its own (MidiPitchAxis). A column
-    with the keys stands at its left and the notes have the rest, on the keys' lanes and the grid's lines.
-    The keys and the lanes look as View > Keys and View > Note Lanes say, as the timeline's do, in the
-    project's key. A press of the menu's button anywhere here has the menu of both. The open
-    clip's notes are lit and the other clips' dim; a selected note has a colour of its own. Each clip's
-    extent is marked under the notes (ClipEditor::paintTrackClipFrames), and a clip that is no MIDI clip is
-    named there.
+/** The clip editor's content for a MIDI clip: the notes of every MIDI clip on the open clip's track, on the
+    time axis of the grid it is given and a pitch axis of its own, with a column for the keys at their left.
+    What each gesture and key does is in docs/design/midi-editor.md, "The editor".
 
-    The pitch scroll is the key at the notes' bottom edge, kept in the zoom's ZoomViewState::getViewY: saved
-    with the edit, and no edit to undo. A wheel turned up or down over the keys or the notes scrolls it. An
-    edit that has none yet gets one with the open clip's notes in the middle, or middle C when the clip has
-    no note. A wheel turned sideways, or with Shift or Cmd, and a pinch are left to the panel, which scrolls
-    and zooms time with them.
-
-    The left button in the notes' area, but for the menu's click, selects notes, moves and resizes them, and
-    seeks. A press is one DragGesture, and what it does is decided where the button goes down:
-
-    - On a note: as NotePress has a press on a note, here and wherever a note is shown to press. The note
-      is selected alone. With Cmd it is added to the selected notes or taken out of them, and with Shift
-      added and never taken out. A note that was selected already keeps the others selected with it through
-      the press, and is selected alone when the press ends as a click. Its clip becomes the open one
-      (ClipEditor::show), which leaves the notes selected.
-    - On a note, dragged, without Shift or Cmd: the selected notes move. In time by what
-      TimelineGrid::snapDragged makes of the pressed note's start and the pointer's travel, and in keys by
-      the lanes from the pressed note's to the one the pointer is in. While it is dragged the notes are drawn
-      where the release would put them (TrackNotes::getNotesMovedBy), all of them no further than the group
-      can go, and nothing is written. Let go, they are moved in one undo step, by
-      TrackNotes::moveSelectedNotes. A drag the group can't follow writes nothing and is no step.
-    - On a note's end, dragged: the selected notes get longer or shorter, by what snapDragged makes of the
-      pressed note's own end, also where its clip hides it. None gets shorter than the grid's step where the
-      pressed note starts. Drawn and written as a move is, by TrackNotes::getNotesResizedBy and
-      resizeSelectedNotes. The end is the last pixels of a note (isOnEndOf), where the cursor is the one for
-      resizing.
-    - On an empty lane, let go as a click: the playhead moves there, as by a click on the tracks
-      (TimelineGrid::playheadTimeAtX), and no note is selected any more. At the release and not at the press,
-      so a press that becomes a drag in playback does not jump the tune. With Shift or Cmd the selected
-      notes stay.
-    - On an empty lane, dragged: a rectangle from the press to the pointer (getSelectionRectangle). While it
-      is dragged the notes it would select are drawn selected, and nothing is selected. Let go, the notes
-      that sound in its time on the keys of its lanes are the selected ones (TrackNotes::selectInRect): alone,
-      or with Shift or Cmd besides those selected before. Given up, by Esc or as DragGesture says, it
-      leaves the selection as it was.
-
-    Shift and Cmd are read where the button goes down. From the press to its end the view is held: playback
-    does not scroll the time axis under the pointer (ZoomViewState::beginDrag). After a press in playback it
-    stays where it is, as a view scrolled by hand does (ZoomViewState::suspendFollow), also after the seek of
-    a click on a lane: the second click of a double-click finds what the first did. A press that is given up,
-    by Esc or as DragGesture says, leaves the notes where they were and the selection as the press made it.
-
-    A double-click is two clicks on one thing: on one note, or both on a lane. A click that follows a
-    double-click, or a click on something else, is the first of the next pair. A double-click on a note
-    deletes it, as Delete deletes it once it is selected alone. Delete itself is the app's command, which
-    finds the selected notes in the SelectionManager. A double-click on an empty lane adds a note to the MIDI
-    clip that is there, in one undo step: from the grid's line at or before the pointer, or with Cmd from the
-    frame nearest it, the grid's step long, on the lane's key, with the velocity the view keeps for a new
-    note (EditViewState::clipEditorNewNoteVelocity). The note is selected alone, and its clip becomes the open
-    one. Where no clip takes it (NoteEdits::canAddNote) nothing is written. The first click of the two moved
-    the playhead under the pointer: its line leaves every press here to the editor (ClipEditorPanel).
-
-    The editor takes the keyboard focus when it is pressed. Esc while a button is down gives the press up.
-    While notes are selected the arrow keys move them, by the steps of getArrowNudge() where the first of them
-    starts: Left and Right a step of the grid, with Shift a bar; Up and Down a key, with Shift an octave. Each
-    press of a key is one undo step, by TrackNotes::moveSelectedNotes as a drag's, and so is each repeat of a
-    key held down. The group goes as far as it can, and a press it can't follow writes nothing. The view then
-    scrolls the least that shows the selected notes again, along the axis they went; not where they are more
-    than it holds, nor in time while it follows the playhead. With a button down the arrows do nothing: one
-    down here, or on one of the notes where they are shown beside the editor (isPressedBeside). Every other
-    key goes on to the app's commands, and so do the arrows while no note is selected.
-
-    A note is heard through its track's devices (NoteAudition) while a button is down on it: from the press,
-    unless the press took it out of the selection, to the press's end, however it ends. A drag lets the
-    grabbed note be heard on the key it has it on. A note that is added, and the first of the selected notes
-    when an arrow key took it to another key, are heard for a moment. Nothing is written for it, and playback
-    goes on. */
+    - The pitch scroll is kept in the zoom's ZoomViewState::getViewY: saved with the edit, and no edit to undo.
+    - A press is one DragGesture, and what it does is decided where the button goes down, with the keys held
+      then. While it is dragged the notes are drawn where the release would put them, and nothing is written;
+      the release writes once, as one undo step of TrackNotes.
+    - From a press to its end the view is held, and after a press in playback it stays where it is: the second
+      click of a double-click finds what the first did.
+    - It leaves to its owner the wheel and the pinch that are time's, and every key it has no use for. */
 class NoteEditorComponent : public Component,
                             private ZoomViewState::Listener,
                             private TimelineGrid::Listener,

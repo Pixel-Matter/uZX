@@ -6,6 +6,7 @@
 #include "../controllers/MainController.h"
 #include "../controllers/PlayWholeEdit.h"
 #include "../models/PsgClip.h"
+#include "../models/TrackColour.h"
 #include "../formats/TuneFile.h"
 #include "../formats/psg/PsgFile.h"
 #include "../formats/tracker/TrackerModule.h"
@@ -945,7 +946,7 @@ public:
             expectEquals(devicesOf(*track), with);
             expectEquals(undo.getUndoDescription(), String("Add MIDI Clip"));
             // The clip has its track's colour, as a PSG clip made there would
-            const auto trackColour = PsgClip::colourForTrackIndex(track->getIndexInEditTrackList());
+            const auto trackColour = getTrackColour(track->getIndexInEditTrackList());
             expect(added != nullptr && added->getColour() == trackColour, "the track's colour");
             expect(added != nullptr && added->getColour() != added->getDefaultColour());
 

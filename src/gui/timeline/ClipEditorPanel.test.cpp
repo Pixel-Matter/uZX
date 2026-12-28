@@ -497,6 +497,7 @@ public:
         beginTest("The editor's view is saved with the edit, is no edit to undo, and comes back with the editor");
         TestHelpers::flushMessageQueue();
         edit->resetChangedStatus();
+        const int editsOwnChildren = edit->state.getNumChildren();
         doubleClick(*chorus);
         ruler->mouseMagnify(mouseEventFor(*ruler, {400.0f, 6.0f}, {400.0f, 6.0f}), 2.0f);
         bar->setCurrentRangeStart(6.5, sendNotificationSync);
@@ -507,7 +508,7 @@ public:
         expect(! undo.canUndo(), "fitting, scrolling and zooming the editor leave nothing to undo");
         TestHelpers::flushMessageQueue();
         expect(! edit->hasChangedSinceSaved(), "and are no change to save by themselves");
-        expectEquals(edit->state.getNumChildren(), edit->state.createCopy().getNumChildren());
+        expectEquals(edit->state.getNumChildren(), editsOwnChildren, "nor anything new in the edit's own state");
         {
             close();
             expect(findChild<ClipEditorPanel>(studio) == nullptr);

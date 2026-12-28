@@ -18,31 +18,13 @@ namespace MoTool {
 //==============================================================================
 /** Studio's clip editor, between the tracks and Track Devices: a header with a close button and the open
     clip's name, and under it the content for the clip's type: a PSG clip's parameter curves
-    (PsgParamEditorWrapper), or a MIDI clip's notes (NoteEditorComponent). One content at a time, made when a
-    clip of its type is shown and gone when one of the other type is. A content shows the open clip's whole
-    track: every clip at its time in the project (ClipEditor::paintTrackClipFrames).
+    (PsgParamEditorWrapper), or a MIDI clip's notes (NoteEditorComponent) with their velocities under them
+    (VelocityLaneComponent). See docs/design/midi-editor.md.
 
-    What the panel gives a content: the view and the editor's grid, and so its zoom, when it is made; the
-    open clip; the width of the left column, which the content fills with what stands beside its time axis;
-    and the room between the header and the time scroll bar.
-
-    A MIDI clip's notes have a lane under them, between the notes and the time scroll bar: the notes'
-    velocities (VelocityLaneComponent), on the same time axis and with a left column as wide as the keys'.
-    It comes and goes with the note editor, whose notes it draws: the panel gives it those, tells it when
-    they change, lays it out, and gives it the keys the editor leaves. It has VelocityLaneComponent::height
-    of the notes' room where that leaves the notes minNotesHeight, and in a shorter panel the notes have it
-    all. A PSG clip's parameters have no lane.
-
-    It is a time view of its own over the edit. Its zoom is saved with the edit, apart from the arrangement's
-    (EditViewState::getClipEditorZoomState), and stands under a grid, a ruler right of the clip's name, the
-    playhead's line, a time scroll bar below the content and the frame clock that moves them in playback.
-    Scrolling or zooming either view leaves the other alone. The playhead is the edit's one: this ruler seeks
-    it and this line scrubs it, as the arrangement's do. The line lies over the content and the lane, and
-    leaves every press in the note editor and in the velocity lane to them: over those it is grabbed in the
-    ruler. Follow is the arrangement's setting, copied; a view
-    scrolled by hand in playback is held alone, and the editor follows again when the arrangement is let go.
-    All of it comes and goes with the panel: with no clip open the edit has one zoom, one grid and one frame
-    clock.
+    It is a time view of its own over the edit, with a zoom saved apart from the arrangement's
+    (EditViewState::getClipEditorZoomState), a grid, a ruler, a scroll bar and a frame clock. The playhead is the
+    edit's one, and Follow is the arrangement's setting, copied. The playhead's line leaves every press in the
+    note editor and the velocity lane to them.
 
     Its owner builds it while a clip is open (EditViewState::clipEditorClip) and tells it which: a clip is
     opened by ClipEditor::open, not here. The close button only clears that id: the owner hears of it and

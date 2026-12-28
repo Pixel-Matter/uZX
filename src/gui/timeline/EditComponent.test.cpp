@@ -1235,13 +1235,14 @@ private:
             peer->grabFocus();
         const bool focusable = peer != nullptr && peer->isFocused();
         expect(! noteEditor.hasKeyboardFocus(false));
-        transport.play(false);
-        click(onNote);
-        if (notes->getSelectedNotes().empty()) {
-            transport.stop(false, false);
+        time += 5000;
+        if (! windowGetsClicks(studio, time)) {
             logMessage("the window got no click (it is behind another?): skipping");
             return;
         }
+        transport.play(false);
+        click(onNote);
+        expectEquals((int) notes->getSelectedNotes().size(), 1, "the click selects the note");
         expect(transport.isPlaying() && ! transport.isUserDragging(), "a click on a note under the line: the tune plays on");
         transport.stop(false, false);
         transport.setPosition(middle);
@@ -1527,13 +1528,16 @@ private:
         if (header == nullptr || body == nullptr)
             return;
 
-        // The header: a click selects the clip and leaves the playhead; a second opens the clip
-        const auto onHeader = inStudio(*header, {30, 9});
-        click(onHeader);
-        if (! selection.isSelected(clip)) {
+        time += 5000;
+        if (! windowGetsClicks(studio, time)) {
             logMessage("the window got no click (it is behind another?): skipping");
             return;
         }
+
+        // The header: a click selects the clip and leaves the playhead; a second opens the clip
+        const auto onHeader = inStudio(*header, {30, 9});
+        click(onHeader);
+        expect(selection.isSelected(clip), "one click selects the clip");
         expect(! isOpen(), "one click opens nothing");
         expect(playheadIsAt(3_tp), "a click on the header leaves the playhead");
         click(onHeader, true);

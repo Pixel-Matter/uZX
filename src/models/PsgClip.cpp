@@ -16,10 +16,6 @@ namespace te = tracktion;
 
 namespace MoTool {
 
-Colour PsgClip::colourForTrackIndex(int trackIndex) {
-    return getTrackColour(trackIndex);
-}
-
 void PsgClip::initialise() {
     te::MidiClip::initialise();
 
@@ -42,7 +38,10 @@ void PsgClip::initialise() {
     // guarantees framesPerBeat > 0, which frame timing relies on.
     psgList->migrateToFrameIndicesIfNeeded(*this, Helpers::getProjectFps(edit), um);
 
-    applyTrackColour(*this);
+    // A colour that was set stays
+    if (const auto* track = getTrack(); track != nullptr && getColour() == getDefaultColour())
+        setColour(getTrackColour(track->getIndexInEditTrackList()));
+
     // Not sure we should have clip plugins yet
     // ensureHasAYPlugin();
 }

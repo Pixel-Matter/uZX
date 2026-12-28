@@ -185,25 +185,26 @@ public:
             // The order such notes come in is not the player's: a clip's chord comes in the order the engine's
             // sort leaves its notes in, which a note added elsewhere changes. The later of the voices is the
             // newer to MIDI to PSG, so of more than three the lowest keys wait
-            const auto noteOns = [](const String& sent) {
-                StringArray keys;
-                for (const auto& message : StringArray::fromTokens(sent, ";", ""))
-                    if (message.contains("Note on"))
-                        keys.add(message.fromFirstOccurrenceOf("Note on ", false, false).upToFirstOccurrenceOf(" ", false, false));
-                return keys.joinIntoString(" ");
+            using Keys = std::vector<int>;
+            const auto noteOns = [](const std::vector<MidiMessage>& sent) {
+                Keys keys;
+                for (const auto& message : sent)
+                    if (message.isNoteOn())
+                        keys.push_back(message.getNoteNumber());
+                return keys;
             };
             Rig rig;
             rig.play(1, {{0, on(67)}, {0, on(48)}, {0, on(64)}, {0, on(60)}});
-            expectEquals(noteOns(rig.take()), String("C2 C3 E3 G3"), "a chord at a block's start");
+            expect(noteOns(rig.takeMessages()) == Keys {48, 60, 64, 67}, "a chord at a block's start");
 
             // Not the order of the voices either: a key struck again keeps the voice it had, the first here
             rig.play(1, {{0, off(67)}, {0, off(48)}, {0, off(64)}, {0, on(67)}, {0, on(64)}, {0, on(60)}});
-            expectEquals(noteOns(rig.take()), String("C3 E3 G3"), "three of them again, the top one first");
+            expect(noteOns(rig.takeMessages()) == Keys {60, 64, 67}, "three of them again, the top one first");
 
             Rig inside;
             inside.play(2, {{7, on(64)}, {7, on(60)}, {7, on(60, 3)}, {7, on(48)}, {300, on(36)}});
-            expectEquals(noteOns(inside.take()), String("C2 C3 C3 E3 C1"),
-                         "a chord inside a block, and a note struck after it comes after it, whatever its key");
+            expect(noteOns(inside.takeMessages()) == Keys {48, 60, 60, 64, 36},
+                   "a chord inside a block, and a note struck after it comes after it, whatever its key");
 
             // A block starts a new time, as a key of a keyboard has that of its block's start: struck in one block
             // and in the next, both before one frame, the lower key is the newer here
@@ -212,17 +213,16 @@ public:
             acrossBlocks.playBlock(480, {{5, on(72)}});
             acrossBlocks.playBlock(480, {{0, on(60)}});
             acrossBlocks.play(1);
-            expectEquals(noteOns(acrossBlocks.take()), String("C4 C3"), "a key struck a block later, and lower");
+            expect(noteOns(acrossBlocks.takeMessages()) == Keys {72, 60}, "a key struck a block later, and lower");
 
             // Of one key the lower channel first, and a key struck twice at that time is one note
             Rig again;
             again.state.setProperty(uZX::IDs::mpe, false, nullptr);
             again.play(1, {{0, on(60, 5)}, {0, on(60, 2)}, {0, on(72, 1)}, {0, on(60, 2)}});
-            const auto sent = again.take();
-            expectEquals(noteOns(sent), String("C3 C3 C4"));
-            expect(sent.indexOf("86: 2 ") >= 0 && sent.indexOf("86: 2 ") < sent.indexOf("86: 5 ")
-                       && sent.indexOf("86: 5 ") < sent.indexOf("86: 1 "),
-                   "channel 2's C3, channel 5's, then C4: " + sent);
+            const auto sent = again.takeMessages();
+            expect(noteOns(sent) == Keys {60, 60, 72});
+            // An ordinary channel's number is its note's priority
+            expect(prioritiesIn(sent) == std::vector<int> {2, 5, 1}, "channel 2's C3, channel 5's, then C4");
         }
 
         beginTest("A note that fades after its key is let go says so with controller 87, a frame after it starts");
@@ -295,22 +295,14 @@ public:
 
         beginTest("As MPE every note has one priority, whatever channel it is played on, until controller 86 gives its channel one");
         {
-            // A voice's priority goes out as controller 86 on its own channel
-            const auto priorities = [](const String& sent) {
-                StringArray values;
-                for (const auto& message : StringArray::fromTokens(sent, ";", ""))
-                    if (message.contains("Controller 86: "))
-                        values.add(message.fromFirstOccurrenceOf("86: ", false, false).upToFirstOccurrenceOf(" ", false, false));
-                return values.joinIntoString(" ");
-            };
             Rig rig;
             rig.play(1, {{0, MidiMessage::controllerEvent(7, 86, 100)}, {0, on(60, 1)}, {0, on(62, 2)}, {0, on(64, 16)},
                          {0, on(65, 7)}});
-            expectEquals(priorities(rig.take()), String("64 64 64 100"),
-                         "the first channel, where a keyboard plays, as the channels a clip's notes land on");
+            expect(prioritiesIn(rig.takeMessages()) == std::vector<int> {64, 64, 64, 100},
+                   "the first channel, where a keyboard plays, as the channels a clip's notes land on");
             // A reset of a channel's controllers ends the notes of the channel
             rig.play(1, {{0, MidiMessage::allControllersOff(7)}, {0, on(67, 7)}});
-            expectEquals(priorities(rig.take()), String("64"), "a note played after a reset of its channel's controllers");
+            expect(prioritiesIn(rig.takeMessages()) == std::vector<int> {64}, "a note played after a reset of its channel's controllers");
         }
 
         beginTest("With every channel an ordinary one, a note's priority is the number of the channel it is played on");
@@ -488,6 +480,15 @@ public:
     }
 
 private:
+    /** The priorities of the notes sent: a voice's goes out as controller 86 on its own channel. */
+    static std::vector<int> prioritiesIn(const std::vector<MidiMessage>& sent) {
+        std::vector<int> priorities;
+        for (const auto& message : sent)
+            if (message.isControllerOfType(86))
+                priorities.push_back(message.getControllerValue());
+        return priorities;
+    }
+
     static constexpr double sampleRate = 48000.0;
     static constexpr int frame = 960;  // samples in a 50 Hz frame
 
@@ -495,7 +496,7 @@ private:
         juce::ValueTree state {"instrument"};
         ChipInstrumentFx fx {state};
         int position = 0;
-        juce::StringArray sent;
+        std::vector<std::pair<int, MidiMessage>> sent;  // each at its sample
         bool allNotesOffSent = false;  // by the last block played
 
         /** Plays the next `frames` frames with the events at their sample offsets, and collects what goes out. */
@@ -512,14 +513,22 @@ private:
             fx(c);
             allNotesOffSent = buffer.isAllNotesOff;
             for (auto& m : buffer)
-                sent.add(String(position + roundToInt(m.getTimeStamp() * sampleRate)) + " " + m.getDescription());
+                sent.emplace_back(position + roundToInt(m.getTimeStamp() * sampleRate), m);
             position += samples;
         }
 
         /** What went out since the last call, as "sample message; ...". */
         String take() {
-            const auto all = sent.joinIntoString("; ");
-            sent.clear();
+            juce::StringArray all;
+            for (const auto& [sample, message] : std::exchange(sent, {}))
+                all.add(String(sample) + " " + message.getDescription());
+            return all.joinIntoString("; ");
+        }
+        /** The same as messages. */
+        std::vector<MidiMessage> takeMessages() {
+            std::vector<MidiMessage> all;
+            for (const auto& [sample, message] : std::exchange(sent, {}))
+                all.push_back(message);
             return all;
         }
     };

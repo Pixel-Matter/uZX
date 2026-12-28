@@ -3,6 +3,7 @@
 #include "PsgClipComponent.h"
 #include "TimelineGrid.h"
 #include "../common/LookAndFeel.h"
+#include "../../models/TrackColour.h"
 #include "../../util/Oklch.h"
 #include "../../formats/psg/PsgData.h"
 
@@ -48,7 +49,7 @@ public:
             Array<Colour> colours {Colour(0xff0088ff), Colours::yellow, Colours::blue, Colours::red,
                                    Colours::white, Colours::black};  // saved before OKLCH, or chosen by hand
             for (int i = 0; i < 18; ++i)
-                colours.add(PsgClip::colourForTrackIndex(i));
+                colours.add(getTrackColour(i));
             for (const auto colour : colours)
                 for (const bool selected : {false, true})
                     expect(contrast(ClipHeader::getFill(colour, selected).overlaidWith(Colors::Theme::dark),
@@ -58,7 +59,7 @@ public:
 
         beginTest("An unselected header keeps the clip's colour; selection only lifts its lightness");
         for (int i = 0; i < 18; ++i) {
-            const auto colour = PsgClip::colourForTrackIndex(i);
+            const auto colour = getTrackColour(i);
             const auto unselected = Oklch::fromColour(ClipHeader::getFill(colour, false));
             const auto selected = Oklch::fromColour(ClipHeader::getFill(colour, true));
             const auto original = Oklch::fromColour(colour);

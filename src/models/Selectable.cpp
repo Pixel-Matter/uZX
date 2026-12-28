@@ -2,9 +2,6 @@
 
 #include "NoteEdits.h"
 
-#include <algorithm>
-#include <vector>
-
 using namespace tracktion;
 
 // Theese are classes for selectable objects
@@ -69,24 +66,10 @@ public:
     void deleteSelected(const DeleteSelectedParams& params) override {
         for (auto* elem : params.items) {
             if (auto* events = dynamic_cast<SelectedMidiEvents*>(elem)) {
-                // The selection's note pointers are looked up among the notes its clips have now, and not read:
-                // the engine can free a note without a word to a selection (see TrackNotes)
-                const auto& selectedNotes = events->getSelectedNotes();
-                std::vector<const MidiNote*> selected(selectedNotes.begin(), selectedNotes.end());
-                std::ranges::sort(selected);
-
                 // The trees are copied first: a note that goes leaves the selection, and the last one takes it
                 // out of its manager
-                NoteEdits::Clips clips;
-                std::vector<juce::ValueTree> notes;
-                for (auto* clip : events->getClips()) {
-                    if (! clip->hasValidSequence())
-                        continue;
-                    clips.push_back(clip);
-                    for (const auto* note : clip->getSequence().getNotes())
-                        if (std::ranges::binary_search(selected, note))
-                            notes.push_back(note->state);
-                }
+                const NoteEdits::Clips clips(events->getClips().begin(), events->getClips().end());
+                const auto notes = NoteEdits::SelectedNotes(*events).findIn(clips);
                 if (notes.empty())
                     continue;  // no step for nothing
 

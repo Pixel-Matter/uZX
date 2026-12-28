@@ -16,61 +16,16 @@ namespace MoTool {
 
 //==============================================================================
 /** The lane of velocities under the clip editor's notes: a bar for each note the note editor draws, as tall as
-    the note's velocity. Its left column, as wide as the editor's keys, names the lane, and the bars have the
-    rest: on the time axis of the grid it is given (TimelineGrid::getZoom) and over that grid's lines, as the
-    notes are.
+    the note's velocity, on the time axis of the grid it is given. What a press and a drag do is in
+    docs/design/midi-editor.md, "The editor".
 
-    The notes are the note editor's own TrackNotes, which the panel gives it. The lane makes none of its own,
-    so the two draw the same rows and one selection. The panel also tells it when they change, as the editor
-    hears of it, and which clip is the open one.
-
-    A bar begins on the pixel its note begins on (NoteLook::getStartX), so it stands under the note's left
-    edge at every zoom. It stands on the lane's bottom edge and has a head on top, wider than its stem: the
-    head of velocity 0 lies on the bottom edge, and every unit lifts it by 1/127 of valueHeight. So the head of
-    every note shows, and a note of velocity 127 has free pixels over it. A bar has its note's colour
-    (NoteLook::getFill): a selected note's is the accent colour and is drawn over the others, and those of a
-    clip that is not the open one are dim. Nothing is drawn left of the time axis: a bar that begins before
-    it shows what of its head reaches in, and none of a bar that ends before it.
-
-    The left button on a bar, but for the menu's click, is a press on the bar's note, and selects as a press
-    on the note among the notes does (NotePress): the note alone, with Cmd added to the selected notes or
-    taken out of them, with Shift added. A note that was selected keeps the others selected through the
-    press, and is selected alone when the press ends as a click. Its clip becomes the open one. A press is
-    one DragGesture, and takes the bar that barAt() says: a bar is small, so the lane's whole height over it
-    and grabReach beside it are its own. Of a chord's bars, which share those, a plain press takes a selected
-    note's first, for the drag of the selected notes, and one with Shift or Cmd the one whose head is nearest.
-    Where no bar is, a press does nothing: a miss loses no selection.
-    Two presses are two presses, however soon the second follows: a double-click is nothing more here.
-    Every press is told of (onPress), so that one between two clicks in the note editor parts those two.
-
-    A drag of a bar up or down changes the velocity of every selected note, of which the bar's note is one:
-    by getVelocityChange() of the pointer's way from the press, the bars' own scale, so the head of the
-    dragged bar goes with the pointer. Each note takes of the change what it can alone, between 1 and 127
-    (NoteEdits::changedVelocity), so a drag back gives the notes their differences again. Until the button
-    is let go nothing is written: the lane draws the bars as the drag would leave them (getShownNotes). The
-    release writes once, as one undo step (TrackNotes::changeSelectedVelocities), and a drag that would
-    change no note writes nothing and is no step. With Cmd or Shift a press changed what is selected, and
-    its drag changes nothing. Nor does the drag of a bar whose note is gone from under the press.
-
-    While a button is down on a bar the left column reads the velocity of the bar's note, as the lane draws
-    it, in place of the lane's name (getLabelText).
-
-    Nothing is heard while a button is down. When a press on a bar ends as a click, or as a drag that is let
-    go, the bar's note is heard for a moment as it then is, through soundNote: the lane sounds nothing
-    itself. Not a note that the press took out of the selection, and nothing when the press is given up.
-
-    A bar dragged and let go also leaves the velocity its note then has to the notes added next
-    (EditViewState::clipEditorNewNoteVelocity), whether or not the drag changed it. A click leaves that as it
-    is, and so do a press with Cmd or Shift and a drag given up.
-
-    From the press to its end the view is held, as by a press in the note editor: playback does not scroll
-    the bars away under the pointer (ZoomViewState::beginDrag), and after a press in playback the view stays
-    where it is (ZoomViewState::suspendFollow). A press that is given up, by Esc or as DragGesture says,
-    leaves the selection as the press made it, and the velocities as they were.
-
-    It wants no keyboard focus: the note editor has the keys, also after a press here. Its owner gives it the
-    keys that the editor leaves (keyPressed), of which it takes Esc while a button is down. A wheel and a
-    pinch it leaves to its parent, as a Component does: the panel has its ruler scroll and zoom time. */
+    - The notes are the note editor's own TrackNotes, so the two draw the same rows and one selection. The
+      owner gives them, and repaints the lane when they change.
+    - A press is one DragGesture on the bar that barAt() says, and is to the notes what a press on the note is
+      (NotePress). Nothing is written until a drag is let go, and then once, as one undo step.
+    - From a press to its end the view is held, as by a press in the note editor.
+    - It wants no keyboard focus and sounds nothing itself: the owner gives it the keys the editor leaves
+      (keyPressed) and has the editor sound a note (soundNote). */
 class VelocityLaneComponent : public Component,
                               private ZoomViewState::Listener,
                               private TimelineGrid::Listener
@@ -120,7 +75,7 @@ public:
     std::vector<TrackNotes::Note> getShownNotes() const;
     /** What the left column reads: the lane's name, and while a button is down on a bar the velocity of the
         bar's note among getShownNotes(). */
-    String getLabelText() const;
+    String getLabelText() const { return getLabelText(getShownNotes()); }
     /** Whether a button is down on a bar, in a press that has not ended: the press has the selected notes
         until then, and its owner keeps the note editor's arrow keys off them. */
     bool isPressed() const noexcept { return press.isPressed(); }
@@ -151,9 +106,11 @@ private:
 
     void paintBar(Graphics& g, const TrackNotes::Note& note) const;
     void pressEnded(DragGesture::End how);
-    /** The change of velocity that the pointer's way from the press asks for. None unless the press has hold
-        of its note and that note is still among the notes. */
-    int getPressedChange() const;
+    /** The change of velocity that the pointer's way from the press asks for: none unless the press has hold
+        of its note. */
+    int getDraggedChange() const;
+    /** getLabelText(), of getShownNotes() that are at hand. */
+    String getLabelText(const std::vector<TrackNotes::Note>& shownNotes) const;
 
     EditViewState& editViewState;
     TimelineGrid& grid;

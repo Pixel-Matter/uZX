@@ -132,6 +132,27 @@ std::optional<PartInClip> getPartInClip(const tracktion::MidiClip& clip, trackti
 
 }  // namespace
 
+SelectedNotes::SelectedNotes(const tracktion::SelectedMidiEvents& selection)
+    : sorted_(selection.getSelectedNotes().begin(), selection.getSelectedNotes().end()) {
+    std::ranges::sort(sorted_);
+}
+
+bool SelectedNotes::contains(const tracktion::MidiNote& note) const {
+    return std::ranges::binary_search(sorted_, &note);
+}
+
+std::vector<juce::ValueTree> SelectedNotes::findIn(const Clips& clips) const {
+    std::vector<juce::ValueTree> found;
+    if (sorted_.empty())
+        return found;
+    for (const auto& clip : clips)
+        if (clip != nullptr && clip->hasValidSequence())
+            for (const auto* note : clip->getSequence().getNotes())
+                if (contains(*note))
+                    found.push_back(note->state);
+    return found;
+}
+
 bool canPlaceNotes(const tracktion::MidiClip& clip) {
     return ! clip.isLooping();
 }

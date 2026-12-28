@@ -14,9 +14,4 @@ juce::Colour getTrackColour(int trackIndex) {
     return Oklch::toColour({0.72f, 0.12f, std::fmod(hue, 360.0f)});
 }
 
-void applyTrackColour(tracktion::Clip& clip) {
-    if (const auto* track = clip.getTrack(); track != nullptr && clip.getColour() == clip.getDefaultColour())
-        clip.setColour(getTrackColour(track->getIndexInEditTrackList()));
-}
-
 }  // namespace MoTool

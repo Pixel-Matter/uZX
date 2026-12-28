@@ -213,6 +213,24 @@ struct Song
         findDevices();
         settle();
     }
+    /** A project's file, opened: the track with the instrument, and its MIDI clip. */
+    Song(tracktion::Engine& e, const String& fileXml)
+        : engine(e),
+          edit(tracktion::Edit::createEdit(
+              {e, juce::ValueTree::fromXml(fileXml), tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))})) {
+        for (auto* candidate : tracktion::getAudioTracks(*edit))
+            if (candidate->pluginList.findFirstPluginOfType<uZX::ChipInstrumentPlugin>() != nullptr)
+                track = candidate;
+        if (track != nullptr)
+            for (auto* candidate : track->getClips())
+                if (auto* midi = dynamic_cast<tracktion::MidiClip*>(candidate))
+                    clip = midi;
+        TestHelpers::flushMessageQueue();
+        findDevices();
+        edit->playInStopEnabled = true;
+        transport().ensureContextAllocated();
+        settle();
+    }
     ~Song() {
         audition.stop();
         notes.reset();
@@ -238,17 +256,22 @@ struct Song
     double position() const { return edit->getTransport().getCurrentPlaybackContext()->getPosition().inSeconds(); }
 
     //==============================================================================
-    /** The note editor's edits, as its gestures write them (NoteEditorComponent.cpp): each a step to undo. */
+    /** A note written straight into the clip, outside undo, bent by semitones as an MPE clip holds a bend. */
+    juce::ValueTree put(int key, double startBeat, double lengthBeats, double bend = 0.0) {
+        auto* note = clip->getSequence().addNote(key, at(startBeat), beats(lengthBeats), 100, 0, nullptr);
+        if (! exactlyEqual(bend, 0.0))
+            note->state.setProperty(tracktion::IDs::bend, bend, nullptr);
+        return note->state;
+    }
+    /** What a keyboard on the track's input sends. */
+    void send(const juce::MidiMessage& message) { track->injectLiveMidiMessage(message, {}); }
+
+    //==============================================================================
+    /** The note editor's edits, by the TrackNotes calls of its gestures: each a step to undo. */
 
     /** A double-click on an empty place. */
     juce::ValueTree add(int key, double startBeat, double lengthBeats) {
-        if (! NoteEdits::canAddNote(*clip, at(startBeat), beats(lengthBeats)))
-            return {};
-        undo().beginNewTransaction("Add Note");
-        const auto note =
-            NoteEdits::addNote(*clip, key, at(startBeat), beats(lengthBeats), NoteEdits::defaultVelocity, undo());
-        notes->selectOnly(note);
-        return note;
+        return notes->addNote(*clip, key, at(startBeat), beats(lengthBeats), NoteEdits::defaultVelocity);
     }
     /** A time on the note editor's grid, at a tempo of whole frames a beat: that many frames of 1/50 s from
         the edit's start, as the grid has its lines, a beat's start and frames counted from it (SnapLadder). */
@@ -265,24 +288,25 @@ struct Song
         return add(key, clip->getContentBeatAtTime(start).inBeats(),
                    (tempos.toBeats(end) - tempos.toBeats(start)).inBeats());
     }
-    /** A drag of the selected notes, or an arrow key. */
+    /** A drag of notes, or an arrow key, once they are selected. Gives what they moved by. */
     NoteEdits::NoteMove move(const std::vector<juce::ValueTree>& which, double byBeats, int byKeys) {
-        const auto clips = notes->getClips();
         const NoteEdits::NoteMove wanted {beats(byBeats), byKeys};
-        const auto limited = NoteEdits::limitMove(clips, which, wanted);
-        if (std::abs(limited.beats.inBeats()) < NoteEdits::smallestChange.inBeats() && limited.keys == 0)
-            return {};
-        undo().beginNewTransaction("Move Notes");
-        return NoteEdits::moveNotes(clips, which, wanted, undo());
+        const auto limited = NoteEdits::limitMove(notes->getClips(), which, wanted);
+        select(which);
+        notes->moveSelectedNotes(wanted);
+        return limited;
     }
-    /** A drag of a note's right edge. */
+    /** A drag of a note's right edge. Gives the beats the notes got longer by. */
     double resize(const std::vector<juce::ValueTree>& which, double byBeats, double gridStepBeats) {
-        const auto clips = notes->getClips();
-        const auto limited = NoteEdits::limitResize(clips, which, beats(byBeats), beats(gridStepBeats));
-        if (std::abs(limited.inBeats()) < NoteEdits::smallestChange.inBeats())
-            return 0.0;
-        undo().beginNewTransaction("Resize Notes");
-        return NoteEdits::resizeNotes(clips, which, beats(byBeats), beats(gridStepBeats), undo()).inBeats();
+        const auto limited = NoteEdits::limitResize(notes->getClips(), which, beats(byBeats), beats(gridStepBeats));
+        select(which);
+        notes->resizeSelectedNotes(beats(byBeats), beats(gridStepBeats));
+        return limited.inBeats();
+    }
+    void select(const std::vector<juce::ValueTree>& which) {
+        notes->deselectAll();
+        for (const auto& note : which)
+            notes->toggle(note);
     }
     /** Delete, or a double-click on a note: through the selection, as the key goes. */
     void remove(const juce::ValueTree& note) {
@@ -293,6 +317,9 @@ struct Song
     /** What the app's message loop does after a write: the queued calls, and the graph built again. */
     void settle() {
         TestHelpers::flushMessageQueue();
+        buildGraph();
+    }
+    void buildGraph() {
         engine.getDeviceManager().dispatchPendingUpdates();
         edit->dispatchPendingUpdatesSynchronously();
     }
@@ -330,8 +357,13 @@ struct Song
     }
     /** Starts playback from the edit's start, or from another time, with the notes as they are and no loop. */
     void play(double fromSeconds = 0.0) {
+        TestHelpers::flushMessageQueue();
+        playBeforeQueueIsRead(fromSeconds);
+    }
+    /** The same with the messages of what was written just now still in the queue. */
+    void playBeforeQueueIsRead(double fromSeconds = 0.0) {
         transport().looping = false;
-        settle();
+        buildGraph();
         transport().setPosition(tracktion::TimePosition::fromSeconds(fromSeconds));
         transport().play(false);
     }
@@ -345,6 +377,23 @@ struct Song
         const int most = roundToInt((std::max(0.0, seconds - position()) + 1.0) / getBlockSeconds());
         for (int block = 0; block < most && position() < seconds; ++block)
             playBlock(states);
+    }
+    /** The tone periods the chip plays now, lowest channel first: "252", "252+212", "-" for silence. */
+    String sounding() const {
+        StringArray tones;
+        for (const int period : readChip().getPeriods())
+            tones.add(String(period));
+        return tones.isEmpty() ? String("-") : tones.joinIntoString("+");
+    }
+    /** The tone of a pitch in keys, which need not be a whole one, as sounding() has it. */
+    String toneOf(double pitch) const {
+        return String(toPsg->getTuningSystem().midiNoteToPeriod(pitch, TuningSystem::PeriodMode::Tone));
+    }
+    /** Plays on to a time, and says what sounds there. */
+    String playTo(double seconds) {
+        std::vector<ChipState> states;
+        playTo(seconds, states);
+        return position() < seconds ? "playback stalled at " + String(position(), 3) + " s" : sounding();
     }
     /** Stops, plays the clip from the edit's start to past its end, and stops: what the chip had after each
         block. */
@@ -583,25 +632,6 @@ struct Song
     EndEditedNotes endEditedNotes {*edit};
 
 private:
-    /** A project's file, opened: the track with the instrument, and its MIDI clip. */
-    Song(tracktion::Engine& e, const String& fileXml)
-        : engine(e),
-          edit(tracktion::Edit::createEdit(
-              {e, juce::ValueTree::fromXml(fileXml), tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))})) {
-        for (auto* candidate : tracktion::getAudioTracks(*edit))
-            if (candidate->pluginList.findFirstPluginOfType<uZX::ChipInstrumentPlugin>() != nullptr)
-                track = candidate;
-        if (track != nullptr)
-            for (auto* candidate : track->getClips())
-                if (auto* midi = dynamic_cast<tracktion::MidiClip*>(candidate))
-                    clip = midi;
-        TestHelpers::flushMessageQueue();
-        findDevices();
-        edit->playInStopEnabled = true;
-        transport().ensureContextAllocated();
-        settle();
-    }
-
     void findDevices() {
         if (track == nullptr)
             return;

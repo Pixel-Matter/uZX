@@ -313,7 +313,7 @@ Both are the result of all the MIDI tracks together, so both belong to the PSG t
 - **The engine's freeze does not do it.** A folder cannot be frozen. A nested track can be frozen alone, and that does not help: the freeze renders the track without the folder's devices. It gives silence in place of the notes, or the engine's "has nothing to freeze". Not tried. The app does not use the engine's freeze today.
 - **Updating in the background.** Every render in the engine stops the edit's playback while it runs. The engine's own pattern is a clip that plays a background render of a second copy of an edit (`tracktion::EditClip`, with the hooks of `tracktion::AudioClipBase`), for audio only. For the shadow PSG the app builds the update itself.
 
-One more remark of the owner's is for later and apart from the renders. The colour by track number, which clips carry in their headers today (`PsgClip::colourForTrackIndex`), may move to the track and show in its lane's background, with clips taking it from their track. It is tentative: neither decided nor scheduled.
+One more remark of the owner's is for later and apart from the renders. The colour by track number, which clips carry in their headers today (`getTrackColour`), may move to the track and show in its lane's background, with clips taking it from their track. It is tentative: neither decided nor scheduled.
 
 ## What the code has
 

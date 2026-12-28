@@ -706,6 +706,28 @@ public:
             expectSameRows(notes.getNotesResizedBy(beats(1.0), grid), notes.getNotes(), "nothing to resize");
         }
 
+        beginTest("A note that is added is selected alone, in one named undo step, and none where the clip takes no note");
+        {
+            Song song(engine);
+            auto clip = song.addClip(0.0, 4.0);
+            const auto there = song.put(*clip, 60, 0.0, 1.0);
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            notes.selectOnly(there);
+
+            expect(! notes.addNote(*clip, 64, at(5.0), beats(1.0), 90).isValid(), "past the clip's end");
+            expectSelected(notes, {there}, "nothing added: the selection stays");
+            expect(! song.undo.canUndo(), "and there is no step");
+
+            const auto added = notes.addNote(*clip, 64, at(2.0), beats(1.0), 90);
+            expect(added.isValid());
+            expectSelected(notes, {added}, "the new note alone");
+            expectEquals(notes.getNotes().back().velocity, 90);
+            expectEquals(song.undo.getUndoDescription(), String("Add Note"));
+            expect(song.undo.undo() && ! song.undo.canUndo(), "one step");
+            expectEquals((int) notes.getNotes().size(), 1);
+        }
+
         beginTest("A move and a resize of the selected notes are each one named undo step, and none for nothing");
         {
             Song song(engine);

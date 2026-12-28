@@ -442,8 +442,6 @@ public:
         struct Keys : Component
         {
             Keys() { setWantsKeyboardFocus(true); }
-            void mouseDown(const MouseEvent&) override { ++presses; }
-            int presses = 0;
         } keys;
         Component window;
         window.setSize(1000, 340);
@@ -478,11 +476,8 @@ public:
             TestHelpers::flushMessageQueue();
         };
 
-        // Whether a click reaches the window at all is asked of the stand-in, so the button's click may fail
         time += 5000;
-        clickThroughWindow(window, keys.getBounds().getCentre(), time);
-        TestHelpers::flushMessageQueue();
-        if (keys.presses == 0) {
+        if (! windowGetsClicks(window, time)) {
             logMessage("the window got no click (it is behind another?): skipping");
             return;
         }

@@ -370,13 +370,9 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
     const auto step = grid.getVisibleGridStepAt(time);
     const auto start = clip.getContentBeatAtTime(mods.isCommandDown() ? grid.timeAtX(x, true) : step.getStart());
     const auto length = tempos.toBeats(step.getEnd()) - tempos.toBeats(step.getStart());
-    if (! NoteEdits::canAddNote(clip, start, length))
-        return;  // a looped clip, or no room for a note: nothing is written, and there is no step to undo
-
-    auto& undo = editViewState.edit.getUndoManager();
-    undo.beginNewTransaction("Add Note");
     const int velocity = editViewState.clipEditorNewNoteVelocity;  // the view's, for a new note
-    notes->selectOnly(NoteEdits::addNote(clip, *key, start, length, velocity, undo));
+    if (! notes->addNote(clip, *key, start, length, velocity).isValid())
+        return;  // a looped clip, or no room for a note
     // The open clip follows the work, as it does a press on a note
     if (&clip != openClip.get())
         ClipEditor::show(editViewState, clip);

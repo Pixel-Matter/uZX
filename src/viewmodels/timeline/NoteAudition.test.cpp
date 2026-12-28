@@ -2,10 +2,7 @@
 
 #include "NoteAudition.h"
 
-#include "../../plugins/uZX/aychip/AYPlugin.h"
-#include "../../plugins/uZX/notes_to_psg/NotesToPsgPlugin.h"
-#include "../../util/Helpers.h"
-#include "../../util/TestHelpers.h"
+#include "../../controllers/SoundingNotesTestHelpers.h"
 
 namespace MoTool::Tests {
 
@@ -197,82 +194,51 @@ public:
 
         beginTest("With the transport stopped the chip plays a tried note, and in playback the clip's notes go on beside it");
         {
-            auto edit = tracktion::Edit::createSingleTrackEdit(engine);
-            tracktion::SelectionManager selection(engine);
-            auto* track = Helpers::addAndSelectAudioTrack(*edit, selection);
-            const auto clip = Helpers::addMidiClip(*edit, selection);  // in MPE mode, with the devices that play it
-            TestHelpers::flushMessageQueue();
-            auto* ay = track->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>();
-            auto* toPsg = track->pluginList.findFirstPluginOfType<uZX::NotesToPsgPlugin>();
-            expect(clip != nullptr && ay != nullptr && toPsg != nullptr);
-            if (clip == nullptr || ay == nullptr || toPsg == nullptr)
+            SoundingNotes::Song song(engine);
+            expect(song.isWhole());
+            if (! song.isWhole())
                 return;
-            // The tone periods the chip plays now, lowest channel first: "252", "252+212", "-" for silence
-            const auto sounding = [&] {
-                const auto registers = ay->getChipRegisters();
-                StringArray periods;
-                for (size_t channel = 0; channel < 3; ++channel)
-                    if (registers.getVolume(channel) > 0 && registers.getToneOn(channel))
-                        periods.add(String(static_cast<int>(registers.getTonePeriod(channel))));
-                return periods.isEmpty() ? String("-") : periods.joinIntoString("+");
-            };
-            const auto periodOf = [&](int key) {
-                return String(toPsg->getTuningSystem().midiNoteToPeriod(key, TuningSystem::PeriodMode::Tone));
-            };
             const auto after = [&](int blocks) {
-                TestHelpers::processBlocks(engine, blocks);
-                return sounding();
+                song.processBlocks(blocks);
+                return song.sounding();
             };
             const int a4 = 69, c5 = 72;
             const auto live = NoteAudition::getLiveChannel();
+            auto& audition = song.audition;
 
             // As the app has its edits: a playback context while stopped
-            auto& transport = edit->getTransport();
-            edit->playInStopEnabled = true;
-            transport.ensureContextAllocated();
-            engine.getDeviceManager().dispatchPendingUpdates();
-            edit->dispatchPendingUpdatesSynchronously();
-            NoteAudition audition;
+            song.edit->playInStopEnabled = true;
+            song.transport().ensureContextAllocated();
+            song.settle();
             expectEquals(after(8), String("-"));
-            audition.play(*track, live, a4, 100);
-            expectEquals(after(8), periodOf(a4), "stopped, the note is heard at its key's pitch");
-            audition.play(*track, live, c5, 100);
-            expectEquals(after(8), periodOf(c5), "another key: only that one");
+            audition.play(*song.track, live, a4, 100);
+            expectEquals(after(8), song.toneOf(a4), "stopped, the note is heard at its key's pitch");
+            audition.play(*song.track, live, c5, 100);
+            expectEquals(after(8), song.toneOf(c5), "another key: only that one");
             audition.stop();
             expectEquals(after(8), String("-"), "and its end is silence");
 
             // A note written while a tried one sounds has the playback graph built again: the tried note sounds
             // on, and its end is still its end
-            audition.play(*track, live, c5, 100);
-            expectEquals(after(8), periodOf(c5));
-            clip->getSequence().addNote(a4, tracktion::BeatPosition(), tracktion::BeatDuration::fromBeats(4.0), 100, 0,
-                                        &edit->getUndoManager());
-            TestHelpers::flushMessageQueue();
-            engine.getDeviceManager().dispatchPendingUpdates();
-            edit->dispatchPendingUpdatesSynchronously();
-            expectEquals(after(8), periodOf(c5), "through a note write");
+            audition.play(*song.track, live, c5, 100);
+            expectEquals(after(8), song.toneOf(c5));
+            song.put(a4, 0.0, 4.0);
+            song.settle();
+            expectEquals(after(8), song.toneOf(c5), "through a note write");
             audition.stop();
             expectEquals(after(8), String("-"), "and ended after it");
 
             // In playback the clip plays that A4 for four beats, to 2 s at 120 bpm
-            const auto position = [&] { return transport.getCurrentPlaybackContext()->getPosition().inSeconds(); };
-            const auto playTo = [&](double seconds) {
-                while (position() < seconds)
-                    TestHelpers::processBlocks(engine, 1);
-                return sounding();
-            };
             for (const int tried : {c5, a4}) {
-                transport.setPosition(0_tp);
-                transport.play(false);
-                expectEquals(playTo(0.25), periodOf(a4), "the clip's note");
-                audition.play(*track, live, tried, 100);
-                expectEquals(playTo(0.5), periodOf(a4) + "+" + periodOf(tried), "and the tried one beside it");
+                song.play();
+                expectEquals(song.playTo(0.25), song.toneOf(a4), "the clip's note");
+                audition.play(*song.track, live, tried, 100);
+                expectEquals(song.playTo(0.5), song.toneOf(a4) + "+" + song.toneOf(tried), "and the tried one beside it");
                 audition.stop();
-                expectEquals(playTo(0.75), periodOf(a4), "the clip's note sounds on when the tried one ends: key " + String(tried));
-                expectEquals(playTo(1.9), periodOf(a4), "to its end");
-                expectEquals(playTo(2.1), String("-"), "where it ends, as it would have");
-                transport.stop(false, false);
-                TestHelpers::processBlocks(engine, 8);
+                expectEquals(song.playTo(0.75), song.toneOf(a4), "the clip's note sounds on when the tried one ends: key " + String(tried));
+                expectEquals(song.playTo(1.9), song.toneOf(a4), "to its end");
+                expectEquals(song.playTo(2.1), String("-"), "where it ends, as it would have");
+                song.stop();
             }
         }
     }

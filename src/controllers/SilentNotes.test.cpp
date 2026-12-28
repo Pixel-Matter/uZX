@@ -35,6 +35,7 @@ public:
                 for (int i = 0; i < 64; ++i)
                     song.addOnGrid(48 + i % 13, 6 * i, 6);  // sixteenths all along
                 const auto report = song.hear();
+                expectEquals(static_cast<int>(report.notes.size()), 64);
                 expectEquals(report.describeFaults(), String());
                 expectEquals(report.describeLate(), String(), "the notes not heard from their first frame");
 
@@ -248,6 +249,7 @@ public:
                 for (int i = 0; i < 64; ++i)
                     song.addOnGrid(48 + i % 13, 6 * i, 6);
                 const auto report = song.hear();
+                expectEquals(static_cast<int>(report.notes.size()), 64);
                 expectEquals(report.describeFaults(), String(), "blocks of " + String(blockSize));
                 expectEquals(report.describeLate(), String(), "late notes in blocks of " + String(blockSize));
             }

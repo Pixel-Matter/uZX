@@ -1,6 +1,6 @@
 #include <JuceHeader.h>
 #include "Oklch.h"
-#include "../models/PsgClip.h"
+#include "../models/TrackColour.h"
 #include "../gui/common/LookAndFeel.h"
 
 namespace MoTool::Oklch {
@@ -31,12 +31,12 @@ public:
         beginTest("Clip colours share lightness and chroma, differ in hue");
         {
             for (int i = 0; i < 18; ++i) {
-                const auto lch = fromColour(PsgClip::colourForTrackIndex(i));
+                const auto lch = fromColour(getTrackColour(i));
                 expectWithinAbsoluteError(lch.L, 0.72f, 0.005f);
                 expectWithinAbsoluteError(lch.C, 0.12f, 0.002f);
             }
-            expect(PsgClip::colourForTrackIndex(0) != PsgClip::colourForTrackIndex(1));
-            expect(PsgClip::colourForTrackIndex(0) == PsgClip::colourForTrackIndex(18));
+            expect(getTrackColour(0) != getTrackColour(1));
+            expect(getTrackColour(0) == getTrackColour(18));
         }
 
         beginTest("Accent colours share lightness and chroma");

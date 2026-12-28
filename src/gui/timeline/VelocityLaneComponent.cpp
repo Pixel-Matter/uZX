@@ -10,6 +10,16 @@
 
 namespace MoTool {
 
+namespace {
+
+/** The row of a note, or nullptr when it has none: it went from under the press, as by Undo or with its clip. */
+const TrackNotes::Note* findRow(const std::vector<TrackNotes::Note>& rows, const ValueTree& state) {
+    const auto row = std::ranges::find(rows, state, &TrackNotes::Note::state);
+    return row != rows.end() ? &*row : nullptr;
+}
+
+}  // namespace
+
 VelocityLaneComponent::VelocityLaneComponent(EditViewState& evs, TimelineGrid& g)
     : editViewState(evs)
     , grid(g)
@@ -104,32 +114,26 @@ int VelocityLaneComponent::getVelocityChange(float pixelsUp) {
     return static_cast<int>(std::round(units));
 }
 
-int VelocityLaneComponent::getPressedChange() const {
-    auto* shown = notes.get();
+int VelocityLaneComponent::getDraggedChange() const {
     // With Shift or Cmd the press changed what is selected, and a drag changes no more
-    if (shown == nullptr || pressedAs != NotePress::Outcome::held)
-        return 0;
-    // A note that went from under the press, as by Undo or with its clip: nothing is changed in its name
-    const auto rows = shown->getNotes();
-    if (std::ranges::none_of(rows, [this](const TrackNotes::Note& note) { return note.state == pressedNote; }))
-        return 0;
-    return getVelocityChange(-press.getOffset().y);
+    return pressedAs == NotePress::Outcome::held ? getVelocityChange(-press.getOffset().y) : 0;
 }
 
 std::vector<TrackNotes::Note> VelocityLaneComponent::getShownNotes() const {
     auto* shown = notes.get();
     if (shown == nullptr)
         return {};
-    const int change = press.isDragging() ? getPressedChange() : 0;
-    return change != 0 ? shown->getNotesWithVelocityChangedBy(change) : shown->getNotes();
+    if (const int change = press.isDragging() ? getDraggedChange() : 0; change != 0) {
+        auto changed = shown->getNotesWithVelocityChangedBy(change);
+        if (findRow(changed, pressedNote) != nullptr)
+            return changed;
+    }
+    return shown->getNotes();
 }
 
-String VelocityLaneComponent::getLabelText() const {
-    if (press.isPressed())
-        for (const auto& note : getShownNotes())
-            if (note.state == pressedNote)
-                return String(note.velocity);
-    return "Velocity";
+String VelocityLaneComponent::getLabelText(const std::vector<TrackNotes::Note>& shownNotes) const {
+    const auto* pressed = press.isPressed() ? findRow(shownNotes, pressedNote) : nullptr;
+    return pressed != nullptr ? String(pressed->velocity) : String("Velocity");
 }
 
 void VelocityLaneComponent::mouseDown(const MouseEvent& e) {
@@ -167,8 +171,6 @@ bool VelocityLaneComponent::keyPressed(const KeyPress& key) {
 }
 
 void VelocityLaneComponent::pressEnded(DragGesture::End how) {
-    // What a drag asks of the velocities, while the press still says which bar it has
-    const int change = getPressedChange();
     const auto pressed = std::exchange(pressedNote, ValueTree());
     // The view is let go, and in playback stays where it is, as after a press in the note editor
     const ScopeGuard letViewGo {[this] {
@@ -179,17 +181,19 @@ void VelocityLaneComponent::pressEnded(DragGesture::End how) {
     auto* shown = notes.get();
     if (shown == nullptr || how == DragGesture::End::cancel)
         return;  // given up: the selection is as the press made it, and the velocities as they were
+    if (findRow(shown->getNotes(), pressed) == nullptr)
+        return;  // nothing is changed in the name of a note that is gone
     // With Shift or Cmd the press changed what is selected, and that is all it does to the notes
     if (pressedAs == NotePress::Outcome::held) {
         if (how == DragGesture::End::click)
             NotePress::endAsClick(*shown, pressed);
         else
-            shown->changeSelectedVelocities(change);  // the drag is written here, once
+            shown->changeSelectedVelocities(getDraggedChange());  // the drag is written here, once
     }
-    // The bar's note as it now is, unless it went from under the press
+    // The bar's note as it now is
     const auto rows = shown->getNotes();
-    const auto note = std::ranges::find_if(rows, [&](const TrackNotes::Note& row) { return row.state == pressed; });
-    if (note == rows.end())
+    const auto* note = findRow(rows, pressed);
+    if (note == nullptr)
         return;
     // A bar dragged and let go leaves its note's velocity to the notes that are added next
     if (pressedAs == NotePress::Outcome::held && how == DragGesture::End::commit)
@@ -210,7 +214,8 @@ void VelocityLaneComponent::paint(Graphics& g) {
     g.fillRect(label);
     g.setColour(Colors::Theme::textPrimary);
     g.setFont(Fonts::ui(Fonts::body));
-    g.drawText(getLabelText(), label.reduced(Space::margin, 0), Justification::centredLeft, true);
+    const auto rows = getShownNotes();
+    g.drawText(getLabelText(rows), label.reduced(Space::margin, 0), Justification::centredLeft, true);
 
     // The bars, over the grid's lines, and nothing left of the time axis
     const auto area = getBarsArea();
@@ -218,7 +223,6 @@ void VelocityLaneComponent::paint(Graphics& g) {
         g.fillAll(Colors::Theme::background);
         MoLookAndFeel::drawTimelineGrid(g, area, grid.getTicks(), editViewState.getLineWidth());
         // The selected notes' last: over a bar that stands where theirs does
-        const auto rows = getShownNotes();
         for (const bool selected : {false, true})
             for (const auto& note : rows)
                 if (note.selected == selected)

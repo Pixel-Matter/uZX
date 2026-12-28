@@ -113,7 +113,7 @@ Only the wheels, their depths and a note's priority differ between the two. The 
 
 **Note wire, instrument to mixer.** One voice per MIDI channel, so a voice's pitch wheel and controllers are its alone. `NoteEncoder` sends voices on channels 2 to 16, the member channels of an MPE lower zone, and nothing on channel 1, its master. A voice keeps its channel while it sounds; a new voice takes the channel that has been free the longest, and starts with a reset of all controllers on it, since another voice's are still there. That caps the stream at fifteen voices; MIDI 2 or an in-process path would replace only the note codec.
 
-The channel a voice has in a frame is not the channel it is sent on. It says, with the key, which voice this is: the channel a note was played on, for the instrument. What that channel meant goes with the voice as values: its priority and its controllers.
+The channel a voice has in a frame is not the channel it is sent on. It says, with the key, which voice this is: the channel a note was played on, for the instrument. What that channel meant goes with the voice as values: its priority and its controllers. A slurred voice goes on as another note, and says for a frame which voice it was, so it keeps its channel on the wire.
 
 | A voice's | Travels as |
 | --- | --- |

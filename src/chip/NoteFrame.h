@@ -53,6 +53,7 @@ struct NoteVoice
     bool released = false;  ///< its key was let go and it sounds on, fading
     bool restartEnvelope = false;  ///< restarts the chip's envelope in this frame, if it drives the envelope
     int priority = 0;  ///< who plays when the chip has too few channels: the higher, then the later in the frame
+    VoiceId was{};  ///< the voice it was in the frame before, if it goes on from another note: a slur
     std::optional<float> pan{};  ///< where it asks to sound, 0 left .. 1 right; anywhere without one
     NoteTimbre timbre{};
 

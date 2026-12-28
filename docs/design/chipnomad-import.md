@@ -112,7 +112,7 @@ In ChipNomad a row may have a note and leave its instrument empty. The pitch cha
 | 4 | `E-4 --` | The same sound goes on, now at E-4: no attack |
 | 8 | `G-4 05` | Instrument 5 starts again |
 
-In a clip this is E starting while C is still held, by a hair, in a slot whose mode is Legato. The instrument then moves the voice to E and lets its envelopes run. G starts after E has ended, so it has its attack. The other way is one long C with its bend jumping up four semitones: it sounds the same, and the clip shows one note where the tune has two.
+In a clip this is E starting while C is still held, by a hair, in a slot whose mode is Legato. The instrument then moves the voice to E and lets its envelopes run. This is built, with one difference: where C's volume is an AHD that has run out, ChipNomad's E is silent, and μZX's starts anew, as a One-Shot that is over has ended its voice. G starts after E has ended, so it has its attack. The other way is one long C with its bend jumping up four semitones: it sounds the same, and the clip shows one note where the tune has two.
 
 ### What cannot be said inside a held note
 
@@ -162,7 +162,7 @@ The bundled instruments use absolute pitch more: a kick and a snare are drawn th
 
 ## Order of work
 
-After the PT3 import, whose stages it shares. Steps 1 to 8 of `instruments.md`, which it needs, are built.
+After the PT3 import, whose stages it shares. What it needs of `instruments.md` is built.
 
 1. **Read the file.** `.cnm` and `.cni` are text. A reader of our own gives plain structs; the library's needs the whole of its project type.
 2. **Instruments first**: open a `.cni` as a slot. 22 come with ChipNomad, and it tests the instrument with no song.

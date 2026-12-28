@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <variant>
 
 #include "EnvelopeShape.h"
@@ -149,6 +150,19 @@ struct PatchRoute
     std::uint8_t scale = noScale;  ///< a modifier whose share of its range the route is scaled by
 };
 
+/** What a new note does to those of its instrument that sound. */
+struct VoiceModeEnum
+{
+    enum Enum : std::uint8_t
+    {
+        Poly,   ///< it sounds beside them
+        Mono,   ///< it ends the one before it
+        Legato  ///< while another key is held, that one's sound goes on at the new note's pitch. Else as Mono
+    };
+
+    static inline constexpr std::string_view labels[]{"Poly", "Mono", "Legato"};
+};
+
 //==============================================================================
 /**
     What an instrument or a chip effect does to a voice, as layers, modifiers and the routes from those: plain
@@ -201,6 +215,10 @@ struct ChipPatch
             && route.owner < owners[static_cast<std::size_t>(ownerOf(route.target))])
             routes[numRoutes++] = route;
     }
+
+    // For whoever deals notes to voices: a player has one note
+    VoiceModeEnum::Enum voiceMode{};
+    float glide = 0.0f;  ///< seconds from the pitch of the note before, where the mode has one note at a time
 
     std::array<ChipLayer, maxLayers> layers{};
     std::size_t numLayers = 0;

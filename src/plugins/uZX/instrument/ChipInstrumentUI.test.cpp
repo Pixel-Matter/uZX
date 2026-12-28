@@ -217,6 +217,47 @@ public:
             expectEquals(shape->getText(), String("\\|\\|"), "drawn, as the names do not fit the box");
         }
 
+        beginTest("The voice mode and the glide are set in the device, for the instrument that is shown; the Player has neither");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            expect(item != nullptr);
+            if (item == nullptr)
+                return;
+            const auto set = [&](int mode, double seconds) {
+                auto* controls = findDescendant<uZX::VoiceControls>(*item);
+                auto* box = controls != nullptr ? findChild<ComboBox>(*controls) : nullptr;
+                auto* bar = controls != nullptr ? findChild<BarSlider>(*controls) : nullptr;
+                expect(box != nullptr && bar != nullptr);
+                if (box == nullptr || bar == nullptr)
+                    return;
+                expect(item->getLocalBounds().contains(item->getLocalArea(controls, controls->getLocalBounds())));
+                expect(! box->getWantsKeyboardFocus() && ! bar->getWantsKeyboardFocus());
+                box->setSelectedItemIndex(mode, sendNotificationSync);
+                bar->setValue(seconds, sendNotificationSync);
+                TestHelpers::flushMessageQueue();
+            };
+            auto& params = song.instrument->instrument.oscParams;
+            set(2, 0.1);
+            expect(params.voiceMode.getStoredValue() == uZX::VoiceMode::Legato);
+            expectWithinAbsoluteError(params.glide.getStoredValue(), 0.1f, 1.0e-6f);
+
+            song.instrument->addInstrument();
+            TestHelpers::flushMessageQueue();
+            set(1, 0.2);
+            const auto patch = song.instrument->instrument.soundFor(1).patch;
+            expect(patch.voiceMode == uZX::VoiceModeEnum::Mono);
+            expectWithinAbsoluteError(patch.glide, 0.2f, 1.0e-6f);
+            expect(params.voiceMode.getStoredValue() == uZX::VoiceMode::Legato, "the device's own keeps its own");
+
+            Strip player(song, false);
+            expect(findDescendant<uZX::VoiceControls>(player.panel) == nullptr);
+            auto* inPlayer = findItem(player.panel, song.instrument);
+            expect(inPlayer != nullptr && inPlayer->getMinimumHeight() < item->getMinimumHeight() - 16,
+                   "whose rows are no higher for them");
+        }
+
         beginTest("Layers are added, chosen by number and removed in the device, and its controls are the chosen one's");
         {
             namespace Layers = uZX::InstrumentLayers;

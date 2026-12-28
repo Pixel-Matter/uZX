@@ -2,10 +2,32 @@
 
 #include <JuceHeader.h>
 #include "ChipInstrument.h"
+#include "../../../gui/common/BarSlider.h"
 #include "../../../gui/common/LabeledSlider.h"
 #include "../../../gui/common/ToggleButton.h"
 
 namespace MoTool::uZX {
+
+//==============================================================================
+/** How the notes of an instrument go with each other: one or many at a time, and the glide between them. */
+class VoiceControls : public Component {
+public:
+    explicit VoiceControls(ChipInstrumentFx::OscParameters& instrument);
+
+    void resized() override;
+
+    static constexpr int getNeededWidth() { return modeWidth + gap + glideWidth; }
+
+private:
+    static constexpr int modeWidth = 72, glideWidth = 96, gap = 4;
+
+    ComboBox modeBox;
+    ComboBoxParamEndpointBinding modeBinding;
+    BarSlider glideBar;
+    SliderParamEndpointBinding glideBinding;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VoiceControls)
+};
 
 //==============================================================================
 /**

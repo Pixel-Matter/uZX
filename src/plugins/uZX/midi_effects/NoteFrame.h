@@ -68,6 +68,9 @@ constexpr double offsetToSemitones(int offset) noexcept { return (offset - 0x200
     sounds, and a new voice takes the one that has been free the longest. The channel a voice has in a frame
     only says which voice it is; what it meant goes with the voice as its priority.
 
+    A voice that goes on as another note (NoteVoice::was) keeps its channel and its note on, and its pitch moves: so
+    the chip plays on where it was, and the reader counts it as old as the note it started as.
+
     A voice starts with a reset of its channel's controllers, the controllers that differ from that, the
     pitch wheel and a note on at the level it starts at. While it sounds its level is its channel's pressure,
     as MPE has it, and pitch and controllers go out as they change. A note off when it is gone, not when its

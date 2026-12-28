@@ -243,6 +243,32 @@ public:
                 }
         }
 
+        beginTest("A note in Mono ends those of its own instrument and no other's; a copy has the mode and the glide");
+        {
+            Song song(engine);
+            auto& own = song.instrument->instrument.oscParams;
+            own.voiceMode.setStoredValue(uZX::VoiceMode::Mono);
+            own.glide.setStoredValue(0.1f);
+            const int mono = Palette::add(*song.edit, song.instrument->instrument.copyInstrument());
+            expectEquals(Palette::find(*song.edit, mono)["voiceMode"].toString(), song.instrument->state["voiceMode"].toString());
+            expectWithinAbsoluteError((double) Palette::find(*song.edit, mono)["glide"], 0.1, 1.0e-6);
+            const auto under = song.put(a4, 0.0, 4.0), first = song.put(c4, 0.0, 4.0), then = song.put(e4, 1.0, 1.0);
+            give(song, first, mono);
+            give(song, then, mono);
+            juce::ignoreUnused(under);
+            song.settle();
+            song.play();
+            const auto both = [&](int key, int other) {
+                const auto tones = StringArray::fromTokens(song.sounding(), "+", {});
+                expect(tones.size() == 2 && tones.contains(song.toneOf(key)) && tones.contains(song.toneOf(other)), song.sounding());
+            };
+            song.playTo(0.3);
+            both(a4, c4);
+            song.playTo(0.8);
+            both(a4, e4);
+            expectEquals(song.playTo(1.3), song.toneOf(a4));
+        }
+
         beginTest("In playback a note given another instrument plays it from its next start");
         {
             Song song(engine);

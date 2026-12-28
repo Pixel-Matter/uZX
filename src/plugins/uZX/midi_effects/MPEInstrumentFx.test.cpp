@@ -20,6 +20,8 @@ struct FrameVoice : MPEEffectVoice<FrameVoice, FrameFx>
     void noteStarted(const ChipPatch&) {}
     void noteStopped(bool) { clearCurrentNote(); }
     void noteChanged() { ++changes; }
+    void goOnAs(MPENote, float) {}
+    void glideOver(float) {}
     void setCurrentPlayRate(double) {}
 
     template <typename Direct>

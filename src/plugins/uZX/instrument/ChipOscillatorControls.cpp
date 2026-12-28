@@ -5,6 +5,27 @@
 
 namespace MoTool::uZX {
 
+VoiceControls::VoiceControls(ChipInstrumentFx::OscParameters& instrument)
+    : modeBinding(modeBox, makeResolveParamEndpoint(instrument.voiceMode))
+    , glideBinding(glideBar, makeResolveParamEndpoint(instrument.glide))
+{
+    modeBox.setTooltip("Poly: notes sound side by side. Mono: a note ends the one before it. Legato: a note struck while "
+                       "another key is held goes on with that one's sound");
+    modeBox.setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
+    glideBar.caption = "Glide ";
+    glideBar.setTooltip("In Mono and Legato, the time the pitch takes from the note before to the new one");
+    addAndMakeVisible(modeBox);
+    addAndMakeVisible(glideBar);
+}
+
+void VoiceControls::resized() {
+    auto area = getLocalBounds();
+    modeBox.setBounds(area.removeFromLeft(modeWidth));
+    area.removeFromLeft(gap);
+    glideBar.setBounds(area.removeFromLeft(glideWidth));
+}
+
+//==============================================================================
 ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer)
     : toneGroup("toneGroup", "Tone")
     , noiseGroup("noiseGroup", "Noise")

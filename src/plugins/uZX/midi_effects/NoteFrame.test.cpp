@@ -239,6 +239,30 @@ public:
                          "two voices of one note are two voices, and each moves on its own channel");
         }
 
+        beginTest("A voice that goes on as another note keeps its channel, and one that starts as the note it was has its own");
+        {
+            NoteEncoder encoder;
+            NoteDecoder decoder;
+            const auto trip = [&](const NoteFrame& frame) {
+                tracktion::MidiMessageArray midi;
+                encoder.encode(frame, midi, 0.0);
+                for (const auto& m : midi)
+                    decoder.decode(m);
+                return describe(decoder.takeFrame());
+            };
+            NoteFrame frame;
+            frame.add({.channel = 1, .key = 60, .pitch = 60.0, .level = 1.0f, .attack = true});
+            trip(frame);
+            NoteFrame slurred;
+            slurred.add({.channel = 1, .key = 60, .pitch = 60.0, .level = 0.0f, .attack = true});
+            slurred.add({.channel = 5, .key = 64, .pitch = 64.0, .level = 1.0f, .was = {.channel = 1, .key = 60}});
+            expectEquals(trip(slurred), String("2:60 64.00 1.0; 3:60 60.00 0.0 attack"));
+            NoteFrame next;
+            next.add({.channel = 1, .key = 60, .pitch = 61.0, .level = 0.0f});
+            next.add({.channel = 5, .key = 64, .pitch = 65.0, .level = 1.0f});
+            expectEquals(trip(next), String("2:60 65.00 1.0; 3:60 61.00 0.0"), "and it is known as that from then on");
+        }
+
         beginTest("A voice whose key is let go says so once, and the frame makes the trip with it in front");
         {
             NoteEncoder encoder;

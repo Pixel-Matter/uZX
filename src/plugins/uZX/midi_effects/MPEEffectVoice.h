@@ -70,6 +70,9 @@ public:
     */
     uint32 noteOnOrder = 0;
 
+    /** Which of its owner's instruments it plays: InstrumentSound::instrument of its note. */
+    int instrument = 0;
+
 protected:
     //==============================================================================
     /** Resets the state of this voice after a sound has finished playing.

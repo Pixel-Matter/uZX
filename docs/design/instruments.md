@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Steps 1 to 8 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, the steps with the frames view, the modifiers that go to any parameter, and the LFO's shapes with hold and one-shot. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: implemented.** All the steps of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, the steps with the frames view, the modifiers that go to any parameter, the LFO's shapes with hold and one-shot, and Mono, Legato and glide. What each left out is said there. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -253,7 +253,7 @@ Settings of the instrument, not of a layer. They are about two notes, so they ar
 | Mono | Ends the one before it, and starts anew |
 | Legato | While another key is held: takes over its voice. The pitch moves, and the envelopes run on. When its key goes up, the held key has the voice again |
 
-**Glide** is a time. In Mono and Legato the pitch goes to the new note from where it was. The notes of other slots are not touched: a bass in Mono does not cut the lead on the same track.
+**Glide** is a time. In Mono the pitch goes to the new note from where that of a sounding one was, in Legato only where the note is slurred. So a clip says which notes slide, by which overlap. The notes of other slots are not touched: a bass in Mono does not cut the lead on the same track.
 
 **The ChipNomad import uses Legato** for a note without an instrument: the pitch changes and the sound runs on. PT3 has no such note, as every note there restarts its sample. Slides are bends, as `module-import.md` has them.
 
@@ -343,9 +343,15 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - A cycle of a whole number of frames stays that long, so an LFO at a fraction of 50 Hz can stand for a tracker's.
     - Hold and one-shot are in the layer's two envelopes and in an added ADSR. A one-shot note whose key is up still gives way to held ones on the chip.
     - Not built: a shape, a trigger, **Bipolar** and **One-Shot** as targets, a rate in beats, and a phase to start from.
-9. **Mono, Legato, glide.** It needs step 1 only, and can come earlier.
+9. **Mono, Legato, glide**: done.
+    - The mode and the glide are in the patch, and `VoiceManager` reads them: one voice for each instrument that is not Poly, and the keys that are held of it. A player still has one note.
+    - A slurred voice stays the same one on the note wire, so it keeps its chip channel and its phase: `NoteVoice::was` tells the encoder which it was. The mixer then counts it as old as its first note.
+    - It has the new note's velocity, bend, pressure and channel. Its modifiers, its steps and the chip's envelope run on. An amp envelope at a sustain of 0 stays silent; a voice that has ended, by One-Shot or by steps on the level, leaves nothing to slur, and the note starts anew.
+    - Of keys struck at one time the highest is the newest, as among the voices.
+    - In Mono a key that was covered stays silent when the one over it goes up, as a tracker's channel has it.
+    - Not built: a slur of over 48 semitones from the first note, which the wire's wheel does not reach, the glide as a target of modifiers, and a slur between two slots.
 
-The import of PT3 follows step 6. ChipNomad's follows step 8.
+The import of PT3 follows step 6. ChipNomad's follows step 9, for its notes without an instrument.
 
 ## Open questions
 

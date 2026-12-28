@@ -66,6 +66,8 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
 }
 
 void ChipInstrumentUI::showForPlayer() {
+    showsVoices = false;
+    voiceControls.reset();
     framesButton.setVisible(false);
     modifierList.setVisible(false);
     showFrames(false);
@@ -111,7 +113,8 @@ void ChipInstrumentUI::update() {
         updateModifiers();
         return;
     }
-    oscillatorControls.reset();  // before the values it refers to
+    voiceControls.reset();  // before the values they refer to
+    oscillatorControls.reset();
     shownLayerParams.reset();
     shownParams.reset();
     shownLayer = sameInstrument ? jmin(shownLayer, layers.size()) : 0;
@@ -125,6 +128,10 @@ void ChipInstrumentUI::update() {
     if (shownLayer > 0) {
         shownLayerParams = std::make_unique<ChipInstrumentFx::LayerParameters>();
         shownLayerParams->referTo(addedLayers[shownLayer - 1], &undo);
+    }
+    if (showsVoices) {
+        voiceControls = std::make_unique<VoiceControls>(getInstrumentValues());
+        addAndMakeVisible(*voiceControls);
     }
     oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues());
     addAndMakeVisible(*oscillatorControls);
@@ -184,10 +191,15 @@ void ChipInstrumentUI::resized() {
         modifierEditor->setBounds(area.removeFromRight(ModifierEditor::getNeededWidth()));
         area.removeFromRight(marginX);
     }
-    // The instrument over its oscillators, the layers over what moves the one that is shown
+    // The instrument and how its notes go together, and under them its layers, over the controls of the one shown
     auto top = area.removeFromTop(choiceHeight);
     choice.setBounds(top.removeFromLeft(ChipOscillatorControls::getOscillatorsWidth()));
     top.removeFromLeft(Space::related);
+    if (voiceControls != nullptr) {
+        voiceControls->setBounds(top.removeFromLeft(VoiceControls::getNeededWidth()));
+        area.removeFromTop(marginY);
+        top = area.removeFromTop(choiceHeight);
+    }
     framesButton.setBounds(top.removeFromRight(50));
     layersCaption = top.removeFromLeft(40);
     for (auto& button : layerButtons) {
@@ -204,7 +216,8 @@ void ChipInstrumentUI::resized() {
 }
 
 int ChipInstrumentUI::getMinimumHeight() const {
-    return jmax(choiceHeight + oscillatorControls->getNeededHeight() + 3 * marginY,
+    return jmax((voiceControls != nullptr ? choiceHeight + marginY : 0) + choiceHeight
+                    + oscillatorControls->getNeededHeight() + 3 * marginY,
                 frames.isVisible() ? FramesView::getNeededHeight() + 2 * marginY : 0);
 }
 

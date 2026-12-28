@@ -32,7 +32,7 @@ public:
 
     /** The MPE switch. */
     juce::Component* getTitleBarControl() override { return &mpeButton; }
-    /** The Player shows no frames and no modifiers. */
+    /** The Player shows no voice controls, no frames and no modifiers. */
     void showForPlayer() override;
 
 private:
@@ -68,6 +68,8 @@ private:
     size_t shownLayer = 0;
     std::unique_ptr<ChipInstrumentFx::LayerParameters> shownLayerParams;  // the values of one of addedLayers
 
+    std::unique_ptr<VoiceControls> voiceControls;  // none in the Player, whose rows have no room to spare
+    bool showsVoices = true;
     std::unique_ptr<ChipOscillatorControls> oscillatorControls;
     ModifierList modifierList {plugin->edit.getUndoManager()};
     std::unique_ptr<ModifierEditor> modifierEditor;  // of the one that is chosen

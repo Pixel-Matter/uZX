@@ -13,8 +13,25 @@
 
 namespace MoTool::uZX {
 
+using VoiceMode = Util::EnumChoice<VoiceModeEnum>;
+
+}  // namespace MoTool::uZX
+
+namespace juce {
+
+template <>
+struct VariantConverter<MoTool::uZX::VoiceMode> : public MoTool::Util::EnumVariantConverter<MoTool::uZX::VoiceMode>
+{
+};
+
+}  // namespace juce
+
+namespace MoTool::uZX {
+
 namespace IDs {
     #define DECLARE_ID(name)  inline const Identifier name(#name);
+    DECLARE_ID(voiceMode)
+    DECLARE_ID(glide)
     DECLARE_ID(toneOn)
     DECLARE_ID(tonePitch)
     DECLARE_ID(toneKeyFollow)
@@ -180,16 +197,27 @@ public:
     /** The values of a layer after an instrument's first, in its tree (InstrumentLayers). */
     class LayerParameters : public ParamsBase<LayerParameters>, public LayerValues {};
 
-    /** The values of an instrument's first layer, which are on the instrument's own tree: the plugin's state for its
-        own instrument, where they are automated. */
+    /** The values on an instrument's own tree: those of the whole instrument and of its first layer. For the plugin's
+        own instrument the tree is its state, where they are automated. */
     class OscParameters : public ParamsBase<OscParameters>, public LayerValues {
     public:
         OscParameters() = default;
 
+        ParameterValue<VoiceMode> voiceMode {{"voiceMode", IDs::voiceMode, "Voices", "Voice Mode", VoiceMode::Poly,
+                                              VoiceMode::getLabels()}};
+        ParameterValue<float> glide {{"glide", IDs::glide, "Glide", "Glide Time", 0.0f, {0.0f, 2.0f, 0.02f, 0.5f}, "s"}};
+
+        template<typename Visitor>
+        void visit(Visitor&& visitor) {
+            visitor(voiceMode);
+            visitor(glide);
+            LayerValues::visit(visitor);
+        }
+
         /** The values as they are stored, and nothing else of the tree: an instrument of one layer for the palette. */
         ValueTree copyValues() {
             ValueTree values("VALUES");
-            copyTo(values);
+            visit([&](auto& value) { copyStoredValue(value, values); });
             return values;
         }
 
@@ -198,6 +226,8 @@ public:
         ChipPatch patch(ChipPatch result) const {
             ChipPatch first;
             addTo(first);  // which is what the compiled patch begins with
+            result.voiceMode = voiceMode.getLiveValue();
+            result.glide = glide.getLiveValue();
             result.layers[0] = first.layers[0];
             std::copy_n(first.modifiers.begin(), first.numModifiers, result.modifiers.begin());
             std::copy_n(first.routes.begin(), first.numRoutes, result.routes.begin());

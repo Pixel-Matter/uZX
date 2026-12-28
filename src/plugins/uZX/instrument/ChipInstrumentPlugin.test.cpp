@@ -145,6 +145,38 @@ public:
             expect(! mpeOf(song).getStoredValue());
         }
 
+        beginTest("In Legato the notes of a clip that overlap are slurred, and those that only meet are not, in one clip or two");
+        {
+            Song song(engine);
+            auto& p = song.instrument->instrument.oscParams;
+            p.voiceMode.setStoredValue(uZX::VoiceMode::Legato);
+            p.pitchDepth.setStoredValue(12.0f);  // an attack is an octave up for 0.1 s
+            p.pitchHold.setStoredValue(0.1f);
+            p.pitchDecay.setStoredValue(0.02f);
+            auto second = tracktion::insertMIDIClip(
+                *song.track, {tracktion::TimePosition::fromSeconds(8.0), tracktion::TimePosition::fromSeconds(10.0)});
+            second->setMPEMode(true);
+            second->getSequence().addNote(a4, {}, tracktion::BeatDuration::fromBeats(1.0), 100, 0, nullptr);
+            song.put(a4, 0.0, 1.0);
+            song.put(c5, 1.0, 1.0);      // 0.5 s: meets the one before
+            song.put(a4, 1.875, 1.125);  // 0.9375 s: overlaps it
+            song.put(c5, 15.0, 1.0);     // to the clip's end at 8 s, where the next clip's first note is
+            song.settle();
+            song.play();
+            expectEquals(song.playTo(0.05), song.toneOf(a4 + 12));
+            expectEquals(song.playTo(0.4), song.toneOf(a4));
+            expectEquals(song.playTo(0.55), song.toneOf(c5 + 12), "a start");
+            expectEquals(song.playTo(0.9), song.toneOf(c5));
+            expectEquals(song.playTo(1.0), song.toneOf(a4), "a slur");
+            expectEquals(song.playTo(1.6), silence);
+            expectEquals(song.playTo(7.9), song.toneOf(c5));
+            expectEquals(song.playTo(8.05), song.toneOf(a4 + 12), "a start, in the next clip");
+            song.stop();
+            song.play(0.95);
+            expectEquals(song.playTo(0.98), song.toneOf(c5 + 12), "from inside the slur, the higher of the two");
+            expectEquals(song.playTo(1.3), song.toneOf(a4), "until its end");
+        }
+
         beginTest("With MPE off, a keyboard on any channel plays, and its pitch bend sensitivity sets the depth of its wheel");
         {
             const auto controller = [](int channel, int number, int value) {

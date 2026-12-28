@@ -54,7 +54,7 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
         if (!sent_[slot])
             continue;
         const auto* now = std::find_if(frame.begin(), frame.end(), [&](const NoteVoice& voice) {
-            return !voice.attack && voice.id() == sent_[slot]->voice.id();
+            return !voice.attack && (voice.was.channel != 0 ? voice.was : voice.id()) == sent_[slot]->voice.id();
         });
         if (now != frame.end()) {
             slots[static_cast<size_t>(now - frame.begin())] = slot;

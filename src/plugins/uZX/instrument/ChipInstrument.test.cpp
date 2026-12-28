@@ -582,6 +582,158 @@ public:
             }
         }
 
+        // A frame of what sounds: "pitch level", with "!" where a note starts, and with "~" where it fades
+        const auto playFrame = [](Rig& rig, NoteDecoder& decoder, std::vector<std::pair<int, MidiMessage>> events = {}) {
+            rig.play(1, std::move(events));
+            for (const auto& m : rig.takeMessages())
+                decoder.decode(m);
+            juce::StringArray text;
+            for (const auto& v : decoder.takeFrame())
+                text.add(String(v.pitch, 1) + (v.attack ? "! " : v.released ? "~ " : " ") + String(roundToInt(v.level * 127.0f)));
+            return text.isEmpty() ? String("-") : text.joinIntoString("; ");
+        };
+        const auto playFrames = [&](Rig& rig, NoteDecoder& decoder, int frames) {
+            juce::StringArray text;
+            for (int i = 0; i < frames; ++i)
+                text.add(playFrame(rig, decoder));
+            return text.joinIntoString(", ");
+        };
+        const auto softly = [](int key, int channel) { return MidiMessage::noteOn(channel, key, (uint8) 50); };
+
+        beginTest("In Mono a note ends the one before it, held or fading, and starts anew");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            auto& p = rig.fx.oscParams;
+            p.voiceMode.setStoredValue(VoiceMode::Mono);
+            p.ampDecay.setStoredValue(0.2f);
+            p.ampSustain.setStoredValue(50.0f);
+            p.ampRelease.setStoredValue(0.1f);
+            expectEquals(playFrame(rig, decoder, {{0, on(60, 2)}}), String("60.0! 90"));
+            expectEquals(playFrame(rig, decoder, {{0, on(64, 3)}}), String("64.0! 90"));
+            expectEquals(playFrame(rig, decoder, {{0, off(64, 3)}}), String("64.0~ 70"));
+            expectEquals(playFrame(rig, decoder, {{0, on(67, 3)}}), String("67.0! 90"), "and the one that fades");
+            playFrame(rig, decoder, {{0, off(67, 3)}});
+            expectEquals(playFrames(rig, decoder, 6), String("67.0~ 50, 67.0~ 30, 67.0~ 10, -, -, -"),
+                         "the first key is held all along, and sounds no more");
+        }
+
+        beginTest("In Legato a note struck while another key is held goes on with its sound, and gives it back");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            auto& p = rig.fx.oscParams;
+            p.voiceMode.setStoredValue(VoiceMode::Legato);
+            p.ampDecay.setStoredValue(0.2f);
+            p.ampSustain.setStoredValue(50.0f);
+            p.ampRelease.setStoredValue(0.1f);
+            expectEquals(playFrame(rig, decoder, {{0, on(60, 2)}}), String("60.0! 90"));
+            expectEquals(playFrame(rig, decoder, {{0, softly(64, 3)}}), String("64.0 40"), "at its own velocity");
+            expectEquals(playFrame(rig, decoder, {{0, MidiMessage::pitchWheel(2, 8192 + 171)}, {0, on(67, 4)}}), String("67.0 70"));
+            expectEquals(playFrame(rig, decoder, {{0, off(64, 3)}}), String("67.0 60"), "a key that has no sound is let go");
+            expectEquals(playFrame(rig, decoder, {{0, off(67, 4)}}), String("61.0 50"), "back to the first, bent since");
+            expectEquals(playFrame(rig, decoder, {{0, off(60, 2)}}), String("61.0~ 30"));
+            expectEquals(playFrame(rig, decoder, {{0, on(62, 5)}}), String("62.0! 90"), "no key is held, so it starts anew");
+            expectEquals(playFrame(rig, decoder, {{0, off(62, 5)}, {0, on(65, 5)}}), String("65.0! 90"),
+                         "as it does at the very end of the one before");
+            rig.play(1, {}, true);
+            expectEquals(playFrame(rig, decoder), String("-"), "no key is held after an all-notes-off");
+            expectEquals(playFrame(rig, decoder, {{0, on(60, 3)}}), String("60.0! 90"));
+        }
+
+        beginTest("In Legato a sound that has faded to nothing stays so in a slur, and one that has ended starts anew");
+        {
+            for (const bool ends : {false, true}) {
+                Rig rig;
+                NoteDecoder decoder;
+                auto& p = rig.fx.oscParams;
+                p.voiceMode.setStoredValue(VoiceMode::Legato);
+                p.glide.setStoredValue(0.08f);
+                p.ampDecay.setStoredValue(0.04f);
+                p.ampSustain.setStoredValue(0.0f);
+                p.ampOneShot.setStoredValue(ends);
+                playFrame(rig, decoder, {{0, on(60, 2)}});
+                expectEquals(playFrames(rig, decoder, 2), String(ends ? "-, -" : "60.0 0, 60.0 0"));
+                expectEquals(playFrame(rig, decoder, {{0, on(64, 3)}}), String(ends ? "64.0! 50" : "61.0 0"));
+            }
+        }
+
+        beginTest("A slur starts nothing anew: no modifier, no chip envelope, and all its layers go on");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            juce::UndoManager undo;
+            auto& p = rig.fx.oscParams;
+            p.voiceMode.setStoredValue(VoiceMode::Legato);
+            p.envelopeOn.setStoredValue(true);
+            InstrumentLayers::add(rig.state, 0, undo);
+            InstrumentLayers::getAdded(rig.state)[0].setProperty("tonePitch", 7.0, nullptr);
+            addLfo(rig, "instrumentPitch", 1.0f);
+            rig.play(1, {{0, on(60, 2)}});
+            expectEquals(voicesOf(decoder, rig), String("67.0/60.0 TE 30.0 - restart; 60.0/60.0 TE 30.0 - restart"));
+            rig.play(1, {{0, on(64, 3)}});
+            expectEquals(voicesOf(decoder, rig), String("72.0/65.0 TE 30.0 -; 65.0/65.0 TE 30.0 -"), "the LFO is at its top");
+            rig.play(1, {{0, MidiMessage::controllerEvent(3, 81, 127)}});
+            expectEquals(voicesOf(decoder, rig), String("71.0/64.0 TNE 30.0 -; 64.0/64.0 TNE 30.0 -"),
+                         "it has the controllers of its own channel");
+        }
+
+        beginTest("Glide takes the pitch from the note before: in Mono of any that sounds, in Legato of one that is held");
+        {
+            for (const auto mode : {VoiceMode::Poly, VoiceMode::Mono, VoiceMode::Legato}) {
+                Rig rig;
+                NoteDecoder decoder;
+                auto& p = rig.fx.oscParams;
+                p.voiceMode.setStoredValue(mode);
+                p.glide.setStoredValue(0.08f);  // four frames
+                p.ampRelease.setStoredValue(1.0f);
+                const auto pitches = [&](std::vector<std::pair<int, MidiMessage>> events) {
+                    juce::StringArray text {playFrame(rig, decoder, std::move(events)).fromLastOccurrenceOf("; ", false, false)};
+                    for (int i = 0; i < 4; ++i)
+                        text.add(playFrame(rig, decoder).fromLastOccurrenceOf("; ", false, false));
+                    for (auto& each : text)
+                        each = each.upToFirstOccurrenceOf(" ", false, false);
+                    return text.joinIntoString(" ");
+                };
+                expectEquals(pitches({{0, on(60, 2)}}), String("60.0! 60.0 60.0 60.0 60.0"), "from nothing to none");
+                const auto held = pitches({{0, on(64, 3)}});
+                const auto back = pitches({{0, off(64, 3)}});
+                rig.play(1, {{0, off(60, 2)}});
+                const auto fading = pitches({{0, on(68, 4)}});
+                if (mode == VoiceMode::Poly) {
+                    expectEquals(held, String("64.0! 64.0 64.0 64.0 64.0"));
+                    expectEquals(fading, String("68.0! 68.0 68.0 68.0 68.0"));
+                } else if (mode == VoiceMode::Mono) {
+                    expectEquals(held, String("61.0! 62.0 63.0 64.0 64.0"));
+                    expectEquals(fading, String("65.0! 66.0 67.0 68.0 68.0"));
+                } else {
+                    expectEquals(held, String("61.0 62.0 63.0 64.0 64.0"));
+                    expectEquals(back, String("63.0 62.0 61.0 60.0 60.0"));
+                    expectEquals(fading, String("68.0! 68.0 68.0 68.0 68.0"), "a note that starts anew is there at once");
+                    playFrame(rig, decoder, {{0, on(72, 5)}});
+                    expectEquals(pitches({{0, on(61, 6)}}), String("67.0 65.0 63.0 61.0 61.0"),
+                                 "from where a glide had got to: 69");
+                }
+            }
+        }
+
+        beginTest("Of notes struck at one time the highest plays in Mono and Legato, whatever order they come in");
+        {
+            for (const auto mode : {VoiceMode::Mono, VoiceMode::Legato})
+                for (const auto& keys : {std::array {60, 64, 67}, std::array {67, 60, 64}, std::array {64, 67, 60}}) {
+                    Rig rig;
+                    NoteDecoder decoder;
+                    rig.fx.oscParams.voiceMode.setStoredValue(mode);
+                    rig.fx.oscParams.glide.setStoredValue(0.08f);
+                    expectEquals(playFrame(rig, decoder, {{0, on(keys[0], 2)}, {0, on(keys[1], 3)}, {0, on(keys[2], 4)}}),
+                                 String("67.0! 100"), "with no glide, as none of them sounded before");
+                    playFrames(rig, decoder, 4);
+                    playFrame(rig, decoder, {{0, off(67, 2)}, {0, off(67, 3)}, {0, off(67, 4)}});
+                    playFrames(rig, decoder, 4);
+                    expectEquals(playFrame(rig, decoder), String(mode == VoiceMode::Mono ? "-" : "64.0 100"), "then the next of them");
+                }
+        }
+
         beginTest("Velocity moves what the knobs of a playing instrument set, and an automated knob stays what it is moved from");
         {
             Rig rig;

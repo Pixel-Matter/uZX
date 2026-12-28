@@ -161,7 +161,7 @@ One player serves both. What differs is what the played note is.
 
 Each of these needs something that a function of one note and its age does not have, so each stays a frame function of its own:
 
-- **Portamento and legato** need the pitch of the note before: a playing mode of the instrument.
+- **Portamento and legato** need the pitch of the note before: a playing mode of the instrument. They are built. The patch carries the mode and the glide, and `VoiceManager` acts on them, not the player.
 - **Echo** adds voices from earlier frames.
 - **An arpeggiator that restarts the envelope** works on performance MIDI, before the instrument.
 - **Sidechain** needs another voice's value.

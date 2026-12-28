@@ -52,6 +52,7 @@ classDiagram
         -OwnedArray voices
         -std::atomic shouldStealVoices
         -uint32 lastNoteOnCounter
+        -std::vector heldKeys
         +addNote()
         +releaseNote()
         +findFreeVoice()
@@ -64,6 +65,7 @@ classDiagram
         -PatchPlayer player
         -bool triggerNote
         +noteStarted(ChipPatch)
+        +goOnAs(MPENote, glide)
         +noteStopped()
         +renderFrame(NoteFrame, number, modWheel, direct)
     }

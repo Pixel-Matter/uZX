@@ -332,6 +332,8 @@ Controller 22 sets the envelope's pitch apart from its note's, a semitone a step
 
 The box at the top of the device chooses the instrument whose knobs it shows: the device's own, or one of the project's [instruments](#instruments). A note played by hand plays that one. Controller 103 on a note's channel, sent before the note, chooses another by its number, 0 being the device's own.
 
+The box beside it sets whether the instrument's notes sound together or [one at a time](#play-one-note-at-a-time), and **Glide** the slide between them.
+
 An instrument has up to four **Layers**, and a note plays all of them, each on a chip channel of its own. A new instrument has one.
 
 - Click a layer's number to show its controls. **+** adds a copy of the layer that is shown, moved by the same modifiers, and **−** removes it. The first layer stays.
@@ -366,7 +368,7 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 
 The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
 
-You can automate the parameters of the first layer of the device's own instrument. The other layers, the modifiers and the project's instruments have no automation. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
+You can automate the parameters of the first layer of the device's own instrument, its voice mode and its **Glide**. The other layers, the modifiers and the project's instruments have no automation. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
 
 The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. With **MPE** lit, every note has the same priority, 64, whatever its channel: when more than three sound, the newest play.
 
@@ -397,6 +399,29 @@ The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG wh
 
 Track Devices show the selected track's devices, including the AY chip emulator.
 <!-- /guide-figure:studio-devices -->
+
+### Play One Note at a Time
+
+An instrument for a bass or a lead can play one note at a time, with slurs and slides between its notes.
+
+To slide from one note of a clip to the next:
+
+1. In the box beside the instrument's name in **μZX Instrument**, choose **Legato**.
+2. Drag **Glide** to the time a slide takes, such as 0.1 s.
+3. In the note editor, drag the right edge of the first note past the start of the second. The second goes on with the sound of the first, and the pitch slides to it.
+
+| Mode | What a new note does |
+| --- | --- |
+| **Poly** | Sounds beside the others, as in a new instrument |
+| **Mono** | Ends the note before it, held or fading, and starts anew |
+| **Legato** | Is slurred while another key is held: the sound goes on, at the new note's pitch and velocity. No envelope and no modifier starts again. With no key held, it is as in Mono |
+
+- When the key of a slurred note is let go, the key that is still held has the sound back. In **Mono** it stays silent.
+- In **Mono** the pitch glides from any note that still sounds. In **Legato** only slurred notes glide. Notes that meet without an overlap each start anew.
+- Each instrument has its own mode: a bass in **Mono** ends no note of the lead on its track.
+- Of notes that start together, the highest plays. So it is where playback starts inside several notes.
+- With **S** of **Amp** at 0, the sound dies away under a slur, and notes slurred after that are silent. Give it some **S** for a line of slurs.
+- When more than three notes sound, a slurred one counts as old as the note it began with. It reaches four octaves from that note.
 
 ### Draw Steps
 

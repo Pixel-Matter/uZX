@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 #include <functional>
+#include <tuple>
+#include <vector>
 
 #include "MPEEffectVoice.h"
 #include "../../../chip/ChipPatch.h"
@@ -23,6 +25,7 @@ struct InstrumentSound
     This class handles:
     - Voice collection management (add/remove/clear)
     - Voice allocation and stealing algorithms
+    - The one voice of an instrument that plays a note at a time (ChipPatch::voiceMode)
     - Voice rendering coordination
     - Play rate management for voices
 
@@ -35,6 +38,7 @@ public:
     VoiceManager(OwnerMidiFx& owner, int numVoices) : midiFx(owner) {
         ensureNumVoices(numVoices);
         setReuseSameVoiceForSameNote(true);
+        heldKeys.reserve(128);  // no allocation in a block, for as many keys as anyone holds
     }
 
     ~VoiceManager() = default;
@@ -195,7 +199,10 @@ public:
         their keys, the lowest first, and of one key in the order of their channels, whatever order they came
         in: that order is not the player's. A clip's chord comes in the order the engine's sort leaves its
         notes in, which a note added elsewhere in the clip changes. */
-    void startNewMoment() noexcept { firstOrderOfMoment = lastNoteOnCounter; }
+    void startNewMoment() noexcept {
+        firstOrderOfMoment = lastNoteOnCounter;
+        ++moment;
+    }
 
     /** Starts a voice playing the given note: struck after the notes of earlier moments and, among those of
         this moment, in the place of its key (startNewMoment). */
@@ -217,25 +224,48 @@ public:
             }
         }
         voice->noteOnOrder = order;
+        voice->instrument = sound.instrument;
         voice->noteStarted(sound.patch);
     }
 
     void addNote(MPENote newNote) {
         const ScopedLock sl(voicesLock);
-        if (auto* voice = findFreeVoice(newNote, true)) {
-            startVoice(voice, newNote, midiFx.soundFor(newNote.midiChannel));
+        const auto sound = midiFx.soundFor(newNote.midiChannel);
+        const auto mode = sound.patch.voiceMode;
+        Voice* sounding = nullptr;
+        if (mode != VoiceModeEnum::Poly) {
+            const bool othersAreHeld = getNewestKey(sound.instrument) != nullptr;
+            heldKeys.push_back({newNote, sound.instrument, moment, mode == VoiceModeEnum::Legato, sound.patch.glide});
+            if (getNewestKey(sound.instrument)->note.noteID != newNote.noteID)
+                return;  // struck at one time with a higher one, which is the one that plays
+            sounding = takeVoiceOf(sound.instrument, newNote);
+            if (sounding != nullptr && othersAreHeld && mode == VoiceModeEnum::Legato) {
+                sounding->goOnAs(newNote, sound.patch.glide);
+                return;
+            }
+        }
+        if (auto* voice = sounding != nullptr ? sounding : findFreeVoice(newNote, true)) {
+            startVoice(voice, newNote, sound);
+            if (sounding != nullptr && mode == VoiceModeEnum::Mono)
+                voice->glideOver(sound.patch.glide);
         } else {
             DBG("No voice available to play note " << newNote.initialNote);
         }
     }
 
+    /** A key is let go. With Legato the voice goes back to the newest of the keys that are still held. */
     void releaseNote(MPENote finishedNote) {
         const ScopedLock sl(voicesLock);
 
+        std::erase_if(heldKeys, [&](const HeldKey& key) { return key.note.noteID == finishedNote.noteID; });
         for (auto i = voices.size(); --i >= 0;) {
             auto* voice = voices.getUnchecked(i);
 
-            if (voice->isCurrentlyPlayingNote(finishedNote))
+            if (!voice->isCurrentlyPlayingNote(finishedNote))
+                continue;
+            if (const auto* key = getNewestKey(voice->instrument); key != nullptr && key->slurs)
+                voice->goOnAs(key->note, key->glide);
+            else
                 stopVoice(voice, finishedNote, true);
         }
     }
@@ -248,6 +278,9 @@ public:
                 voice->currentlyPlayingNote = note;
                 voice->noteChanged();
             }
+        for (auto& key : heldKeys)
+            if (key.note.noteID == note.noteID)
+                key.note = note;
     }
 
     /** Stops a voice playing the given note. */
@@ -269,6 +302,7 @@ public:
         // DBG("turnOffAllVoices " << (allowTailOff ? " tail off" : " no tail off") << " ===================");
         const ScopedLock sl(voicesLock);
 
+        heldKeys.clear();
         for (auto* voice : voices) {
             voice->currentlyPlayingNote.noteOffVelocity = MPEValue::from7BitInt(64);
             voice->currentlyPlayingNote.keyState = MPENote::off;
@@ -319,6 +353,49 @@ public:
 
 private:
     //==============================================================================
+    /** A key that is held of an instrument that plays one note at a time, whether that note sounds or not. */
+    struct HeldKey
+    {
+        MPENote note;
+        int instrument = 0;
+        uint32 moment = 0;   // it was struck in: startNewMoment
+        bool slurs = false;  // it gets the voice again when those struck after it are let go
+        float glide = 0.0f;
+    };
+
+    /** The key of an instrument that was struck last, of those struck at one time the highest. */
+    const HeldKey* getNewestKey(int instrument) const {
+        const auto rank = [](const HeldKey& key) {
+            return std::tuple(key.moment, key.note.initialNote, key.note.midiChannel);
+        };
+        const HeldKey* newest = nullptr;
+        for (const auto& key : heldKeys)
+            if (key.instrument == instrument && (newest == nullptr || rank(key) > rank(*newest)))
+                newest = &key;
+        return newest;
+    }
+
+    /** The voice of an instrument that is to have one, for a note to take: its newest, if it has any. Others it has
+        from when it had many end now, as does a voice of another instrument that fades as the same note. */
+    Voice* takeVoiceOf(int instrument, MPENote note) {
+        Voice* newest = nullptr;
+        for (auto* voice : voices) {
+            if (!voice->isActive())
+                continue;
+            if (voice->instrument != instrument) {
+                if (voice->isCurrentlyPlayingNote(note))
+                    voice->noteStopped(false);
+            } else if (newest == nullptr || newest->noteOnOrder < voice->noteOnOrder) {
+                if (newest != nullptr)
+                    newest->noteStopped(false);
+                newest = voice;
+            } else {
+                voice->noteStopped(false);
+            }
+        }
+        return newest;
+    }
+
     OwnedArray<Voice> voices;
     mutable CriticalSection voicesLock;
     OwnerMidiFx& midiFx;
@@ -326,6 +403,8 @@ private:
     std::atomic<bool> reuseSameVoiceForSameNote {true};
     uint32 lastNoteOnCounter = 0;
     uint32 firstOrderOfMoment = 0;  // the noteOnOrder of the first note of this moment: startNewMoment
+    uint32 moment = 0;
+    std::vector<HeldKey> heldKeys;
     double currentPlayRate = 0.0;
     Array<Voice*> activeVoicesInOrder;  // forEachActiveVoice's, with room for every voice: no allocation in a block
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "../../../chip/PatchPlayer.h"
 #include "../midi_effects/MPEEffectVoice.h"
 #include "../midi_effects/NoteFrame.h"
@@ -28,6 +30,23 @@ public:
     void noteStarted(const ChipPatch& patch) {
         player.noteOn(patch, noteFrameRate);
         triggerNote = true;
+        glideFrames = 0;
+        glide = 0.0;
+    }
+
+    // ponytail: the voice's wheel reaches 48 semitones from the note it started as, and a slur beyond that stays there;
+    // start anew where someone plays that
+    /** Called by VoiceManager when the voice goes on as another note: nothing starts anew, and the pitch glides. */
+    void goOnAs(MPENote note, float glideSeconds) {
+        this->currentlyPlayingNote = note;
+        glideOver(glideSeconds);
+    }
+
+    /** The pitch goes to the note's from where it was in the last frame, in so many seconds: in equal steps, of which
+        the next frame has the first. A voice that did not sound starts at the note's. */
+    void glideOver(float seconds) {
+        glideFrames = lastPitch ? roundToInt(seconds * noteFrameRate) : 0;
+        glide = glideFrames > 0 ? *lastPitch - playedPitch() : 0.0;
     }
 
     /** Called by VoiceManager when the currently playing note stops. */
@@ -35,7 +54,7 @@ public:
         if (allowTailOff)
             player.noteOff();
         else
-            player.reset();  // not clearCurrentNote(): the note ends in renderFrame, where the encoder sees it gone
+            silence();  // not clearCurrentNote(): the note ends in renderFrame, where the encoder sees it gone
     }
 
     /** Called when the note's pressure, pitchbend or timbre changes (MPE): each frame reads them from the note. */
@@ -58,10 +77,14 @@ public:
 
         // The frame a note starts in always goes out, so the note is heard to start
         if (player.isFinished() && !triggerNote) {
-            player.reset();
+            silence();
             this->clearCurrentNote();
             return;
         }
+
+        if (glideFrames > 0)
+            glide -= glide / glideFrames--;
+        lastPitch = playedPitch() + glide;
 
         // The first layer last: to the mixer the later of two is the better
         for (size_t layer = player.patch().numLayers; layer-- > 0;) {
@@ -71,11 +94,12 @@ public:
                 .channel = note.midiChannel,
                 .key = note.initialNote,
                 .part = static_cast<int>(layer),
-                .pitch = note.initialNote + note.totalPitchbendInSemitones,
+                .pitch = *lastPitch,
                 .level = note.noteOnVelocity.asUnsignedFloat(),
                 .attack = triggerNote,
                 // Not in the frame it starts in: a note that is let go before its first frame is still heard to start
                 .released = this->isPlayingButReleased() && !triggerNote,
+                .was = {.channel = lastChannel, .key = lastKey, .part = static_cast<int>(layer)},
                 .timbre = player.timbre(layer),
             };
             direct(voice);
@@ -89,11 +113,29 @@ public:
             frame.add(voice);
         }
         triggerNote = false;
+        lastChannel = note.midiChannel;
+        lastKey = note.initialNote;
     }
 
 private:
+    /** The note's pitch, bent as its channel is. */
+    double playedPitch() const noexcept {
+        return this->currentlyPlayingNote.initialNote + this->currentlyPlayingNote.totalPitchbendInSemitones;
+    }
+
+    void silence() {
+        player.reset();
+        lastPitch.reset();
+    }
+
     PatchPlayer player;
     bool triggerNote = false;
+
+    // In the last frame: the pitch, if it sounded, and the note
+    std::optional<double> lastPitch;
+    int lastChannel = 0, lastKey = 0;
+    double glide = 0.0;   // semitones from the note's pitch to where it is on its way there
+    int glideFrames = 0;  // that it has left
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentVoice)
 };

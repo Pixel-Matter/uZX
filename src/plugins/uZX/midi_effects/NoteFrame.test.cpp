@@ -442,6 +442,31 @@ public:
                 notes += m.isNoteOn() ? 1 : 0;
             expectEquals(notes, NoteEncoder::maxVoices);
         }
+
+        beginTest("A full frame drops the worst voice: the lowest priority, then a released one, then the earliest");
+        {
+            const auto fill = [](int releasedKey, int lowKey) {
+                NoteFrame frame;
+                for (int key = 0; key < (int) NoteFrame::maxVoices; ++key)
+                    frame.add({.channel = 1, .key = key, .released = key == releasedKey, .priority = key == lowKey ? 1 : 64});
+                return frame;
+            };
+            const auto dropped = [this](NoteFrame frame, const NoteVoice& added) {
+                frame.add(added);
+                expectEquals((int) (frame.end() - frame.begin()), (int) NoteFrame::maxVoices);
+                for (int key = 0; key <= (int) NoteFrame::maxVoices; ++key)
+                    if (frame.find({1, key}) == nullptr)
+                        return key;
+                return -1;
+            };
+            const NoteVoice next {.channel = 1, .key = (int) NoteFrame::maxVoices, .priority = 64};
+            expectEquals(dropped(fill(-1, -1), next), 0);
+            expectEquals(dropped(fill(5, -1), next), 5);
+            expectEquals(dropped(fill(5, 9), next), 9);
+            auto worse = next;
+            worse.priority = 0;
+            expectEquals(dropped(fill(5, 9), worse), next.key, "the new one is the worst");
+        }
     }
 
 private:

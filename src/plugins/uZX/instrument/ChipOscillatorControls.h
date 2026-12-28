@@ -10,12 +10,12 @@ namespace MoTool::uZX {
 //==============================================================================
 /**
     The controls of one layer: its tone, noise and envelope oscillators at the left, and at the right what moves
-    them, the amp and pitch envelopes, vibrato and tremolo.
+    them, its amp and pitch envelopes, and the vibrato and tremolo of all the instrument's layers.
 */
 class ChipOscillatorControls : public Component {
 public:
     /** A value with an automatable parameter is set through it. */
-    explicit ChipOscillatorControls(ChipInstrumentFx::OscParameters& params);
+    ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer, ChipInstrumentFx::OscParameters& instrument);
 
     void paint(Graphics& g) override;
     void resized() override;
@@ -24,6 +24,8 @@ public:
     static constexpr int getNeededWidth() {
         return getOscillatorsWidth() + spacing + jmax(getGroupWidth(5), getGroupWidth(3) + spacing + getGroupWidth(2));
     }
+    /** The room of the oscillators at the left. The envelope's shape takes that of two knobs. */
+    static constexpr int getOscillatorsWidth() { return getGroupWidth(5); }
     int getNeededHeight() const { return numRows * getGroupHeight() + (numRows - 1) * spacing; }
 
 private:
@@ -31,7 +33,6 @@ private:
     static constexpr int buttonHeight = 18;
     static constexpr int numRows = 3;
     static constexpr int getGroupWidth(int knobs) { return groupPadding * 2 + (knobSize + spacing) * knobs - spacing; }
-    static constexpr int getOscillatorsWidth() { return getGroupWidth(5); }  // the envelope's shape takes the room of two knobs
     int getGroupHeight() const { return groupHeaderHeight + groupPadding * 2 + knobSize + ampLevelSlider.getLabelHeight(); }
 
     GroupComponent toneGroup, noiseGroup, envelopeGroup;

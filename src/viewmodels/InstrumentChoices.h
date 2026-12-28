@@ -9,7 +9,7 @@ namespace MoTool {
 
 //==============================================================================
 /** The instruments a device can show and a note can be given: the device's own, and those of the project's palette
-    (InstrumentPalette). Tells when they change, or which of them a device shows or a clip plays. */
+    (InstrumentPalette). Tells when they or their layers change, or which of them a device shows or a clip plays. */
 class InstrumentChoices : private juce::ValueTree::Listener, private juce::AsyncUpdater
 {
 public:

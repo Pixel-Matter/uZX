@@ -64,7 +64,8 @@ File getRendersDirectory(tracktion::Edit& edit);
        their plugins keep their presets. A track, not each PSG clip, says whether its PSG clips show notes
        or registers (TrackViewState::getPsgView): convertOlderEditFormat gives a track its first clip's.
     5: the project has a palette of instruments, and a MIDI clip and its notes say which they play
-       (InstrumentPalette); an older app would play them all with the device's own. */
+       (InstrumentPalette); an older app would play them all with the device's own. An instrument has more
+       layers than its first (uZX::InstrumentLayers); an older app would play the first alone. */
 inline constexpr int editFormatVersion = 5;
 
 /** The format version an edit file was saved with: 0 for files from before versioning or non-XML ones. */

@@ -46,7 +46,7 @@ int ChipInstrumentPlugin::getShownSlot() const {
 
 void ChipInstrumentPlugin::addInstrument() {
     const auto shown = InstrumentPalette::find(edit, getShownSlot());
-    const int added = InstrumentPalette::add(edit, shown.isValid() ? shown : instrument.oscParams.copyValues());
+    const int added = InstrumentPalette::add(edit, shown.isValid() ? shown : instrument.copyInstrument());
     if (added != InstrumentPalette::ownSlot)  // it is where every slot is taken
         showSlot(added);
 }

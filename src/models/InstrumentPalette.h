@@ -12,7 +12,7 @@ namespace MoTool::InstrumentPalette {
     the project plays them. See docs/design/instruments.md.
 
     A PALETTE on the edit's root holds an INSTRUMENT for each: its slot and its name, and beside them the values
-    of its sound, which are the plugin's to name and to read (uZX::ChipInstrumentFx::OscParameters). Slot 0 is
+    and the layers of its sound, which are the plugin's to name and to read (uZX::InstrumentLayers). Slot 0 is
     none of them: it is each plugin's own instrument.
 
     What changes something here is one undo step, named, and nothing where nothing changes.
@@ -33,7 +33,7 @@ std::vector<juce::ValueTree> getInstruments(const tracktion::Edit&);
 /** The instrument of a slot; invalid where the slot is empty, and for ownSlot. */
 juce::ValueTree find(const tracktion::Edit&, int slot);
 
-/** Adds an instrument with the values of `sound`, in the lowest empty slot, which it returns; ownSlot, and
+/** Adds an instrument with the values and the layers of `sound`, in the lowest empty slot, which it returns; ownSlot, and
     nothing is added, when all are taken. It is named after its slot. */
 int add(tracktion::Edit&, const juce::ValueTree& sound);
 /** An empty name changes nothing. */

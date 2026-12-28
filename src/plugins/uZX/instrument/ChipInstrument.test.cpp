@@ -1,4 +1,6 @@
 #include "ChipInstrument.h"
+#include "InstrumentLayers.h"
+#include "../../../models/Ids.h"
 
 #include <JuceHeader.h>
 
@@ -163,6 +165,59 @@ public:
             rig.play(1, {{0, MidiMessage::pitchWheel(2, 8192)}, {0, off(48, 2)}, {1, on(50, 2)}});
             rig.play(1);
             expectEquals(voicesOf(decoder, rig), String("50.0/38.0 E 30.0 saw"), "the envelope alone, running on");
+        }
+
+        beginTest("A note of three layers: a falling tone with noise, a fifth above it, and the envelope an octave up");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            juce::UndoManager undo;
+            auto& p = rig.fx.oscParams;
+            p.noiseOn.setStoredValue(true);
+            p.pitchDepth.setStoredValue(12.0f);
+            p.pitchDecay.setStoredValue(0.04f);
+            p.vibratoRate.setStoredValue(12.5f);
+            p.vibratoDepth.setStoredValue(1.0f);
+            for (int i = 0; i < 2; ++i)
+                InstrumentLayers::add(rig.state, p, undo);
+            const auto layers = InstrumentLayers::getAdded(rig.state);
+            expectEquals((int) layers.size(), 2);
+            const auto set = [](juce::ValueTree layer, std::initializer_list<std::pair<juce::Identifier, juce::var>> values) {
+                for (const auto& [id, value] : values)
+                    layer.setProperty(id, value, nullptr);
+            };
+            set(layers[0], {{uZX::IDs::noiseOn, false}, {uZX::IDs::tonePitch, 7.0}, {uZX::IDs::pitchDepth, 0.0},
+                            {uZX::IDs::ampRelease, 0.04}});
+            set(layers[1], {{uZX::IDs::noiseOn, false}, {uZX::IDs::toneOn, false}, {uZX::IDs::envelopeOn, true},
+                            {uZX::IDs::envelopePitch, 12.0}, {uZX::IDs::pitchDepth, 0.0}});
+            rig.play(1, {{0, on(60)}});
+            expectEquals(voicesOf(decoder, rig), String("60.0/72.0 E 30.0 - restart; 67.0 T 30.0 -; 66.0 TN 30.0 -"),
+                         "the first layer last, where the mixer looks first");
+            rig.play(1);
+            expectEquals(voicesOf(decoder, rig), String("61.0/73.0 E 30.0 -; 68.0 T 30.0 -; 61.0 TN 30.0 -"), "one vibrato moves all");
+            rig.play(1, {{0, off(60)}});
+            expectEquals(voicesOf(decoder, rig), String("67.0 T 30.0 -"), "the layer with a release sounds on");
+            rig.play(2);
+            expectEquals(voicesOf(decoder, rig), String());
+
+            set(layers[0], {{uZX::IDs::toneOn, false}});
+            InstrumentLayers::remove(layers[1], undo);
+            rig.play(1, {{0, on(60)}});
+            expectEquals(voicesOf(decoder, rig), String("66.0 TN 30.0 -"), "neither a silent layer nor one that is gone is sent");
+            expect(undo.undo());
+            rig.play(1, {{0, off(60)}, {1, on(62)}});
+            rig.play(1);
+            expect(voicesOf(decoder, rig).contains(" E "), "and an undo brings it back");
+
+            // Another state in place of this one, as a preset
+            rig.fx.restoreStateFromValueTree(juce::ValueTree("instrument"));
+            expect(InstrumentLayers::getAdded(rig.state).empty());
+            auto preset = juce::ValueTree("instrument");
+            for (int i = 0; i < 5; ++i)
+                preset.appendChild(juce::ValueTree(MoTool::IDs::LAYER), nullptr);
+            rig.fx.restoreStateFromValueTree(preset);
+            expectEquals((int) rig.fx.patchFor(1).numLayers, 4, "and no more than there can be");
+            expect(! InstrumentLayers::canAdd(rig.state));
         }
 
         beginTest("A controller sent on a note's channel overrides its oscillators; a reset of them gives those back");

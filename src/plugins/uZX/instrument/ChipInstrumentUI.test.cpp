@@ -1,6 +1,7 @@
 #include <JuceHeader.h>
 
 #include "ChipInstrumentUI.h"
+#include "InstrumentLayers.h"
 
 #include "../aychip/AYPlugin.h"
 #include "../notes_to_psg/NotesToPsgPlugin.h"
@@ -216,6 +217,63 @@ public:
             TestHelpers::flushMessageQueue();
             expect(params.envelopeShape.getStoredValue() == uZX::EnvelopeShape::SawDown);
             expectEquals(shape->getText(), String("\\|\\|"), "drawn, as the names do not fit the box");
+        }
+
+        beginTest("Layers are added, chosen by number and removed in the device, and its controls are the chosen one's");
+        {
+            namespace Layers = uZX::InstrumentLayers;
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            expect(item != nullptr);
+            if (item == nullptr)
+                return;
+            const auto find = [&](const String& text, int index = 0) {
+                Array<Button*> found;
+                collectButtons(*item, text, found);
+                return found[index];
+            };
+            auto *add = find("+"), *remove = find(String::fromUTF8("−"));
+            auto &own = song.instrument->state;
+            auto& params = song.instrument->instrument.oscParams;
+            expect(add != nullptr && remove != nullptr);
+            if (add == nullptr || remove == nullptr)
+                return;
+            expect(add->isEnabled() && ! remove->isEnabled(), "the first layer stays");
+            expect(find("1")->isVisible() && ! find("2")->isVisible());
+
+            params.tonePitch.setStoredValue(5.0f);
+            click(*add);
+            expectEquals((int) Layers::getAdded(own).size(), 1);
+            expect(find("2")->isVisible() && find("2")->getToggleState() && ! find("1")->getToggleState(), "the new one is shown");
+            expectWithinAbsoluteError((float) Layers::getAdded(own)[0]["tonePitch"], 5.0f, 1.0e-6f, "a copy");
+            click(*find("On", 1));
+            expect((bool) Layers::getAdded(own)[0]["noiseOn"] && ! params.noiseOn.getStoredValue(), "its switch is its own");
+            click(*find("1"));
+            expect(! find("On", 1)->getToggleState());
+            click(*find("On", 0));
+            expect(! params.toneOn.getStoredValue() && (bool) Layers::getAdded(own)[0]["toneOn"]);
+
+            // A copy of it in the project has the layers, and its own
+            song.instrument->addInstrument();
+            TestHelpers::flushMessageQueue();
+            auto inPalette = InstrumentPalette::find(*song.edit, 1);
+            click(*add);
+            click(*add);
+            expectEquals((int) Layers::getAdded(inPalette).size(), 3);
+            expectEquals((int) Layers::getAdded(own).size(), 1);
+            expect(! add->isEnabled() && find("4")->getToggleState(), "there are four at most");
+            for (auto* button : {find("4"), add, remove}) {
+                expect(button->getParentComponent()->getLocalBounds().contains(button->getBounds()), button->getButtonText());
+                expect(! button->getWantsKeyboardFocus());
+            }
+            click(*find("2"));
+            click(*remove);
+            expectEquals((int) Layers::getAdded(inPalette).size(), 2);
+            expect(find("1")->getToggleState() && ! find("4")->isVisible());
+            song.edit->getUndoManager().undo();
+            TestHelpers::flushMessageQueue();
+            expect(find("4")->isVisible(), "an undo is shown");
         }
 
         beginTest("The Player's track devices show no MPE button");

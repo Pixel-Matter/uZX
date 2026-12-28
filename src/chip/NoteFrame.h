@@ -63,12 +63,22 @@ struct NoteVoice
 class NoteFrame
 {
 public:
-    static constexpr std::size_t maxVoices = 16;
+    static constexpr std::size_t maxVoices = 15;  // as many as the note wire carries (NoteEncoder)
 
-    /** A full frame drops the voice. */
+    /** A full frame drops the worst of its voices and this one: the lowest priority, then one let go, then the
+        earliest. */
     void add(const NoteVoice& voice) noexcept {
-        if (count_ < maxVoices)
-            voices_[count_++] = voice;
+        const auto isWorse = [](const NoteVoice& a, const NoteVoice& b) {
+            return a.priority != b.priority ? a.priority < b.priority : a.released && !b.released;
+        };
+        if (count_ == maxVoices) {
+            auto* worst = std::min_element(begin(), end(), isWorse);
+            if (isWorse(voice, *worst))
+                return;
+            std::copy(worst + 1, end(), worst);
+            --count_;
+        }
+        voices_[count_++] = voice;
     }
 
     template <typename Predicate>

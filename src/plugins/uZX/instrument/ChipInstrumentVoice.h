@@ -43,9 +43,9 @@ public:
     void notePitchbendChanged() {}
     void noteTimbreChanged() {}
 
-    /** Plays the next frame: adds a voice to it for each layer, numbered as its part, or ends the note once its
-        patch has. `direct` is given each voice as it is played, before the patch, to change what its channel's
-        controllers say. */
+    /** Plays the next frame: adds a voice to it for each layer that has an oscillator on, numbered as its part, or
+        ends the note once its patch has. `direct` is given each voice as it is played, before the patch, to
+        change what its channel's controllers say. */
     template <typename Direct>
     void renderFrame(NoteFrame& frame, Direct&& direct) {
         const auto& note = this->currentlyPlayingNote;
@@ -59,7 +59,8 @@ public:
             return;
         }
 
-        for (size_t layer = 0; layer < player.patch().numLayers; ++layer) {
+        // The first layer last: to the mixer the later of two is the better
+        for (size_t layer = player.patch().numLayers; layer-- > 0;) {
             if (player.isFinished(layer) && !triggerNote)
                 continue;
             NoteVoice voice {
@@ -74,6 +75,9 @@ public:
                 .timbre = player.timbre(layer),
             };
             direct(voice);
+            // A layer that is silent leaves its channel to others
+            if (const auto& t = voice.timbre; !(t.tone || t.noise || t.envelope || t.drivesEnvelope))
+                continue;
             player.render(layer, voice);
             // The instrument's law from before it had a patch: velocity scales what the patch leaves of the level,
             // and pressure is added beside it, both under the layer's Level. Until velocity and pressure are modifiers.

@@ -59,6 +59,10 @@ public:
     ChipInstrumentFx(const ValueTree& vt, UndoManager* um = nullptr, const PaletteSounds* palette = nullptr);
     ~ChipInstrumentFx() override;
 
+    static void copyStoredValue(auto& value, ValueTree& tree) {
+        tree.setProperty(value.definition.propertyID, value.getPropertyAsValue().getValue(), nullptr);
+    }
+
     /** The values each layer of an instrument has. */
     struct LayerValues
     {
@@ -128,6 +132,11 @@ public:
             return layer;
         }
 
+        /** Writes the values, as they are stored, to a tree. */
+        void copyTo(ValueTree& tree) {
+            visit([&](auto& value) { copyStoredValue(value, tree); });
+        }
+
         template<typename Visitor>
         void visit(Visitor&& visitor) {
             visitor(toneOn);
@@ -156,8 +165,11 @@ public:
         }
     };
 
+    /** The values of a layer after an instrument's first, in its tree (InstrumentLayers). */
+    class LayerParameters : public ParamsBase<LayerParameters>, public LayerValues {};
+
     /** An instrument's values, in the tree they refer to (referTo): the plugin's state for its own. They are its
-        layer's, and those that move the whole of it. */
+        first layer's, and those that move all of its layers. */
     class OscParameters : public ParamsBase<OscParameters>, public LayerValues {
     public:
         OscParameters() = default;
@@ -169,19 +181,19 @@ public:
         ParameterValue<float> tremoloRate  {{"tremoloRate", IDs::tremoloRate, "Rate",  "Tremolo Rate",   4.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
         ParameterValue<float> tremoloDepth {{"tremoloDepth",IDs::tremoloDepth,"Depth", "Tremolo Depth",  0.0f,  {0.0f, 100.0f}, "%"}};
 
-        /** The values as they are stored, and nothing else of the tree: an instrument for the palette. */
+        /** The values as they are stored, and nothing else of the tree: an instrument of one layer for the palette. */
         ValueTree copyValues() {
             ValueTree values("VALUES");
-            visit([&](auto& value) {
-                values.setProperty(value.definition.propertyID, value.getPropertyAsValue().getValue(), nullptr);
-            });
+            visit([&](auto& value) { copyStoredValue(value, values); });
             return values;
         }
 
-        /** What a note that starts now plays, from the values as they are. */
-        ChipPatch patch() const {
+        /** What a note that starts now plays, from the values as they are, with the layers after the first
+            (InstrumentLayers::compileAdded). */
+        ChipPatch patch(const ChipPatch& addedLayers) const {
             ChipPatch result;
             addTo(result);
+            result.append(addedLayers);
             const auto vibrato = result.addModifier(Lfo {.rate = vibratoRate.getLiveValue(),
                                                          .delay = vibratoDelay.getLiveValue()});
             const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
@@ -234,6 +246,9 @@ public:
     int getShownSlot() const { return state[IDs::shownInstrument]; }
     void showSlot(int slot) { state.setProperty(IDs::shownInstrument, slot, nullptr); }
 
+    /** The instrument of its own, with its layers and nothing else of the state, for the palette. */
+    ValueTree copyInstrument();
+
     void restoreStateFromValueTree(const ValueTree& v);
 
 public:
@@ -244,9 +259,14 @@ public:
 
 private:
     void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
+    void valueTreeChildAdded(ValueTree& parent, ValueTree& child) override;
+    void valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) override;
+    void updateAddedLayers();
 
     const PaletteSounds* palette_ = nullptr;
     std::atomic<int> shownSlot_ {0};  // the state's, for the audio thread
+    mutable SpinLock addedLayersLock_;  // held for a copy
+    ChipPatch addedLayers_;  // of its own instrument, compiled on the message thread for the audio thread
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentFx)
 };

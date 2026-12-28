@@ -70,9 +70,7 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
             for (size_t i = 0; i < sent_.size() && slot == sent_.size(); ++i)
                 if (const auto candidate = (next_ + i) % sent_.size(); !sent_[candidate])
                     slot = candidate;
-            // ponytail: a voice beyond the fifteen channels is not sent; a second zone if anything plays that many
-            if (slot == sent_.size())
-                continue;
+            static_assert(NoteFrame::maxVoices <= maxVoices, "a frame has no more voices than there are channels");
             next_ = (slot + 1) % sent_.size();
         }
 
@@ -192,7 +190,6 @@ bool NoteDecoder::decode(const juce::MidiMessage& m) noexcept {
         return false;
 
     if (m.isNoteOn()) {
-        // ponytail: a seventeenth note is dropped; steal the oldest if anything ever plays that many
         held_.remove({channel, m.getNoteNumber()});
         held_.add({.channel = channel, .key = m.getNoteNumber(), .level = m.getFloatVelocity(), .attack = true});
     } else if (m.isNoteOff()) {

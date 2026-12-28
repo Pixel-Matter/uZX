@@ -1,5 +1,6 @@
 #include "../../src/chip/PatchPlayer.h"
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <initializer_list>
@@ -227,6 +228,46 @@ int main() {
         const auto fixed = play(player, 67.0, true);
         check(fixed.pitch + fixed.envelopeOffset == 60.0, "an envelope that follows no key has a fixed pitch");
         check(!fixed.restartEnvelope, "a note lets it run on when it is not to restart");
+    }
+
+    {
+        // A kick's fall on the first layer alone, a fifth above it at half the level, and a vibrato over both
+        ChipPatch added;
+        added.addLayer({.tone = {.pitch = 7.0f}, .level = 0.5f});
+        added.addRoute({.source = added.addModifier(Adsr{0.0f, 0.0f, 1.0f, 0.04f}), .target = PatchTarget::LayerLevel});
+
+        auto patch = patchOf({{.target = PatchTarget::LayerPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f},
+                              {.target = PatchTarget::LayerLevel, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}}});
+        patch.append(added);
+        patch.addRoute({.source = patch.addModifier(Lfo{.rate = 12.5f}), .target = PatchTarget::InstrumentPitch});
+        check(patch.numLayers == 2 && patch.numModifiers == 4 && patch.numRoutes == 4, "a patch appended has all it had");
+
+        PatchPlayer player;
+        player.noteOn(patch, frameRate);
+        const auto layers = [&] {
+            std::array<NoteVoice, 2> voices;
+            player.nextFrame();
+            for (std::size_t layer = 0; layer < voices.size(); ++layer) {
+                voices[layer] = {.pitch = 60.0, .level = 1.0f, .timbre = player.timbre(layer)};
+                player.render(layer, voices[layer]);
+            }
+            return voices;
+        };
+        const auto first = layers(), second = layers();
+        check(std::abs(first[0].pitch - 66.0) < 1e-5 && std::abs(second[0].pitch - 61.0) < 1e-5, "its fall and the vibrato");
+        check(std::abs(first[1].pitch - 67.0) < 1e-5 && std::abs(second[1].pitch - 68.0) < 1e-5, "the vibrato alone");
+        check(first[0].level == 1.0f && first[1].level == 0.5f, "each layer has its level");
+        player.noteOff();
+        player.nextFrame();
+        check(player.isFinished(0) && !player.isFinished(1) && !player.isFinished(), "a note lasts as long as a layer does");
+        player.nextFrame();
+        check(player.isFinished(), "and no longer");
+
+        while (patch.numLayers < ChipPatch::maxLayers)
+            patch.addLayer({});
+        const auto numRoutes = patch.numRoutes;
+        patch.append(added);
+        check(patch.numLayers == ChipPatch::maxLayers && patch.numRoutes == numRoutes, "a full patch drops the layer and its routes");
     }
 
     std::cout << "PatchPlayerTest: ok\n";

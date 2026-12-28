@@ -1,6 +1,7 @@
 #include "PaletteSounds.h"
 
 #include "ChipInstrument.h"
+#include "InstrumentLayers.h"
 #include "../../../models/Ids.h"
 
 namespace MoTool::uZX {
@@ -12,7 +13,7 @@ ChipPatch soundOf(const juce::ValueTree& instrument) {
     auto values = instrument.createCopy();
     ChipInstrumentFx::OscParameters params;
     params.referTo(values, nullptr);
-    return params.patch();
+    return params.patch(InstrumentLayers::compileAdded(instrument));
 }
 
 }  // namespace
@@ -45,15 +46,22 @@ void PaletteSounds::makeAll() {
     }
 }
 
+void PaletteSounds::make(const juce::ValueTree& instrument) {
+    if (InstrumentPalette::isInstrument(instrument))
+        if (const int slot = InstrumentPalette::getSlot(instrument); InstrumentPalette::find(edit_, slot) == instrument)
+            set(slot, soundOf(instrument));
+}
+
 void PaletteSounds::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& id) {
-    if (InstrumentPalette::isInstrument(tree) && id != tracktion::IDs::name)
-        if (const int slot = InstrumentPalette::getSlot(tree); InstrumentPalette::find(edit_, slot) == tree)
-            set(slot, soundOf(tree));
+    if (id != tracktion::IDs::name)
+        make(tree.hasType(MoTool::IDs::LAYER) ? tree.getParent() : tree);
 }
 
 void PaletteSounds::valueTreeChildAdded(juce::ValueTree& parent, juce::ValueTree& child) {
     if (parent.hasType(MoTool::IDs::PALETTE) || child.hasType(MoTool::IDs::PALETTE))
         makeAll();
+    else
+        make(parent);
 }
 
 void PaletteSounds::valueTreeChildRemoved(juce::ValueTree& parent, juce::ValueTree& child, int) {

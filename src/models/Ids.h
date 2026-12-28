@@ -83,6 +83,7 @@ namespace IDs {
     DECLARE_ID(count)           // TIMER: number of actions
     DECLARE_ID(PALETTE)         // the project's instruments (InstrumentPalette), an INSTRUMENT each
     DECLARE_ID(INSTRUMENT)
+    DECLARE_ID(LAYER)           // in an INSTRUMENT, or in the plugin's state: a layer after the first
     DECLARE_ID(slot)            // INSTRUMENT: its number, 1 to 127, which a note has as its colour
     DECLARE_ID(instrument)      // a MIDI clip's slot, for its notes without a colour; absent = 0, the plugin's own
     DECLARE_ID(projectFps)

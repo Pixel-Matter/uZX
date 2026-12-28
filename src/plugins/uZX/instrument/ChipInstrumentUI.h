@@ -1,6 +1,9 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <array>
+#include <memory>
+#include <vector>
 #include "ChipInstrumentPlugin.h"
 #include "ChipOscillatorControls.h"
 #include "../../../gui/common/ToggleButton.h"
@@ -20,7 +23,7 @@ public:
 
     void paint(Graphics& g) override;
     void resized() override;
-    /** The choice of an instrument, and the rows of knobs: a track's row in the Player is no lower. */
+    /** The choices of an instrument and a layer, and the rows of knobs: a track's row in the Player is no lower. */
     int getMinimumHeight() const override;
 
     ChipInstrumentPlugin* instrumentPlugin();
@@ -37,9 +40,12 @@ private:
         void paintButton(Graphics& g, bool highlighted, bool down) override;
     };
 
-    /** Shows the instrument that the device is to show (ChipInstrumentPlugin::getShownSlot): its knobs, and which
-        of the project's it is. */
+    /** Shows the instrument that the device is to show (ChipInstrumentPlugin::getShownSlot): which of the
+        project's it is, its layers, and the knobs of the one that is chosen. */
     void update();
+    void showLayer(size_t layer);
+    ChipInstrumentFx::OscParameters& getInstrumentValues();
+    ChipInstrumentFx::LayerValues& getLayerValues();  // of the layer that is shown
 
     static constexpr int marginX = 8, marginY = 4, choiceHeight = 20;
 
@@ -49,6 +55,15 @@ private:
     ComboBox choice;
     ValueTree shown;  // the instrument of the palette whose values the knobs set; invalid for the device's own
     std::unique_ptr<ChipInstrumentFx::OscParameters> shownParams;  // its values, which the knobs refer to
+
+    // The layers are chosen by number. Which one is shown is this view's alone
+    std::array<TextButton, ChipPatch::maxLayers> layerButtons;
+    Rectangle<int> layersCaption;
+    TextButton addLayerButton {"+"}, removeLayerButton {String::fromUTF8("−")};
+    std::vector<ValueTree> addedLayers;  // of the instrument that is shown: InstrumentLayers::getAdded
+    size_t shownLayer = 0;
+    std::unique_ptr<ChipInstrumentFx::LayerParameters> shownLayerParams;  // the values of one of addedLayers
+
     std::unique_ptr<ChipOscillatorControls> oscillatorControls;
     MpeButton mpeButton;
 

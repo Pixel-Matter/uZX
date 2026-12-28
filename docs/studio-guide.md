@@ -332,7 +332,15 @@ Controller 22 sets the envelope's pitch apart from its note's, a semitone a step
 
 The box at the top of the device chooses the instrument whose knobs it shows: the device's own, or one of the project's [instruments](#instruments). A note played by hand plays that one. Controller 103 on a note's channel, sent before the note, chooses another by its number, 0 being the device's own.
 
-**Tone**, **Noise** and **Envelope** share the note's one chip channel, each with an **On** button. A new instrument is a tone alone.
+An instrument has up to four **Layers**, and a note plays all of them, each on a chip channel of its own. A new instrument has one.
+
+- Click a layer's number to show its controls. **+** adds a copy of the layer that is shown, and **−** removes it. The first layer stays.
+- For a fifth over every note, click **+** and set **Pitch** of the new layer's tone to 7.
+- **Vibrato** and **Tremolo** are the same for all the layers. Everything else is the layer's own, its **Level** included.
+- A layer with no oscillator on takes no chip channel. Neither does one whose **Amp** envelope has ended.
+- The chip has three channels, so a note of three layers is all of it. When there are too few, the newest note's layers play first, and of one note the first layer.
+
+**Tone**, **Noise** and **Envelope** share their layer's one chip channel, each with an **On** button. A new instrument is a tone alone.
 
 | Control | What it does |
 | --- | --- |
@@ -346,12 +354,12 @@ The box at the top of the device chooses the instrument whose knobs it shows: th
 - For a drum, turn **Noise** on, set **Key** of the tone to 0% and give **Pitch** a short **D** with some **Depth**.
 - For a buzzing bass, turn **Envelope** on and set its **Pitch** to -12. For the envelope alone, turn **Tone** off.
 - The **Pitch** envelope and the vibrato move the tone and the envelope together. They move the noise as far as its **Key** says.
-- The chip has one noise and one envelope. When several notes use them, the one with the highest priority sets them for all.
-- The controllers above, sent to the instrument on a note's channel, replace what these controls say. Controller 22 adds to the envelope's **Pitch**.
+- The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
+- The controllers above, sent to the instrument on a note's channel, replace what these controls say, in all of the note's layers. Controller 22 adds to the envelope's **Pitch**.
 
 **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
 
-You can automate the parameters of the device's own instrument, and not those of the project's. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
+You can automate the parameters of the first layer of the device's own instrument, with its vibrato and tremolo. The other layers and the project's instruments have no automation. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
 
 The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. With **MPE** lit, every note has the same priority, 64, whatever its channel: when more than three sound, the newest play.
 

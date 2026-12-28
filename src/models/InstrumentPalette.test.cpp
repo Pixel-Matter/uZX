@@ -6,6 +6,7 @@
 #include "../controllers/EndEditedNotes.h"
 #include "../controllers/SoundingNotesTestHelpers.h"
 #include "../plugins/uZX/instrument/ChipInstrumentPlugin.h"
+#include "../plugins/uZX/instrument/InstrumentLayers.h"
 
 namespace MoTool::Tests {
 
@@ -183,6 +184,63 @@ public:
             expectEquals(heard(), song.toneOf(a4));
             song.undo().undo();
             expectEquals(heard(), song.toneOf(a4 - 5));
+        }
+
+        beginTest("Each layer of an instrument plays on a chip channel of its own, the device's own and in a slot");
+        {
+            namespace Layers = uZX::InstrumentLayers;
+            Song song(engine);
+            auto& own = song.instrument->instrument;
+            const auto note = song.put(a4, 0.0, 4.0);
+            const auto heard = [&] {
+                song.settle();
+                song.play();
+                const auto tones = song.playTo(0.3);
+                song.stop();
+                return tones;
+            };
+            const auto has = [&](const String& tones, std::initializer_list<int> keys) {
+                bool all = tones.retainCharacters("+").length() == (int) keys.size() - 1;
+                for (int key : keys)
+                    all = all && StringArray::fromTokens(tones, "+", {}).contains(song.toneOf(key));
+                expect(all, tones);
+            };
+            Layers::add(own.state, own.oscParams, song.undo());
+            Layers::getAdded(own.state)[0].setProperty("tonePitch", 7.0, nullptr);
+            has(heard(), {a4, a4 + 7});
+
+            const auto newer = song.put(c4, 2.0, 2.0);
+            song.settle();
+            song.play();
+            has(song.playTo(1.3), {c4, c4 + 7, a4});  // all of the newer note, and the older one's first layer
+            song.stop();
+            song.clip->getSequence().removeNote(noteOf(song, newer), nullptr);
+
+            song.instrument->addInstrument();
+            const int slot = song.instrument->getShownSlot();
+            expectEquals(slot, 1);
+            give(song, note, slot);
+            auto inSlot = Palette::find(*song.edit, slot);
+            expectEquals((int) Layers::getAdded(inSlot).size(), 1, "a copy has the layers");
+            Layers::getAdded(inSlot)[0].setProperty("tonePitch", 4.0, nullptr);
+            has(heard(), {a4, a4 + 4});
+            Layers::add(inSlot, own.oscParams, song.undo());
+            Layers::getAdded(inSlot)[1].setProperty("tonePitch", 12.0, nullptr);
+            has(heard(), {a4, a4 + 4, a4 + 12});
+            song.undo().undo();
+            has(heard(), {a4, a4 + 4});
+            Layers::remove(Layers::getAdded(inSlot)[0], song.undo());
+            has(heard(), {a4});
+            expectEquals((int) Layers::getAdded(own.state).size(), 1, "the device's own keeps its own");
+
+            const auto reopened = tracktion::Edit::createEdit({engine, juce::ValueTree::fromXml(song.edit->state.toXmlString()),
+                                                               tracktion::ProjectItemID::createNewID(tracktion::ProjectID(0))});
+            for (auto* track : tracktion::getAudioTracks(*reopened))
+                if (auto* device = uZX::findInstrument(*track)) {
+                    expectEquals((int) device->instrument.patchFor(1).numLayers, 1, "the slot's, which it shows");
+                    device->showSlot(Palette::ownSlot);
+                    expectEquals((int) device->instrument.patchFor(1).numLayers, 2, "and its own");
+                }
         }
 
         beginTest("In playback a note given another instrument plays it from its next start");

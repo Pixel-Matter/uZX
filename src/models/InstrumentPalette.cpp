@@ -64,7 +64,7 @@ int add(tracktion::Edit& edit, const juce::ValueTree& sound) {
         return ownSlot;
 
     juce::ValueTree instrument(IDs::INSTRUMENT);
-    instrument.copyPropertiesFrom(sound, nullptr);
+    instrument.copyPropertiesAndChildrenFrom(sound, nullptr);
     instrument.setProperty(IDs::slot, slot, nullptr);
     instrument.setProperty(tracktion::IDs::name, "Instrument " + juce::String(slot), nullptr);
 

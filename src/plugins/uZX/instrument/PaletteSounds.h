@@ -29,6 +29,7 @@ private:
     void valueTreeChildRemoved(juce::ValueTree& parent, juce::ValueTree& child, int) override;
 
     void makeAll();
+    void make(const juce::ValueTree& instrument);
     void set(int slot, const std::optional<ChipPatch>&);
 
     using Slots = std::array<std::optional<ChipPatch>, InstrumentPalette::lastSlot + 1>;

@@ -258,15 +258,15 @@ Settings of the instrument, not of a layer. They are about two notes, so they ar
 
 | | |
 | --- | --- |
-| **Palette** | A tree in the project: an `INSTRUMENT` for each slot, with `LAYER` ─ `OSCILLATOR`, `MODIFIER` and `ROUTE` children |
-| **The plugin's own instrument** | The same tree in the plugin's state. Copying it to a slot is copying a tree |
+| **Palette** | A tree in the project: an `INSTRUMENT` for each slot. The first layer's values are its properties, and each other layer is a `LAYER` child with the same ones. Step 7 adds `MODIFIER` and `ROUTE` children |
+| **The plugin's own instrument** | The same properties and `LAYER` children in the plugin's state. Copying it to a slot is copying them |
 | **A route's ends** | Ids, not positions: removing a layer or a modifier removes its routes and moves no others |
-| **Automation** | The plugin's own instrument keeps the fifteen parameters it has. Macros, a fixed set of knobs that are modifiers, give the rest when someone needs them |
+| **Automation** | The first layer of the plugin's own instrument, the vibrato and the tremolo keep their parameters. That is why the first layer has no `LAYER`. Macros, a fixed set of knobs that are modifiers, give the rest when someone needs them |
 | **On the audio thread** | The plugin compiles a changed slot to a `ChipPatch` of fixed size, with positions for ids. A note copies it when it starts, as now |
 
-A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four routes, and sounds as it did.
+A state without a `LAYER` is one layer with a tone, two ADSRs, two LFOs and four routes, and sounds as it did.
 
-**The format version** goes up with the palette and again with the layers: an older app would play every note with the plugin's own first tone.
+**The format version** went up to 5 with the palette, and no release had it before the layers came, so they share it. An older app would play every note with the plugin's own first tone.
 
 **The palette is large enough.** In 915 chips of the corpus, a tune plays 23 pairs of sample and ornament at the median and 99 at most.
 
@@ -289,14 +289,14 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 | Found | Where | Means |
 | --- | --- | --- |
 | A selector added at a note's time comes behind the note | `MidiMessageSequence::addEvent` puts equal times in the order they were added | The sequence is written anew, with the selector in front. The instrument also reads the selectors of a moment before its notes |
-| A full frame drops the newest voice | `NoteFrame::add`, sixteen voices | A note of four layers sends up to four voices and an envelope for each, so a few notes can fill it. It has to drop the worst |
+| A full frame dropped the newest voice | `NoteFrame::add` | A note of four layers sends up to four voices, so a few notes fill it. Since step 5 it drops the worst |
 
 ## Order of work
 
 Refactor first, then change behaviour. Each behaviour step leaves something to play.
 
 1. **Refactoring**: done.
-    - A patch is modifiers and routes; a target is named by its owner, `InstrumentPitch` and `LayerLevel`. The patch has one layer, so a route has no layer number until step 5.
+    - A patch is modifiers and routes; a target is named by its owner, `InstrumentPitch` and `LayerLevel`.
     - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices. Nothing after it knows of layers.
     - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
 2. **The fork restates controller 103** and a channel's other controllers when playback starts inside a note: done. `StartInsideNote.test.cpp` has them before the note on, and a clip's noise from inside its note as from the top. `InstrumentPalette.test.cpp` has it with a slot.
@@ -305,13 +305,20 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - Not built, as nothing uses it yet: a Period of the tone and the envelope, which comes with a tracker's steps.
     - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and the noise as far as it follows the keys. So a kick's fall does not sweep a fixed noise.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour: done. This is step 3 of `midi-editor.md`.
-    - `InstrumentPalette` (`src/models/`) has the palette, the note's and the clip's instrument and the selector. An `INSTRUMENT` has the plugin's own properties as they are, until step 5 gives both a tree.
+    - `InstrumentPalette` (`src/models/`) has the palette, the note's and the clip's instrument and the selector. An `INSTRUMENT` has the plugin's own properties as they are.
     - `PaletteSounds` makes a changed slot a patch on the message thread, and a note copies it when it starts.
     - The engine rebuilds no graph for a note's colour, so `EndEditedNotes` asks for it, on an undo too.
     - The slot the device shows is in the plugin's state, and no undo step. A note played by hand plays it, and a new note gets it.
     - Without a colour a note plays its clip's instrument, so in a clip that has one no note can play slot 0.
     - Not built: a colour somebody chooses for a slot, and a recorded take that keeps the instrument it was played with.
-5. **Layers.** The example above, except its steps.
+5. **Layers**: the example above, except its steps: done.
+    - `ChipPatch` has layers, and a route the number of its layer. `PatchPlayer` steps the modifiers once a frame and plays each layer on a voice, whose `part` is the layer's number.
+    - Each layer has its oscillators, its Level and two ADSRs, for its level and its pitch. The vibrato and the tremolo are the instrument's: one LFO each, routed to all the layers.
+    - `InstrumentLayers` has where they are stored: the first layer's values on the instrument's tree, the others each in a `LAYER`.
+    - Of one note the first layer is the best to the mixer. Of two notes the newer goes first with all of its layers.
+    - `NoteFrame` holds the fifteen voices the wire carries, and a full one drops the worst.
+    - In the device the layers are numbers at its top, and the controls are those of the chosen one. The boxes come with the lanes, in step 6 or 7.
+    - Not built: a layer's Pan and Priority, and a mark on an oscillator that lost the chip's noise or envelope.
 6. **Steps and the frames view**: the display first, then drawing in it. This is behaviour step 3 of `module-import.md`.
 7. **Free routing**: scale, a modifier's settings as targets, played values as modifiers, adding and removing in the device.
 8. **LFO shapes and triggers, hold and one-shot.**

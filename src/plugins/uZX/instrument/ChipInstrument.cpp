@@ -1,5 +1,8 @@
 #include "ChipInstrument.h"
 
+#include "InstrumentLayers.h"
+#include "../../../models/Ids.h"
+
 namespace MoTool::uZX {
 
 //==============================================================================
@@ -22,6 +25,13 @@ ChipInstrumentFx::~ChipInstrumentFx() {
 void ChipInstrumentFx::restoreStateFromValueTree(const ValueTree& v) {
     oscParams.restoreStateFromValueTree(v);
     staticParams.restoreStateFromValueTree(v);
+    if (v != state) {
+        for (const auto& layer : InstrumentLayers::getAdded(state))
+            state.removeChild(layer, undoManager);
+        for (const auto& layer : InstrumentLayers::getAdded(v))
+            state.appendChild(layer.createCopy(), undoManager);
+    }
+    updateAddedLayers();
     setMpe(staticParams.mpe.getStoredValue());
     shownSlot_.store(getShownSlot());
 }
@@ -30,7 +40,25 @@ ChipPatch ChipInstrumentFx::patchFor(int channel) const {
     if (palette_ != nullptr)
         if (const auto patch = palette_->get(getSelectedSlot(channel).value_or(shownSlot_.load())))
             return *patch;
-    return oscParams.patch();
+    ChipPatch added;
+    {
+        const SpinLock::ScopedLockType locked(addedLayersLock_);
+        added = addedLayers_;
+    }
+    return oscParams.patch(added);
+}
+
+ValueTree ChipInstrumentFx::copyInstrument() {
+    auto instrument = oscParams.copyValues();
+    for (const auto& layer : InstrumentLayers::getAdded(state))
+        instrument.appendChild(layer.createCopy(), nullptr);
+    return instrument;
+}
+
+void ChipInstrumentFx::updateAddedLayers() {
+    const auto added = InstrumentLayers::compileAdded(state);
+    const SpinLock::ScopedLockType locked(addedLayersLock_);
+    addedLayers_ = added;
 }
 
 void ChipInstrumentFx::valueTreePropertyChanged(ValueTree& v, const Identifier& id) {
@@ -39,7 +67,18 @@ void ChipInstrumentFx::valueTreePropertyChanged(ValueTree& v, const Identifier& 
         setMpe(staticParams.mpe.getStoredValue());
     } else if (v == state && id == IDs::shownInstrument) {
         shownSlot_.store(getShownSlot());
+    } else if (v.hasType(MoTool::IDs::LAYER)) {
+        updateAddedLayers();
     }
+}
+
+void ChipInstrumentFx::valueTreeChildAdded(ValueTree&, ValueTree& child) {
+    if (child.hasType(MoTool::IDs::LAYER))
+        updateAddedLayers();
+}
+
+void ChipInstrumentFx::valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) {
+    valueTreeChildAdded(parent, child);
 }
 
 }  // namespace MoTool::uZX

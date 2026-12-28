@@ -51,7 +51,7 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     addLayerButton.setTooltip("Add a copy of this layer, which plays on a chip channel of its own");
     addLayerButton.onClick = [this] {
         const auto last = addedLayers.size() + 1;
-        InstrumentLayers::add(shown.isValid() ? shown : plugin->state, shownLayer, plugin->edit.getUndoManager());
+        InstrumentLayers::add(getShownState(), shownLayer, plugin->edit.getUndoManager());
         showLayer(last);
     };
     removeLayerButton.setTooltip("Remove this layer. The first one stays");
@@ -66,12 +66,14 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
         plugin->state.setProperty(IDs::framesShown, toShow, nullptr);  // how it is looked at, so no undo step
         showFrames(toShow);
     };
+    modifierList.onChoose = [this](int number) { showModifier(number == shownModifier ? 0 : number); };
     for (auto& button : layerButtons)
         addChildComponent(button);
     addAndMakeVisible(framesButton);
     addChildComponent(frames);
     addAndMakeVisible(addLayerButton);
     addAndMakeVisible(removeLayerButton);
+    addAndMakeVisible(modifierList);
     for (auto* child : getChildren())
         if (auto* button = dynamic_cast<TextButton*>(child))
             button->setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
@@ -85,13 +87,33 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
 
 void ChipInstrumentUI::showForPlayer() {
     framesButton.setVisible(false);
+    modifierList.setVisible(false);
     showFrames(false);
+}
+
+void ChipInstrumentUI::showModifier(int number) {
+    const auto modifier = InstrumentModifiers::find(getShownState(), number);
+    shownModifier = modifier.isValid() ? number : 0;
+    modifierEditor.reset();
+    if (modifier.isValid()) {
+        modifierEditor = std::make_unique<ModifierEditor>(modifier, plugin->edit.getUndoManager());
+        addAndMakeVisible(*modifierEditor);
+    }
+    modifierList.show(getShownState(), shownModifier);
+    updateWidth();
+    resized();
 }
 
 void ChipInstrumentUI::showFrames(bool toShow) {
     frames.setVisible(toShow);
     framesButton.setToggleState(toShow, dontSendNotification);
-    setSize(ChipOscillatorControls::getNeededWidth() + 2 * marginX + (toShow ? FramesView::getNeededWidth() + marginX : 0),
+    updateWidth();
+}
+
+void ChipInstrumentUI::updateWidth() {
+    setSize(ChipOscillatorControls::getNeededWidth() + 2 * marginX
+                + (modifierEditor != nullptr ? ModifierEditor::getNeededWidth() + marginX : 0)
+                + (frames.isVisible() ? FramesView::getNeededWidth() + marginX : 0),
             getHeight());
 }
 
@@ -104,12 +126,15 @@ void ChipInstrumentUI::update() {
 
     const auto toShow = InstrumentPalette::find(plugin->edit, slot);
     const auto layers = InstrumentLayers::getAdded(toShow.isValid() ? toShow : plugin->state);
-    if (oscillatorControls != nullptr && toShow == shown && layers == addedLayers)
+    const bool sameInstrument = toShow == shown;
+    if (oscillatorControls != nullptr && sameInstrument && layers == addedLayers) {
+        updateModifiers();
         return;
+    }
     oscillatorControls.reset();  // before the values it refers to
     shownLayerParams.reset();
     shownParams.reset();
-    shownLayer = toShow == shown ? jmin(shownLayer, layers.size()) : 0;
+    shownLayer = sameInstrument ? jmin(shownLayer, layers.size()) : 0;
     shown = toShow;
     addedLayers = layers;
     auto& undo = plugin->edit.getUndoManager();
@@ -130,8 +155,17 @@ void ChipInstrumentUI::update() {
     }
     addLayerButton.setEnabled(addedLayers.size() + 1 < layerButtons.size());
     removeLayerButton.setEnabled(shownLayer > 0);
-    frames.show(shown.isValid() ? shown : plugin->state, shownLayer);
+    frames.show(getShownState(), shownLayer);
+    if (! sameInstrument)
+        showModifier(0);
+    updateModifiers();
     resized();
+}
+
+void ChipInstrumentUI::updateModifiers() {
+    if (shownModifier != 0 && ! InstrumentModifiers::find(getShownState(), shownModifier).isValid())
+        showModifier(0);  // it is removed
+    modifierList.show(getShownState(), shownModifier);
 }
 
 void ChipInstrumentUI::showLayer(size_t layer) {
@@ -166,6 +200,10 @@ void ChipInstrumentUI::resized() {
         frames.setBounds(area.removeFromRight(FramesView::getNeededWidth()));
         area.removeFromRight(marginX);
     }
+    if (modifierEditor != nullptr) {
+        modifierEditor->setBounds(area.removeFromRight(ModifierEditor::getNeededWidth()));
+        area.removeFromRight(marginX);
+    }
     // The instrument over its oscillators, the layers over what moves the one that is shown
     auto top = area.removeFromTop(choiceHeight);
     choice.setBounds(top.removeFromLeft(ChipOscillatorControls::getOscillatorsWidth()));
@@ -182,6 +220,7 @@ void ChipInstrumentUI::resized() {
     removeLayerButton.setBounds(top.removeFromLeft(choiceHeight));
     area.removeFromTop(marginY);
     oscillatorControls->setBounds(area);
+    modifierList.setBounds(oscillatorControls->getFreeArea() + area.getPosition());
 }
 
 int ChipInstrumentUI::getMinimumHeight() const {

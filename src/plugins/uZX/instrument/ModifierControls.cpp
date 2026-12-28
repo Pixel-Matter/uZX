@@ -1,0 +1,352 @@
+#include "ModifierControls.h"
+
+#include "../../../gui/common/LabeledSlider.h"
+#include "../../../gui/common/LookAndFeel.h"
+#include "../../../models/Ids.h"
+
+namespace MoTool::uZX {
+
+namespace {
+
+/** How much a route moves its parameter, as a bar from zero with the value over it. */
+struct AmountSlider : Slider
+{
+    AmountSlider() {
+        setSliderStyle(RotaryHorizontalVerticalDrag);
+        setTextBoxStyle(NoTextBox, false, 0, 0);
+        setWantsKeyboardFocus(false);
+        setTitle("Amount");
+        setTooltip("How far the parameter is moved. Double-click for the amount it started with");
+    }
+
+    void setTarget(const RouteTarget& target) {
+        setRange(target.min, target.max, target.interval);
+        if (target.interval < 1.0f)
+            setSkewFactor(0.4, true);  // the most of the drag is for the small amounts
+        setDoubleClickReturnValue(true, target.first);
+        unit = target.unit;
+    }
+
+    String getTextFromValue(double value) override {
+        auto text = String(value, 2);
+        text = text.trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+        return (text.isEmpty() || text == "-" ? "0" : text) + (unit.isEmpty() || unit == "%" ? unit : " " + unit);
+    }
+
+    void paint(Graphics& g) override {
+        const auto area = getLocalBounds().toFloat();
+        g.setColour(Colors::Theme::backgroundDark);
+        g.fillRoundedRectangle(area, 2.0f);
+        const auto xOf = [&](double value) { return (float) valueToProportionOfLength(value) * area.getWidth(); };
+        const float zero = xOf(0.0), end = xOf(getValue());
+        g.setColour(Colors::Theme::selection);
+        g.fillRoundedRectangle(area.withX(jmin(zero, end)).withRight(jmax(zero, end)), 2.0f);
+        g.setColour(Colors::Theme::textPrimary);
+        g.setFont(Fonts::ui(Fonts::caption));
+        g.drawText(getTextFromValue(getValue()), getLocalBounds(), Justification::centred, false);
+    }
+
+    String unit;
+};
+
+void prepare(ComboBox& box, const String& title, const String& tooltip) {
+    box.setTitle(title);
+    box.setTooltip(tooltip);
+    box.setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
+}
+
+}  // namespace
+
+//==============================================================================
+// ModifierList
+//==============================================================================
+ModifierList::ModifierList(UndoManager& undo) : undo_(undo) {
+    addAndMakeVisible(group_);
+    add_.setTooltip("Add a modifier, to send to any parameter");
+    add_.setWantsKeyboardFocus(false);
+    add_.onClick = [this] { showMenu(makeMenu()); };
+    addAndMakeVisible(add_);
+}
+
+void ModifierList::show(const ValueTree& instrument, int chosen) {
+    instrument_ = instrument;
+    if (auto modifiers = InstrumentModifiers::get(instrument); modifiers != modifiers_) {
+        modifiers_ = std::move(modifiers);
+        buttons_.clear();
+        for (const auto& modifier : modifiers_) {
+            const auto name = InstrumentModifiers::getName(modifier);
+            auto& button = *buttons_.emplace_back(std::make_unique<TextButton>(name));
+            button.setTooltip("Show " + name + " and what it moves");
+            button.setWantsKeyboardFocus(false);
+            button.onClick = [this, number = InstrumentModifiers::getNumber(modifier)] { onChoose(number); };
+            addAndMakeVisible(button);
+        }
+        resized();
+    }
+    for (size_t i = 0; i < buttons_.size(); ++i)
+        buttons_[i]->setToggleState(InstrumentModifiers::getNumber(modifiers_[i]) == chosen, dontSendNotification);
+}
+
+PopupMenu ModifierList::makeMenu() {
+    PopupMenu menu;
+    for (const auto& kind : modifierKinds)
+        menu.addItem(kind.name,
+                     InstrumentModifiers::canAdd(instrument_, kind),
+                     false,
+                     [list = SafePointer<ModifierList>(this), &kind] {
+                         if (list == nullptr)
+                             return;
+                         const auto added = InstrumentModifiers::add(list->instrument_, kind, list->undo_);
+                         if (added.isValid())
+                             list->onChoose(InstrumentModifiers::getNumber(added));
+                     });
+    return menu;
+}
+
+void ModifierList::resized() {
+    group_.setBounds(getLocalBounds());
+    // A place for each there can be; the button that adds one has the first that is free
+    constexpr int columns = 4, rows = (int) ChipPatch::maxAddedModifiers / columns, gap = 4;
+    const auto area = getLocalBounds().reduced(8).withTrimmedTop(8);
+    const auto placeOf = [&](size_t index) {
+        const int width = (area.getWidth() - gap * (columns - 1)) / columns;
+        const int height = (area.getHeight() - gap * (rows - 1)) / rows;
+        const int column = (int) index % columns, row = (int) index / columns;
+        return Rectangle<int>(width, height) + area.getPosition()
+               + Point<int>(column * (width + gap), row * (height + gap));
+    };
+    for (size_t i = 0; i < buttons_.size(); ++i)
+        buttons_[i]->setBounds(placeOf(i));
+    add_.setVisible(buttons_.size() < ChipPatch::maxAddedModifiers);
+    add_.setBounds(placeOf(buttons_.size()));
+}
+
+//==============================================================================
+// ModifierEditor
+//==============================================================================
+/** The knobs of a modifier that has settings. */
+struct ModifierEditor::Settings
+{
+    Settings(ValueTree modifier, UndoManager& undo) {
+        const auto& kind = InstrumentModifiers::getKind(modifier);
+        const auto addKnobs = [&](auto& values) {
+            values.referTo(modifier, &undo);
+            values.visit([this](auto& value) { knobs.push_back(std::make_unique<LabeledSlider>(value)); });
+        };
+        if (kind.is<Adsr>())
+            addKnobs(adsr);
+        else if (kind.is<Lfo>())
+            addKnobs(lfo);
+    }
+
+    AdsrValues adsr;
+    LfoValues lfo;
+    std::vector<std::unique_ptr<LabeledSlider>> knobs;  // after the values they refer to
+};
+
+/** A parameter the modifier is sent to. */
+struct ModifierEditor::Row : Component
+{
+    Row(ModifierEditor& editor, const ValueTree& of) : route(of) {
+        prepare(target, "Target", "The parameter that is moved");
+        editor.fill(target);
+        for (size_t i = 0; i < editor.choices_.size(); ++i)
+            if (editor.choices_[i].owner == route.getParent()
+                && editor.choices_[i].target == InstrumentModifiers::getTarget(route))
+                target.setSelectedId((int) i + 1, dontSendNotification);
+        target.onChange = [this, &editor] {
+            const auto& chosen = editor.choices_[(size_t) target.getSelectedId() - 1];
+            editor.undo_.beginNewTransaction("Change Modifier Target");
+            InstrumentModifiers::moveRoute(route, chosen.owner, *chosen.target, editor.undo_);
+        };
+
+        if (const auto* parameter = InstrumentModifiers::getTarget(route))
+            amount.setTarget(*parameter);
+        amount.onDragStart = [&editor] { editor.undo_.beginNewTransaction("Change Modifier Amount"); };
+        amount.onValueChange = [this, &editor] {
+            route.setProperty(MoTool::IDs::amount, amount.getValue(), &editor.undo_);
+        };
+
+        prepare(scale,
+                "Scaled by",
+                "Another modifier that scales this amount, such as a mod wheel that brings a vibrato in");
+        scale.addItem(String::fromUTF8("–"), 1);
+        for (const auto& other : InstrumentModifiers::get(editor.instrument_))
+            if (other != editor.modifier_)
+                scale.addItem(InstrumentModifiers::getName(other), InstrumentModifiers::getNumber(other) + 1);
+        scale.onChange = [this, &editor] {
+            editor.undo_.beginNewTransaction("Scale Modifier");
+            if (const int number = scale.getSelectedId() - 1; number > 0)
+                route.setProperty(MoTool::IDs::scaledBy, number, &editor.undo_);
+            else
+                route.removeProperty(MoTool::IDs::scaledBy, &editor.undo_);
+        };
+
+        remove.setTooltip("Stop moving this parameter");
+        remove.setWantsKeyboardFocus(false);
+        remove.onClick = [this, &editor] {
+            editor.undo_.beginNewTransaction("Remove Modifier Target");
+            route.getParent().removeChild(route, &editor.undo_);
+        };
+        for (auto* child : std::initializer_list<Component*>{&target, &amount, &scale, &remove})
+            addAndMakeVisible(child);
+        refresh();
+    }
+
+    void refresh() {
+        amount.setValue(route[MoTool::IDs::amount], dontSendNotification);
+        scale.setSelectedId((int) route[MoTool::IDs::scaledBy] + 1, dontSendNotification);
+    }
+
+    void resized() override {
+        auto area = getLocalBounds();
+        for (auto& [child, width] : std::initializer_list<std::pair<Component*, int>>{
+                 {&target, targetWidth}, {&amount, amountWidth}, {&scale, scaleWidth}, {&remove, rowHeight}}) {
+            child->setBounds(area.removeFromLeft(width));
+            area.removeFromLeft(gap);
+        }
+    }
+
+    ValueTree route;
+    ComboBox target;
+    AmountSlider amount;
+    ComboBox scale;
+    TextButton remove{String::fromUTF8("×")};
+};
+
+ModifierEditor::ModifierEditor(const ValueTree& modifier, UndoManager& undo)
+    : undo_(undo), modifier_(modifier), instrument_(modifier.getParent()),
+      settings_(std::make_unique<Settings>(modifier, undo)) {
+    remove_.setTooltip("Remove this modifier. What it moves goes back to its knobs");
+    remove_.setWantsKeyboardFocus(false);
+    remove_.onClick = [this] { InstrumentModifiers::remove(modifier_, undo_); };
+    addAndMakeVisible(remove_);
+    for (auto& knob : settings_->knobs)
+        addAndMakeVisible(*knob);
+
+    prepare(addTarget_, "Add Target", "Send the modifier to one more parameter");
+    addTarget_.setTextWhenNothingSelected("Add Target");
+    addTarget_.onChange = [this] {
+        if (addTarget_.getSelectedId() == 0)
+            return;
+        const auto& chosen = choices_[(size_t) addTarget_.getSelectedId() - 1];
+        undo_.beginNewTransaction("Add Modifier Target");
+        InstrumentModifiers::addRoute(chosen.owner, *chosen.target, InstrumentModifiers::getNumber(modifier_), undo_);
+    };
+    content_.addAndMakeVisible(addTarget_);
+    viewport_.setViewedComponent(&content_, false);
+    viewport_.setScrollBarsShown(true, false);
+    viewport_.setScrollBarThickness(scrollBarWidth);
+    viewport_.setWantsKeyboardFocus(false);
+    addAndMakeVisible(viewport_);
+    instrument_.addListener(this);
+    rebuild();
+}
+
+ModifierEditor::~ModifierEditor() {
+    instrument_.removeListener(this);
+}
+
+void ModifierEditor::fill(ComboBox& box) const {
+    // Those of all the layers at the top, the others each under what has them
+    auto& menu = *box.getRootMenu();
+    PopupMenu under;
+    String of;
+    const auto addUnder = [&] {
+        if (under.getNumItems() > 0)
+            menu.addSubMenu(of, std::exchange(under, {}));
+    };
+    const RouteTarget* last = nullptr;
+    for (size_t i = 0; i < choices_.size(); ++i) {
+        const auto& [owner, target] = choices_[i];
+        const auto name = InstrumentModifiers::getTargetName(owner, *target);
+        if (target->owner == RouteOwner::Instrument) {
+            menu.addItem((int) i + 1, name);
+            continue;
+        }
+        const auto named = name.upToFirstOccurrenceOf(":", false, false);
+        const auto title = owner.hasType(MoTool::IDs::MODIFIER) ? named : "Layer " + named;
+        if (title != of) {
+            addUnder();
+            of = title;
+        } else if (last != nullptr && StringRef(last->group) != StringRef(target->group)) {
+            under.addSeparator();
+        }
+        under.addItem((int) i + 1, name);
+        last = target;
+    }
+    addUnder();
+}
+
+void ModifierEditor::rebuild() {
+    rows_.clear();
+    choices_.clear();
+    if (modifier_.getParent() != instrument_)
+        return;  // it is removed
+    for (const auto& owner : InstrumentModifiers::getOwners(instrument_))
+        for (const auto& target : routeTargets)
+            if (owner != modifier_ && InstrumentModifiers::has(owner, target))
+                choices_.push_back({owner, &target});
+
+    for (const auto& route : InstrumentModifiers::getRoutes(instrument_, InstrumentModifiers::getNumber(modifier_)))
+        content_.addAndMakeVisible(*rows_.emplace_back(std::make_unique<Row>(*this, route)));
+    addTarget_.clear(dontSendNotification);
+    fill(addTarget_);
+    addTarget_.setEnabled(InstrumentModifiers::canAddRoute(instrument_));
+    resized();
+    repaint();
+}
+
+void ModifierEditor::valueTreePropertyChanged(ValueTree& tree, const Identifier&) {
+    for (auto& row : rows_)
+        if (row->route == tree)
+            row->refresh();
+}
+
+void ModifierEditor::paint(Graphics& g) {
+    if (modifier_.getParent() != instrument_)
+        return;
+    g.setColour(Colors::Theme::textPrimary);
+    g.setFont(Font(Fonts::ui(Fonts::body)).withStyle(Font::bold));
+    g.drawText(InstrumentModifiers::getName(modifier_), title_, Justification::centredLeft, false);
+    g.setColour(Colors::Theme::textSecondary);
+    g.setFont(Fonts::ui(Fonts::caption));
+    if (settings_->knobs.empty())
+        g.drawText(
+            String::fromUTF8(InstrumentModifiers::getKind(modifier_).about), about_, Justification::centredLeft, true);
+    auto captions = captions_;
+    for (const auto& [caption, width] : std::initializer_list<std::pair<const char*, int>>{
+             {"Target", targetWidth}, {"Amount", amountWidth}, {"Scaled by", scaleWidth}}) {
+        g.drawText(caption, captions.removeFromLeft(width), Justification::centredLeft, false);
+        captions.removeFromLeft(gap);
+    }
+}
+
+void ModifierEditor::resized() {
+    auto area = getLocalBounds();
+    title_ = area.removeFromTop(20);
+    remove_.setBounds(title_.removeFromRight(20));
+    area.removeFromTop(gap);
+    if (settings_->knobs.empty()) {
+        about_ = area.removeFromTop(captionHeight);
+    } else {
+        auto knobs = area.removeFromTop(knobSize + settings_->knobs.front()->getLabelHeight());
+        for (auto& knob : settings_->knobs) {
+            knob->setBounds(knobs.removeFromLeft(knobSize));
+            knobs.removeFromLeft(2 * gap);
+        }
+    }
+    area.removeFromTop(gap);
+    captions_ = area.removeFromTop(captionHeight);
+    viewport_.setBounds(area);
+
+    int y = 0;
+    for (auto& row : rows_) {
+        row->setBounds(0, y, getNeededWidth() - scrollBarWidth, rowHeight);
+        y += rowHeight + gap;
+    }
+    addTarget_.setBounds(0, y, targetWidth, rowHeight);
+    content_.setSize(getNeededWidth() - scrollBarWidth, y + rowHeight);
+}
+
+}  // namespace MoTool::uZX

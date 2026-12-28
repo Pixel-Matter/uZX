@@ -308,6 +308,65 @@ public:
             expect(! frames->isVisible() && item->getWidth() == width && next->getX() == nextX);
         }
 
+        beginTest("A modifier's button opens it between the knobs and the frames, and closes it; the Player has none");
+        {
+            namespace Modifiers = uZX::InstrumentModifiers;
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* list = item != nullptr ? findDescendant<uZX::ModifierList>(*item) : nullptr;
+            expect(list != nullptr);
+            if (list == nullptr)
+                return;
+            const auto editor = [&] { return findDescendant<uZX::ModifierEditor>(*item); };
+            const auto press = [&](Component& in, const String& text) {
+                Array<Button*> found;
+                collectButtons(in, text, found);
+                expect(! found.isEmpty(), text);
+                if (! found.isEmpty())
+                    click(*found[0]);
+            };
+            const int width = item->getWidth();
+            list->showMenu = [](PopupMenu menu) {
+                for (PopupMenu::MenuItemIterator items(menu); items.next();)
+                    if (items.getItem().text == "LFO")
+                        items.getItem().action();
+            };
+            press(*list, "+");
+            press(*item, "Frames");
+            expect(Modifiers::get(song.instrument->state).size() == 1 && editor() != nullptr, "a new one is open");
+            if (editor() == nullptr)
+                return;
+            const auto boundsOf = [&](Component* in) { return item->getLocalArea(in, in->getLocalBounds()); };
+            auto* frames = findDescendant<uZX::FramesView>(*item);
+            auto* controls = findDescendant<uZX::ChipOscillatorControls>(*item);
+            expect(boundsOf(editor()).getX() > boundsOf(controls).getRight() - 1 && boundsOf(editor()).getRight() < boundsOf(frames).getX());
+            expect(item->getLocalBounds().contains(boundsOf(frames)) && item->getMinimumHeight() <= 300);
+            expect(boundsOf(controls).contains(boundsOf(list)) && ! boundsOf(list).isEmpty(), "the list is among the knobs");
+            press(*item, "Frames");
+            expectEquals(item->getWidth(), width + uZX::ModifierEditor::getNeededWidth() + 8);
+
+            press(*list, "LFO 1");
+            expect(editor() == nullptr && item->getWidth() == width);
+            press(*list, "LFO 1");
+            song.edit->getUndoManager().undo();
+            TestHelpers::flushMessageQueue();
+            expect(editor() == nullptr && item->getWidth() == width && Modifiers::get(song.instrument->state).empty(),
+                   "an undo of its adding closes it");
+            song.edit->getUndoManager().redo();
+            TestHelpers::flushMessageQueue();
+            press(*list, "LFO 1");
+            song.instrument->addInstrument();
+            TestHelpers::flushMessageQueue();
+            expect(editor() == nullptr, "another instrument is shown");
+            press(*list, "LFO 1");
+            expect(editor() != nullptr, "which is a copy, so it has it too");
+
+            Strip player(song, false);
+            auto* hidden = findDescendant<uZX::ModifierList>(player.panel);
+            expect(hidden != nullptr && ! hidden->isVisible());
+        }
+
         beginTest("The Player's track devices show no MPE button");
         {
             Song song(engine);

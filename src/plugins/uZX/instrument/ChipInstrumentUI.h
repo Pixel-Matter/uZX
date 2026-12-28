@@ -7,6 +7,7 @@
 #include "ChipInstrumentPlugin.h"
 #include "ChipOscillatorControls.h"
 #include "FramesView.h"
+#include "ModifierControls.h"
 #include "../../../gui/common/ToggleButton.h"
 #include "../../../gui/devices/PluginDeviceUI.h"
 #include "../../../viewmodels/InstrumentChoices.h"
@@ -31,7 +32,7 @@ public:
 
     /** The MPE switch. */
     juce::Component* getTitleBarControl() override { return &mpeButton; }
-    /** The Player shows no frames. */
+    /** The Player shows no frames and no modifiers. */
     void showForPlayer() override;
 
 private:
@@ -47,8 +48,14 @@ private:
         project's it is, its layers, and the knobs of the one that is chosen. */
     void update();
     void showLayer(size_t layer);
-    /** Shows the frames beside the knobs, or the knobs alone, as wide as that needs. */
+    void updateModifiers();
+    /** Shows a modifier beside the knobs, by its number, or none. Which one is this view's alone. */
+    void showModifier(int number);
+    /** Shows the frames at the right, or none. */
     void showFrames(bool shown);
+    /** Makes the device as wide as what it shows. */
+    void updateWidth();
+    ValueTree getShownState() const { return shown.isValid() ? shown : plugin->state; }  // of the instrument that is shown
     ChipInstrumentFx::OscParameters& getInstrumentValues();
     ChipInstrumentFx::LayerValues& getLayerValues();  // of the layer that is shown
 
@@ -70,6 +77,9 @@ private:
     std::unique_ptr<ChipInstrumentFx::LayerParameters> shownLayerParams;  // the values of one of addedLayers
 
     std::unique_ptr<ChipOscillatorControls> oscillatorControls;
+    ModifierList modifierList {plugin->edit.getUndoManager()};
+    std::unique_ptr<ModifierEditor> modifierEditor;  // of the one that is chosen
+    int shownModifier = 0;
     TextButton framesButton {"Frames"};
     FramesView frames {plugin->edit.getUndoManager()};
     MpeButton mpeButton;

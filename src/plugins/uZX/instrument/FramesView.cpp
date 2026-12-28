@@ -112,8 +112,7 @@ void FramesView::play() {
                         // An envelope sounds at its own level
                         set(std::nearbyint(voice.level * (float) Steps::fullLevel), (timbre.tone || timbre.noise) && ! timbre.envelope);
                         break;
-                    case PatchTarget::LayerPitch:
-                    case PatchTarget::InstrumentPitch: set((float) (voice.pitch - rest.pitch), pitched); break;
+                    case PatchTarget::LayerPitch: set((float) (voice.pitch - rest.pitch), pitched); break;
                     case PatchTarget::ToneOn: set(timbre.tone ? 1.0f : 0.0f, timbre.tone); break;
                     case PatchTarget::NoiseOn: set(timbre.noise ? 1.0f : 0.0f, timbre.noise); break;
                     case PatchTarget::NoisePitch: set(timbre.noisePitch - rest.timbre.noisePitch, timbre.noise); break;
@@ -123,6 +122,7 @@ void FramesView::play() {
                             timbre.envelope);
                         break;
                     case PatchTarget::EnvelopeShape: set((float) timbre.envelopeShape, timbre.envelope); break;
+                    default: jassertfalse; break;  // no steps move it
                 }
             }
         }

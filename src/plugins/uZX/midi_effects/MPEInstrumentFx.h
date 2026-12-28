@@ -70,7 +70,8 @@ public:
                 continue;
             NoteFrame frame;
             voices.forEachActiveVoice([&](auto* voice) {
-                voice->renderFrame(frame, modWheels.get(voice->getCurrentlyPlayingNote().midiChannel, bends.isMpe()), [this](NoteVoice& played) {
+                const float modWheel = modWheels.get(voice->getCurrentlyPlayingNote().midiChannel, bends.isMpe());
+                voice->renderFrame(frame, modWheel, [this](NoteVoice& played) {
                     played.priority = performancePriority(bends.isMpe(), played.channel);
                     controllers.applyTo(played);
                 });

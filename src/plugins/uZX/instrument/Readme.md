@@ -65,7 +65,7 @@ classDiagram
         -bool triggerNote
         +noteStarted()
         +noteStopped()
-        +renderFrame(NoteFrame, direct)
+        +renderFrame(NoteFrame, modWheel, direct)
     }
 
     class PatchPlayer {
@@ -74,7 +74,7 @@ classDiagram
         -LinearAdsr adsrs
         +noteOn(ChipPatch, frameRate)
         +noteOff()
-        +nextFrame()
+        +nextFrame(Played)
         +render(layer, NoteVoice)
         +isFinished()
     }

@@ -31,7 +31,7 @@ void InstrumentChoices::valueTreePropertyChanged(juce::ValueTree& tree, const ju
 void InstrumentChoices::valueTreeChildAdded(juce::ValueTree& parent, juce::ValueTree& child) {
     // A device too: the track may get its instrument, or lose it
     if (parent.hasType(IDs::PALETTE) || child.hasType(IDs::PALETTE) || child.hasType(IDs::LAYER)
-        || child.hasType(tracktion::IDs::PLUGIN))
+        || child.hasType(IDs::MODIFIER) || child.hasType(tracktion::IDs::PLUGIN))
         triggerAsyncUpdate();
 }
 

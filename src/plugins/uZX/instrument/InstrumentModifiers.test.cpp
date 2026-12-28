@@ -1,10 +1,10 @@
-#include <JuceHeader.h>
-
-#include "InstrumentLayers.h"
 #include "InstrumentModifiers.h"
+
+#include <JuceHeader.h>
 
 #include "../../../chip/PatchPlayer.h"
 #include "../../../models/Ids.h"
+#include "InstrumentLayers.h"
 
 namespace MoTool::Tests {
 
@@ -38,20 +38,22 @@ public:
             return Modifiers::addRoute(owner, targetOf(target), Modifiers::getNumber(modifier), undo);
         };
 
-        beginTest("Modifiers are added with a number and a name each, eight at most, and one of each thing that is played");
+        beginTest(
+            "Modifiers are added with a number and a name each, eight at most, and one of each thing that is played");
         {
             juce::ValueTree instrument("INSTRUMENT");
             const auto lfo = Modifiers::add(instrument, kindOf("lfo"), undo);
             const auto adsr = Modifiers::add(instrument, kindOf("adsr"), undo);
             const auto second = Modifiers::add(instrument, kindOf("lfo"), undo);
             const auto velocity = Modifiers::add(instrument, kindOf("velocity"), undo);
-            expectEquals(Modifiers::getName(lfo) + ", " + Modifiers::getName(adsr) + ", " + Modifiers::getName(second) + ", "
-                             + Modifiers::getName(velocity),
+            expectEquals(Modifiers::getName(lfo) + ", " + Modifiers::getName(adsr) + ", " + Modifiers::getName(second)
+                             + ", " + Modifiers::getName(velocity),
                          String("LFO 1, ADSR 1, LFO 2, Velocity"));
-            expect(! Modifiers::canAdd(instrument, kindOf("velocity")) && Modifiers::canAdd(instrument, kindOf("key")));
+            expect(!Modifiers::canAdd(instrument, kindOf("velocity")) && Modifiers::canAdd(instrument, kindOf("key")));
             Modifiers::remove(lfo, undo);
             expectEquals(Modifiers::getName(second), String("LFO 1"));
-            expectEquals(Modifiers::getNumber(Modifiers::add(instrument, kindOf("key"), undo)), 1, "a number that is free");
+            expectEquals(
+                Modifiers::getNumber(Modifiers::add(instrument, kindOf("key"), undo)), 1, "a number that is free");
             for (int i = 0; i < 10; ++i)
                 Modifiers::add(instrument, kindOf("adsr"), undo);
             expectEquals((int) Modifiers::get(instrument).size(), 8);
@@ -85,7 +87,8 @@ public:
             expectEquals((int) Modifiers::getRoutes(instrument, Modifiers::getNumber(velocity)).size(), (int) added);
         }
 
-        beginTest("Removing a modifier removes its routes, leaves those it scaled, and is one undo step; a layer takes its routes with it");
+        beginTest("Removing a modifier removes its routes, leaves those it scaled, and is one undo step; a layer takes "
+                  "its routes with it");
         {
             juce::ValueTree instrument("INSTRUMENT");
             const auto lfo = Modifiers::add(instrument, kindOf("lfo"), undo);
@@ -103,15 +106,35 @@ public:
 
             const auto before = instrument.createCopy();
             Modifiers::remove(wheel, undo);
-            expect(Modifiers::getRoutes(instrument, 2).empty() && ! vibrato.hasProperty(IDs::scaledBy));
-            expectEquals((int) uZX::InstrumentLayers::compilePatch(instrument).routes[4].scale, (int) uZX::PatchRoute::noScale);
+            expect(Modifiers::getRoutes(instrument, 2).empty() && !vibrato.hasProperty(IDs::scaledBy));
+            expectEquals((int) uZX::InstrumentLayers::compilePatch(instrument).routes[4].scale,
+                         (int) uZX::PatchRoute::noScale);
             undo.undo();
             expect(instrument.isEquivalentTo(before));
             uZX::InstrumentLayers::remove(layer, undo);
             expectEquals((int) Modifiers::getRoutes(instrument, Modifiers::getNumber(lfo)).size(), 1);
         }
 
-        beginTest("The patch has the settings and the amounts in its own units, and leaves out a route it can't make sense of");
+        beginTest("A route that is sent elsewhere keeps what scales it, and its amount in the same unit");
+        {
+            juce::ValueTree instrument("INSTRUMENT");
+            const auto lfo = Modifiers::add(instrument, kindOf("lfo"), undo);
+            auto route = addTo(instrument, "noisePitch", lfo);
+            route.setProperty(IDs::amount, 60.0f, nullptr);
+            route.setProperty(IDs::scaledBy, 1, nullptr);
+            const auto moveTo = [&](const String& target) {
+                Modifiers::moveRoute(Modifiers::getRoutes(instrument, 1)[0], instrument, targetOf(target), undo);
+                const auto moved = Modifiers::getRoutes(instrument, 1);
+                expect(moved.size() == 1 && Modifiers::getTarget(moved[0]) == &targetOf(target));
+                expectEquals((int) moved[0][IDs::scaledBy], 1);
+                return (float) moved[0][IDs::amount];
+            };
+            expectWithinAbsoluteError(moveTo("tonePitch"), 48.0f, 1.0e-6f, "as far as the new one can go");
+            expectWithinAbsoluteError(moveTo("toneOn"), 50.0f, 1.0e-6f, "a new amount in a new unit");
+        }
+
+        beginTest("The patch has the settings and the amounts in its own units, and leaves out a route it can't make "
+                  "sense of");
         {
             juce::ValueTree instrument("INSTRUMENT");
             auto adsr = Modifiers::add(instrument, kindOf("adsr"), undo);
@@ -128,8 +151,10 @@ public:
             expectWithinAbsoluteError(settings.sustain, 0.4f, 1.0e-6f);
             expectEquals((int) patch.numRoutes, 5);
             expectWithinAbsoluteError(patch.routes[2].amount, -0.25f, 1.0e-6f);
-            expect(patch.routes[3].target == uZX::PatchTarget::RouteAmount && patch.routes[3].owner == 1, "the pitch envelope's");
-            expect(patch.routes[4].target == uZX::PatchTarget::AdsrSustain && patch.routes[4].owner == 0, "the amp envelope's");
+            expect(patch.routes[3].target == uZX::PatchTarget::RouteAmount && patch.routes[3].owner == 1,
+                   "the pitch envelope's");
+            expect(patch.routes[4].target == uZX::PatchTarget::AdsrSustain && patch.routes[4].owner == 0,
+                   "the amp envelope's");
             expectWithinAbsoluteError(patch.routes[4].amount, 1.0f, 1.0e-6f, "held to what the target can take");
 
             const auto routes = Modifiers::getRoutes(instrument, 1);

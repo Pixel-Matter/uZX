@@ -66,7 +66,8 @@ File getRendersDirectory(tracktion::Edit& edit);
     5: the project has a palette of instruments, and a MIDI clip and its notes say which they play
        (InstrumentPalette); an older app would play them all with the device's own. An instrument has more
        layers than its first (uZX::InstrumentLayers); an older app would play the first alone. A layer may
-       have steps (uZX::InstrumentSteps); an older app would play it without them. */
+       have steps (uZX::InstrumentSteps), and an instrument modifiers (uZX::InstrumentModifiers); an older app
+       would play it without them. */
 inline constexpr int editFormatVersion = 5;
 
 /** The format version an edit file was saved with: 0 for files from before versioning or non-XML ones. */

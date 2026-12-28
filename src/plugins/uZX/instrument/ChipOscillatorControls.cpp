@@ -115,7 +115,10 @@ void ChipOscillatorControls::resized() {
 }
 
 Rectangle<int> ChipOscillatorControls::getFreeArea() const {
-    return getLocalBounds().withTrimmedLeft(getOscillatorsWidth() + spacing).withY(2 * (getGroupHeight() + spacing)).withHeight(getGroupHeight());
+    return getLocalBounds()
+        .withTrimmedLeft(getOscillatorsWidth() + spacing)
+        .withY(2 * (getGroupHeight() + spacing))
+        .withHeight(getGroupHeight());
 }
 
 }  // namespace MoTool::uZX

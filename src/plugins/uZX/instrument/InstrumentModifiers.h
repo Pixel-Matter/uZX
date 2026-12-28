@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+
 #include <array>
 #include <variant>
 #include <vector>
@@ -11,24 +12,24 @@
 namespace MoTool::uZX {
 
 namespace IDs {
-    #define DECLARE_ID(name)  inline const Identifier name(#name);
-    DECLARE_ID(attack)
-    DECLARE_ID(decay)
-    DECLARE_ID(sustain)
-    DECLARE_ID(release)
-    DECLARE_ID(rate)
-    DECLARE_ID(delay)
-    #undef DECLARE_ID
-}
+#define DECLARE_ID(name) inline const Identifier name(#name);
+DECLARE_ID(attack)
+DECLARE_ID(decay)
+DECLARE_ID(sustain)
+DECLARE_ID(release)
+DECLARE_ID(rate)
+DECLARE_ID(delay)
+#undef DECLARE_ID
+}  // namespace IDs
 
 //==============================================================================
 /** The values of an ADSR that is added to an instrument, in its MODIFIER. */
 struct AdsrValues : ParamsBase<AdsrValues>
 {
-    ParameterValue<float> attack  {{"attack",  IDs::attack,  "A", "Attack Time",   0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
-    ParameterValue<float> decay   {{"decay",   IDs::decay,   "D", "Decay Time",    0.5f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
-    ParameterValue<float> sustain {{"sustain", IDs::sustain, "S", "Sustain Level", 0.0f,   {0.0f, 100.0f}, "%"}};
-    ParameterValue<float> release {{"release", IDs::release, "R", "Release Time",  0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+    ParameterValue<float> attack{{"attack", IDs::attack, "A", "Attack Time", 0.0f, {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+    ParameterValue<float> decay{{"decay", IDs::decay, "D", "Decay Time", 0.5f, {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+    ParameterValue<float> sustain{{"sustain", IDs::sustain, "S", "Sustain Level", 0.0f, {0.0f, 100.0f}, "%"}};
+    ParameterValue<float> release{{"release", IDs::release, "R", "Release Time", 0.0f, {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
 
     template <typename Visitor>
     void visit(Visitor&& visitor) {
@@ -42,8 +43,8 @@ struct AdsrValues : ParamsBase<AdsrValues>
 /** The values of an LFO. */
 struct LfoValues : ParamsBase<LfoValues>
 {
-    ParameterValue<float> rate  {{"rate",  IDs::rate,  "Rate",  "Rate",  6.0f, {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
-    ParameterValue<float> delay {{"delay", IDs::delay, "Delay", "Delay", 0.0f, {0.0f, 2.0f, 0.02f}, "s"}};
+    ParameterValue<float> rate{{"rate", IDs::rate, "Rate", "Rate", 6.0f, {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
+    ParameterValue<float> delay{{"delay", IDs::delay, "Delay", "Delay", 0.0f, {0.0f, 2.0f, 0.02f}, "s"}};
 
     template <typename Visitor>
     void visit(Visitor&& visitor) {
@@ -58,20 +59,23 @@ struct ModifierKind
 {
     const char* id;          ///< in the project's file
     const char* name;        ///< on screen
+    const char* about;       ///< on screen, of one without settings: what it is and between which values, in UTF-8
     PatchModifier modifier;  ///< what it is to the player, without its settings
 
     template <typename Type>
-    bool is() const noexcept { return std::holds_alternative<Type>(modifier); }
+    bool is() const noexcept {
+        return std::holds_alternative<Type>(modifier);
+    }
 };
 
-inline constexpr std::array<ModifierKind, 7> modifierKinds {{
-    {"adsr", "ADSR", Adsr {}},
-    {"lfo", "LFO", Lfo {}},
-    {"velocity", "Velocity", PlayedValue::Velocity},
-    {"key", "Key", PlayedValue::Key},
-    {"pressure", "Pressure", PlayedValue::Pressure},
-    {"timbre", "Timbre", PlayedValue::Timbre},
-    {"modWheel", "Mod Wheel", PlayedValue::ModWheel},
+inline constexpr std::array<ModifierKind, 7> modifierKinds{{
+    {"adsr", "ADSR", "", Adsr{}},
+    {"lfo", "LFO", "", Lfo{}},
+    {"velocity", "Velocity", "How hard the note is struck, 0 to 1", PlayedValue::Velocity},
+    {"key", "Key", "The octaves from C4 to the note's key, below it less than 0", PlayedValue::Key},
+    {"pressure", "Pressure", "How hard the key is held down, 0 to 1", PlayedValue::Pressure},
+    {"timbre", "Timbre", "Controller 74 of the note, −1 to 1", PlayedValue::Timbre},
+    {"modWheel", "Mod Wheel", "Controller 1 of the note's channel, 0 to 1", PlayedValue::ModWheel},
 }};
 
 /** What has a parameter. A route is a child of the tree that has the parameter's own value, so it goes where that
@@ -92,13 +96,13 @@ struct RouteTarget
 {
     RouteOwner owner;
     PatchTarget target;
-    const char* id;      ///< in the project's file
-    const char* group;   ///< on screen, of the parameters of one layer; empty for what the owner has itself
+    const char* id;     ///< in the project's file
+    const char* group;  ///< on screen, of the parameters of one layer; empty for what the owner has itself
     const char* name;
     const char* unit;
-    float min, max;      ///< of a route's amount
+    float min, max;  ///< of a route's amount
     float interval;
-    float first;         ///< the amount a new route has
+    float first;  ///< the amount a new route has
 };
 
 extern const std::array<RouteTarget, 30> routeTargets;
@@ -140,6 +144,9 @@ juce::String getTargetName(const juce::ValueTree& owner, const RouteTarget&);
 bool canAddRoute(const juce::ValueTree& instrument);
 /** Sends a modifier to a parameter, as part of the current undo step, by the amount a new route has. */
 juce::ValueTree addRoute(juce::ValueTree owner, const RouteTarget&, int number, juce::UndoManager&);
+/** Sends a route to another parameter, as part of the current undo step. What scales it stays, and its amount where
+    the two parameters have one unit. */
+void moveRoute(const juce::ValueTree& route, juce::ValueTree owner, const RouteTarget&, juce::UndoManager&);
 
 /** Whether a child of the first layer's tree, which is the instrument's, is of the layer. */
 bool isOfLayer(const juce::ValueTree& route);

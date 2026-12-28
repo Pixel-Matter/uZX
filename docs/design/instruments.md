@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Steps 1 to 6 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, and the steps with the frames view. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Steps 1 to 7 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, the steps with the frames view, and the modifiers that go to any parameter. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -162,15 +162,16 @@ Layer 3   Envelope   On ◄ Steps: 4 frames, then off    Pitch ◄ Steps around 
 
 A patch is modifiers and the routes from them, as in Bitwig Studio, whose [modulation system](https://www.bitwig.com/userguide/latest/the_unified_modulation_system/) gives the pattern.
 
-`PatchRoute` in `src/chip/ChipPatch.h` has the source, the target and the amount. The whole of it is to be:
+`PatchRoute` in `src/chip/ChipPatch.h` has it whole:
 
 ```cpp
-struct Route
+struct PatchRoute
 {
-    std::uint8_t source;       // which modifier
-    Parameter target;          // instrument, layer, oscillator or modifier; which one; which parameter
-    float amount;              // in the target's unit
-    std::int8_t scale = -1;    // a modifier that scales the amount, or none
+    std::uint8_t source;           // which modifier
+    PatchTarget target;            // which parameter: of the instrument, a layer, a modifier or a route
+    float amount;                  // in the target's unit
+    std::uint8_t owner;            // which layer, modifier or route has the parameter
+    std::uint8_t scale = noScale;  // a modifier that scales the amount, or none
 };
 ```
 
@@ -189,7 +190,7 @@ struct Route
 | Wanted | Routes |
 | --- | --- |
 | Vibrato that grows in | LFO ─► Pitch, scaled by an ADSR |
-| Vibrato on the mod wheel | LFO ─► Pitch, scaled by controller 1 |
+| Vibrato on the mod wheel | LFO ─► Pitch, scaled by the mod wheel |
 | A kick that falls further when hit harder | ADSR ─► Pitch, scaled by velocity |
 | An LFO that speeds up | ADSR ─► the LFO's rate |
 | Noise that is brighter on high keys | Key follow of the noise, or key ─► its Pitch for another curve |
@@ -216,14 +217,15 @@ It would also tie the player to the engine, and `src/chip/` is to run on hardwar
 | Parameter | Rule |
 | --- | --- |
 | Pitch, Key follow, Period, Pan, a modifier's settings | Added to the parameter's own value |
-| Level | Each takes its share, as `PatchPlayer` does today |
-| On, Shape | The last route sets it, on from 0.5; no route, the parameter's own value |
+| Level | Each takes its share, and an amount below 0 takes it at the modifier's top in place of its bottom |
+| On | The last route sets it: on where the modifier has the amount's share of its range or more, and with an amount below 0 where it has less. Without a route, the parameter's own value |
+| Shape | The last route sets it, by its number |
 
 The rule belongs to the parameter, so a route has no mode to choose.
 
 ### In which order
 
-A modifier may read another, by a scale or by a route to its settings. Compiling the instrument puts each after those it reads. **A route that would close a circle cannot be made.** The player then goes once through the modifiers and once through the routes.
+A modifier may read another, by a route to its settings and by that route's scale. `PatchPlayer` puts each after those it reads when a note starts, then goes once through the modifiers and once through the routes in every frame. **A circle is allowed**: two LFOs may move each other's rates. One of them then reads the other's value of the frame before, which is always there, so there is nothing to refuse and to explain in the device.
 
 ### The modifiers
 
@@ -232,13 +234,14 @@ A modifier may read another, by a scale or by a route to its settings. Compiling
 | **ADSR** | Built. Added: hold, and one-shot, which runs to its end whatever the key does | ChipNomad's AHD |
 | **LFO** | Built as a sine. Added: shape; free, per note, once, hold | ChipNomad's ten shapes, four triggers |
 | **Steps** | Built: values; loop; frames per step; add up or not. The steps after a loop play when the key is let go | PT3, Bitphase, ChipNomad |
-| **Velocity, Key, Pressure, Timbre, Controller, Random** | Which controller | Everyone |
+| **Velocity, Key, Pressure, Timbre, Mod Wheel** | Built. None: they are how the note is played | Everyone |
+| **Another controller, Random** | Which controller; for each note or each step | When someone asks |
 
 **Steps** are one lane each, with a loop and a speed of its own. The editor shows lanes under each other on one ruler. A tracker's sample is several lanes with one loop.
 
-**Velocity, pressure and the Level knob** stay outside the routes as `chip-patch.md` has them, until they are modifiers. The first instrument then has the routes that give today's sound.
+**Velocity and pressure set the level without a route too**, as `chip-patch.md` has it, and as modifiers they come on top. An instrument that is as loud however it is struck needs a switch for that law, which is not built.
 
-**Sizes**: 4 layers, 42 modifiers, 45 routes, 2048 step values: all that four layers can have, with 64 steps in each of eight lanes. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
+**Sizes**: 4 layers, 48 modifiers, 104 routes, 2048 step values: all that four layers can have, with 64 steps in each of eight lanes, and eight modifiers with 64 routes that are added to them. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
 
 ## Mono, Legato, glide
 
@@ -258,13 +261,14 @@ Settings of the instrument, not of a layer. They are about two notes, so they ar
 
 | | |
 | --- | --- |
-| **Palette** | A tree in the project: an `INSTRUMENT` for each slot. The first layer's values are its properties, and each other layer is a `LAYER` child with the same ones. Step 7 adds `MODIFIER` and `ROUTE` children |
-| **The plugin's own instrument** | The same properties and `LAYER` children in the plugin's state. Copying it to a slot is copying them |
-| **A route's ends** | Ids, not positions: removing a layer or a modifier removes its routes and moves no others |
-| **Automation** | The first layer of the plugin's own instrument, the vibrato and the tremolo keep their parameters. That is why the first layer has no `LAYER`. Macros, a fixed set of knobs that are modifiers, give the rest when someone needs them |
+| **Palette** | A tree in the project: an `INSTRUMENT` for each slot. The first layer's values are its properties, and each other layer is a `LAYER` child with the same ones. A `MODIFIER` child has its number, its kind and its settings |
+| **The plugin's own instrument** | The same properties and children in the plugin's state. Copying it to a slot is copying them |
+| **A route** | A `ROUTE` child of the tree that has the parameter: the instrument, a `LAYER` or a `MODIFIER`. So a layer that is copied or removed takes its routes along, and nothing has to follow positions |
+| **A route's source and scale** | The modifier's number, which stays when others go. It is not called an id, as the engine gives new ids to what it copies |
+| **Automation** | The first layer of the plugin's own instrument keeps its parameters. The vibrato and the tremolo had some, which went with their knobs. That is why the first layer has no `LAYER`. Macros, a fixed set of knobs that are modifiers, give the rest when someone needs them |
 | **On the audio thread** | The plugin compiles a changed slot to a `ChipPatch` of fixed size, with positions for ids. A note copies it when it starts, as now |
 
-A state without a `LAYER` is one layer with a tone, two ADSRs, two LFOs and four routes, and sounds as it did.
+A state without children is one layer with a tone, two ADSRs and two routes.
 
 **The format version** went up to 5 with the palette, and no release had it before the layers came, so they share it. An older app would play every note with the plugin's own first tone.
 
@@ -278,8 +282,8 @@ A state without a `LAYER` is one layer with a tone, two ADSRs, two LFOs and four
 - **Right: the chosen oscillator.** Its own values, then a lane for each parameter that something moves, a column a frame. Beside a lane is the name of its modifier.
 - **A modifier's controls open under its lane**: click its name. An ADSR's four knobs, an LFO's shape and rate, a route's amount and scale are there.
 - **+ on a parameter** adds a new ADSR, LFO or Steps, or one the instrument has already. So a simple sound needs no routing, and one ADSR can move two oscillators.
-- **Vibrato and tremolo are not things of their own**: they are LFOs routed to pitch and to level, which is what the patch has today. The device's two fixed groups for them go when an LFO can be added to any parameter, in step 7.
-- **There is no row of all the modifiers.** It would repeat the lanes. If finding a shared modifier proves hard, a list of them with their targets can come back.
+- **Vibrato and tremolo are not things of their own**: they are LFOs routed to pitch and to level.
+- **The modifiers are a row of names**, and the one that is clicked opens beside the knobs with its settings and its targets. An earlier draft had no such row, as the lanes were to show the modifiers. But a modifier that moves another one or a knob has no lane, and one with many targets has no one place.
 - **The lanes are drawn by playing the instrument** on a test note. ADSRs, LFOs and steps show as the chip gets them.
 - **Steps are drawn in their lane** with the pointer. An ADSR's corners are dragged there.
 - **Later: Turn into steps**, which writes what a lane shows as Steps.
@@ -313,7 +317,7 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - Not built: a colour somebody chooses for a slot, and a recorded take that keeps the instrument it was played with.
 5. **Layers**: the example above: done.
     - `ChipPatch` has layers, and a route the number of its layer. `PatchPlayer` steps the modifiers once a frame and plays each layer on a voice, whose `part` is the layer's number.
-    - Each layer has its oscillators, its Level and two ADSRs, for its level and its pitch. The vibrato and the tremolo are the instrument's: one LFO each, routed to all the layers.
+    - Each layer has its oscillators, its Level and two ADSRs, for its level and its pitch. The vibrato and the tremolo were the instrument's, one LFO each, until step 7.
     - `InstrumentLayers` has where they are stored: the first layer's values on the instrument's tree, the others each in a `LAYER`.
     - Of one note the first layer is the best to the mixer. Of two notes the newer goes first with all of its layers.
     - `NoteFrame` holds the fifteen voices the wire carries, and a full one drops the worst.
@@ -326,7 +330,12 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - A layer ends when steps on its level end at 0, whatever its ADSR does.
     - Not built, and left to the import of PT3, which can test it against zxtune: a period offset for the tone and the envelope with its controller, the volume law, and the tuning's interpolation. With them behaviour step 3 of `module-import.md` is done.
     - Not built: ornaments of over 64 steps, one loop for several lanes at once, dragging an ADSR's corners, and Turn into steps.
-7. **Free routing**: scale, a modifier's settings as targets, played values as modifiers, adding and removing in the device.
+7. **Free routing**: done.
+    - An ADSR, an LFO, or the velocity, key, pressure, timbre or mod wheel is added to the instrument and sent to any parameter, a modifier's settings and the pitch envelope's depth included. Another modifier can scale each route.
+    - `InstrumentModifiers` has the kinds, the parameters with their units and ranges, and where they are stored. `PatchPlayer` reads the settings in every frame.
+    - `ModifierList` and `ModifierEditor` are the device's controls. The fixed vibrato and tremolo are gone, with their knobs and their automation.
+    - The mod wheel is that of the note's channel. As MPE it is also channel 1's, whichever is higher.
+    - Not built: **+** on a knob and a mark on one that is moved, steps as a modifier with several targets, any controller but the mod wheel, Random, and a route to an envelope's Restart.
 8. **LFO shapes and triggers, hold and one-shot.**
 9. **Mono, Legato, glide.** It needs step 1 only, and can come earlier.
 

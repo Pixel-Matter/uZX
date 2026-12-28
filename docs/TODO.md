@@ -99,7 +99,7 @@ Not upstream either, to fix in the fork:
   - [ ] Envelope editing in the frames view (ADSR, LFO); it shows them, and steps are drawn in it
   - [ ] ampVelocity
   - [ ] Snap to envelope period (tune2env)
-  - [ ] LFO for noise, shape (pitch and amp are the vibrato and the tremolo)
+  - [ ] A mark on a knob that a modifier moves, and a modifier added from the knob
 - [ ] Tests on the instrument's knobs and their groups (the voice, its patch, the plugin's MPE switch and its button are tested)
 - [ ] Velocity and pressure sensitivity module (offset, gain, curve with plot)
 - [ ] Render MIDI to another track

@@ -328,15 +328,15 @@ Controller 70 picks the envelope shape, restarting the envelope when the shape i
 
 Controller 22 sets the envelope's pitch apart from its note's, a semitone a step: 64 is the same pitch, 52 an octave under it. Controller 54 adds up to a semitone in fine steps.
 
-**μZX Instrument** before MIDI to PSG makes each note of a tone, a noise and the chip's envelope, and shapes it with amp and pitch envelopes, a vibrato and a tremolo. It sends each note on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
+**μZX Instrument** before MIDI to PSG makes each note of a tone, a noise and the chip's envelope, and shapes it with amp and pitch envelopes and with [modifiers](#move-parameters-with-modifiers), such as an LFO. It sends each note on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
 
 The box at the top of the device chooses the instrument whose knobs it shows: the device's own, or one of the project's [instruments](#instruments). A note played by hand plays that one. Controller 103 on a note's channel, sent before the note, chooses another by its number, 0 being the device's own.
 
 An instrument has up to four **Layers**, and a note plays all of them, each on a chip channel of its own. A new instrument has one.
 
-- Click a layer's number to show its controls. **+** adds a copy of the layer that is shown, and **−** removes it. The first layer stays.
+- Click a layer's number to show its controls. **+** adds a copy of the layer that is shown, moved by the same modifiers, and **−** removes it. The first layer stays.
 - For a fifth over every note, click **+** and set **Pitch** of the new layer's tone to 7.
-- **Vibrato** and **Tremolo** are the same for all the layers. Everything else is the layer's own, its **Level** included.
+- The modifiers are the instrument's, and each can move any of the layers. Everything else is the layer's own, its **Level** included.
 - A layer with no oscillator on takes no chip channel. Neither does one whose **Amp** envelope has ended, or whose **Level** [steps](#draw-steps) have ended at 0.
 - The chip has three channels, so a note of three layers is all of it. When there are too few, the newest note's layers play first, and of one note the first layer.
 
@@ -353,15 +353,17 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 
 - For a drum, turn **Noise** on, set **Key** of the tone to 0% and give **Pitch** a short **D** with some **Depth**.
 - For a buzzing bass, turn **Envelope** on and set its **Pitch** to -12. For the envelope alone, turn **Tone** off.
-- The **Pitch** envelope and the vibrato move the tone and the envelope together. They move the noise as far as its **Key** says.
+- The **Pitch** envelope moves the tone and the envelope together, and the noise as far as its **Key** says.
 - The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
 - The controllers above, sent to the instrument on a note's channel, replace what these controls say, in all of the note's layers. Controller 22 adds to the envelope's **Pitch**.
 
 **Frames** at the top of the device shows the chosen layer frame by frame, 50 a second, beside its knobs. There you draw [steps](#draw-steps), as in a tracker's sample or ornament.
 
-**Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
+**Modifiers** has the instrument's LFOs, extra envelopes and what else [moves its parameters](#move-parameters-with-modifiers) while a note sounds. Click one to open it right of the knobs, and again to close it. **+** adds one.
 
-You can automate the parameters of the first layer of the device's own instrument, with its vibrato and tremolo. The other layers and the project's instruments have no automation. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
+The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
+
+You can automate the parameters of the first layer of the device's own instrument. The other layers, the modifiers and the project's instruments have no automation. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
 
 The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. With **MPE** lit, every note has the same priority, 64, whatever its channel: when more than three sound, the newest play.
 
@@ -405,7 +407,7 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 | Lane | What a step sets |
 | --- | --- |
 | **Level** | The chip's volume, 0 to 15. The **Amp** envelope and the velocity still shape it. Steps that end at 0 end the layer's sound |
-| **Pitch** | Semitones up or down for the whole layer. It adds to the **Pitch** envelope and the vibrato |
+| **Pitch** | Semitones up or down for the whole layer. It adds to the **Pitch** envelope and the modifiers |
 | **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button. An envelope that comes on restarts, unless **Restart** is unlit |
 | **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
 | **E Shape** | The envelope's shape, in place of the one chosen |
@@ -419,6 +421,44 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 - **End Here** removes the steps after this one, and **Clear Steps** all of the lane's.
 - Steps go before a controller sent to the instrument for the same switch or shape.
 - A lane holds up to 64 steps. **Undo** takes back a whole drag. A change is heard from the next note.
+
+### Move Parameters with Modifiers
+
+A modifier moves the instrument's parameters while a note sounds. An LFO on the pitch is a vibrato, and on the level a tremolo. Each note has its own, starting with the note.
+
+To give an instrument a vibrato that the mod wheel brings in:
+
+1. In **Modifiers** of **μZX Instrument**, click **+** and choose **LFO**. It opens right of the knobs.
+2. In **Add Target**, choose **All Layers: Pitch**. The LFO bends every note a semitone up and down.
+3. Drag the **Amount** for a deeper or a shallower bend, and set the **Rate**. **Delay** makes it start later in the note.
+4. Click **+** in **Modifiers** and choose **Mod Wheel**.
+5. Click **LFO 1**, and in **Scaled by** choose **Mod Wheel**. The vibrato is now as deep as the wheel is up.
+
+| Modifier | What it gives |
+| --- | --- |
+| **ADSR** | An envelope from 0 to 1, with the knobs of **Amp** |
+| **LFO** | A sine wave between −1 and 1, **Rate** times a second, from **Delay** seconds into the note |
+| **Velocity**, **Pressure** | How hard the note is struck, or its key held down: 0 to 1 |
+| **Key** | How many octaves the key is above C4. Below C4 it is less than 0 |
+| **Timbre** | Controller 74 of the note: −1 to 1, and 0 in the middle |
+| **Mod Wheel** | Controller 1 of the note's channel: 0 to 1. With **MPE** lit, the wheel on channel 1 is for every note |
+
+A parameter moves from where its knob is, by the **Amount** times what the modifier gives. Three kinds of target work in their own way:
+
+- **Level** is only ever lowered. At 50%, half of it is gone when the modifier is at its lowest, and none at its highest. Below 0% it is the other way round.
+- **On** of an oscillator is set by the modifier in place of the button. At 50% the oscillator is on while the modifier is in the upper half of its range, and at −50% while it is in the lower.
+- **Shape** is chosen by the modifier from the eight, in the order of their [table](#track-devices). At 7 the modifier's highest is the last of them.
+
+More about modifiers:
+
+- One modifier can have many targets, and one target many modifiers.
+- An ADSR and an LFO have settings that are targets too: an ADSR sent to **LFO 1: Rate** makes the LFO faster.
+- **Scaled by** takes the amount from none, at the other modifier's lowest, to all of it, at its highest.
+- **×** takes a target off, and **−** removes the modifier. Its targets go back to their knobs.
+- Double-click an **Amount** for the one it started with.
+- The velocity and the pressure set a note's level without a modifier too.
+- An instrument has up to eight modifiers, one at most of each kind that has no knobs, and up to 64 targets for all of them.
+- **Restart** is the one control no modifier moves. A change is heard from the next note.
 
 ## AY Chip
 

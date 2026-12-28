@@ -18,6 +18,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **μZX Instrument** has **Noise** and **Envelope** beside its **Tone**, each with its own pitch and key follow, for drums and buzzing basses. See [Track Devices](docs/studio-guide.md#track-devices)
 - A **μZX Instrument** has up to four **Layers**, which a note plays at once, each on a chip channel of its own. See [Track Devices](docs/studio-guide.md#track-devices)
 - **Frames** in **μZX Instrument** shows a sound frame by frame, and you draw steps in it as in a tracker's sample or ornament. See [Draw Steps](docs/studio-guide.md#draw-steps)
+- **Modifiers** in **μZX Instrument**: send an LFO, an envelope, the velocity, the mod wheel and more to any parameter, for a vibrato or a tremolo. See [Move Parameters with Modifiers](docs/studio-guide.md#move-parameters-with-modifiers)
 - A project has a palette of **Instruments** beside a MIDI clip's notes: each note or clip plays its own, in its colour. See [Instruments](docs/studio-guide.md#instruments)
 - **μZX Instrument** reads MIDI as MPE: turn **MPE** in its title bar off for a keyboard on a channel other than 1. See [Track Devices](docs/studio-guide.md#track-devices)
 - **μZX Instrument** as MPE plays the newest of more than three notes, whatever channels they are on
@@ -217,9 +218,6 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Download
 - Linux: the download is a folder with the app as `uzx-player` or `uzx-studio`, its menu entry and icon, and `install.sh`, which adds it to the applications menu, where it was a single binary named `μZX Player`
-
-### μZX Instrument
-- **Vibrato** and **Tremolo** knobs: a vibrato bends each note's pitch by its depth at its rate, after its delay, and a tremolo lowers the level by its depth at its rate. Both are off at a depth of zero
 
 ### MIDI to PSG
 - Fixed: a note with a pan that lost its chip channel to a better note took another channel, and cut a note that played there; it is silent until its channel frees, and notes without a pan play on the channels left

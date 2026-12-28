@@ -43,9 +43,9 @@ public:
     void notePitchbendChanged() {}
     void noteTimbreChanged() {}
 
-    /** Plays the next frame, with its channel's mod wheel at 0..1: adds a voice to it for each layer that has an oscillator on, numbered as its part, or
-        ends the note once its patch has. `direct` is given each voice as it is played, before the patch, to
-        change what its channel's controllers say. */
+    /** Plays the next frame, with its channel's mod wheel at 0..1: adds a voice to it for each layer that has an
+        oscillator on, numbered as its part, or ends the note once its patch has. `direct` is given each voice as it
+        is played, before the patch, to change what its channel's controllers say. */
     template <typename Direct>
     void renderFrame(NoteFrame& frame, float modWheel, Direct&& direct) {
         const auto& note = this->currentlyPlayingNote;
@@ -84,7 +84,7 @@ public:
             if (const auto& t = voice.timbre; !(t.tone || t.noise || t.envelope || t.drivesEnvelope))
                 continue;
             // The instrument's law from before it had a patch: velocity scales what the patch leaves of the level,
-            // and pressure is added beside it, both under the layer's Level. Until velocity and pressure are modifiers.
+            // and pressure is added beside it, both under the layer's Level. As modifiers they come on top of that.
             voice.level = jlimit(0.0f, 1.0f, voice.level + player.patch().layers[layer].level * pressure);
             frame.add(voice);
         }

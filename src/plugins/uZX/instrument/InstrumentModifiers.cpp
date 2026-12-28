@@ -3,11 +3,12 @@
 #include <algorithm>
 #include <map>
 
-#include "InstrumentLayers.h"
 #include "../../../models/Ids.h"
+#include "InstrumentLayers.h"
 
 namespace MoTool::uZX {
 
+// clang-format off
 const std::array<RouteTarget, 30> routeTargets {{
     {RouteOwner::Instrument, PatchTarget::InstrumentPitch, "instrumentPitch", "", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
     {RouteOwner::Instrument, PatchTarget::InstrumentLevel, "instrumentLevel", "", "Level", "%", -100.0f, 100.0f, 1.0f, 50.0f},
@@ -43,6 +44,7 @@ const std::array<RouteTarget, 30> routeTargets {{
     {RouteOwner::LfoModifier, PatchTarget::LfoRate, "rate", "", "Rate", "Hz", -20.0f, 20.0f, 0.1f, 4.0f},
     {RouteOwner::LfoModifier, PatchTarget::LfoDelay, "delay", "", "Delay", "s", -2.0f, 2.0f, 0.02f, 0.2f},
 }};
+// clang-format on
 
 namespace InstrumentModifiers {
 
@@ -52,7 +54,9 @@ namespace Ids = MoTool::IDs;
 
 constexpr int maxRoutes = static_cast<int>(ChipPatch::maxAddedModifiers * ChipPatch::maxAddedRoutes);
 
-bool isRoute(const juce::ValueTree& tree) { return tree.hasType(Ids::ROUTE); }
+bool isRoute(const juce::ValueTree& tree) {
+    return tree.hasType(Ids::ROUTE);
+}
 
 /** The modifier with its settings, which a copy is read for: values it lacks are written as they are read. */
 PatchModifier read(const juce::ValueTree& modifier) {
@@ -63,12 +67,14 @@ PatchModifier read(const juce::ValueTree& modifier) {
     if (kind.is<Lfo>()) {
         LfoValues values;
         values.referTo(copy, nullptr);
-        return Lfo {.rate = values.rate.getStoredValue(), .delay = values.delay.getStoredValue()};
+        return Lfo{.rate = values.rate.getStoredValue(), .delay = values.delay.getStoredValue()};
     }
     AdsrValues values;
     values.referTo(copy, nullptr);
-    return Adsr {values.attack.getStoredValue(), values.decay.getStoredValue(),
-                 values.sustain.getStoredValue() / 100.0f, values.release.getStoredValue()};
+    return Adsr{values.attack.getStoredValue(),
+                values.decay.getStoredValue(),
+                values.sustain.getStoredValue() / 100.0f,
+                values.release.getStoredValue()};
 }
 
 }  // namespace
@@ -89,7 +95,9 @@ juce::ValueTree find(const juce::ValueTree& instrument, int number) {
     return {};
 }
 
-int getNumber(const juce::ValueTree& modifier) { return modifier[Ids::number]; }
+int getNumber(const juce::ValueTree& modifier) {
+    return modifier[Ids::number];
+}
 
 const ModifierKind& getKind(const juce::ValueTree& modifier) {
     const auto id = modifier[Ids::kind].toString();
@@ -116,12 +124,13 @@ juce::String getName(const juce::ValueTree& modifier) {
 bool canAdd(const juce::ValueTree& instrument, const ModifierKind& kind) {
     const auto modifiers = get(instrument);
     return modifiers.size() < ChipPatch::maxAddedModifiers
-        && (! kind.is<PlayedValue>()
-            || std::none_of(modifiers.begin(), modifiers.end(), [&](const auto& other) { return &getKind(other) == &kind; }));
+           && (!kind.is<PlayedValue>()
+               || std::none_of(
+                   modifiers.begin(), modifiers.end(), [&](const auto& other) { return &getKind(other) == &kind; }));
 }
 
 juce::ValueTree add(juce::ValueTree instrument, const ModifierKind& kind, juce::UndoManager& undo) {
-    if (! canAdd(instrument, kind))
+    if (!canAdd(instrument, kind))
         return {};
     int number = 1;
     while (find(instrument, number).isValid())
@@ -144,7 +153,7 @@ void remove(const juce::ValueTree& modifier, juce::UndoManager& undo) {
     for (auto& owner : getOwners(instrument))
         for (int i = owner.getNumChildren(); --i >= 0;) {
             auto route = owner.getChild(i);
-            if (! isRoute(route))
+            if (!isRoute(route))
                 continue;
             if ((int) route[Ids::modifier] == number)
                 owner.removeChild(i, &undo);
@@ -176,9 +185,10 @@ bool has(const juce::ValueTree& owner, const RouteTarget& target) {
     if (owner.hasType(Ids::MODIFIER)) {
         const auto& kind = getKind(owner);
         return (target.owner == RouteOwner::AdsrModifier && kind.is<Adsr>())
-            || (target.owner == RouteOwner::LfoModifier && kind.is<Lfo>());
+               || (target.owner == RouteOwner::LfoModifier && kind.is<Lfo>());
     }
-    return target.owner == RouteOwner::Instrument ? ! owner.hasType(Ids::LAYER) : target.owner < RouteOwner::AdsrModifier;
+    return target.owner == RouteOwner::Instrument ? !owner.hasType(Ids::LAYER)
+                                                  : target.owner < RouteOwner::AdsrModifier;
 }
 
 const RouteTarget* getTarget(const juce::ValueTree& route) {
@@ -220,6 +230,21 @@ juce::ValueTree addRoute(juce::ValueTree owner, const RouteTarget& target, int n
     return route;
 }
 
+void moveRoute(const juce::ValueTree& route,
+               juce::ValueTree owner,
+               const RouteTarget& target,
+               juce::UndoManager& undo) {
+    const auto* from = getTarget(route);
+    auto moved = route.createCopy();
+    moved.setProperty(Ids::target, target.id, nullptr);
+    const bool sameUnit = from != nullptr && juce::StringRef(from->unit) == juce::StringRef(target.unit);
+    moved.setProperty(Ids::amount,
+                      sameUnit ? juce::jlimit(target.min, target.max, (float) route[Ids::amount]) : target.first,
+                      nullptr);
+    route.getParent().removeChild(route, &undo);
+    owner.appendChild(moved, &undo);
+}
+
 bool isOfLayer(const juce::ValueTree& route) {
     const auto* target = isRoute(route) ? getTarget(route) : nullptr;
     return target != nullptr && target->owner != RouteOwner::Instrument && target->owner < RouteOwner::AdsrModifier;
@@ -234,7 +259,7 @@ void addTo(ChipPatch& patch, const juce::ValueTree& instrument, const std::vecto
     size_t layer = 0;
     for (const auto& owner : getOwners(instrument)) {
         const bool isModifier = owner.hasType(Ids::MODIFIER);
-        const auto parts = isModifier ? LayerParts {} : layers[layer++];
+        const auto parts = isModifier ? LayerParts{} : layers[layer++];
         for (const auto& route : owner) {
             const auto* target = isRoute(route) ? getTarget(route) : nullptr;
             const auto source = numbers.find((int) route[Ids::modifier]);
@@ -244,13 +269,24 @@ void addTo(ChipPatch& patch, const juce::ValueTree& instrument, const std::vecto
                 continue;
             std::uint8_t of = 0;
             switch (target->owner) {
-                case RouteOwner::Instrument: break;
-                case RouteOwner::Layer: of = parts.layer; break;
-                case RouteOwner::LayerAmp: of = parts.amp; break;
-                case RouteOwner::LayerPitchEnvelope: of = parts.pitchEnvelope; break;
-                case RouteOwner::LayerPitchDepth: of = parts.pitchDepth; break;
+                case RouteOwner::Instrument:
+                    break;
+                case RouteOwner::Layer:
+                    of = parts.layer;
+                    break;
+                case RouteOwner::LayerAmp:
+                    of = parts.amp;
+                    break;
+                case RouteOwner::LayerPitchEnvelope:
+                    of = parts.pitchEnvelope;
+                    break;
+                case RouteOwner::LayerPitchDepth:
+                    of = parts.pitchDepth;
+                    break;
                 case RouteOwner::AdsrModifier:
-                case RouteOwner::LfoModifier: of = numbers[getNumber(owner)]; break;
+                case RouteOwner::LfoModifier:
+                    of = numbers[getNumber(owner)];
+                    break;
             }
             const float amount = juce::jlimit(target->min, target->max, (float) route[Ids::amount]);
             patch.addRoute({.source = source->second,

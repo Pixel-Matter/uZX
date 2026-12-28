@@ -41,7 +41,7 @@ A second plugin is right where the wires differ: an arpeggiator before the instr
 MIDI clip, MPE            note: key, velocity, colour, bend, pressure, timbre
    │  which instrument    note's colour, else the clip's instrument, else 0
    ▼
-playback sequence         channel 3:  CC 102 = 5, then note on
+playback sequence         channel 3:  CC 103 = 5, then note on
    │
    ▼  μZX Instrument
 selector                  channel 3 plays slot 5; the note keeps the slot it started with
@@ -287,7 +287,7 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 
 | Found | Where | Means |
 | --- | --- | --- |
-| **Playback that starts inside a note loses its instrument.** For an MPE clip the engine restates timbre, pressure, bend and the note on, and no other controller | `MPEStartTrimmer::reconstructExpression` in the Tracktion fork | Every start, locate and loop inside a held note would play the wrong slot. The fork has to restate the last value of controller 102, before the note on. No other way was found: the sequence cannot fix it. The fork's list in [TODO.md](../TODO.md) has two more fixes to the same functions |
+| **Playback that starts inside a note loses its instrument.** For an MPE clip the engine restates timbre, pressure, bend and the note on, and no other controller | `MPEStartTrimmer::reconstructExpression` in the Tracktion fork | Every start, locate and loop inside a held note would play the wrong slot. The fork has to restate the last value of controller 103, before the note on. No other way was found: the sequence cannot fix it. The fork's list in [TODO.md](../TODO.md) has two more fixes to the same functions |
 | A selector added at a note's time comes behind the note | `MidiMessageSequence::addEvent` puts equal times in the order they were added | The sequence is written anew, with the selector in front. The instrument also reads the selectors of a moment before its notes |
 | A full frame drops the newest voice | `NoteFrame::add`, sixteen voices | A note of four layers sends up to four voices and an envelope for each, so a few notes can fill it. It has to drop the worst |
 | An envelope voice can outlive its partner | `ChipAllocator::allocate` gives the envelope to the best voice that drives it, with a chip channel or not | When the sounding half of a pair gets no channel, its other half still moves the envelope under another note. It needs to know its partner |
@@ -299,8 +299,8 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
 1. **Refactoring**: done.
     - A patch is modifiers and routes; a target is named by its owner, `TonePitch` and `LayerLevel`. The patch has one layer with one tone, so a route has no layer number until step 5.
     - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices, an envelope's driver too. Nothing after it knows of layers.
-    - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. 102 was only that pressure's fine part, so it does nothing until the selector reads it.
-2. **The fork restates controller 102**, with the test that playback from inside a note plays its slot. It can go beside step 1.
+    - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
+2. **The fork restates controller 103**, with the test that playback from inside a note plays its slot. It can go beside step 1.
 3. **Noise and envelope oscillators** in the one layer, with On, Pitch, Key follow, Period, Shape. Drums and buzzers can be made. The controllers then have to say which of them were sent, as the others leave the patch's values.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.
 5. **Layers.** The example above, except its steps.

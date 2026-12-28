@@ -85,19 +85,18 @@ private:
 //==============================================================================
 /**
     The stream's controllers as they were last set on each MIDI channel, for the voices of that channel:
-    timbre, pan, priority, the envelope's restart and whether the key was let go.
+    timbre, pan, priority, the envelope's restart and whether the key was let go. What a channel was never sent
+    leaves its voices what they come with.
 */
 class NoteControllers
 {
 public:
-    /** Takes a controller of the stream; a reset of all controllers returns its channel to tone on, noise and
-        envelope off, no pan, no priority of the controller's and no key let go. Returns false for a message
-        that is neither. */
+    /** Takes a controller of the stream; after a reset of all controllers its channel was sent none. Returns
+        false for a message that is neither. */
     bool decode(const juce::MidiMessage& m) noexcept;
 
-    /** Gives a voice what the controllers of its channel say. It keeps the priority it comes
-        with until the priority controller sets another, it asks for no place until the pan controller names
-        one, and it was let go if it came so or the controller says so.
+    /** Gives a voice what the controllers of its channel say: a timbre, a place and a priority where they were
+        sent, and it was let go if it came so or the controller says so.
 
         A voice has `restartEnvelope` set in the first frame it is in after its channel got the restart
         controller (takeRestarts). A note starting does not set it: the envelope's pitch can move, and a note last, with the
@@ -110,13 +109,15 @@ public:
     void takeRestarts(const NoteFrame& frame) noexcept;
 
 private:
+    // Empty for what was not sent
     struct Channel
     {
-        NoteTimbre timbre{};
-        bool restartEnvelope = false;  // asked for, and no voice of the channel has taken it yet
-        int priority = -1;             // the voice's own until the controller sets one
-        bool released = false;
+        std::optional<bool> tone{}, noise{}, envelope{}, drivesEnvelope{};
+        std::optional<EnvelopeShapeEnum::Enum> envelopeShape{};
+        std::optional<int> noisePeriod{}, priority{};
         std::optional<float> pan{};
+        bool restartEnvelope = false;  // asked for, and no voice of the channel has taken it yet
+        bool released = false;
     };
 
     std::array<Channel, 16> channels_{};

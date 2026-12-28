@@ -118,25 +118,25 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
     const bool on = value >= 64;
     switch (static_cast<NoteCC>(m.getControllerNumber())) {
         case NoteCC::Tone:
-            chan.timbre.tone = on;
+            chan.tone = on;
             break;
         case NoteCC::Noise:
-            chan.timbre.noise = on;
+            chan.noise = on;
             break;
         case NoteCC::Envelope:
-            chan.timbre.envelope = on;
+            chan.envelope = on;
             break;
         case NoteCC::EnvelopeShape:
-            chan.timbre.envelopeShape = EnvelopeShape(controllerToStep(value, static_cast<int>(EnvelopeShape::size())));
+            chan.envelopeShape = EnvelopeShape(controllerToStep(value, static_cast<int>(EnvelopeShape::size())));
             break;
         case NoteCC::EnvelopeRestart:
             chan.restartEnvelope = chan.restartEnvelope || on;
             break;
         case NoteCC::EnvelopeDriver:
-            chan.timbre.drivesEnvelope = on;
+            chan.drivesEnvelope = on;
             break;
         case NoteCC::NoisePeriod:
-            chan.timbre.noisePeriod = controllerToStep(value, numNoisePeriods);
+            chan.noisePeriod = controllerToStep(value, numNoisePeriods);
             break;
         case NoteCC::Priority:
             chan.priority = value;
@@ -155,12 +155,17 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
 
 void NoteControllers::applyTo(NoteVoice& voice) const noexcept {
     const auto& chan = channels_[static_cast<size_t>(voice.channel - 1)];
-    voice.timbre = chan.timbre;
-    voice.restartEnvelope = chan.restartEnvelope;
-    if (chan.priority >= 0)
-        voice.priority = chan.priority;
+    voice.timbre.tone = chan.tone.value_or(voice.timbre.tone);
+    voice.timbre.noise = chan.noise.value_or(voice.timbre.noise);
+    voice.timbre.envelope = chan.envelope.value_or(voice.timbre.envelope);
+    voice.timbre.drivesEnvelope = chan.drivesEnvelope.value_or(voice.timbre.drivesEnvelope);
+    voice.timbre.envelopeShape = chan.envelopeShape.value_or(voice.timbre.envelopeShape);
+    voice.timbre.noisePeriod = chan.noisePeriod.value_or(voice.timbre.noisePeriod);
+    voice.priority = chan.priority.value_or(voice.priority);
+    if (chan.pan)
+        voice.pan = chan.pan;
+    voice.restartEnvelope = voice.restartEnvelope || chan.restartEnvelope;
     voice.released = voice.released || chan.released;
-    voice.pan = chan.pan;
 }
 
 void NoteControllers::takeRestarts(const NoteFrame& frame) noexcept {

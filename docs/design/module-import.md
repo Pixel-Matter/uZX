@@ -19,7 +19,7 @@ About two thirds of the work is prerequisites `midi-editor.md` and `midi-ay-pipe
 | The player's rules | `Module::Vortex::DataRenderer` in `vortex.cpp`: about 200 lines, the reference for the instrument |
 | Import entry | `Helpers::importPsgFiles` in `src/util/Helpers.cpp`: reads, makes tracks, sets the chip, the tuning, the tempo grid and the loop in one function |
 | Instrument | `ChipInstrumentVoice` plays each note through `PatchPlayer` in `src/chip/`: a patch of ADSR and LFO lines on pitch and level. No timbre, no steps, one patch per plugin, fixed 50 Hz (`noteFrameRate`) |
-| Instrument per note | Nothing. Palette and controller 102 are designed in `midi-editor.md` |
+| Instrument per note | Nothing. Palette and controller 103 are designed in `midi-editor.md` |
 | Note wire | `NoteVoice`: pitch in semitones, level 0..1, timbre switches, noise period. `NoteEncoder` always sends on channels 2 to 16 |
 | Mixer | `ChipMixer::render`: period from `tuning.midiNoteToPeriod(pitch)`, volume `round(level * 15)` |
 | Tracker tables | `TuningTable::midiNoteToPeriodRaw` rounds the pitch to a whole note, so a bend does nothing under a table tuning |
@@ -136,7 +136,7 @@ In order. Steps 2 to 4 are useful without the import: they are step 3 of `midi-e
     - `NoteVoice::periodOffset`, its controller on the note wire, and `ChipMixer` adding it after the tuning, wrapped to 12 bits as PT3 does.
     - `TuningTable` interpolates between neighbouring periods for a fractional pitch.
     - The voice's noise period includes the patch's offset.
-4. **Palette and selector.** The palette as a tree in the edit, slots holding patches. `NoteClipSequence` sends controller 102 from the note's colour. The instrument latches the slot at note on, reads channel 1's controllers for its whole zone, and has a priority and an output channel range as parameters. Decide the `.uzx` format version here: an older app would play every note with one patch, so a bump is likely.
+4. **Palette and selector.** The palette as a tree in the edit, slots holding patches. `NoteClipSequence` sends controller 103 from the note's colour. The instrument latches the slot at note on, reads channel 1's controllers for its whole zone, and has a priority and an output channel range as parameters. Decide the `.uzx` format version here: an older app would play every note with one patch, so a bump is likely.
 5. **Arrange and insert, without effects.** `arrangeSong` walks the positions keeping each channel's state as the player does (sample, ornament, volume, envelope switch, sounding note) and gives notes, each clip's length with its tail, velocities, the Env track's notes and the channel controllers. `insertArrangement` makes the tracks, routes them, fills the palette and calls the functions split out of `importPsgFiles`. File → Import Module as Notes. After this step a module without effect commands plays exactly.
 6. **Effects.** Glissando, slide to note and envelope slide as bend points; volume changes as pressure; sample offset as the timbre start; on/off vibrato. `arrangeSong` returns the count of what it could not express, by kind, and the import shows it once.
 7. **What the user sees.** Notes painted in their slot's colour and the slot legend in the clip header (both from `midi-editor.md`), clip names "Pattern N", `user-guide.md`, `CHANGELOG.md`, and the questions this work settles removed from `midi-editor.md`.

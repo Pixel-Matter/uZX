@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
 #include <utility>
 #include <variant>
 
@@ -42,13 +41,12 @@ public:
     void noteOn(const ChipPatch& patch, double frameRate) noexcept {
         patch_ = patch;
         frameRate_ = frameRate;
-        age_ = 0;
         gate_ = starts_ = true;
         for (std::size_t i = 0; i < ChipPatch::maxModifiers; ++i)
             if (adsrOf(i) == nullptr)
                 adsrs_[i].reset();
         values_ = {};
-        phases_ = {};
+        lfos_ = {};
         steps_ = {};
         envelopes_ = {};
         putInOrder();
@@ -97,7 +95,6 @@ public:
         for (std::size_t i = 0; i < patch_.numRoutes; ++i)
             if (const auto& route = patch_.routes[i]; route.target == PatchTarget::RouteAmount)
                 amounts_[route.owner] += static_cast<float>(addedBy(route, route.amount));
-        ++age_;
         starts_ = false;
 
         for (std::size_t layer = 0; layer < patch_.numLayers; ++layer) {
@@ -304,7 +301,7 @@ private:
                 lfo.rate = std::max(0.0f, lfo.rate + addedTo(modifier, PatchTarget::LfoRate));
                 lfo.delay += addedTo(modifier, PatchTarget::LfoDelay);
             }
-            const auto value = lfoValue(lfo, phases_[modifier]);
+            const auto value = lfos_[modifier].advance(lfo, frameRate_);
             return {.raw = value, .share = 0.5f * (value + 1.0f)};
         }
         if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[modifier])) {
@@ -358,23 +355,13 @@ private:
         return modifier < patch_.numModifiers ? std::get_if<Adsr>(&patch_.modifiers[modifier]) : nullptr;
     }
 
-    /** The sine at this frame, which moves on for the next. Its delay is in whole frames, so it starts at zero in
-        the frame the delay ends. */
-    float lfoValue(const Lfo& lfo, double& phase) const noexcept {
-        if (age_ < static_cast<int>(std::lround(lfo.delay * frameRate_)))
-            return 0.0f;
-        const auto value = static_cast<float>(std::sin(2.0 * std::numbers::pi * phase));
-        phase += lfo.rate / frameRate_;
-        return value;
-    }
-
     ChipPatch patch_{};
     std::array<std::uint8_t, ChipPatch::maxModifiers> order_{};  // the modifiers, each after those it reads
     std::array<bool, ChipPatch::maxModifiers> moves_{};          // whether a route moves a setting of it
     std::array<Value, ChipPatch::maxModifiers> values_{};  // of this frame: each once, however many routes read it
     std::array<float, ChipPatch::maxRoutes> amounts_{};    // the routes', in this frame
     std::array<LinearAdsr, ChipPatch::maxModifiers> adsrs_{};  // of the modifiers that are ADSRs, by modifier
-    std::array<double, ChipPatch::maxModifiers> phases_{};     // of those that are LFOs, in turns
+    std::array<LfoPlayer, ChipPatch::maxModifiers> lfos_{};    // of those that are LFOs
     std::array<StepState, ChipPatch::maxModifiers> steps_{};   // of those that are steps
     struct Envelope
     {
@@ -382,7 +369,6 @@ private:
     };
     std::array<Envelope, ChipPatch::maxLayers> envelopes_{};  // of each layer in this frame
     double frameRate_ = 50.0;
-    int age_ = 0;  // frames since the note started
     bool gate_ = false;
     bool starts_ = false;  // until its first frame, which starts the ADSRs
 };

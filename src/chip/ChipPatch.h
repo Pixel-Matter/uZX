@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "EnvelopeShape.h"
+#include "Lfo.h"
 #include "LinearAdsr.h"
 #include "NoteFrame.h"
 
@@ -53,13 +54,6 @@ struct ChipLayer
 };
 
 //==============================================================================
-/** An LFO: a sine that starts at zero once the note is `delay` old. */
-struct Lfo
-{
-    float rate = 0.0f;   ///< Hz
-    float delay = 0.0f;  ///< seconds
-};
-
 /** Values one after another, whole numbers of the patch's `stepValues` in the unit of what they move. The last one
     stays, unless some of them repeat. Steps after those that repeat are for a key that was let go: the note goes
     to them then. */

@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Steps 1 to 3 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, and the noise and envelope oscillators. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Steps 1 to 4 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, and the palette with its selector. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -299,12 +299,18 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - A patch is modifiers and routes; a target is named by its owner, `InstrumentPitch` and `LayerLevel`. The patch has one layer, so a route has no layer number until step 5.
     - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices. Nothing after it knows of layers.
     - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
-2. **The fork restates controller 103** and a channel's other controllers when playback starts inside a note: done. `StartInsideNote.test.cpp` has them before the note on, and a clip's noise from inside its note as from the top. Step 4 adds the test with a slot.
+2. **The fork restates controller 103** and a channel's other controllers when playback starts inside a note: done. `StartInsideNote.test.cpp` has them before the note on, and a clip's noise from inside its note as from the top. `InstrumentPalette.test.cpp` has it with a slot.
 3. **Noise and envelope oscillators** in the one layer: done.
     - On, Pitch, Key follow, Shape and Restart, and the noise's Period. The controllers say which of them were sent, and replace those alone.
     - Not built, as nothing uses it yet: a Period of the tone and the envelope, which comes with a tracker's steps.
     - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and the noise as far as it follows the keys. So a kick's fall does not sweep a fixed noise.
-4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.
+4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour: done. This is step 3 of `midi-editor.md`.
+    - `InstrumentPalette` (`src/models/`) has the palette, the note's and the clip's instrument and the selector. An `INSTRUMENT` has the plugin's own properties as they are, until step 5 gives both a tree.
+    - `PaletteSounds` makes a changed slot a patch on the message thread, and a note copies it when it starts.
+    - The engine rebuilds no graph for a note's colour, so `EndEditedNotes` asks for it, on an undo too.
+    - The slot the device shows is in the plugin's state, and no undo step. A note played by hand plays it, and a new note gets it.
+    - Without a colour a note plays its clip's instrument, so in a clip that has one no note can play slot 0.
+    - Not built: a colour somebody chooses for a slot, and a recorded take that keeps the instrument it was played with.
 5. **Layers.** The example above, except its steps.
 6. **Steps and the frames view**: the display first, then drawing in it. This is behaviour step 3 of `module-import.md`.
 7. **Free routing**: scale, a modifier's settings as targets, played values as modifiers, adding and removing in the device.

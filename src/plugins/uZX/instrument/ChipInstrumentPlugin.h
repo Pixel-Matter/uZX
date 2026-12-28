@@ -57,6 +57,18 @@ public:
 
     float getLevel(int channel);
 
+    /** The slot of the project's palette that the device shows and edits, that a note played by hand plays and
+        that a new note of a clip gets: InstrumentPalette::ownSlot for the device's own instrument, also when the slot
+        that was shown is empty by now. No undo step. */
+    int getShownSlot() const;
+    void showSlot(int slot) { instrument.showSlot(slot); }
+    /** Adds the instrument that is shown to the palette once more, as a new one, and shows that. One undo step. */
+    void addInstrument();
+
+private:
+    PaletteSounds paletteSounds {edit};
+
+public:
     ChipInstrumentFx instrument;
 
 private:
@@ -73,5 +85,10 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentPlugin)
 };
+
+/** The instrument that plays a track's MIDI clips, or nullptr. */
+inline ChipInstrumentPlugin* findInstrument(const tracktion::Track& track) {
+    return track.pluginList.findFirstPluginOfType<ChipInstrumentPlugin>();
+}
 
 }  // namespace MoTool::uZX

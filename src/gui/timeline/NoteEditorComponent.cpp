@@ -7,6 +7,7 @@
 #include "NotePress.h"
 #include "SelectionRectangle.h"
 #include "../common/LookAndFeel.h"
+#include "../../plugins/uZX/instrument/ChipInstrumentPlugin.h"
 
 #include <algorithm>
 #include <cmath>
@@ -267,7 +268,7 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
         grabbedNote = note->state;
     // The pressed note is heard while the button is down. Not one that the press took out of the selection
     if (pressed != NotePress::Outcome::deselected)
-        sound(note->key, note->velocity);
+        sound(*note, note->key);
 }
 
 void NoteEditorComponent::mouseDrag(const MouseEvent& e) {
@@ -277,7 +278,7 @@ void NoteEditorComponent::mouseDrag(const MouseEvent& e) {
     // The grabbed note is heard on the key the drag has it on, which is where it is drawn
     if (const auto grabbed = getNote(grabbedNote); grabbed && pressedOn == PressedOn::note) {
         const auto limited = NoteEdits::limitMove(notes->getClips(), notes->getSelectedNotes(), getDraggedMove());
-        sound(grabbed->key + limited.keys, grabbed->velocity);
+        sound(*grabbed, grabbed->key + limited.keys);
     }
 }
 
@@ -371,25 +372,33 @@ void NoteEditorComponent::addNoteAt(Point<float> position, const ModifierKeys& m
     const auto start = clip.getContentBeatAtTime(mods.isCommandDown() ? grid.timeAtX(x, true) : step.getStart());
     const auto length = tempos.toBeats(step.getEnd()) - tempos.toBeats(step.getStart());
     const int velocity = editViewState.clipEditorNewNoteVelocity;  // the view's, for a new note
-    if (! notes->addNote(clip, *key, start, length, velocity).isValid())
+    const auto* instrument = uZX::findInstrument(*track);
+    const auto added = notes->addNote(clip, *key, start, length, velocity,
+                                      instrument != nullptr ? instrument->getShownSlot() : InstrumentPalette::ownSlot);
+    if (! added.isValid())
         return;  // a looped clip, or no room for a note
     // The open clip follows the work, as it does a press on a note
     if (&clip != openClip.get())
         ClipEditor::show(editViewState, clip);
     // The new note is heard: the button is up by now
-    soundForAMoment(*key, velocity);
+    if (const auto note = getNote(added))
+        soundForAMoment(*note);
 }
 
 //==============================================================================
 /** Hearing a note */
 
-void NoteEditorComponent::sound(int key, int velocity) {
-    if (track != nullptr)
-        audition.play(*track, NoteAudition::getLiveChannel(), key, velocity);
+void NoteEditorComponent::sound(const TrackNotes::Note& note, int key) {
+    if (track == nullptr)
+        return;
+    // A note played by hand plays the instrument that is shown
+    if (auto* instrument = uZX::findInstrument(*track); instrument != nullptr && instrument->getShownSlot() != note.instrument)
+        instrument->showSlot(note.instrument);
+    audition.play(*track, NoteAudition::getLiveChannel(), key, note.velocity);
 }
 
-void NoteEditorComponent::soundForAMoment(int key, int velocity) {
-    sound(key, velocity);
+void NoteEditorComponent::soundForAMoment(const TrackNotes::Note& note) {
+    sound(note, note.key);
     audition.stopSoon();
 }
 
@@ -448,7 +457,7 @@ bool NoteEditorComponent::nudgeSelectedNotes(const KeyPress& key) {
 
     // On another key the first of them is heard, for a moment: no button holds it
     if (const auto moved = getNote(first->state); moved && moved->key != first->key)
-        soundForAMoment(moved->key, moved->velocity);
+        soundForAMoment(*moved);
     return true;
 }
 
@@ -533,7 +542,7 @@ void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, b
     if (! g.getClipBounds().toFloat().intersects(bounds))
         return;
 
-    g.setColour(NoteLook::getFill(note.selected, isInOpenClip));
+    g.setColour(NoteLook::getFill(note, isInOpenClip));
     g.fillRect(bounds);
     // An edge parts notes that stand end to end on a key
     if (bounds.getWidth() >= minEdgedWidth) {

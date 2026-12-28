@@ -33,14 +33,40 @@ void ChipInstrumentUI::MpeButton::paintButton(Graphics& g, bool highlighted, boo
 ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     : PluginDeviceUI(pluginPtr)
     , instrument(instrumentPlugin()->instrument)
-    , oscillatorControls(instrument.oscParams)
     , mpeButton(*instrumentPlugin(), instrument.staticParams.mpe)
 {
     jassert(pluginPtr != nullptr);
 
-    addAndMakeVisible(oscillatorControls);
+    choice.setTooltip("The instrument the knobs set, which new notes get and notes played by hand play");
+    choice.setWantsKeyboardFocus(false);
+    choice.onChange = [this] { instrumentPlugin()->showSlot(choice.getSelectedId() - 1); };
+    addAndMakeVisible(choice);
+    choices.onChange = [this] { update(); };
+    update();
 
     setSize(ChipOscillatorControls::getNeededWidth() + 2 * marginX, 360);
+}
+
+void ChipInstrumentUI::update() {
+    const int slot = instrumentPlugin()->getShownSlot();
+    choice.clear(dontSendNotification);
+    for (const auto& each : choices.get())
+        choice.addItem(String(each.slot) + "  " + each.name, each.slot + 1);
+    choice.setSelectedId(slot + 1, dontSendNotification);
+
+    auto toShow = InstrumentPalette::find(plugin->edit, slot);
+    if (oscillatorControls != nullptr && toShow == shown)
+        return;
+    oscillatorControls.reset();  // before the values it refers to
+    shown = toShow;
+    shownParams.reset();
+    if (shown.isValid()) {
+        shownParams = std::make_unique<ChipInstrumentFx::OscParameters>();
+        shownParams->referTo(shown, &plugin->edit.getUndoManager());
+    }
+    oscillatorControls = std::make_unique<ChipOscillatorControls>(shownParams != nullptr ? *shownParams : instrument.oscParams);
+    addAndMakeVisible(*oscillatorControls);
+    resized();
 }
 
 ChipInstrumentPlugin* ChipInstrumentUI::instrumentPlugin() {
@@ -52,11 +78,14 @@ void ChipInstrumentUI::paint(Graphics&) {
 }
 
 void ChipInstrumentUI::resized() {
-    oscillatorControls.setBounds(getLocalBounds().reduced(marginX, marginY));
+    auto area = getLocalBounds().reduced(marginX, marginY);
+    choice.setBounds(area.removeFromTop(choiceHeight).withWidth(jmin(area.getWidth(), 200)));
+    area.removeFromTop(marginY);
+    oscillatorControls->setBounds(area);
 }
 
 int ChipInstrumentUI::getMinimumHeight() const {
-    return oscillatorControls.getNeededHeight() + 2 * marginY;
+    return choiceHeight + oscillatorControls->getNeededHeight() + 3 * marginY;
 }
 
 REGISTER_PLUGIN_UI_ADAPTER(ChipInstrumentPlugin, ChipInstrumentUI)

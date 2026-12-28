@@ -3,6 +3,7 @@
 
 #include <JuceHeader.h>
 
+#include "InstrumentPalette.h"
 #include "PsgClip.h"
 #include "PsgCC.h"
 
@@ -70,11 +71,8 @@ public:
         if (auto psgClip = dynamic_cast<PsgClip*>(&clip)) {
             return psgClip->createPlaybackMidiSequence(tb);
         }
-        auto seq = te::MidiList::createDefaultPlaybackMidiSequence(list, clip, tb, generateMPE);
-        // for (auto& msg : seq) {
-        //     DBG(msg->message.getDescription());
-        // }
-        return seq;
+        return InstrumentPalette::withSelectors(
+            te::MidiList::createDefaultPlaybackMidiSequence(list, clip, tb, generateMPE), list, clip, tb, generateMPE);
     }
 
     bool shouldPlayMidiGuideNotes() override {

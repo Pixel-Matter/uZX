@@ -61,6 +61,7 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
     if (midi == nullptr) {
         noteEditor.reset();
         velocityLane.reset();  // it draws the editor's notes
+        instruments.reset();
     }
 
     if (psg != nullptr) {
@@ -77,7 +78,11 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
             velocityLane = std::make_unique<VelocityLaneComponent>(editViewState, grid);
             velocityLane->setLabelWidth(leftColumnWidth);
             // The lane draws the editor's notes: it is drawn again when the editor is for a change in them
-            noteEditor->onNotesChange = [this] { velocityLane->repaint(); };
+            instruments = std::make_unique<InstrumentsPanel>(editViewState.edit);
+            noteEditor->onNotesChange = [this] {
+                velocityLane->repaint();
+                instruments->selectionChanged();
+            };
             // A button down on a bar has the selected notes, as one down on a note: the arrow keys wait
             noteEditor->isPressedBeside = [this] { return velocityLane != nullptr && velocityLane->isPressed(); };
             // A press on the lane is no click of a double-click in the editor, however soon the two follow
@@ -86,16 +91,18 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
                     noteEditor->endClickPair();
             };
             // And lets a note be heard as the editor does: one note at a time for the two
-            velocityLane->soundNote = [this](int key, int velocity) {
+            velocityLane->soundNote = [this](const TrackNotes::Note& note) {
                 if (noteEditor != nullptr)
-                    noteEditor->soundForAMoment(key, velocity);
+                    noteEditor->soundForAMoment(note);
             };
             addAndMakeVisible(*velocityLane);
+            addAndMakeVisible(*instruments);
             addContent(*noteEditor);
         }
         noteEditor->setClip(midi);
         // The editor's notes are those of the clip's track, made anew for a clip of another track
         velocityLane->setNotes(noteEditor->getTrackNotes(), midi);
+        instruments->setClip(midi, noteEditor->getTrackNotes());
     }
 }
 
@@ -174,6 +181,8 @@ void ClipEditorPanel::paint(Graphics& g) {
 ClipEditorPanel::Rows ClipEditorPanel::getRows() const {
     Rows rows;
     auto r = getLocalBounds();
+    if (instruments != nullptr && r.getWidth() >= leftColumnWidth + minNotesWidth + InstrumentsPanel::width)
+        rows.instruments = r.removeFromRight(InstrumentsPanel::width);
     rows.header = r.removeFromTop(headerHeight);
     rows.scrollBar = r.removeFromBottom(getLookAndFeel().getDefaultScrollbarWidth());
     // The lane under the notes, where it leaves them enough of the room between the two
@@ -191,6 +200,8 @@ void ClipEditorPanel::resized() {
         content->setBounds(rows.content);
     if (velocityLane != nullptr)
         velocityLane->setBounds(rows.lane);
+    if (instruments != nullptr)
+        instruments->setBounds(rows.instruments);
     timeScrollBar.setBounds(getTimeAxisArea(rows.scrollBar));
     // The line runs down the ruler, the content and the lane under it, and is grabbed anywhere but on the
     // loop strip
@@ -202,12 +213,13 @@ void ClipEditorPanel::resized() {
 }
 
 void ClipEditorPanel::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
-    if (e.x >= leftColumnWidth)  // the left column's list or keys scroll by themselves, and nothing else
+    // The left column's list or keys, and the instruments, scroll by themselves, and nothing else
+    if (getTimeAxisArea(getLocalBounds()).withRight(ruler.getRight()).contains(e.getPosition()))
         ruler.mouseWheelMove(e.getEventRelativeTo(&ruler), wheel);
 }
 
 void ClipEditorPanel::mouseMagnify(const MouseEvent& e, float scale) {
-    if (e.x >= leftColumnWidth)
+    if (getTimeAxisArea(getLocalBounds()).withRight(ruler.getRight()).contains(e.getPosition()))
         ruler.mouseMagnify(e.getEventRelativeTo(&ruler), scale);
 }
 

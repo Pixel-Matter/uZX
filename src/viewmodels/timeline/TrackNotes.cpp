@@ -1,5 +1,7 @@
 #include "TrackNotes.h"
 
+#include "../../models/InstrumentPalette.h"
+
 #include <algorithm>
 #include <cmath>
 #include <ranges>
@@ -124,8 +126,8 @@ std::vector<TrackNotes::Note> TrackNotes::makeNotes(Change&& changeSelected) {
     const auto selected = getSelected();
     std::vector<Note> notes;
     forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
-        Note row {&clip, note.state, note.getNoteNumber(), note.getVelocity(), getProjectBeats(clip, note), {},
-                  selected.contains(note)};
+        Note row {&clip, note.state, note.getNoteNumber(), note.getVelocity(),
+                  InstrumentPalette::getInstrument(clip, note), getProjectBeats(clip, note), {}, selected.contains(note)};
         if (row.selected)
             changeSelected(row);
         row.time = getSoundingTime(clip, row.beats);
@@ -166,12 +168,13 @@ std::vector<juce::ValueTree> TrackNotes::getSelectedNotes() {
 /** Edits, each an undo step */
 
 juce::ValueTree TrackNotes::addNote(tracktion::MidiClip& clip, int key, tracktion::BeatPosition start,
-                                    tracktion::BeatDuration length, int velocity) {
+                                    tracktion::BeatDuration length, int velocity, int instrument) {
     if (! NoteEdits::canAddNote(clip, start, length))
         return {};
     auto& undo = track_->edit.getUndoManager();
     undo.beginNewTransaction("Add Note");
     const auto added = NoteEdits::addNote(clip, key, start, length, velocity, undo);
+    NoteEdits::setInstruments({&clip}, {added}, instrument, undo);
     selectOnly(added);
     return added;
 }
@@ -205,6 +208,16 @@ void TrackNotes::changeSelectedVelocities(int change) {
     auto& undo = track_->edit.getUndoManager();
     undo.beginNewTransaction("Change Velocity");
     NoteEdits::changeVelocities(clips, selected, change, undo);
+}
+
+void TrackNotes::setSelectedInstruments(int slot) {
+    const auto clips = getClips();
+    const auto selected = getSelectedNotes();
+    if (! NoteEdits::canSetInstruments(clips, selected, slot))
+        return;
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Set Instrument");
+    NoteEdits::setInstruments(clips, selected, slot, undo);
 }
 
 //==============================================================================

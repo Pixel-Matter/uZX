@@ -29,6 +29,9 @@ namespace MoTool {
     sample is ended with the rest, and sounds for one frame of the instrument only: the engine puts live
     messages behind a clip's of the same time (docs/TODO.md, Tracktion fork).
 
+    The engine builds no graph anew for the instrument of a note or a clip (InstrumentPalette): it takes a note's
+    colour for a look alone. So a write of one asks for the graph here, in playback or not.
+
     A write is whatever changes a MIDI clip's sequence: an edit, its undo and its redo. A MIDI clip that
     leaves its track in playback, deleted or by an undo, has no player any more to end its notes: its track
     is sent the notes-off on every channel, as the clip is no longer there to ask. Rides on the edit's state;

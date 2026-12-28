@@ -62,10 +62,11 @@ public:
         hears of it and is drawn again (TrackNotes::onChange, which is the editor's): for what draws the same
         notes beside the editor. */
     std::function<void()> onNotesChange;
-    /** Lets a key be heard for a moment through the open clip's track, at a velocity, in place of the note
-        that is heard: a note that no button holds, as one just added. The editor's own notes are heard so,
+    /** Lets a note be heard for a moment through the open clip's track, in place of the note that is heard: one
+        that no button holds, as one just added. The track's instrument device shows the note's instrument from then
+        on, which it plays. The editor's own notes are heard so,
         and what shows the same notes beside the editor asks here: one note is heard at a time. */
-    void soundForAMoment(int key, int velocity);
+    void soundForAMoment(const TrackNotes::Note& note);
     /** Whether a button is down on one of the editor's notes where they are shown beside it, as on a bar of
         the lane under them. The editor asks for the arrow keys, which move nothing then, as with a button
         down here. Set by what has the two; unset, nothing beside the editor is pressed. */
@@ -153,9 +154,9 @@ private:
     NoteResize getDraggedResize() const;
     /** Adds a note where a lane was double-clicked, if a clip is there that takes one. */
     void addNoteAt(Point<float> position, const ModifierKeys& mods);
-    /** Lets a key be heard through the track's devices, in place of the one that is heard: until the press
-        ends, or until `audition` is told to stop. */
-    void sound(int key, int velocity);
+    /** Lets a note be heard on a key through the track's devices, in place of the one that is heard: until the
+        press ends, or until `audition` is told to stop. */
+    void sound(const TrackNotes::Note& note, int key);
     /** The rectangle of the press on a lane, from where it went down to the pointer. */
     Rectangle<float> getDraggedRectangle() const;
     /** What a rectangle of the notes' area holds, as TrackNotes takes it: the time it spans on the zoom, and

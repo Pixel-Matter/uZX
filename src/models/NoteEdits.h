@@ -126,6 +126,14 @@ bool canChangeVelocities(const Clips&, const std::vector<juce::ValueTree>& notes
     how many notes it wrote: those whose velocity changed. */
 int changeVelocities(const Clips&, const std::vector<juce::ValueTree>& notes, int change, juce::UndoManager&);
 
+/** Whether setInstruments() has a note of the group play another instrument: for a caller to ask before it
+    begins the undo step of one. */
+bool canSetInstruments(const Clips&, const std::vector<juce::ValueTree>& notes, int slot);
+
+/** Has the group's notes play an instrument of the project's palette, in a looped clip too
+    (InstrumentPalette::setInstrument). */
+void setInstruments(const Clips&, const std::vector<juce::ValueTree>& notes, int slot, juce::UndoManager&);
+
 /** Removes the group's notes, in a looped clip too, and returns how many they were. */
 int deleteNotes(const Clips&, const std::vector<juce::ValueTree>& notes, juce::UndoManager&);
 

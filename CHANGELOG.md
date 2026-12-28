@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Projects
+- Projects saved by this version can't be opened by older ones, which say so and ask for an update
+
 ### Studio
 - Double-click a PSG clip to open it in the new clip editor under the tracks, among its track's clips, with its own ruler and zoom
 - MIDI clips open in the clip editor as notes, with the keys and lanes of the **View** menu: add, select, move, resize, delete and hear them. See [Note Editor](docs/studio-guide.md#note-editor)
@@ -13,6 +16,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
 - Fixed: a PSG file imported onto a track with **MIDI to PSG** or **μZX Instrument** was silent; it now goes on a new track
 - **μZX Instrument** has **Noise** and **Envelope** beside its **Tone**, each with its own pitch and key follow, for drums and buzzing basses. See [Track Devices](docs/studio-guide.md#track-devices)
+- A project has a palette of **Instruments** beside a MIDI clip's notes: each note or clip plays its own, in its colour. See [Instruments](docs/studio-guide.md#instruments)
 - **μZX Instrument** reads MIDI as MPE: turn **MPE** in its title bar off for a keyboard on a channel other than 1. See [Track Devices](docs/studio-guide.md#track-devices)
 - **μZX Instrument** as MPE plays the newest of more than three notes, whatever channels they are on
 - **μZX Instrument** takes the depth of a keyboard's pitch wheel from the pitch bend sensitivity (RPN 0) the keyboard sends

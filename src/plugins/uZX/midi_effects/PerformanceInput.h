@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include <array>
+#include <optional>
 
 namespace MoTool::uZX {
 
@@ -53,6 +54,26 @@ private:
     std::array<double, 16> wheels_{};  // -1 to 1, by channel
     std::array<double, 16> depths_{};  // the semitones of a wheel at full throw, by channel
     juce::MidiRPNDetector parameters_;  // which parameter each channel has chosen
+};
+
+//==============================================================================
+/** Which instrument of the project's palette each channel of performance MIDI selects, by a controller
+    (InstrumentPalette::selectorController). An all-notes-off or an all-sound-off, as a stop or a jump sends, forgets
+    the channel's: what is played by hand after a clip is not the clip's last instrument. */
+class InstrumentSelectors
+{
+public:
+    /** Takes a selector. Returns false for any other message, also one that ends the channel's notes, which it
+        reads and leaves to the notes. */
+    bool decode(const juce::MidiMessage& m) noexcept;
+    void reset() noexcept { slots_ = {}; }
+
+    /** The slot a note that starts on a channel, 1 to 16, plays; none where no selector said. As MPE, a channel without one of
+        its own has channel 1's, the zone's. */
+    std::optional<int> get(int channel, bool mpe) const noexcept;
+
+private:
+    std::array<std::optional<int>, 16> slots_{};  // by channel
 };
 
 //==============================================================================

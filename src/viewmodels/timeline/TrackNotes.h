@@ -51,6 +51,7 @@ public:
         juce::ValueTree state;       // names the note to NoteEdits and to the selection here
         int key = 0;
         int velocity = 0;
+        int instrument = 0;          // the slot of the project's palette that it plays, its own or its clip's
         tracktion::BeatRange beats;  // the whole note in the project's beats, also what of it is outside its clip
         tracktion::TimeRange time;   // the part of it inside its clip, in the project's time: what is drawn
         bool selected = false;
@@ -106,10 +107,10 @@ public:
     std::vector<juce::ValueTree> getSelectedNotes();
 
     //==============================================================================
-    /** Adds a note to one of the track's clips as NoteEdits::addNote() does, as the undo step "Add Note", and
-        selects it alone. No tree, and no step, where NoteEdits::canAddNote() is false. */
+    /** Adds a note to one of the track's clips as NoteEdits::addNote() does, to play an instrument, as the undo
+        step "Add Note", and selects it alone. No tree, and no step, where NoteEdits::canAddNote() is false. */
     juce::ValueTree addNote(tracktion::MidiClip&, int key, tracktion::BeatPosition start, tracktion::BeatDuration length,
-                            int velocity);
+                            int velocity, int instrument = 0);
 
     /** Moves the selected notes as NoteEdits::moveNotes() moves them by `wanted`: written once, as the undo
         step "Move Notes". What the group can't make, and a move of nothing, writes nothing and is no step. */
@@ -121,6 +122,9 @@ public:
     /** The same for NoteEdits::changeVelocities() of the selected notes by `change` units, as the step
         "Change Velocity": no step where no note gets another velocity, as when each is at its limit. */
     void changeSelectedVelocities(int change);
+
+    /** Has the selected notes play an instrument, as the step "Set Instrument": none where each does already. */
+    void setSelectedInstruments(int slot);
 
     /** Called on the message thread, some time after the clips, a note or the selection changed, and after a
         change of the project's tempos, which moves the rows in time: the engine tells each MIDI clip's tree

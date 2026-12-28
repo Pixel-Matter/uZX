@@ -1,5 +1,7 @@
 #include "EndEditedNotes.h"
 
+#include "../models/Ids.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -48,8 +50,11 @@ void EndEditedNotes::sequenceChanged(const juce::ValueTree& changed) {
     }
 }
 
-void EndEditedNotes::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier&) {
-    sequenceChanged(tree);
+void EndEditedNotes::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& id) {
+    const bool isClipInstrument = tree.hasType(tracktion::IDs::MIDICLIP) && id == IDs::instrument;
+    if (isClipInstrument || (tree.hasType(tracktion::IDs::NOTE) && id == tracktion::IDs::c))
+        edit_.restartPlayback();
+    sequenceChanged(isClipInstrument ? tree.getChildWithName(tracktion::IDs::SEQUENCE) : tree);
 }
 
 void EndEditedNotes::valueTreeChildAdded(juce::ValueTree& parent, juce::ValueTree&) {

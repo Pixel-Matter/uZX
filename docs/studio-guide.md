@@ -141,12 +141,12 @@ Choose a register parameter in the list to inspect its values against the editor
 
 ### Note Editor
 
-A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity) and [deleted](#delete-notes).
+A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity), [given an instrument](#instruments) and [deleted](#delete-notes).
 
 - **Keys**: the keys left of the note area, one for each lane, with the white keys named. Middle C is `C4`.
 - Right-click the keys or the note area to choose how the keys and the lanes look. The choice is the one under **View → Keys** and **View → Note Lanes**, and the timeline follows it too. See [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
 - With **Scale** lanes, the lanes and the **Key Blocks** follow the project's key.
-- **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key.
+- **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key. It has the colour of its [instrument](#instruments), and blue while it is selected.
 - **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
 - A clip of another kind has its name in its band.
 - **Velocity**: the lane under the notes has a bar for each note, where the note starts. The higher the note's velocity, the taller its bar.
@@ -175,6 +175,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - The note starts at the grid line at or before the pointer and is one step of the grid long. Zoom the editor in for a finer grid.
 - Hold `Cmd` to start the note at the frame nearest the pointer instead, between the grid lines.
 - A double-click in the band of another MIDI clip of the track adds the note to that clip, which becomes the open one.
+- The note plays the [instrument](#instruments) chosen at the right of the notes.
 - A note that would run past its clip's end is cut off there.
 - A new note has velocity 100. After you [drag a bar](#change-a-notes-velocity) in the **Velocity** lane, new notes get the velocity of the note you dragged.
 - That velocity lasts while the project is open. It is not saved with the project.
@@ -261,6 +262,24 @@ The arrow keys move the selected notes too, after a press in the note area or th
 - Notes you [add](#add-notes) next get the velocity of the note you dragged.
 - With `Cmd` or `Shift` held, a press changes the selection, and a drag changes nothing.
 
+### Instruments
+
+The project's instruments are listed at the right of a MIDI clip's notes, each with its colour, number and name. **0 Device's Own** is the instrument of the track's **μZX Instrument** itself. The others belong to the project, and every track can play them.
+
+1. Click **+** over the list. A copy of the chosen instrument is added to the project, and is the chosen one.
+2. Set its knobs in **μZX Instrument** in [Track Devices](#track-devices), which shows the chosen instrument.
+3. Select notes and click **To Notes**. They get the instrument's colour and play it.
+4. Click **To Clip** to give the chosen instrument to the clip. Its notes without an instrument of their own play it, and its row says **clip**.
+
+- A new note gets the chosen instrument.
+- A press on a note chooses the note's instrument, so the device shows the knobs of what you hear.
+- Double-click a name to rename the instrument. A right click has **Rename** and **Delete**.
+- The notes and clips of a deleted instrument lose it: a note then plays its clip's, and a clip the device's own. **Undo** brings all of it back.
+- To give a note its clip's instrument again, choose the clip's and click **To Notes**. In a clip that has an instrument, no note can play the device's own.
+- A note keeps the instrument it started with. In playback a change is heard from the note's next start.
+- A project holds up to 127 instruments. A changed knob changes every note that plays the instrument, on any track.
+- An editor too narrow for the list shows the notes without it. A track without **μZX Instrument** has nothing to choose.
+
 ### Delete Notes
 
 1. [Select](#select-notes) the notes to delete.
@@ -311,6 +330,8 @@ Controller 22 sets the envelope's pitch apart from its note's, a semitone a step
 
 **μZX Instrument** before MIDI to PSG makes each note of a tone, a noise and the chip's envelope, and shapes it with amp and pitch envelopes, a vibrato and a tremolo. It sends each note on a MIDI channel of its own, from 2 to 16, so every note of a chord has its own pitch.
 
+The box at the top of the device chooses the instrument whose knobs it shows: the device's own, or one of the project's [instruments](#instruments). A note played by hand plays that one. Controller 103 on a note's channel, sent before the note, chooses another by its number, 0 being the device's own.
+
 **Tone**, **Noise** and **Envelope** share the note's one chip channel, each with an **On** button. A new instrument is a tone alone.
 
 | Control | What it does |
@@ -330,7 +351,7 @@ Controller 22 sets the envelope's pitch apart from its note's, a semitone a step
 
 **Vibrato** bends the pitch up and down by its **Depth** in semitones, **Rate** times a second, starting **Delay** seconds into the note. **Tremolo** lowers the level by up to its **Depth** in percent, **Rate** times a second. Each is off at a depth of zero, and each note has its own, starting with the note. The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
 
-You can automate the instrument's parameters. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
+You can automate the parameters of the device's own instrument, and not those of the project's. A note takes their values as it starts, and an audio buffer can pass before a change in a curve arrives. Put a change that a note must have a little before the note.
 
 The instrument plays up to fifteen notes at once and leaves it to MIDI to PSG which three sound. With **MPE** lit, every note has the same priority, 64, whatever its channel: when more than three sound, the newest play.
 
@@ -416,6 +437,9 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Drag | A note, in the clip editor | Move the selected notes in time and to other keys. The note you drag sounds at the key it is on |
 | Drag | The right end of a note, in the clip editor | Make the selected notes longer or shorter |
 | Double-click | A note, in the clip editor | Delete it |
+| Click | An instrument beside the notes, in the clip editor | Choose it: the device shows it, and new notes get it |
+| Double-click | An instrument beside the notes, in the clip editor | Rename it |
+| Right-click | An instrument beside the notes, in the clip editor | Rename or delete it |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |

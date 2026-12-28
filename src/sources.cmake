@@ -22,6 +22,7 @@ set(SHARED_SOURCES
     models/TimerCC.cpp
     models/TimerBank.cpp
     models/TrackColour.cpp
+    models/InstrumentPalette.cpp
     models/PsgList.cpp
     models/PsgRecorder.cpp
     models/PsgClip.cpp
@@ -66,6 +67,7 @@ set(SHARED_SOURCES
     plugins/uZX/midi_effects/PerformanceInput.cpp
     plugins/uZX/instrument/ChipInstrument.cpp
     plugins/uZX/instrument/ChipInstrumentPlugin.cpp
+    plugins/uZX/instrument/PaletteSounds.cpp
     plugins/uZX/scope/ScopePlugin.cpp
 )
 
@@ -127,10 +129,13 @@ set(GUI_SOURCES
     gui/timeline/NotePress.cpp
     gui/timeline/NoteEditorComponent.cpp
     gui/timeline/VelocityLaneComponent.cpp
+    gui/timeline/InstrumentsPanel.cpp
     gui/timeline/Ruler.cpp
     gui/timeline/TimeScrollBar.cpp
     gui/timeline/ClipEditorContent.cpp
     gui/timeline/ClipEditorPanel.cpp
+
+    viewmodels/InstrumentChoices.cpp
 
     gui/devices/PluginTree.cpp
     gui/devices/TrackDevicesPanel.cpp
@@ -178,6 +183,7 @@ set(TEST_SOURCES
     models/PsgCC.test.cpp
     models/TimerCC.test.cpp
     models/TrackColour.test.cpp
+    models/InstrumentPalette.test.cpp
     models/ClipTimers.test.cpp
     models/PsgParameter.test.cpp
     models/PsgList.test.cpp
@@ -241,6 +247,7 @@ set(TEST_SOURCES
     gui/timeline/NotePress.test.cpp
     gui/timeline/NoteEditorComponent.test.cpp
     gui/timeline/VelocityLaneComponent.test.cpp
+    gui/timeline/InstrumentsPanel.test.cpp
     gui/timeline/PsgClipTestHelpers.h
     gui/timeline/ComponentTestHelpers.h
     gui/timeline/PsgVisualGuide.test.cpp

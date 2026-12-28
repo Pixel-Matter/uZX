@@ -1,6 +1,7 @@
 #include "NoteEdits.h"
 
 #include "GroupLimit.h"
+#include "InstrumentPalette.h"
 
 #include <algorithm>
 #include <cmath>
@@ -239,6 +240,21 @@ int changeVelocities(const Clips& clips, const std::vector<juce::ValueTree>& not
                 ++written;
             }
     return written;
+}
+
+bool canSetInstruments(const Clips& clips, const std::vector<juce::ValueTree>& notes, int slot) {
+    for (const auto& found : findGroup(clips, notes))
+        for (const auto* note : found.notes)
+            if (InstrumentPalette::getInstrument(*found.clip, *note) != slot)
+                return true;
+    return false;
+}
+
+void setInstruments(const Clips& clips, const std::vector<juce::ValueTree>& notes, int slot,
+                    juce::UndoManager& undoManager) {
+    for (const auto& found : findGroup(clips, notes))
+        for (auto* note : found.notes)
+            InstrumentPalette::setInstrument(*found.clip, *note, slot, undoManager);
 }
 
 int deleteNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes, juce::UndoManager& undoManager) {

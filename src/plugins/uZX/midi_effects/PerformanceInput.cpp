@@ -1,6 +1,7 @@
 #include "PerformanceInput.h"
 
 #include "NoteFrame.h"
+#include "../../../models/InstrumentPalette.h"
 
 namespace MoTool::uZX {
 
@@ -58,6 +59,21 @@ double PerformanceBends::getBend(int channel) const noexcept {
         return wheels_[index] * depths_[index];
     };
     return mpe_ && channel != 1 ? bendOfWheel(channel) + bendOfWheel(1) : bendOfWheel(channel);
+}
+
+//==============================================================================
+bool InstrumentSelectors::decode(const juce::MidiMessage& m) noexcept {
+    if (m.isAllNotesOff() || m.isAllSoundOff())
+        slots_[static_cast<size_t>(m.getChannel() - 1)].reset();
+    if (! m.isControllerOfType(InstrumentPalette::selectorController))
+        return false;
+    slots_[static_cast<size_t>(m.getChannel() - 1)] = m.getControllerValue();
+    return true;
+}
+
+std::optional<int> InstrumentSelectors::get(int channel, bool mpe) const noexcept {
+    const auto& own = slots_[static_cast<size_t>(channel - 1)];
+    return own.has_value() || ! mpe ? own : slots_[0];
 }
 
 }  // namespace MoTool::uZX

@@ -984,7 +984,8 @@ public:
                 return;
             auto* noteEditor = findChild<NoteEditorComponent>(*notesPanel);
             expect(noteEditor != nullptr, "the notes");
-            expect(findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr && findDescendant<ListBox>(*notesPanel) == nullptr,
+            constexpr int notesWidth = 1000 - InstrumentsPanel::width;  // the instruments stand beside the notes
+            expect(findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr && findDescendant<PsgParamEditorWrapper>(*notesPanel) == nullptr,
                    "and no curves, nor their list");
             if (noteEditor == nullptr)
                 return;
@@ -993,7 +994,7 @@ public:
             auto* notesBar = findChild<TimeScrollBar>(*notesPanel);
             auto& notesZoom = notesPanel->getZoom();
             const int left0 = view.getTimelineLeft();
-            expect(noteEditor->getBounds() == Rectangle<int>(0, notesRuler->getBottom(), 1000,
+            expect(noteEditor->getBounds() == Rectangle<int>(0, notesRuler->getBottom(), notesWidth,
                                                              notesBar->getY() - notesRuler->getBottom() - VelocityLaneComponent::height),
                    "between the header and the velocity lane over the scroll bar, the left column with it: "
                        + noteEditor->getBounds().toString());
@@ -1020,7 +1021,7 @@ public:
                 if (velocityLane == nullptr)
                     return;
                 expect(velocityLane->getBounds()
-                           == Rectangle<int>(0, noteEditor->getBottom(), 1000, VelocityLaneComponent::height),
+                           == Rectangle<int>(0, noteEditor->getBottom(), notesWidth, VelocityLaneComponent::height),
                        "under the note editor, as wide, at its own height: " + velocityLane->getBounds().toString());
                 expectEquals(velocityLane->getBottom(), notesBar->getY(), "down to the time scroll bar");
                 expect(velocityLane->getLabelArea() == Rectangle<int>(0, 0, left0, VelocityLaneComponent::height),
@@ -1403,7 +1404,7 @@ public:
             expect(noteEditor != nullptr && findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr, "and back");
             if (noteEditor == nullptr)
                 return;
-            expect(noteEditor->getHeight() > 0 && noteEditor->getWidth() == 1000, "the new content has its place at once");
+            expect(noteEditor->getHeight() > 0 && noteEditor->getWidth() == notesWidth, "the new content has its place at once");
             expectWithinAbsoluteError(noteEditor->getPitchAxis().getBottomKey(), scrolled, 1.0e-9, "at the same keys");
             expect(notesPanel->getZoom().getStart() == start && notesPanel->getZoom().getTimePerPixel() == scale,
                    "and the same time");
@@ -1897,15 +1898,15 @@ public:
 
                 resizeTo(enough);
                 expectEquals(noteEditor->getHeight(), ClipEditorPanel::minNotesHeight, "just tall enough: the notes have six keys");
-                expect(velocityLane->getBounds() == Rectangle<int>(0, noteEditor->getBottom(), 1000, VelocityLaneComponent::height),
+                expect(velocityLane->getBounds() == Rectangle<int>(0, noteEditor->getBottom(), notesWidth, VelocityLaneComponent::height),
                        "and the lane its height: " + velocityLane->getBounds().toString());
                 expectEquals(velocityLane->getBottom(), scrollBar->getY());
 
                 resizeTo(enough - 1);
                 expect(velocityLane->getBounds().isEmpty(), "a pixel shorter: no lane");
-                expect(noteEditor->getBounds() == Rectangle<int>(0, above->getBottom(), 1000, scrollBar->getY() - above->getBottom()),
+                expect(noteEditor->getBounds() == Rectangle<int>(0, above->getBottom(), notesWidth, scrollBar->getY() - above->getBottom()),
                        "the notes have all that is between the header and the scroll bar: " + noteEditor->getBounds().toString());
-                expect(crossing->getBounds() == Rectangle<int>(left0, 0, 1000 - left0, scrollBar->getY()),
+                expect(crossing->getBounds() == Rectangle<int>(left0, 0, notesWidth - left0, scrollBar->getY()),
                        "and the playhead's line runs down the ruler and the notes");
                 expect(notesPanel->getComponentAt(left0 + 100, scrollBar->getY() - 2) == noteEditor, "a press there is the notes'");
 
@@ -1913,7 +1914,7 @@ public:
                 expect(velocityLane->getBounds().isEmpty() && noteEditor->getBottom() == scrollBar->getY(), "nor at the panel's smallest");
 
                 resizeTo(wanted);
-                expect(velocityLane->getBounds() == Rectangle<int>(0, noteEditor->getBottom(), 1000, VelocityLaneComponent::height)
+                expect(velocityLane->getBounds() == Rectangle<int>(0, noteEditor->getBottom(), notesWidth, VelocityLaneComponent::height)
                            && velocityLane->getBottom() == scrollBar->getY(),
                        "taller again, the lane is back");
             }

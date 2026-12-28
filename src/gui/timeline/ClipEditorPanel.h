@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 
+#include "InstrumentsPanel.h"
 #include "NoteEditorComponent.h"
 #include "PlayheadComponent.h"
 #include "PsgParamEditorComponent.h"
@@ -19,7 +20,7 @@ namespace MoTool {
 /** Studio's clip editor, between the tracks and Track Devices: a header with a close button and the open
     clip's name, and under it the content for the clip's type: a PSG clip's parameter curves
     (PsgParamEditorWrapper), or a MIDI clip's notes (NoteEditorComponent) with their velocities under them
-    (VelocityLaneComponent). See docs/design/midi-editor.md.
+    (VelocityLaneComponent) and the project's instruments beside them (InstrumentsPanel). See docs/design/midi-editor.md.
 
     It is a time view of its own over the edit, with a zoom saved apart from the arrangement's
     (EditViewState::getClipEditorZoomState), a grid, a ruler, a scroll bar and a frame clock. The playhead is the
@@ -68,6 +69,8 @@ public:
     /** What a MIDI clip's notes keep, at the least, over the lane under them: six keys. Where the lane would
         leave them less, it is not shown. */
     static constexpr int minNotesHeight = 6 * MidiPitchAxis::keyHeight;
+    /** What the notes keep of the time axis beside the instruments: where they would leave less, they are not shown. */
+    static constexpr int minNotesWidth = 2 * InstrumentsPanel::width;
 
 private:
     void viewRangeChanged() override {}  // the arrangement's range is nothing to the editor
@@ -76,14 +79,15 @@ private:
     /** Makes the editor's zoom follow playback, or not, as the arrangement's is set to. */
     void copyFollow();
     void applyPendingFit();
-    /** The panel's rows, from the top, each as wide as the panel: the one place that says how its height is
-        shared. */
+    /** The panel's rows, from the top, each as wide as the panel but for the instruments' column: the one place
+        that says how its room is shared. */
     struct Rows
     {
         Rectangle<int> header;     // the close button and the clip's name over the left column, then the ruler
         Rectangle<int> content;    // what the open clip's type shows
         Rectangle<int> lane;       // under a MIDI clip's notes, their velocities; empty when there is none
         Rectangle<int> scrollBar;  // the time scroll bar, right of the left column
+        Rectangle<int> instruments;  // at the right of them all, beside a MIDI clip's notes; empty when there are none
     };
     Rows getRows() const;
     Rectangle<int> getTimeAxisArea(Rectangle<int> row) const { return row.withTrimmedLeft(leftColumnWidth); }
@@ -110,8 +114,9 @@ private:
     TimeScrollBar timeScrollBar {editViewState.edit, ruler};
     // The content: one of the two, for the open clip's type
     std::unique_ptr<PsgParamEditorWrapper> psgParameters;
-    // The lane under the note editor: there while the editor is, and declared before it, as the editor
+    // The instruments beside the note editor, and the lane under it: there while the editor is, and declared before it, as the editor
     // tells of its notes for the lane until it goes
+    std::unique_ptr<InstrumentsPanel> instruments;
     std::unique_ptr<VelocityLaneComponent> velocityLane;
     std::unique_ptr<NoteEditorComponent> noteEditor;
 

@@ -8,7 +8,7 @@ const char* ChipInstrumentPlugin::xmlTypeName = "uzxtrmnt";
 
 ChipInstrumentPlugin::ChipInstrumentPlugin(te::PluginCreationInfo info)
     : MidiFxPluginBase<ChipInstrumentFx>(info, instrument)
-    , instrument(state, getUndoManager())
+    , instrument(state, getUndoManager(), &paletteSounds)
 {
     levelMeasurer.addClient(*this);
 
@@ -37,6 +37,18 @@ bool ChipInstrumentPlugin::hasNameForMidiProgram(int /*programNum*/, int /*bank*
 bool ChipInstrumentPlugin::hasNameForMidiNoteNumber(int /*note*/, int /*midiChannel*/, juce::String& /*name*/) {
     // TODO implement for drum pads or for microtonal scales
     return false;
+}
+
+int ChipInstrumentPlugin::getShownSlot() const {
+    const int slot = instrument.getShownSlot();
+    return InstrumentPalette::find(edit, slot).isValid() ? slot : InstrumentPalette::ownSlot;
+}
+
+void ChipInstrumentPlugin::addInstrument() {
+    const auto shown = InstrumentPalette::find(edit, getShownSlot());
+    const int added = InstrumentPalette::add(edit, shown.isValid() ? shown : instrument.oscParams.copyValues());
+    if (added != InstrumentPalette::ownSlot)  // it is where every slot is taken
+        showSlot(added);
 }
 
 // LevelMeasurer::Client implementation - called periodically to get the current audio level for a channel

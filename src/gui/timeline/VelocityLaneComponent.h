@@ -41,10 +41,10 @@ public:
     /** The width of the left column. The bars take the rest, so the owner gives the width of the note
         editor's keys: the lane's time axis then begins where the notes' does. 0 until set. */
     void setLabelWidth(int width);
-    /** Lets a key be heard for a moment, at a velocity: what the lane asks when a press on a bar ends, for
+    /** Lets a note be heard for a moment: what the lane asks when a press on a bar ends, for
         the bar's note. Its owner has the note editor do it (NoteEditorComponent::soundForAMoment), so the
         editor and its lane let one note be heard at a time. */
-    std::function<void(int key, int velocity)> soundNote;
+    std::function<void(const TrackNotes::Note&)> soundNote;
     /** Called when a button goes down on the lane, on a bar or not, before the press does anything. Its
         owner tells the note editor, for which a click here is no click of a double-click there. */
     std::function<void()> onPress;

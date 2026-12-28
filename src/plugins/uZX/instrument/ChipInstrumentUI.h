@@ -5,6 +5,7 @@
 #include "ChipOscillatorControls.h"
 #include "../../../gui/common/ToggleButton.h"
 #include "../../../gui/devices/PluginDeviceUI.h"
+#include "../../../viewmodels/InstrumentChoices.h"
 
 namespace MoTool::uZX {
 
@@ -19,7 +20,7 @@ public:
 
     void paint(Graphics& g) override;
     void resized() override;
-    /** The rows of knobs: a track's row in the Player is no lower. */
+    /** The choice of an instrument, and the rows of knobs: a track's row in the Player is no lower. */
     int getMinimumHeight() const override;
 
     ChipInstrumentPlugin* instrumentPlugin();
@@ -36,11 +37,19 @@ private:
         void paintButton(Graphics& g, bool highlighted, bool down) override;
     };
 
-    static constexpr int marginX = 8, marginY = 4;
+    /** Shows the instrument that the device is to show (ChipInstrumentPlugin::getShownSlot): its knobs, and which
+        of the project's it is. */
+    void update();
+
+    static constexpr int marginX = 8, marginY = 4, choiceHeight = 20;
 
     ChipInstrumentFx& instrument;
 
-    ChipOscillatorControls oscillatorControls;
+    InstrumentChoices choices {plugin->edit};
+    ComboBox choice;
+    ValueTree shown;  // the instrument of the palette whose values the knobs set; invalid for the device's own
+    std::unique_ptr<ChipInstrumentFx::OscParameters> shownParams;  // its values, which the knobs refer to
+    std::unique_ptr<ChipOscillatorControls> oscillatorControls;
     MpeButton mpeButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentUI)

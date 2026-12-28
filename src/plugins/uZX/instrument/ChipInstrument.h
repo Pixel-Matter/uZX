@@ -1,9 +1,11 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
 #include <memory>
 
 #include "ChipInstrumentVoice.h"
+#include "PaletteSounds.h"
 #include "../midi_effects/MPEInstrumentFx.h"
 #include "../../../controllers/Parameters.h"
 
@@ -40,6 +42,7 @@ namespace IDs {
     DECLARE_ID(tremoloRate)
     DECLARE_ID(tremoloDepth)
     DECLARE_ID(mpe)
+    DECLARE_ID(shownInstrument)
     #undef DECLARE_ID
 }
 
@@ -52,7 +55,8 @@ class ChipInstrumentFx : public MPEInstrumentFx<ChipInstrumentVoice<ChipInstrume
                          public ValueTree::Listener
 {
 public:
-    ChipInstrumentFx(const ValueTree& vt, UndoManager* um = nullptr);
+    /** With the palette's instruments, when it is given them, beside its own. */
+    ChipInstrumentFx(const ValueTree& vt, UndoManager* um = nullptr, const PaletteSounds* palette = nullptr);
     ~ChipInstrumentFx() override;
 
     /** An instrument's values, in the tree they refer to (referTo): the plugin's state for its own. */
@@ -114,6 +118,15 @@ public:
 
         /** What a note that starts now plays: the patch and the Level knob, from the values as they are. */
         ChipInstrumentSound sound() const { return {.patch = patch(), .level = ampLevel.getLiveValue() / 100.0f}; }
+
+        /** The values as they are stored, and nothing else of the tree: an instrument for the palette. */
+        ValueTree copyValues() {
+            ValueTree values("VALUES");
+            visit([&](auto& value) {
+                values.setProperty(value.definition.propertyID, value.getPropertyAsValue().getValue(), nullptr);
+            });
+            return values;
+        }
 
         /** The instrument's patch, from the values as they are now. */
         ChipPatch patch() const {
@@ -204,8 +217,13 @@ public:
         }
     };
 
-    /** What a note that starts now on a MIDI channel plays. */
-    ChipInstrumentSound soundFor(int /*channel*/) const { return oscParams.sound(); }
+    /** What a note that starts now on a MIDI channel plays: the slot selected on the channel, and where none
+        was, as for a note played by hand, the one that is shown. Its own instrument for a slot that is empty. */
+    ChipInstrumentSound soundFor(int channel) const;
+
+    /** The palette's slot whose instrument the device shows, kept in the state. No undo step. */
+    int getShownSlot() const { return state[IDs::shownInstrument]; }
+    void showSlot(int slot) { state.setProperty(IDs::shownInstrument, slot, nullptr); }
 
     void restoreStateFromValueTree(const ValueTree& v);
 
@@ -220,6 +238,9 @@ public:
 
 private:
     void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
+
+    const PaletteSounds* palette_ = nullptr;
+    std::atomic<int> shownSlot_ {0};  // the state's, for the audio thread
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentFx)
 };

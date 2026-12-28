@@ -1028,9 +1028,9 @@ public:
                 bool operator==(const Asked&) const = default;
             };
             std::vector<Asked> asked;
-            lane.soundNote = [&](int key, int velocity) {
-                asked.push_back({key, velocity});
-                editor.soundForAMoment(key, velocity);
+            lane.soundNote = [&](const TrackNotes::Note& note) {
+                asked.push_back({note.key, note.velocity});
+                editor.soundForAMoment(note);
             };
             const ScopeGuard unwired {[&] { lane.soundNote = nullptr; }};
             TestHelpers::LiveNotes live(*track);

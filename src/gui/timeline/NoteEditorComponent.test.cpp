@@ -2261,13 +2261,13 @@ public:
                     MessageManager::getInstance()->runDispatchLoopUntil(NoteAudition::moment / 5);
                 return live.take();
             };
-            editor.soundForAMoment(72, 31);
+            editor.soundForAMoment({.key = 72, .velocity = 31});
             expectEquals(live.take(), String("on 72 ch1 v31"), "on the open clip's track, at the velocity asked");
-            editor.soundForAMoment(74, 127);
+            editor.soundForAMoment({.key = 74, .velocity = 127});
             expectEquals(live.take(), String("off 72 ch1, on 74 ch1 v127"), "the next ends it");
             expectEquals(afterAMoment(), String("off 74 ch1"), "and a moment later it ends by itself");
             mouse.press(onE4);
-            editor.soundForAMoment(76, 90);
+            editor.soundForAMoment({.key = 76, .velocity = 90});
             expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1, on 76 ch1 v90"), "in place of a pressed note too");
             mouse.release(onE4, onE4);
             expectEquals(live.take(), String("off 76 ch1"), "which the press's end ends");

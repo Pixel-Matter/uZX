@@ -66,11 +66,11 @@ Timbre, bend and pressure exist only in a clip in MPE mode (`MidiClip::setMPEMod
 
 ## The palette and the selector
 
-[instruments.md](instruments.md) proposes what a slot holds, and an instrument for a whole clip. Our fork of the engine restates controller 103 when playback starts inside a note of an MPE clip.
+In the code, as [instruments.md](instruments.md#order-of-work) says under step 4: that note proposed an instrument for a whole clip too, and says what a slot holds. Our fork of the engine restates controller 103 when playback starts inside a note of an MPE clip.
 
-**The palette** is up to 128 numbered slots, stored in the project. A slot has a name, a display colour and a reference to a library instrument. **Slot 0 is the instrument plugin's own patch.** A clip that never sets a colour plays as a track with one instrument, as an imported MIDI file or a recorded take does.
+**The palette** is up to 128 numbered slots, stored in the project. A slot has a name and an instrument, later a reference to one of the library. Its colour comes from its number. **Slot 0 is the instrument plugin's own patch.** A clip that never sets a colour plays as a track with one instrument, as an imported MIDI file or a recorded take does.
 
-**The selector** is controller 103 with the slot's number as its value. The instrument latches it at note on: a note keeps the instrument it started with. `ExtEngineBehaviour` in `src/models/Behavior.h` already overrides `createPlaybackMidiSequence` for PSG clips. For a MIDI clip it will add the selector before each note on of Tracktion's default sequence, on that note's channel. It is sent before every note, slot 0 included, because an MPE clip hands channels out in turn and a channel still holds the last note's selector.
+**The selector** is controller 103 with the slot's number as its value. The instrument latches it at note on: a note keeps the instrument it started with. `ExtEngineBehaviour` in `src/models/Behavior.h` already overrides `createPlaybackMidiSequence` for PSG clips. For a MIDI clip it adds the selector before each note on of Tracktion's default sequence, on that note's channel. It is sent before every note, slot 0 included, because an MPE clip hands channels out in turn and a channel still holds the last note's selector.
 
 The selector is part of the instrument's input only. The note wire after the instrument does not change: the instrument has already turned a slot into pitch, level and timbre.
 
@@ -212,7 +212,7 @@ What the panel shows for a MIDI clip.
 - **A bar is heard when it is let go.** Nothing sounds while a button is down on a bar: a held note can't tell what a new velocity would strike. When the press ends as a click, or as a drag let go, the bar's note is heard for a moment at the velocity it then has. A press given up is silent, and so is a note that `Cmd`+click took out of the selection. A note still heard on that key goes on for another moment and is not struck again.
 - **A tried note is not the clip's.** It plays at the note's velocity on channel 1, writes nothing, and plays in playback too, beside what the clip plays.
 - **The view goes after nudged notes**, along the axis they went: by the least that shows all the selected notes again. It stays where they span more than it shows. In playback with Follow on the time axis is the playhead's, and only the keys scroll.
-- **Later**: a drag with `Option` copies the notes. A note is filled with its slot's colour, and the clip header's legend, which a PSG clip uses for A B C E N, lists the slots the clip uses. `Option`+click on a note picks its slot up. A new note gets that slot.
+- **Later**: a drag with `Option` copies the notes. The clip header's legend, which a PSG clip uses for A B C E N, lists the slots the clip uses. `Option`+click on a note picks its slot up.
 
 Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until the pointer alone proves too slow.
 
@@ -224,8 +224,13 @@ Tools on the digit keys, which [ux.md](../ux.md) reserves for them, wait until t
 
 **The instruments panel** is a column at the right of the timeline: the project's palette on top, the library under it.
 
-- Click a slot: new notes get it.
-- Drag a slot onto the selected notes: they change to it.
+The palette is in the code as a column at the right of the clip editor, beside the notes it is for (`InstrumentsPanel`):
+
+- Click a slot: new notes get it, and the device shows it.
+- **To Notes** and **To Clip** under the list give it to the selected notes or to the clip, in place of a drag.
+
+Not in the code, with the library:
+
 - Drag a library instrument onto the palette: it takes the next free slot.
 
 **The instrument's device** in Track Devices shows the slot of the selected note, so its knobs are edited with the notes in view.
@@ -341,8 +346,8 @@ The editor's zoom is not a new child of the edit's root: the order of the root's
 | Hearing a note | `NoteAudition` in `src/viewmodels/timeline/NoteAudition.*`: one note at a time through `tracktion::AudioTrack::playGuideNote`, whatever `ExtEngineBehaviour::shouldPlayMidiGuideNotes` answers. `NoteEditorComponent` owns one and plays through `sound()`, on `NoteAudition::getLiveChannel()` of the open clip's track. `mouseDown` strikes the pressed note, `mouseDrag` the grabbed note on the key `NoteEdits::limitMove` leaves it on, and `pressEnded`, which every ending of a press reaches, stops it. `addNoteAt` and `nudgeSelectedNotes` call `soundForAMoment`, which strikes a note and calls `stopSoon()`. It is public, for what shows the editor's notes beside it |
 | Notes written in playback | `EndEditedNotes` (`src/controllers/`), one for each edit, which `BaseController::setEdit` makes beside `PlayWholeEdit`. The engine rebuilds its playback graph after a write to a clip, and the clip's new `tracktion::MidiNode` carries on without ending what the old one struck: a note that was moved, cut short or deleted would sound on. In an MPE clip so would a note the write left alone, because the notes take their channels in turn. So after a change in a MIDI clip's sequence in playback, by an edit, an undo or a redo, it has the graph built at once and sends the clip's track an all-notes-off on the clip's channels: 2 to 16 in MPE mode, which leaves channel 1 to a tried note and a keyboard. A MIDI clip that leaves its track in playback gets the same on every channel. The clip's notes that should sound on are silent until their next start. The fix that costs no note is in the engine, and is in [TODO.md](../TODO.md) |
 | Creating a MIDI clip | `MainAppCommands::addMidiClip`, in Studio's Add menu. `Helpers::addMidiClip` (`src/util/Helpers.*`) adds the clip, and `Helpers::canAddMidiClip` is the menu item's state. `Helpers::ensureMidiDevicesOnTrack` is the one place that says which devices play a MIDI clip and where they go on a track. The functions above it in `Helpers.cpp` say which clips and devices share a track, for this command and for `Helpers::importPsgFiles`. The new clip is selected, and has its track's colour as a PSG clip does: `getTrackColour` in `src/models/TrackColour.*`. The command's handler in `MainController` calls `ClipEditor::addMidiClip`, which is `Helpers::addMidiClip` and `ClipEditor::openFitted` for the new clip: `Helpers` knows nothing of the editor |
-| Emitting the selector | `ExtEngineBehaviour::createPlaybackMidiSequence` in `src/models/Behavior.h` |
-| An instrument per slot | Nothing: `ChipInstrumentPlugin` has one set of parameters |
+| Emitting the selector | `InstrumentPalette::withSelectors` in `src/models/InstrumentPalette.*`, called by `ExtEngineBehaviour::createPlaybackMidiSequence`. A note on is matched to its note by key and start, as the engine works the start out, grooves included |
+| An instrument per slot | `PaletteSounds` in `src/plugins/uZX/instrument/`. `InstrumentSelectors` (`PerformanceInput.*`) has what each channel selected |
 | Controller lanes of an MPE clip | A clip sends them on its own channel, 1. The instrument reads its controllers, pressure and pedals there for channel 1's notes only. Its pitch wheel bends every note while the instrument reads MPE, as the first channel's does ([midi-ay-pipeline.md](midi-ay-pipeline.md#the-wires)) |
 
 ## Order of work
@@ -354,7 +359,7 @@ Refactor first, then change behaviour. Each step leaves something a user can do.
     - **The editor's own time**, which is in the code. Its ruler, grid, zoom, time scroll bar and playhead, and every clip of the track on its axis. A click on a neighbouring PSG clip opens it.
     - **Notes.** **Add → MIDI Clip** makes a clip and opens it, and a double-click on a MIDI clip opens its keys, lanes and notes: both are in the code. So is selecting notes, by a click, with `Cmd` or `Shift`, and by a rectangle, and deleting them, with `Delete` and by a double-click. So is adding a note by a double-click on a lane, moving and resizing the selected notes by a drag, and moving them with the arrow keys, each change one undo step. So is hearing a note: while it is pressed, on the key a drag has it on, and for a moment when it is added or an arrow key changes its key.
 2. **Velocity lane**: a bar for each note under the notes. Dragging a bar changes that note's velocity, or the selection's. It is in the code, and this step is done: the lane and its bars, a press on a bar that selects its note, the drag, which is one undo step, the note heard when the bar is let go, and the velocity a new note then gets. The format version stays 4: a velocity is a note's own property, which every version reads, and the lane saves nothing.
-3. **Palette and selector**: the palette in the project, an instrument per slot in the instrument plugin, controller 103 from note colour, notes in their slot's colour, the palette half of the instruments panel.
+3. **Palette and selector**: the palette in the project, an instrument per slot in the instrument plugin, controller 103 from note colour, notes in their slot's colour, the palette half of the instruments panel. It is in the code, and this step is done. The format version is 5.
 4. **Timbre lane**, and the instrument reading channel 1's controllers for its whole zone.
 5. **Library browser and automation lanes.**
 
@@ -387,5 +392,4 @@ The arrangement's clips get the notes' operations after this branch: a drag, a r
 - **Ornaments.** A colour holds one number, and the instrument takes it. The cheapest answer is that a slot is an instrument with its ornament. The same PT3 modules use 27 sample and ornament pairs at the median and 53 at the ninetieth percentile, which fits 128 slots. The other answer is controller 103 with a store per note that does not exist.
 - **What an automation lane addresses** when a track plays many instruments. A plugin's parameters are a fixed list, so a knob of one slot's instrument is not one of them. A fixed set of macro knobs that each instrument maps is the likely shape.
 - **The timbre controllers on the instrument's input** (80 to 86, 2, 70). Once a slot's instrument sets tone, noise and envelope, they are either overrides or nothing.
-- **Matching the selector to its note.** The sequence Tracktion returns has note ons, not notes; a groove or quantize setting can move them. Needs a test before it is trusted.
 - **A plugin pack in another host** has no project to keep the palette in: each plugin instance would save a copy.

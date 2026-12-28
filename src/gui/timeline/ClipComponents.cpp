@@ -1,6 +1,7 @@
 #include "ClipComponents.h"
 #include "TimelineGrid.h"
 #include "../common/LookAndFeel.h"
+#include "../../models/InstrumentPalette.h"
 #include "../../util/Oklch.h"
 
 
@@ -372,7 +373,8 @@ void MidiClipComponent::paint(Graphics& g) {
         // Map note position in the visible range (inverted since y=0 is at top)
         float y1 = (r.getHeight() - (noteNumber - minNote) * noteH);
 
-        g.setColour(Colors::Theme::light.withAlpha(static_cast<float>(n->getVelocity()) / 127.0f));
+        g.setColour(InstrumentPalette::getColour(InstrumentPalette::getInstrument(*mc, *n))
+                        .withAlpha(static_cast<float>(n->getVelocity()) / 127.0f));
         g.fillRect(t1, y1, t2 - t1, noteH);
     }
 }

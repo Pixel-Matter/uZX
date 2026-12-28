@@ -5,6 +5,8 @@
 #include "ClipEditorContent.h"
 #include "../common/LookAndFeel.h"
 #include "../../controllers/EditState.h"
+#include "../../models/InstrumentPalette.h"
+#include "../../viewmodels/timeline/TrackNotes.h"
 
 #include <cmath>
 
@@ -28,9 +30,10 @@ constexpr float getAlpha(bool isInOpenClip) {
     return isInOpenClip ? 1.0f : ClipEditor::dimAlpha;
 }
 
-/** A note's colour: light, and the accent colour for a selected note; dim by getAlpha(). */
-inline Colour getFill(bool selected, bool isInOpenClip) {
-    return (selected ? Colors::Theme::primary : Colors::Theme::light).withAlpha(getAlpha(isInOpenClip));
+/** A note's colour: its instrument's, and the accent colour for a selected note; dim by getAlpha(). */
+inline Colour getFill(const TrackNotes::Note& note, bool isInOpenClip) {
+    return (note.selected ? Colors::Theme::primary : InstrumentPalette::getColour(note.instrument))
+        .withAlpha(getAlpha(isInOpenClip));
 }
 
 }  // namespace NoteLook

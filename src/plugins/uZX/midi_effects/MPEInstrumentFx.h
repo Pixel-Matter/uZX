@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 
 #include "MidiEffect.h"
 #include "MPEEffectVoice.h"
@@ -44,6 +45,10 @@ public:
     void setMpe(bool mpe) noexcept { mpe_.store(mpe); }
     bool isMpe() const noexcept { return mpe_.load(); }
 
+    /** The palette's slot that was selected for the notes that start now on a channel, if one was. Of the audio
+        thread. */
+    std::optional<int> getSelectedSlot(int channel) const noexcept { return selectors.get(channel, bends.isMpe()); }
+
     //==========================================================================
     // Render
 
@@ -79,7 +84,7 @@ public:
         // DBG("MPEInstrumentFx::handleMidiEvent: " << m.getDescription()
         //     << " at " << m.getTimeStamp()
         // );
-        if (takeBend(m))
+        if (takeBend(m) || selectors.decode(m))
             return;
         // Of the stream's controllers JUCE is given the reset alone, which ends a channel's notes: it would read
         // 70, the envelope shape, as a pressure, and 102 as the fine part of that pressure
@@ -102,6 +107,7 @@ public:
 
         if (c.isAllNotesOff()) {
             turnOffAllVoices(false);
+            selectors.reset();
             // but do not return, there may be messages after all notes off
         }
 
@@ -227,6 +233,7 @@ private:
     MPEInstrument mpeInstrument;  // the held notes, with their pressure and timbre
     PerformanceBends bends;       // their pitch wheels and the depths of those, read on the audio thread alone
     std::atomic<bool> mpe_ {true};  // how the wheels are to be read, from the next block
+    InstrumentSelectors selectors;  // of the channels, for the notes to come
     NoteControllers controllers;  // of the channels the notes are played on
     NoteEncoder encoder;
 

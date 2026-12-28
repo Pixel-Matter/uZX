@@ -71,7 +71,7 @@ void VelocityLaneComponent::paintBar(Graphics& g, const TrackNotes::Note& note) 
     if (! g.getClipBounds().toFloat().intersects(bar))
         return;
     // The head, and the stem under it: no pixel twice, so a dim bar is as dim all over
-    g.setColour(NoteLook::getFill(note.selected, note.clip.get() == openClip.get()));
+    g.setColour(NoteLook::getFill(note, note.clip.get() == openClip.get()));
     g.fillRect(bar.withHeight(static_cast<float>(headHeight)));
     g.fillRect(bar.withTrimmedTop(static_cast<float>(headHeight)).withWidth(static_cast<float>(stemWidth)));
 }
@@ -201,7 +201,7 @@ void VelocityLaneComponent::pressEnded(DragGesture::End how) {
     // The note is heard for a moment: the button is up. Not one that the press took out of the selection, as
     // a press on the note lets none be heard
     if (pressedAs != NotePress::Outcome::deselected && soundNote != nullptr)
-        soundNote(note->key, note->velocity);
+        soundNote(*note);
 }
 
 //==============================================================================

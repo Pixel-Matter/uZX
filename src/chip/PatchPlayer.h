@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <utility>
 #include <variant>
 
 #include "ChipPatch.h"
@@ -15,15 +16,28 @@ namespace MoTool::uZX {
 //==============================================================================
 /**
     Plays a patch for one note, a frame at a time: each modifier gives a value, and each route takes its
-    modifier's, times its amount, to its target. A modifier reads the note's time and gate and no other
-    modifier, so the order of neither matters. Each of the patch's layers is played on a voice.
+    modifier's, times its amount, to its target. Each of the patch's layers is played on a voice.
 
-    It knows no MIDI: the voice it is given comes with the pitch and level that were played.
+    The order of the modifiers does not matter: one that moves another's settings gives its value first. Where they
+    move each other in a circle, one of them has the other's value of the frame before.
+
+    It knows no MIDI: the voice it is given comes with the pitch and level that were played, and a frame with the
+    note's other values.
     See docs/design/chip-patch.md.
 */
 class PatchPlayer
 {
 public:
+    /** What is played, for the modifiers that read it: a key struck in full and nothing else, unless told. */
+    struct Played
+    {
+        double key = keyFollowCentre;
+        float velocity = 1.0f;  // 0..1, as the others
+        float pressure = 0.0f;
+        float timbre = 0.5f;
+        float modWheel = 0.0f;
+    };
+
     /** A note starts, with the patch as it is now. An ADSR that still has a level attacks from that level. */
     void noteOn(const ChipPatch& patch, double frameRate) noexcept {
         patch_ = patch;
@@ -33,9 +47,11 @@ public:
         for (std::size_t i = 0; i < ChipPatch::maxModifiers; ++i)
             if (adsrOf(i) == nullptr)
                 adsrs_[i].reset();
+        values_ = {};
         phases_ = {};
         steps_ = {};
         envelopes_ = {};
+        putInOrder();
     }
 
     /** The gate closes: the ADSRs go to their release, and the steps to those after their loop. */
@@ -72,9 +88,15 @@ public:
     }
 
     /** Steps the modifiers to the next frame, which render() then plays, layer by layer. */
-    void nextFrame() noexcept {
+    void nextFrame() noexcept { nextFrame({}); }
+    void nextFrame(const Played& played) noexcept {
         for (std::size_t i = 0; i < patch_.numModifiers; ++i)
-            values_[i] = nextValue(i);
+            values_[order_[i]] = nextValue(order_[i], played);
+        for (std::size_t i = 0; i < patch_.numRoutes; ++i)
+            amounts_[i] = patch_.routes[i].amount;
+        for (std::size_t i = 0; i < patch_.numRoutes; ++i)
+            if (const auto& route = patch_.routes[i]; route.target == PatchTarget::RouteAmount)
+                amounts_[route.owner] += static_cast<float>(addedBy(route, route.amount));
         ++age_;
         starts_ = false;
 
@@ -82,7 +104,7 @@ public:
             bool on = patch_.layers[layer].envelope.on;
             for (std::size_t i = 0; i < patch_.numRoutes; ++i)
                 if (patch_.routes[i].target == PatchTarget::EnvelopeOn && patch_.routes[i].owner == layer)
-                    on = values_[patch_.routes[i].source].raw > 0.0f;
+                    on = isOn(i);
             envelopes_[layer] = {.on = on, .starts = on && !envelopes_[layer].on};
         }
     }
@@ -91,56 +113,82 @@ public:
     void render(std::size_t layer, NoteVoice& voice) const noexcept {
         const auto& [tone, noise, envelope, level] = patch_.layers[layer];
         const double played = voice.pitch;
-        double pitch = 0.0, noisePitch = 0.0, envelopePitch = 0.0;  // what the routes add
+        double pitch = 0.0, tonePitch = tone.pitch, noisePitch = 0.0, envelopePitch = envelope.pitch;
+        double toneFollow = tone.keyFollow, noiseFollow = noise.keyFollow, envelopeFollow = envelope.keyFollow;
+        double period = noise.period;
         voice.level *= level;
 
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
-            if (route.target != PatchTarget::InstrumentPitch && route.owner != layer)
+            const auto owner = ownerOf(route.target);
+            if (owner != PatchOwner::Instrument && (owner != PatchOwner::Layer || route.owner != layer))
                 continue;
-            const auto& value = values_[route.source];
-            const double added = static_cast<double>(route.amount) * value.raw;
+            const double added = addedBy(route, amounts_[i]);
             switch (route.target) {
                 case PatchTarget::InstrumentPitch:
                 case PatchTarget::LayerPitch:
                     pitch += added;
                     break;
-                case PatchTarget::LayerLevel:
-                    voice.level *= route.amount * value.share + (1.0f - route.amount);
+                case PatchTarget::InstrumentLevel:
+                case PatchTarget::LayerLevel: {
+                    const auto amount = amounts_[i] * scaleOf(route), share = values_[route.source].share;
+                    voice.level *= std::max(0.0f, amount < 0.0f ? 1.0f + amount * share : amount * share + (1.0f - amount));
                     break;
+                }
                 case PatchTarget::ToneOn:
-                    voice.timbre.tone = value.raw > 0.0f;
+                    voice.timbre.tone = isOn(i);
+                    break;
+                case PatchTarget::TonePitch:
+                    tonePitch += added;
+                    break;
+                case PatchTarget::ToneKeyFollow:
+                    toneFollow += added;
                     break;
                 case PatchTarget::NoiseOn:
-                    voice.timbre.noise = value.raw > 0.0f;
-                    break;
-                case PatchTarget::EnvelopeOn:
-                    voice.timbre.envelope = voice.timbre.drivesEnvelope = value.raw > 0.0f;
+                    voice.timbre.noise = isOn(i);
                     break;
                 case PatchTarget::NoisePitch:
                     noisePitch += added;
                     break;
+                case PatchTarget::NoisePeriod:
+                    period += added;
+                    break;
+                case PatchTarget::NoiseKeyFollow:
+                    noiseFollow += added;
+                    break;
+                case PatchTarget::EnvelopeOn:
+                    voice.timbre.envelope = voice.timbre.drivesEnvelope = isOn(i);
+                    break;
                 case PatchTarget::EnvelopePitch:
                     envelopePitch += added;
                     break;
+                case PatchTarget::EnvelopeKeyFollow:
+                    envelopeFollow += added;
+                    break;
                 case PatchTarget::EnvelopeShape:
                     voice.timbre.envelopeShape =
-                        static_cast<EnvelopeShapeEnum::Enum>(std::clamp(std::lround(value.raw), 0L, 7L));
+                        static_cast<EnvelopeShapeEnum::Enum>(std::clamp(std::lround(added), 0L, 7L));
                     break;
+                case PatchTarget::AdsrAttack:
+                case PatchTarget::AdsrDecay:
+                case PatchTarget::AdsrSustain:
+                case PatchTarget::AdsrRelease:
+                case PatchTarget::LfoRate:
+                case PatchTarget::LfoDelay:
+                case PatchTarget::RouteAmount:
+                    break;  // no layer's
             }
         }
 
-        const double tonePitch = oscillatorPitch(played, tone.pitch, tone.keyFollow);
-        voice.pitch = tonePitch + pitch;
+        const double toneAt = oscillatorPitch(played, tonePitch, toneFollow);
+        voice.pitch = toneAt + pitch;
         if (voice.timbre.drivesEnvelope)
-            voice.envelopeOffset += oscillatorPitch(played, envelope.pitch, envelope.keyFollow) + envelopePitch - tonePitch;
-        // With the note, and each time steps turn the envelope on
+            voice.envelopeOffset += oscillatorPitch(played, envelopePitch, envelopeFollow) - toneAt;
+        // With the note, and each time a route turns the envelope on
         voice.restartEnvelope = voice.restartEnvelope || (envelopes_[layer].starts && envelope.restart);
-        voice.timbre.noisePitch +=
-            static_cast<float>(noisePitch) + noise.keyFollow * static_cast<float>(played + pitch - keyFollowCentre);
-        if (noise.period != 0)
-            voice.timbre.noisePitch =
-                noisePitchOf(std::clamp(noisePeriodAt(voice.timbre.noisePitch) + noise.period, 1, 31));
+        voice.timbre.noisePitch += static_cast<float>(noisePitch + std::clamp(noiseFollow, 0.0, 1.0) * (played + pitch - keyFollowCentre));
+        if (const auto moved = static_cast<int>(std::lround(period)); moved != 0)
+            voice.timbre.noisePitch = noisePitchOf(std::clamp(noisePeriodAt(voice.timbre.noisePitch) + moved, 1, 31));
     }
 
     /** True when the note is over: each of its layers is. */
@@ -151,44 +199,112 @@ public:
         return true;
     }
 
-    /** True when a layer is over: every ADSR on its level has ended or, without one, the gate has closed. Also
-        when steps on its level have come to an end at 0, whatever the gate. */
+    /** True when a layer is over: an ADSR that is its level's whole envelope has ended or, without one, the gate has
+        closed. Also when steps on its level have come to an end at 0, whatever the gate. */
     bool isFinished(std::size_t layer) const noexcept {
         if (starts_)
             return false;
-        bool hasLevelAdsr = false, adsrsGoOn = false;
+        bool hasEnvelope = false;
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
-            if (route.target != PatchTarget::LayerLevel || route.owner != layer)
+            const bool isOnLevel = route.target == PatchTarget::InstrumentLevel
+                                || (route.target == PatchTarget::LayerLevel && route.owner == layer);
+            if (!isOnLevel || route.amount < 1.0f || route.scale != PatchRoute::noScale)
                 continue;
             if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[route.source]);
                 steps != nullptr && steps_[route.source].next == steps->count && steps_[route.source].sum <= 0)
                 return true;
             if (adsrOf(route.source) != nullptr) {
-                hasLevelAdsr = true;
-                adsrsGoOn = adsrsGoOn || !adsrs_[route.source].isIdle();
+                if (adsrs_[route.source].isIdle())
+                    return true;
+                hasEnvelope = true;
             }
         }
-        return hasLevelAdsr ? !adsrsGoOn : !gate_;
+        return !hasEnvelope && !gate_;
     }
 
 private:
     /** Where a tone or an envelope sounds for a played pitch. At full key follow and no pitch of its own that is
         the played pitch, exactly. */
     static double oscillatorPitch(double played, double pitch, double keyFollow) noexcept {
-        return played + (keyFollow - 1.0) * (played - keyFollowCentre) + pitch;
+        return played + (std::clamp(keyFollow, 0.0, 1.0) - 1.0) * (played - keyFollowCentre) + pitch;
     }
 
     /** A modifier's value in a frame. */
     struct Value
     {
         float raw = 0.0f;    // 0..1 from an ADSR, -1..1 from an LFO, the value of a step
-        float share = 0.0f;  // the same as 0..1, for a level
+        float share = 0.0f;  // where that is in the modifier's range, 0..1, for a level, a switch and a scale
     };
 
-    Value nextValue(std::size_t modifier) noexcept {
-        if (const auto* lfo = std::get_if<Lfo>(&patch_.modifiers[modifier])) {
-            const auto value = lfoValue(*lfo, phases_[modifier]);
+    float scaleOf(const PatchRoute& route) const noexcept {
+        return route.scale == PatchRoute::noScale ? 1.0f : values_[route.scale].share;
+    }
+    double addedBy(const PatchRoute& route, float amount) const noexcept {
+        return static_cast<double>(amount) * values_[route.source].raw * scaleOf(route);
+    }
+    /** What a route to a switch says. */
+    bool isOn(std::size_t route) const noexcept {
+        const auto from = amounts_[route], share = values_[patch_.routes[route].source].share * scaleOf(patch_.routes[route]);
+        return from < 0.0f ? share < -from : share >= from;
+    }
+
+    /** What the routes add to a modifier's setting. */
+    float addedTo(std::size_t modifier, PatchTarget setting) const noexcept {
+        double added = 0.0;
+        for (std::size_t i = 0; i < patch_.numRoutes; ++i)
+            if (const auto& route = patch_.routes[i]; route.target == setting && route.owner == modifier)
+                added += addedBy(route, route.amount);
+        return static_cast<float>(added);
+    }
+
+    /** Puts each modifier after those its settings are moved by. */
+    void putInOrder() noexcept {
+        std::size_t count = 0;
+        moves_ = {};
+        std::array<bool, ChipPatch::maxModifiers> seen{};
+        const auto put = [&](const auto& self, std::size_t modifier) -> void {
+            if (std::exchange(seen[modifier], true))
+                return;
+            for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
+                const auto& route = patch_.routes[i];
+                if (ownerOf(route.target) != PatchOwner::Modifier || route.owner != modifier)
+                    continue;
+                moves_[modifier] = true;
+                self(self, route.source);
+                if (route.scale != PatchRoute::noScale)
+                    self(self, route.scale);
+            }
+            order_[count++] = static_cast<std::uint8_t>(modifier);
+        };
+        for (std::size_t i = 0; i < patch_.numModifiers; ++i)
+            put(put, i);
+    }
+
+    Value nextValue(std::size_t modifier, const Played& played) noexcept {
+        if (const auto* what = std::get_if<PlayedValue>(&patch_.modifiers[modifier])) {
+            switch (*what) {
+                case PlayedValue::Velocity:
+                    return {.raw = played.velocity, .share = played.velocity};
+                case PlayedValue::Key:
+                    return {.raw = static_cast<float>((played.key - keyFollowCentre) / 12.0),
+                            .share = static_cast<float>(played.key / 127.0)};
+                case PlayedValue::Pressure:
+                    return {.raw = played.pressure, .share = played.pressure};
+                case PlayedValue::Timbre:
+                    return {.raw = 2.0f * played.timbre - 1.0f, .share = played.timbre};
+                case PlayedValue::ModWheel:
+                    return {.raw = played.modWheel, .share = played.modWheel};
+            }
+            return {};
+        }
+        if (const auto* own = std::get_if<Lfo>(&patch_.modifiers[modifier])) {
+            auto lfo = *own;
+            if (moves_[modifier]) {
+                lfo.rate = std::max(0.0f, lfo.rate + addedTo(modifier, PatchTarget::LfoRate));
+                lfo.delay += addedTo(modifier, PatchTarget::LfoDelay);
+            }
+            const auto value = lfoValue(lfo, phases_[modifier]);
             return {.raw = value, .share = 0.5f * (value + 1.0f)};
         }
         if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[modifier])) {
@@ -196,7 +312,14 @@ private:
             return {.raw = value, .share = std::clamp(value / static_cast<float>(Steps::fullLevel), 0.0f, 1.0f)};
         }
         auto& adsr = adsrs_[modifier];
-        adsr.setParameters(std::get<Adsr>(patch_.modifiers[modifier]), frameRate_);
+        auto settings = std::get<Adsr>(patch_.modifiers[modifier]);
+        if (moves_[modifier]) {
+            settings.attack += addedTo(modifier, PatchTarget::AdsrAttack);
+            settings.decay += addedTo(modifier, PatchTarget::AdsrDecay);
+            settings.sustain = std::clamp(settings.sustain + addedTo(modifier, PatchTarget::AdsrSustain), 0.0f, 1.0f);
+            settings.release += addedTo(modifier, PatchTarget::AdsrRelease);
+        }
+        adsr.setParameters(settings, frameRate_);
         if (starts_) {
             adsr.noteOn();
             if (!gate_)
@@ -246,7 +369,10 @@ private:
     }
 
     ChipPatch patch_{};
+    std::array<std::uint8_t, ChipPatch::maxModifiers> order_{};  // the modifiers, each after those it reads
+    std::array<bool, ChipPatch::maxModifiers> moves_{};          // whether a route moves a setting of it
     std::array<Value, ChipPatch::maxModifiers> values_{};  // of this frame: each once, however many routes read it
+    std::array<float, ChipPatch::maxRoutes> amounts_{};    // the routes', in this frame
     std::array<LinearAdsr, ChipPatch::maxModifiers> adsrs_{};  // of the modifiers that are ADSRs, by modifier
     std::array<double, ChipPatch::maxModifiers> phases_{};     // of those that are LFOs, in turns
     std::array<StepState, ChipPatch::maxModifiers> steps_{};   // of those that are steps

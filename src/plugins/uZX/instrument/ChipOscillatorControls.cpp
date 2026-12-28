@@ -5,14 +5,12 @@
 
 namespace MoTool::uZX {
 
-ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer, ChipInstrumentFx::OscParameters& instrument)
+ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer)
     : toneGroup("toneGroup", "Tone")
     , noiseGroup("noiseGroup", "Noise")
     , envelopeGroup("envelopeGroup", "Envelope")
     , ampGroup("ampGroup", "Amp")
     , pitchGroup("pitchGroup", "Pitch")
-    , vibratoGroup("vibratoGroup", "Vibrato")
-    , tremoloGroup("tremoloGroup", "Tremolo")
     , toneOnButton(layer.toneOn)
     , noiseOnButton(layer.noiseOn)
     , envelopeOnButton(layer.envelopeOn)
@@ -35,11 +33,6 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     , pitchDecaySlider(layer.pitchDecay)
     , pitchSustainSlider(layer.pitchSustain)
     , pitchReleaseSlider(layer.pitchRelease)
-    , vibratoRateSlider(instrument.vibratoRate)
-    , vibratoDepthSlider(instrument.vibratoDepth)
-    , vibratoDelaySlider(instrument.vibratoDelay)
-    , tremoloRateSlider(instrument.tremoloRate)
-    , tremoloDepthSlider(instrument.tremoloDepth)
 {
     for (auto* component : std::initializer_list<Component*> {
              &toneGroup, &noiseGroup, &envelopeGroup, &toneOnButton, &noiseOnButton, &envelopeOnButton,
@@ -49,8 +42,6 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
 
     addAndMakeVisible(ampGroup);
     addAndMakeVisible(pitchGroup);
-    addAndMakeVisible(vibratoGroup);
-    addAndMakeVisible(tremoloGroup);
 
     addAndMakeVisible(ampLevelSlider);
     addAndMakeVisible(adsrAttackSlider);
@@ -63,13 +54,6 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     addAndMakeVisible(pitchDecaySlider);
     addAndMakeVisible(pitchSustainSlider);
     addAndMakeVisible(pitchReleaseSlider);
-
-    addAndMakeVisible(vibratoRateSlider);
-    addAndMakeVisible(vibratoDepthSlider);
-    addAndMakeVisible(vibratoDelaySlider);
-
-    addAndMakeVisible(tremoloRateSlider);
-    addAndMakeVisible(tremoloDepthSlider);
 }
 
 void ChipOscillatorControls::paint(Graphics&) {
@@ -121,16 +105,17 @@ void ChipOscillatorControls::resized() {
     for (auto* button : {&toneOnButton, &noiseOnButton, &envelopeOnButton})
         shrinkToButton(*button);
 
-    // The envelopes, each in a row of its own, and the LFOs in the third
+    // The envelopes, each in a row of its own. The third is free (getFreeArea)
     row = nextRow(rows);
     place(row, ampGroup,
           {&ampLevelSlider, &adsrAttackSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
     row = nextRow(rows);
     place(row, pitchGroup,
           {&pitchDepthSlider, &pitchAttackSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
-    row = nextRow(rows);
-    place(row, vibratoGroup, {&vibratoRateSlider, &vibratoDepthSlider, &vibratoDelaySlider});
-    place(row, tremoloGroup, {&tremoloRateSlider, &tremoloDepthSlider});
+}
+
+Rectangle<int> ChipOscillatorControls::getFreeArea() const {
+    return getLocalBounds().withTrimmedLeft(getOscillatorsWidth() + spacing).withY(2 * (getGroupHeight() + spacing)).withHeight(getGroupHeight());
 }
 
 }  // namespace MoTool::uZX

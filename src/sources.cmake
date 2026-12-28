@@ -68,6 +68,7 @@ set(SHARED_SOURCES
     plugins/uZX/instrument/ChipInstrument.cpp
     plugins/uZX/instrument/ChipInstrumentPlugin.cpp
     plugins/uZX/instrument/InstrumentLayers.cpp
+    plugins/uZX/instrument/InstrumentModifiers.cpp
     plugins/uZX/instrument/InstrumentSteps.cpp
     plugins/uZX/instrument/PaletteSounds.cpp
     plugins/uZX/scope/ScopePlugin.cpp
@@ -272,6 +273,7 @@ set(TEST_SOURCES
     plugins/uZX/instrument/ChipInstrumentPlugin.test.cpp
     plugins/uZX/instrument/ChipInstrumentUI.test.cpp
     plugins/uZX/instrument/FramesView.test.cpp
+    plugins/uZX/instrument/InstrumentModifiers.test.cpp
     plugins/uZX/midi_logger/MidiLoggerPlugin.test.cpp
     plugins/uZX/notes_to_psg/NotesToPsgMapper.test.cpp
     plugins/uZX/notes_to_psg/NotesToPsgPlugin.test.cpp

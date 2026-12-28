@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "ChipInstrumentVoice.h"
+#include "InstrumentModifiers.h"
 #include "PaletteSounds.h"
 #include "../midi_effects/MPEInstrumentFx.h"
 #include "../../../controllers/Parameters.h"
@@ -37,11 +38,6 @@ namespace IDs {
     DECLARE_ID(pitchSustain)
     DECLARE_ID(pitchRelease)
     DECLARE_ID(pitchDepth)
-    DECLARE_ID(vibratoRate)
-    DECLARE_ID(vibratoDepth)
-    DECLARE_ID(vibratoDelay)
-    DECLARE_ID(tremoloRate)
-    DECLARE_ID(tremoloDepth)
     DECLARE_ID(mpe)
     DECLARE_ID(shownInstrument)
     DECLARE_ID(framesShown)
@@ -108,8 +104,8 @@ public:
         ParameterValue<float> pitchDepth   {{"pitchDepth",  IDs::pitchDepth,  "Depth", "Pitch Depth",    0.0f,  {-48.0f, 48.0f}, "st"}};
 
         /** Adds the layer to a patch, with the envelopes of its level and its pitch, from the values as they are.
-            Returns its number. */
-        std::uint8_t addTo(ChipPatch& patch) const {
+            Returns where the patch has them. */
+        InstrumentModifiers::LayerParts addTo(ChipPatch& patch) const {
             const auto layer = patch.addLayer({
                 .tone = {.on = toneOn.getLiveValue(),
                          .pitch = tonePitch.getLiveValue(),
@@ -126,12 +122,12 @@ public:
                 .level = ampLevel.getLiveValue() / 100.0f});
             const auto amp = patch.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
                                                      ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
-            const auto pitch = patch.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
+            const auto pitchEnvelope = patch.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
                                                        pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()});
             patch.addRoute({.source = amp, .target = PatchTarget::LayerLevel, .owner = layer});
-            patch.addRoute({.source = pitch, .target = PatchTarget::LayerPitch, .amount = pitchDepth.getLiveValue(),
+            patch.addRoute({.source = pitchEnvelope, .target = PatchTarget::LayerPitch, .amount = pitchDepth.getLiveValue(),
                             .owner = layer});
-            return layer;
+            return {layer, amp, pitchEnvelope, static_cast<std::uint8_t>(patch.numRoutes - 1)};
         }
 
         /** Writes the values, as they are stored, to a tree. */
@@ -170,27 +166,20 @@ public:
     /** The values of a layer after an instrument's first, in its tree (InstrumentLayers). */
     class LayerParameters : public ParamsBase<LayerParameters>, public LayerValues {};
 
-    /** An instrument's values, in the tree they refer to (referTo): the plugin's state for its own. They are its
-        first layer's, and those that move all of its layers. */
+    /** The values of an instrument's first layer, which are on the instrument's own tree: the plugin's state for its
+        own instrument, where they are automated. */
     class OscParameters : public ParamsBase<OscParameters>, public LayerValues {
     public:
         OscParameters() = default;
 
-        // A depth of zero is no vibrato and no tremolo, which is what a project saved before them has
-        ParameterValue<float> vibratoRate  {{"vibratoRate", IDs::vibratoRate, "Rate",  "Vibrato Rate",   6.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
-        ParameterValue<float> vibratoDepth {{"vibratoDepth",IDs::vibratoDepth,"Depth", "Vibrato Depth",  0.0f,  {0.0f, 12.0f, 0.01f, 0.5f}, "st"}};
-        ParameterValue<float> vibratoDelay {{"vibratoDelay",IDs::vibratoDelay,"Delay", "Vibrato Delay",  0.0f,  {0.0f, 2.0f, 0.02f}, "s"}};
-        ParameterValue<float> tremoloRate  {{"tremoloRate", IDs::tremoloRate, "Rate",  "Tremolo Rate",   4.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
-        ParameterValue<float> tremoloDepth {{"tremoloDepth",IDs::tremoloDepth,"Depth", "Tremolo Depth",  0.0f,  {0.0f, 100.0f}, "%"}};
-
         /** The values as they are stored, and nothing else of the tree: an instrument of one layer for the palette. */
         ValueTree copyValues() {
             ValueTree values("VALUES");
-            visit([&](auto& value) { copyStoredValue(value, values); });
+            copyTo(values);
             return values;
         }
 
-        /** What a note that starts now plays: the instrument's layers as they were compiled from its tree
+        /** What a note that starts now plays: the instrument as it was compiled from its tree
             (InstrumentLayers::compile), with these values, as they are now, in place of the stored ones. */
         ChipPatch patch(ChipPatch result) const {
             ChipPatch first;
@@ -198,25 +187,7 @@ public:
             result.layers[0] = first.layers[0];
             std::copy_n(first.modifiers.begin(), first.numModifiers, result.modifiers.begin());
             std::copy_n(first.routes.begin(), first.numRoutes, result.routes.begin());
-            const auto vibrato = result.addModifier(Lfo {.rate = vibratoRate.getLiveValue(),
-                                                         .delay = vibratoDelay.getLiveValue()});
-            const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
-            result.addRoute({.source = vibrato, .target = PatchTarget::InstrumentPitch,
-                             .amount = vibratoDepth.getLiveValue()});
-            for (std::uint8_t layer = 0; layer < result.numLayers; ++layer)
-                result.addRoute({.source = tremolo, .target = PatchTarget::LayerLevel,
-                                 .amount = tremoloDepth.getLiveValue() / 100.0f, .owner = layer});
             return result;
-        }
-
-        template<typename Visitor>
-        void visit(Visitor&& visitor) {
-            LayerValues::visit(visitor);
-            visitor(vibratoRate);
-            visitor(vibratoDepth);
-            visitor(vibratoDelay);
-            visitor(tremoloRate);
-            visitor(tremoloDepth);
         }
 
     private:

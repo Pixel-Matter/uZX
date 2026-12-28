@@ -170,20 +170,18 @@ public:
             const auto tone = boundsOf("Tone"), noise = boundsOf("Noise"), envelope = boundsOf("Envelope");
             expect(! tone.isEmpty() && noise.getX() == tone.getX() && noise.getY() > tone.getBottom());
             expect(envelope.getX() == tone.getX() && envelope.getY() > noise.getBottom());
-            const auto amp = boundsOf("Amp"), pitch = boundsOf("Pitch"), vibrato = boundsOf("Vibrato"), tremolo = boundsOf("Tremolo");
+            const auto amp = boundsOf("Amp"), pitch = boundsOf("Pitch");
             expect(amp.getX() > envelope.getRight() && amp.getY() == tone.getY());
             expect(! amp.isEmpty() && pitch.getX() == amp.getX() && pitch.getY() > amp.getBottom());
-            expect(vibrato.getX() == amp.getX() && vibrato.getY() > pitch.getBottom());
-            expect(tremolo.getX() > vibrato.getRight() && tremolo.getY() == vibrato.getY());
             const auto device = studio.panel.getLocalArea(item, item->getLocalBounds());
             const auto shown = device.getIntersection(studio.panel.getLocalBounds());
-            for (const auto& group : {tone, noise, envelope, amp, pitch, vibrato, tremolo})
+            for (const auto& group : {tone, noise, envelope, amp, pitch})
                 expect(shown.contains(group), group.toString() + " in " + shown.toString());
             expect(item->getWidth() < 480, String(item->getWidth()));
             for (auto* child : controls->getChildren())
                 expect(controls->getLocalBounds().contains(child->getBounds()) && ! child->getBounds().isEmpty(),
                        child->getName() + " " + child->getBounds().toString());
-            expect(item->getMinimumHeight() <= 300 && item->getMinimumHeight() >= vibrato.getBottom() - device.getY(),
+            expect(item->getMinimumHeight() <= 300 && item->getMinimumHeight() >= envelope.getBottom() - device.getY(),
                    "and the lowest row it is shown in has them all: " + String(item->getMinimumHeight()));
         }
 

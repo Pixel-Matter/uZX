@@ -70,7 +70,7 @@ public:
                 continue;
             NoteFrame frame;
             voices.forEachActiveVoice([&](auto* voice) {
-                voice->renderFrame(frame, [this](NoteVoice& played) {
+                voice->renderFrame(frame, modWheels.get(voice->getCurrentlyPlayingNote().midiChannel, bends.isMpe()), [this](NoteVoice& played) {
                     played.priority = performancePriority(bends.isMpe(), played.channel);
                     controllers.applyTo(played);
                 });
@@ -84,7 +84,7 @@ public:
         // DBG("MPEInstrumentFx::handleMidiEvent: " << m.getDescription()
         //     << " at " << m.getTimeStamp()
         // );
-        if (takeBend(m) || selectors.decode(m))
+        if (takeBend(m) || selectors.decode(m) || modWheels.decode(m))
             return;
         // Of the stream's controllers JUCE is given the reset alone, which ends a channel's notes: it would read
         // 70, the envelope shape, as a pressure, and 102 as the fine part of that pressure
@@ -234,6 +234,7 @@ private:
     PerformanceBends bends;       // their pitch wheels and the depths of those, read on the audio thread alone
     std::atomic<bool> mpe_ {true};  // how the wheels are to be read, from the next block
     InstrumentSelectors selectors;  // of the channels, for the notes to come
+    ModWheels modWheels;            // of the channels, for the notes that sound
     NoteControllers controllers;  // of the channels the notes are played on
     NoteEncoder encoder;
 

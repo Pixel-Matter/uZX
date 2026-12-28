@@ -43,14 +43,18 @@ public:
     void notePitchbendChanged() {}
     void noteTimbreChanged() {}
 
-    /** Plays the next frame: adds a voice to it for each layer that has an oscillator on, numbered as its part, or
+    /** Plays the next frame, with its channel's mod wheel at 0..1: adds a voice to it for each layer that has an oscillator on, numbered as its part, or
         ends the note once its patch has. `direct` is given each voice as it is played, before the patch, to
         change what its channel's controllers say. */
     template <typename Direct>
-    void renderFrame(NoteFrame& frame, Direct&& direct) {
+    void renderFrame(NoteFrame& frame, float modWheel, Direct&& direct) {
         const auto& note = this->currentlyPlayingNote;
         const auto pressure = note.pressure.asUnsignedFloat();
-        player.nextFrame();
+        player.nextFrame({.key = static_cast<double>(note.initialNote),
+                          .velocity = note.noteOnVelocity.asUnsignedFloat(),
+                          .pressure = pressure,
+                          .timbre = note.timbre.asUnsignedFloat(),
+                          .modWheel = modWheel});
 
         // The frame a note starts in always goes out, so the note is heard to start
         if (player.isFinished() && !triggerNote) {

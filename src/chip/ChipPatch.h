@@ -76,30 +76,82 @@ struct Steps
     bool loops() const noexcept { return loopEnd > loopStart; }
 };
 
-/** What gives a value in every frame of a note, for the routes to take to their targets. */
-using PatchModifier = std::variant<Adsr, Lfo, Steps>;
+/** Something of how the note is played, as it is in each frame. */
+enum class PlayedValue
+{
+    Velocity,
+    Key,       ///< octaves from keyFollowCentre
+    Pressure,
+    Timbre,    ///< controller 74, -1..1 from its middle
+    ModWheel,  ///< controller 1
+};
 
-/** A parameter a route drives, named by what has it. Each has its unit and its rule for combining routes. */
+/** What gives a value in every frame of a note, for the routes to take to their targets. */
+using PatchModifier = std::variant<Adsr, Lfo, Steps, PlayedValue>;
+
+/** A parameter a route drives, named by what has it. Each has its unit and its rule for combining routes: a route
+    adds to it, unless it says otherwise. */
 enum class PatchTarget
 {
-    InstrumentPitch,  ///< semitones, added to the pitch of every layer's tone and envelope
-    LayerPitch,       ///< the same for one layer
-    LayerLevel,       ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its bottom
-    ToneOn,           ///< switches of a layer's oscillators, on above 0. The last route sets one
+    // Of the instrument
+    InstrumentPitch,  ///< semitones, for every layer's tone and envelope
+    InstrumentLevel,  ///< as a layer's, for all of them
+
+    // Of a layer
+    LayerPitch,  ///< semitones, for its tone and envelope, and its noise as far as that follows the keys
+    LayerLevel,  ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its
+                 ///< bottom. An amount below 0 is the other way round
+    ToneOn,      ///< the last route sets a switch: on where the modifier has the amount's share of its range, or, with an
+                 ///< amount below 0, less than that
+    TonePitch,
+    ToneKeyFollow,
     NoiseOn,
+    NoisePitch,
+    NoisePeriod,
+    NoiseKeyFollow,
     EnvelopeOn,
-    NoisePitch,       ///< semitones, added to the pitch of a layer's noise
-    EnvelopePitch,    ///< the same for its envelope, on top of the layer's pitch
-    EnvelopeShape,    ///< the number of an EnvelopeShapeEnum. The last route sets it
+    EnvelopePitch,
+    EnvelopeKeyFollow,
+    EnvelopeShape,  ///< the number of an EnvelopeShapeEnum. The last route sets it
+
+    // Of a modifier
+    AdsrAttack,  ///< seconds
+    AdsrDecay,
+    AdsrSustain,
+    AdsrRelease,
+    LfoRate,   ///< Hz
+    LfoDelay,  ///< seconds
+
+    // Of a route
+    RouteAmount,
 };
+
+/** What a target is a parameter of. */
+enum class PatchOwner
+{
+    Instrument,
+    Layer,
+    Modifier,
+    Route
+};
+
+constexpr PatchOwner ownerOf(PatchTarget target) noexcept {
+    return target < PatchTarget::LayerPitch    ? PatchOwner::Instrument
+           : target < PatchTarget::AdsrAttack  ? PatchOwner::Layer
+           : target < PatchTarget::RouteAmount ? PatchOwner::Modifier
+                                               : PatchOwner::Route;
+}
 
 /** Takes a modifier's value, times an amount, to one target. */
 struct PatchRoute
 {
+    static constexpr std::uint8_t noScale = 0xff;
+
     std::uint8_t source = 0;  ///< which of the patch's modifiers
     PatchTarget target = PatchTarget::InstrumentPitch;
     float amount = 1.0f;  ///< in the target's unit: semitones for a pitch, the share a route can take for a level
-    std::uint8_t owner = 0;  ///< which layer has the target; none for one of the instrument
+    std::uint8_t owner = 0;  ///< which layer, modifier or route has the target; none for one of the instrument
+    std::uint8_t scale = noScale;  ///< a modifier whose share of its range the route is scaled by
 };
 
 //==============================================================================
@@ -111,9 +163,11 @@ struct PatchRoute
 struct ChipPatch
 {
     static constexpr std::size_t maxLayers = 4;
-    // Of each layer the ADSRs of its level and its pitch and eight lanes of 64 steps, and two LFOs for all of them
-    static constexpr std::size_t maxModifiers = maxLayers * 10 + 2;
-    static constexpr std::size_t maxRoutes = maxLayers * 11 + 1;
+    // Of each layer the ADSRs of its level and its pitch and eight lanes of 64 steps, a route each. And those that
+    // are added to the instrument, with eight routes each
+    static constexpr std::size_t maxAddedModifiers = 8, maxAddedRoutes = 8;
+    static constexpr std::size_t maxModifiers = maxLayers * 10 + maxAddedModifiers;
+    static constexpr std::size_t maxRoutes = maxLayers * 10 + maxAddedModifiers * maxAddedRoutes;
     static constexpr std::size_t maxStepValues = maxLayers * 8 * 64;
 
     /** Returns the layer's number, for its routes. A full patch drops the layer, and then its routes. */
@@ -144,9 +198,12 @@ struct ChipPatch
         return addModifier(steps);
     }
 
-    /** A full patch drops the route, as does one without its modifier or its layer. */
+    /** A full patch drops the route, as does one without a modifier it names or the target's owner. */
     void addRoute(const PatchRoute& route) noexcept {
-        if (numRoutes < maxRoutes && route.source < numModifiers && route.owner < numLayers)
+        const auto owners = std::array{std::size_t{1}, numLayers, numModifiers, numRoutes};  // by PatchOwner
+        if (numRoutes < maxRoutes && route.source < numModifiers
+            && (route.scale == PatchRoute::noScale || route.scale < numModifiers)
+            && route.owner < owners[static_cast<std::size_t>(ownerOf(route.target))])
             routes[numRoutes++] = route;
     }
 

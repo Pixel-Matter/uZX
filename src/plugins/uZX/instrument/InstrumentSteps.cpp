@@ -71,9 +71,12 @@ void set(juce::ValueTree layer, const StepLane& lane, LaneSteps steps, juce::Und
 
 void addTo(ChipPatch& patch, std::uint8_t layerNumber, const juce::ValueTree& layer) {
     for (const auto& lane : stepLanes) {
-        const auto steps = get(layer, lane);
+        auto steps = get(layer, lane);
         if (steps.values.empty())
             continue;
+        if (lane.max == 1)
+            for (auto& value : steps.values)
+                value *= Steps::fullLevel;  // a switch is on from all of a modifier's range
         const auto modifier = patch.addSteps(steps.values, {.loopStart = static_cast<std::uint16_t>(steps.loopStart),
                                                             .loopEnd = static_cast<std::uint16_t>(steps.loopEnd),
                                                             .framesPerStep = static_cast<std::uint8_t>(steps.framesPerStep),

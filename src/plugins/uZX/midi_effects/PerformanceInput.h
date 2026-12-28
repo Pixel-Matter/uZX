@@ -77,6 +77,22 @@ private:
 };
 
 //==============================================================================
+/** Where the mod wheel (controller 1) of each channel of performance MIDI is, 0..1. A reset of a channel's controllers
+    returns its wheel. */
+class ModWheels
+{
+public:
+    /** Takes a wheel's message. Returns false for any other, also a reset, which it reads and leaves to the others. */
+    bool decode(const juce::MidiMessage& m) noexcept;
+
+    /** The wheel of a note played on a channel, 1 to 16. As MPE that is channel 1's, the zone's, where it is further up. */
+    float get(int channel, bool mpe) const noexcept;
+
+private:
+    std::array<float, 16> wheels_{};  // by channel
+};
+
+//==============================================================================
 /** The priority of a note played on a channel, 1 to 16, until controller 86 on that channel sets another: who
     plays when more notes sound than the chip has channels.
 

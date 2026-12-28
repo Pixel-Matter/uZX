@@ -76,4 +76,19 @@ std::optional<int> InstrumentSelectors::get(int channel, bool mpe) const noexcep
     return own.has_value() || ! mpe ? own : slots_[0];
 }
 
+//==============================================================================
+bool ModWheels::decode(const juce::MidiMessage& m) noexcept {
+    if (m.isResetAllControllers())
+        wheels_[static_cast<size_t>(m.getChannel() - 1)] = 0.0f;
+    if (! m.isControllerOfType(1))
+        return false;
+    wheels_[static_cast<size_t>(m.getChannel() - 1)] = static_cast<float>(m.getControllerValue()) / 127.0f;
+    return true;
+}
+
+float ModWheels::get(int channel, bool mpe) const noexcept {
+    const auto own = wheels_[static_cast<size_t>(channel - 1)];
+    return mpe ? juce::jmax(own, wheels_[0]) : own;
+}
+
 }  // namespace MoTool::uZX

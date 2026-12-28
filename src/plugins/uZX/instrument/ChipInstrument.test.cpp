@@ -1,5 +1,6 @@
 #include "ChipInstrument.h"
 #include "InstrumentLayers.h"
+#include "InstrumentModifiers.h"
 #include "InstrumentSteps.h"
 #include "../../../models/Ids.h"
 
@@ -67,12 +68,22 @@ public:
                                                    "960 Pitch wheel 8192 Channel 2");
         }
 
-        beginTest("The vibrato waits for its delay, then swings the pitch wheel its depth each way");
+        // An LFO of a quarter of the sine a frame, sent to a parameter
+        const auto addLfo = [](Rig& rig, const String& target, float amount) {
+            juce::UndoManager undo;
+            auto lfo = InstrumentModifiers::add(rig.state, modifierKinds[1], undo);
+            lfo.setProperty(uZX::IDs::rate, 12.5f, nullptr);
+            for (const auto& each : routeTargets)
+                if (target == each.id)
+                    InstrumentModifiers::addRoute(rig.state, each, InstrumentModifiers::getNumber(lfo), undo)
+                        .setProperty(MoTool::IDs::amount, amount, nullptr);
+            return lfo;
+        };
+
+        beginTest("A vibrato, an LFO on the pitch, waits for its delay, then swings the pitch wheel its amount each way");
         {
             Rig rig;
-            rig.fx.oscParams.vibratoRate.setStoredValue(12.5f);  // a quarter of the sine a frame
-            rig.fx.oscParams.vibratoDepth.setStoredValue(1.0f);
-            rig.fx.oscParams.vibratoDelay.setStoredValue(0.04f);  // two frames
+            addLfo(rig, "instrumentPitch", 1.0f).setProperty(uZX::IDs::delay, 0.04f, nullptr);  // two frames
             rig.play(6, {{0, on(60)}});
             expectEquals(rig.take(),
                          start(0, 2) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 100 Channel 2; "
@@ -81,11 +92,10 @@ public:
                          "a semitone up, back, and a semitone down, from the frame after the delay");
         }
 
-        beginTest("The tremolo takes its depth off the level at its lowest");
+        beginTest("A tremolo, an LFO on the level, takes its amount off it at its lowest");
         {
             Rig rig;
-            rig.fx.oscParams.tremoloRate.setStoredValue(12.5f);
-            rig.fx.oscParams.tremoloDepth.setStoredValue(50.0f);
+            addLfo(rig, "instrumentLevel", 50.0f);
             rig.play(5, {{0, on(60)}});
             expectEquals(rig.take(),
                          start(0, 2) + "0 Pitch wheel 8192 Channel 2; 0 Note on C3 Velocity 75 Channel 2; "
@@ -177,8 +187,7 @@ public:
             p.noiseOn.setStoredValue(true);
             p.pitchDepth.setStoredValue(12.0f);
             p.pitchDecay.setStoredValue(0.04f);
-            p.vibratoRate.setStoredValue(12.5f);
-            p.vibratoDepth.setStoredValue(1.0f);
+            addLfo(rig, "instrumentPitch", 1.0f);
             for (int i = 0; i < 2; ++i)
                 InstrumentLayers::add(rig.state, 0, undo);
             const auto layers = InstrumentLayers::getAdded(rig.state);
@@ -195,7 +204,7 @@ public:
             expectEquals(voicesOf(decoder, rig), String("60.0/72.0 E 30.0 - restart; 67.0 T 30.0 -; 66.0 TN 30.0 -"),
                          "the first layer last, where the mixer looks first");
             rig.play(1);
-            expectEquals(voicesOf(decoder, rig), String("61.0/73.0 E 30.0 -; 68.0 T 30.0 -; 61.0 TN 30.0 -"), "one vibrato moves all");
+            expectEquals(voicesOf(decoder, rig), String("61.0/73.0 E 30.0 -; 68.0 T 30.0 -; 61.0 TN 30.0 -"), "one LFO moves all");
             rig.play(1, {{0, off(60)}});
             expectEquals(voicesOf(decoder, rig), String("67.0 T 30.0 -"), "the layer with a release sounds on");
             rig.play(2);
@@ -505,6 +514,46 @@ public:
                              + start(0, 4, 16) + "0 Pitch wheel 8192 Channel 4; 0 Note on E3 Velocity 100 Channel 4");
             rig.play(1, {{0, MidiMessage::controllerEvent(5, 86, 100)}});
             expectEquals(rig.take(), String("960 Controller 86: 100 Channel 3"), "until controller 86 gives the channel one");
+        }
+
+        beginTest("The mod wheel of a note's channel scales a vibrato, and as MPE that of channel 1 every note's");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            juce::UndoManager undo;
+            addLfo(rig, "pitch", 2.0f);
+            const auto wheel = InstrumentModifiers::add(rig.state, modifierKinds[6], undo);
+            InstrumentModifiers::getRoutes(rig.state, 1)[0].setProperty(MoTool::IDs::scaledBy, InstrumentModifiers::getNumber(wheel), nullptr);
+            rig.play(1, {{0, on(60, 3)}});
+            rig.play(1);
+            expectEquals(voicesOf(decoder, rig), String("60.0 T 30.0 -"), "a wheel at rest is no vibrato");
+            rig.play(2, {{0, MidiMessage::controllerEvent(3, 1, 127)}});
+            expectEquals(voicesOf(decoder, rig), String("58.0 T 30.0 -"));
+            rig.play(2, {{0, MidiMessage::controllerEvent(3, 1, 0)}});
+            expectEquals(voicesOf(decoder, rig), String("60.0 T 30.0 -"));
+            rig.play(2, {{0, MidiMessage::controllerEvent(1, 1, 127)}});
+            expectEquals(voicesOf(decoder, rig), String("58.0 T 30.0 -"));
+            rig.fx.setMpe(false);
+            rig.play(1, {{0, on(60, 3)}});
+            rig.play(1);
+            expectEquals(voicesOf(decoder, rig), String("60.0 T 30.0 -"), "not where every channel is an ordinary one");
+        }
+
+        beginTest("Velocity moves what the knobs of a playing instrument set, and an automated knob stays what it is moved from");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            juce::UndoManager undo;
+            rig.fx.oscParams.tonePitch.setStoredValue(12.0f);
+            const auto velocity = InstrumentModifiers::add(rig.state, modifierKinds[2], undo);
+            for (const auto& target : routeTargets)
+                if (String(target.id) == "tonePitch" || String(target.id) == "noiseOn")
+                    InstrumentModifiers::addRoute(rig.state, target, InstrumentModifiers::getNumber(velocity), undo);
+            rig.play(1, {{0, MidiMessage::noteOn(1, 48, (uint8) 127)}});
+            expectEquals(voicesOf(decoder, rig), String("61.0 TN 30.0 -"), "struck hard it is noisy and a semitone up");
+            rig.play(1, {{0, off(48)}, {1, MidiMessage::noteOn(1, 48, (uint8) 1)}});
+            rig.play(1);
+            expectEquals(voicesOf(decoder, rig), String("60.0 T 30.0 -"));
         }
 
         beginTest("Controller 74 and a program change send nothing, and the note sounds on");

@@ -121,7 +121,7 @@ void ChipInstrumentUI::update() {
         shownLayerParams = std::make_unique<ChipInstrumentFx::LayerParameters>();
         shownLayerParams->referTo(addedLayers[shownLayer - 1], &undo);
     }
-    oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues(), getInstrumentValues());
+    oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues());
     addAndMakeVisible(*oscillatorControls);
 
     for (size_t i = 0; i < layerButtons.size(); ++i) {

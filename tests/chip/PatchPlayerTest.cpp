@@ -316,14 +316,14 @@ int main() {
 
     {
         // Two frames of noise, then a fixed envelope for two that starts anew each time it comes on
-        const auto two = stepsOn(PatchTarget::NoiseOn, {1, 0}, {.loopEnd = 2, .framesPerStep = 2});
+        const auto two = stepsOn(PatchTarget::NoiseOn, {15, 0}, {.loopEnd = 2, .framesPerStep = 2});
         auto patch = two;
         const auto add = [&](PatchTarget target, std::vector<int> values, Steps steps) {
             patch.addRoute({.source = patch.addSteps(values, steps), .target = target});
         };
         const Steps loopOfTwo{.loopEnd = 2, .framesPerStep = 2};
-        add(PatchTarget::EnvelopeOn, {0, 1}, loopOfTwo);
-        add(PatchTarget::ToneOn, {1, 0}, loopOfTwo);
+        add(PatchTarget::EnvelopeOn, {0, 15}, loopOfTwo);
+        add(PatchTarget::ToneOn, {15, 0}, loopOfTwo);
         add(PatchTarget::NoisePitch, {-6, 6}, loopOfTwo);
         add(PatchTarget::EnvelopePitch, {0, 12}, loopOfTwo);
         add(PatchTarget::EnvelopeShape, {0, 3}, loopOfTwo);
@@ -349,6 +349,154 @@ int main() {
         const std::vector<int> values(ChipPatch::maxStepValues, 1);
         check(patch.addSteps(values, {}) == 0 && patch.addSteps(std::vector<int>{1}, {}) == ChipPatch::maxModifiers,
               "a patch without room drops the steps");
+    }
+
+    // A patch of one layer, to add routes to by the number of their modifier
+    const auto patchWith = [](std::initializer_list<PatchModifier> modifiers, std::initializer_list<PatchRoute> routes) {
+        ChipPatch patch;
+        patch.addLayer({.noise = {.keyFollow = 0.0f}});
+        for (const auto& modifier : modifiers)
+            patch.addModifier(modifier);
+        for (const auto& route : routes)
+            patch.addRoute(route);
+        return patch;
+    };
+    // The next frame of a note, by what is played
+    const auto playNext = [](PatchPlayer& player, const PatchPlayer::Played& played, bool attack = false) {
+        NoteVoice voice{.pitch = played.key, .level = 1.0f, .attack = attack};
+        player.nextFrame(played);
+        voice.timbre = player.timbre(0);
+        player.render(0, voice);
+        return voice;
+    };
+    const auto near = [](double a, double b) { return std::abs(a - b) < 1e-4; };
+
+    {
+        PatchPlayer player;
+        player.noteOn(patchWith({PlayedValue::Velocity, PlayedValue::Key, PlayedValue::Timbre, PlayedValue::ModWheel},
+                                {{.source = 0, .target = PatchTarget::TonePitch, .amount = 12.0f},
+                                 {.source = 1, .target = PatchTarget::NoisePitch, .amount = 6.0f},
+                                 {.source = 2, .target = PatchTarget::InstrumentLevel, .amount = -0.5f},
+                                 {.source = 3, .target = PatchTarget::NoiseOn, .amount = 0.5f},
+                                 {.source = 3, .target = PatchTarget::ToneOn, .amount = -0.5f}}),
+                      frameRate);
+        auto voice = playNext(player, {.key = 72.0, .velocity = 0.5f, .timbre = 1.0f, .modWheel = 0.25f});
+        check(near(voice.pitch, 78.0) && near(voice.timbre.noisePitch, 36.0), "velocity adds its part, and a key its octaves");
+        check(near(voice.level, 0.5), "a level's amount below 0 takes away at the modifier's top");
+        check(voice.timbre.tone && !voice.timbre.noise, "a switch is on from its amount, or below it");
+        voice = playNext(player, {.key = 72.0, .velocity = 0.5f, .timbre = 0.0f, .modWheel = 0.5f});
+        check(near(voice.level, 1.0) && !voice.timbre.tone && voice.timbre.noise, "in each frame anew");
+    }
+
+    {
+        PatchPlayer player;
+        player.noteOn(patchWith({PlayedValue::Velocity},
+                                {{.source = 0, .target = PatchTarget::ToneKeyFollow, .amount = -1.0f},
+                                 {.source = 0, .target = PatchTarget::NoiseKeyFollow, .amount = 2.0f},
+                                 {.source = 0, .target = PatchTarget::EnvelopePitch, .amount = -12.0f},
+                                 {.source = 0, .target = PatchTarget::EnvelopeOn, .amount = 0.5f},
+                                 {.source = 0, .target = PatchTarget::EnvelopeShape, .amount = 3.0f}}),
+                      frameRate);
+        const auto voice = playNext(player, {.key = 72.0}, true);
+        check(near(voice.pitch, 60.0) && near(voice.timbre.noisePitch, 42.0), "key follow moves between none and all");
+        check(near(voice.pitch + voice.envelopeOffset, 60.0) && voice.restartEnvelope
+                  && voice.timbre.envelopeShape == EnvelopeShapeEnum::SawDown,
+              "the envelope has its own");
+        const auto periodOf = [&](float amount) {
+            player.noteOn(patchWith({PlayedValue::Velocity}, {{.source = 0, .target = PatchTarget::NoisePeriod, .amount = amount}}),
+                          frameRate);
+            return noisePeriodAt(playNext(player, {}).timbre.noisePitch);
+        };
+        check(periodOf(3.0f) == periodOf(0.0f) + 3 && periodOf(31.0f) == 31, "the noise's period moves in steps of the chip's");
+    }
+
+    {
+        // A vibrato that grows in with an envelope of two frames, and one on the mod wheel
+        PatchPlayer player;
+        const auto quarter = Lfo{.rate = 12.5f};
+        player.noteOn(patchWith({quarter, Adsr{.attack = 0.04f}}, {{.source = 0, .amount = 2.0f, .scale = 1}}), frameRate);
+        check(near(playNext(player, {}).pitch, 60.0) && near(playNext(player, {}).pitch, 62.0), "scaled by an envelope");
+        player.noteOn(patchWith({quarter, PlayedValue::ModWheel}, {{.source = 0, .amount = 2.0f, .scale = 1}}), frameRate);
+        playNext(player, {.modWheel = 1.0f});
+        check(near(playNext(player, {.modWheel = 0.5f}).pitch, 61.0), "scaled by the wheel as it is now");
+    }
+
+    {
+        // Velocity sets the attack of an ADSR that has none, an LFO's rate, and how far an envelope falls. The
+        // modifier that is moved comes before the one that moves it
+        PatchPlayer player;
+        player.noteOn(patchWith({Adsr{}, PlayedValue::Velocity},
+                                {{.source = 0, .target = PatchTarget::LayerLevel},
+                                 {.source = 1, .target = PatchTarget::AdsrAttack, .amount = 0.08f, .owner = 0}}),
+                      frameRate);
+        check(near(playNext(player, {}).level, 0.25) && near(playNext(player, {}).level, 0.5), "an attack from its first frame");
+        player.noteOn(patchWith({Lfo{.rate = 0.0f}, PlayedValue::Velocity},
+                                {{.source = 0}, {.source = 1, .target = PatchTarget::LfoRate, .amount = 12.5f, .owner = 0}}),
+                      frameRate);
+        playNext(player, {});
+        check(near(playNext(player, {}).pitch, 61.0), "an LFO's rate");
+        player.noteOn(patchWith({Adsr{}, PlayedValue::Velocity},
+                                {{.source = 0, .amount = 2.0f},
+                                 {.source = 1, .target = PatchTarget::RouteAmount, .amount = 10.0f, .owner = 0}}),
+                      frameRate);
+        check(near(playNext(player, {.velocity = 0.5f}).pitch, 67.0), "a route's amount");
+    }
+
+    {
+        // An LFO that speeds up: its phase runs on
+        PatchPlayer player;
+        player.noteOn(patchWith({Lfo{.rate = 0.0f}, PlayedValue::ModWheel},
+                                {{.source = 0}, {.source = 1, .target = PatchTarget::LfoRate, .amount = 12.5f, .owner = 0}}),
+                      frameRate);
+        playNext(player, {.modWheel = 1.0f});
+        check(near(playNext(player, {}).pitch, 61.0) && near(playNext(player, {}).pitch, 61.0), "it stays where it is at a rate of 0");
+        check(near(playNext(player, {.modWheel = 1.0f}).pitch, 61.0) && near(playNext(player, {}).pitch, 60.0), "and goes on from there");
+    }
+
+    {
+        // Two LFOs that move each other's rate are played, one of them a frame late
+        PatchPlayer player;
+        player.noteOn(patchWith({Lfo{.rate = 5.0f}, Lfo{.rate = 5.0f}},
+                                {{.source = 0},
+                                 {.source = 0, .target = PatchTarget::LfoRate, .amount = 5.0f, .owner = 1},
+                                 {.source = 1, .target = PatchTarget::LfoRate, .amount = 5.0f, .owner = 0}}),
+                      frameRate);
+        for (int i = 0; i < 100; ++i)
+            check(std::abs(playNext(player, {}).pitch - 60.0) <= 1.0, "a circle has an end");
+    }
+
+    {
+        // The layer's own envelope ends it, though a longer one is on the level too
+        PatchPlayer player;
+        player.noteOn(patchWith({Adsr{}, Adsr{.release = 1.0f}},
+                                {{.source = 0, .target = PatchTarget::LayerLevel}, {.source = 1, .target = PatchTarget::LayerLevel}}),
+                      frameRate);
+        playNext(player, {});
+        player.noteOff();
+        playNext(player, {});
+        check(player.isFinished(), "a level that one envelope has brought to 0 stays there");
+        player.noteOn(patchWith({Adsr{.release = 1.0f}, Adsr{}},
+                                {{.source = 0, .target = PatchTarget::LayerLevel},
+                                 {.source = 1, .target = PatchTarget::LayerLevel, .amount = 0.5f}}),
+                      frameRate);
+        playNext(player, {});
+        player.noteOff();
+        playNext(player, {});
+        check(!player.isFinished(), "one that takes only half of it does not end it");
+        player.noteOn(patchWith({Adsr{}}, {{.source = 0, .target = PatchTarget::LayerLevel}}), frameRate);
+        player.noteOff();
+        playNext(player, {});
+        check(player.isFinished(), "a key let go before the first frame is let go");
+    }
+
+    {
+        ChipPatch patch;
+        patch.addLayer({});
+        const auto lfo = patch.addModifier(Lfo{});
+        patch.addRoute({.source = lfo, .target = PatchTarget::LfoRate, .owner = 1});
+        patch.addRoute({.source = lfo, .target = PatchTarget::RouteAmount, .owner = 0});
+        patch.addRoute({.source = lfo, .scale = 1});
+        check(patch.numRoutes == 0, "a route without its target's owner or its scale is dropped");
     }
 
     std::cout << "PatchPlayerTest: ok\n";

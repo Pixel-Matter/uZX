@@ -90,6 +90,14 @@ namespace IDs {
     DECLARE_ID(loopEnd)         // STEPS: the step after the last that repeats; no loop where they are equal
     DECLARE_ID(framesPerStep)
     DECLARE_ID(addUp)           // STEPS: each is added to the sum of those before it
+    DECLARE_ID(MODIFIER)        // in an INSTRUMENT, or in the plugin's state (uZX::InstrumentModifiers)
+    DECLARE_ID(number)          // MODIFIER: what its routes name it by. Not "id", which the engine gives anew in a copy
+    DECLARE_ID(kind)            // MODIFIER: a uZX::ModifierKind's id
+    DECLARE_ID(ROUTE)           // in what has the parameter it leads to: either, a LAYER or a MODIFIER
+    DECLARE_ID(modifier)        // ROUTE: the number of the modifier it is from
+    DECLARE_ID(target)          // ROUTE: a uZX::RouteTarget's id
+    DECLARE_ID(amount)          // ROUTE: in the target's unit
+    DECLARE_ID(scaledBy)        // ROUTE: the number of a modifier; absent = none
     DECLARE_ID(slot)            // INSTRUMENT: its number, 1 to 127, which a note has as its colour
     DECLARE_ID(instrument)      // a MIDI clip's slot, for its notes without a colour; absent = 0, the plugin's own
     DECLARE_ID(projectFps)

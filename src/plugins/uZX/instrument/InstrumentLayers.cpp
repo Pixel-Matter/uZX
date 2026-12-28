@@ -1,5 +1,6 @@
 #include "InstrumentLayers.h"
 
+#include "InstrumentModifiers.h"
 #include "InstrumentSteps.h"
 #include "../../../models/Ids.h"
 
@@ -17,7 +18,8 @@ void read(Params& params, const juce::ValueTree& tree) {
 }  // namespace
 
 bool isPart(const juce::ValueTree& tree) {
-    return tree.hasType(MoTool::IDs::LAYER) || tree.hasType(MoTool::IDs::STEPS);
+    return tree.hasType(MoTool::IDs::LAYER) || tree.hasType(MoTool::IDs::STEPS) || tree.hasType(MoTool::IDs::MODIFIER)
+        || tree.hasType(MoTool::IDs::ROUTE);
 }
 
 void copyParts(const juce::ValueTree& from, juce::ValueTree& to, juce::UndoManager* undo) {
@@ -63,7 +65,7 @@ void add(juce::ValueTree instrument, size_t copied, juce::UndoManager& undo) {
     read(values, original);
     values.copyTo(layer);
     for (const auto& child : original)
-        if (child.hasType(MoTool::IDs::STEPS))
+        if (child.hasType(MoTool::IDs::STEPS) || InstrumentModifiers::isOfLayer(child))
             layer.appendChild(child.createCopy(), nullptr);
     undo.beginNewTransaction("Add Layer");
     instrument.appendChild(layer, &undo);
@@ -78,11 +80,14 @@ ChipPatch compile(const juce::ValueTree& instrument) {
     auto layers = getAdded(instrument);
     layers.insert(layers.begin(), instrument);
     ChipPatch patch;
+    std::vector<InstrumentModifiers::LayerParts> parts;
     for (const auto& layer : layers) {
         ChipInstrumentFx::LayerParameters params;
         read(params, layer);
-        InstrumentSteps::addTo(patch, params.addTo(patch), layer);
+        parts.push_back(params.addTo(patch));
+        InstrumentSteps::addTo(patch, parts.back().layer, layer);
     }
+    InstrumentModifiers::addTo(patch, instrument, parts);
     return patch;
 }
 

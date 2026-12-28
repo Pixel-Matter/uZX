@@ -103,6 +103,8 @@ Tone fills and envelope-pitch outlines remain when details disappear. Zoomed out
 
 All 16 shape values are shown with a tone and a different envelope pitch. Values with the same hatch direction can look identical; the renderer does not encode every shape bit in the pattern.
 
+The envelope's period is the same in all of them. The triangles, A and E, are drawn an octave lower: they go up and then down, so they take two periods to repeat.
+
 ![All 16 envelope shapes](images/psg-visualization/shapes.png)
 
 ## Timer effects

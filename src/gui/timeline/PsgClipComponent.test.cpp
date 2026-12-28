@@ -443,6 +443,38 @@ public:
                                                           + " in the band, " + String(aroundTimer) + " around it");
         }
 
+        beginTest("A tone, a sawtooth envelope and a triangle one of the same heard pitch are drawn on one lane");
+        {
+            // Frame 0 sets the pitch window, an octave either side. Then A plays period 512: as a tone, and by the
+            // envelope alone, as each shape that repeats. A triangle goes up and down in two of its periods
+            using R = uZX::PsgRegType;
+            const auto byEnvelope = [](int period, int shape) {
+                return uZX::PsgRegsFrame {{R::Mixer, 0x3f}, {R::VolumeA, 0x10}, {R::EnvelopePeriodFine, static_cast<uint8_t>(period)},
+                                          {R::EnvelopePeriodCoarse, 0}, {R::EnvelopeShape, static_cast<uint8_t>(shape)}};
+            };
+            const std::vector<uZX::PsgRegsFrame> frames {
+                {{R::Mixer, 0x3c}, {R::VolumeA, 15}, {R::TonePeriodFineA, 0}, {R::TonePeriodCoarseA, 1},
+                 {R::VolumeB, 15}, {R::TonePeriodFineB, 0}, {R::TonePeriodCoarseB, 4}},
+                {{R::Mixer, 0x3e}, {R::VolumeB, 0}, {R::TonePeriodCoarseA, 2}},
+                byEnvelope(32, 0xc), byEnvelope(32, 0x8), byEnvelope(16, 0xe), byEnvelope(16, 0xa)};
+            constexpr int frameWidth = 40;
+            const auto image = Tests::renderPsgClip(engine, {frames, {50.0, 1}}, frameWidth * static_cast<int>(frames.size()), 300);
+            const auto laneOf = [&](int frame) {
+                Range<int> rows;
+                for (int y = 0; y < image.getHeight(); ++y)
+                    if (! image.getPixelAt(frame * frameWidth + frameWidth / 2, y).isTransparent())
+                        rows = rows.isEmpty() ? Range<int>(y, y + 1) : rows.getUnionWith(y);
+                return rows;
+            };
+            const auto describe = [](Range<int> rows) { return String(rows.getStart()) + "-" + String(rows.getEnd()); };
+            const auto tone = describe(laneOf(1));
+            expect(! laneOf(1).isEmpty() && laneOf(1).getLength() < 60, "one note: " + tone);
+            expectEquals(describe(laneOf(2)), tone, "a rising sawtooth");
+            expectEquals(describe(laneOf(3)), tone, "a falling sawtooth");
+            expectEquals(describe(laneOf(4)), tone, "a triangle");
+            expectEquals(describe(laneOf(5)), tone, "a triangle that falls first");
+        }
+
         beginTest("Low envelope period draws an owner-outlined envelope-colored bottom arrow");
         auto lowEnvelope = withTones(2, 0, 2);
         lowEnvelope.frames[0].setEnvelopePeriod(256);
@@ -635,13 +667,13 @@ public:
         expectEquals(marked(runs), String("[A    ]  [ 254]  [436.4Hz]  15  T--\n"
                                           "[B    ]  1000  110.8Hz  [ 8]  ---\n"
                                           "[C    ]  4095   27.1Hz   0  --[E]\n"
-                                          "[Env  ]   120   57.7Hz  shape [E]\n"
+                                          "[Env  ]   120   28.9Hz  shape [E]\n"
                                           "Noise     5"));
         expectEquals(marked(formatPsgFrame(frame, 1773400.0, true)),
                      String("[A    ]  [ 0FE]  [436.4Hz]  F  T--\n"
                             "[B    ]   3E8  110.8Hz  [8]  ---\n"
                             "[C    ]   FFF   27.1Hz  0  --[E]\n"
-                            "[Env  ]  0078   57.7Hz  shape [E]\n"
+                            "[Env  ]  0078   28.9Hz  shape [E]\n"
                             "Noise    05"));
         expect(runs[0].second == Colors::PSG::A, "Changed rows use the legend colour");
         const auto unchangedB = std::find_if(runs.begin(), runs.end(), [] (const auto& run) { return run.first == "1000"; });
@@ -662,7 +694,7 @@ public:
                          String::fromUTF8("[A    ]  [ 254]  [436.4Hz]  [A4  -14\xC2\xA2]  15  T--\n"
                                           "[B    ]  1000  110.8Hz  A2  +14\xC2\xA2  [ 8]  ---\n"
                                           "[C    ]  4095   27.1Hz  A0  -28\xC2\xA2   0  --[E]\n"
-                                          "[Env  ]   120   57.7Hz  A#1 -16\xC2\xA2  shape [E]\n"
+                                          "[Env  ]   120   28.9Hz  A#0 -16\xC2\xA2  shape [E]\n"
                                           "Noise     5"));
         }
 

@@ -234,9 +234,12 @@ public:
         {
             for (int P : {1, 16, 128, 255}) {
                 const float expected = PsgParamType{PsgParamType::TonePeriodA}.valueToNormalized(16 * P);
-                const float actual   = envelopePeriodToTonePitch(P);
+                const float actual   = envelopePeriodToTonePitch(P, 0xC);
                 expectWithinAbsoluteError(actual, expected, 1e-6f,
                     "envelopePeriodToTonePitch mismatch for P=" + String(P));
+                // Twice its period to repeat, so half the period for the same pitch
+                for (int shape : {0xA, 0xE})
+                    expectEquals(envelopePeriodToTonePeriod(P, shape), envelopePeriodToTonePeriod(2 * P, 0xC));
             }
         }
 
@@ -310,7 +313,7 @@ public:
                 expectEquals(int(n.channelMask), 1, "channelMask should be A");
                 expect(n.isEnvelopePitch, "Env-only note should be an envelope pitch note");
                 expect(n.hasEnvMod, "hasEnvMod should be true");
-                const float expectedPitch = envelopePeriodToTonePitch(100);
+                const float expectedPitch = envelopePeriodToTonePitch(100, 0);
                 expectWithinAbsoluteError(n.pitch, expectedPitch, 1e-6f, "pitch mismatch");
             }
         }
@@ -347,7 +350,7 @@ public:
             if (envNote) {
                 expectEquals(int(envNote->channelMask), 1, "Envelope note mask should be A");
                 expect(envNote->isEnvelopePitch, "Envelope note should be marked as envelope pitch");
-                const float expectedEnvPitch = envelopePeriodToTonePitch(100);
+                const float expectedEnvPitch = envelopePeriodToTonePitch(100, 0);
                 expectWithinAbsoluteError(envNote->pitch, expectedEnvPitch, 1e-6f,
                     "Envelope note pitch should be at envPeriod=100");
                 expectEquals(int(envNote->volume), 15, "Envelope note volume should be 15");
@@ -403,7 +406,7 @@ public:
                 expectEquals(int(envNote->channelMask), 1, "Envelope note mask should be A");
                 expect(envNote->isEnvelopePitch, "Envelope note should be marked as envelope pitch");
                 expect(envNote->hasEnvMod, "Envelope note should have hasEnvMod=true");
-                const float expectedEnvPitch = envelopePeriodToTonePitch(100);
+                const float expectedEnvPitch = envelopePeriodToTonePitch(100, 0);
                 expectWithinAbsoluteError(envNote->pitch, expectedEnvPitch, 1e-6f,
                     "Envelope note should be at env pitch");
             }
@@ -420,7 +423,7 @@ public:
             expectEquals(int(notes.size()), 1, "envPeriod=0 should yield the envPeriod=1 note");
             if (!notes.empty()) {
                 expect(notes[0].isEnvelopePitch, "Note should be an envelope pitch note");
-                expectWithinAbsoluteError(notes[0].pitch, envelopePeriodToTonePitch(1), 1e-6f,
+                expectWithinAbsoluteError(notes[0].pitch, envelopePeriodToTonePitch(1, 0), 1e-6f,
                     "envPeriod=0 pitch should equal envPeriod=1 pitch");
             }
         }

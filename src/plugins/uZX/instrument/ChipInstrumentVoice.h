@@ -75,10 +75,10 @@ public:
                 .timbre = player.timbre(layer),
             };
             direct(voice);
+            player.render(layer, voice);
             // A layer that is silent leaves its channel to others
             if (const auto& t = voice.timbre; !(t.tone || t.noise || t.envelope || t.drivesEnvelope))
                 continue;
-            player.render(layer, voice);
             // The instrument's law from before it had a patch: velocity scales what the patch leaves of the level,
             // and pressure is added beside it, both under the layer's Level. Until velocity and pressure are modifiers.
             voice.level = jlimit(0.0f, 1.0f, voice.level + player.patch().layers[layer].level * pressure);

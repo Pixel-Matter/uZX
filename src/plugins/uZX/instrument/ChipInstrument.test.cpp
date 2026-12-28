@@ -1,5 +1,6 @@
 #include "ChipInstrument.h"
 #include "InstrumentLayers.h"
+#include "InstrumentSteps.h"
 #include "../../../models/Ids.h"
 
 #include <JuceHeader.h>
@@ -179,7 +180,7 @@ public:
             p.vibratoRate.setStoredValue(12.5f);
             p.vibratoDepth.setStoredValue(1.0f);
             for (int i = 0; i < 2; ++i)
-                InstrumentLayers::add(rig.state, p, undo);
+                InstrumentLayers::add(rig.state, 0, undo);
             const auto layers = InstrumentLayers::getAdded(rig.state);
             expectEquals((int) layers.size(), 2);
             const auto set = [](juce::ValueTree layer, std::initializer_list<std::pair<juce::Identifier, juce::var>> values) {
@@ -218,6 +219,74 @@ public:
             rig.fx.restoreStateFromValueTree(preset);
             expectEquals((int) rig.fx.patchFor(1).numLayers, 4, "and no more than there can be");
             expect(! InstrumentLayers::canAdd(rig.state));
+        }
+
+        const auto laneOf = [](const String& id) {
+            for (const auto& lane : stepLanes)
+                if (id == lane.id)
+                    return lane;
+            jassertfalse;
+            return stepLanes[0];
+        };
+
+        beginTest("Steps turn a layer's noise off and take the envelope's layer away, which gives up its channel");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            juce::UndoManager undo;
+            const auto set = [&](size_t layer, const String& lane, const LaneSteps& steps) {
+                InstrumentSteps::set(InstrumentLayers::getLayer(rig.state, layer), laneOf(lane), steps, nullptr);
+            };
+            rig.fx.oscParams.noiseOn.setStoredValue(true);
+            InstrumentLayers::add(rig.state, 0, undo);
+            auto envelope = InstrumentLayers::getLayer(rig.state, 1);
+            envelope.setProperty(uZX::IDs::toneOn, false, nullptr);
+            envelope.setProperty(uZX::IDs::noiseOn, false, nullptr);
+            set(0, "noiseOn", {.values = {1, 0}});
+            set(0, "pitch", {.values = {0, 7}, .loopEnd = 2});
+            set(1, "envelopeOn", {.values = {1, 0, 1}});
+            set(1, "envelopeShape", {.values = {2}});
+            rig.play(1, {{0, on(60)}});
+            expectEquals(voicesOf(decoder, rig), String("60.0/60.0 E 30.0 saw restart; 60.0 TN 30.0 -"));
+            rig.play(1);
+            expectEquals(voicesOf(decoder, rig), String("67.0 T 30.0 -"));
+            rig.play(1);
+            expectEquals(voicesOf(decoder, rig), String("60.0 T 30.0 -; 60.0/60.0 E 30.0 saw restart"), "and takes one again");
+
+            // A layer added is a copy with the steps, and so is the instrument for the palette
+            InstrumentLayers::add(rig.state, 0, undo);
+            expect(InstrumentSteps::get(InstrumentLayers::getLayer(rig.state, 2), laneOf("pitch")).values == std::vector<int> {0, 7});
+            const auto copy = rig.fx.copyInstrument();
+            expectEquals((int) InstrumentLayers::compilePatch(copy).numRoutes, (int) rig.fx.patchFor(1).numRoutes);
+            expectEquals((int) InstrumentLayers::compilePatch(copy).numStepValues, 12);
+            rig.fx.restoreStateFromValueTree(juce::ValueTree("instrument"));
+            expectEquals((int) rig.fx.patchFor(1).numStepValues, 0, "a state without steps has none");
+            rig.fx.restoreStateFromValueTree(copy);
+            expectEquals((int) rig.fx.patchFor(1).numStepValues, 12);
+        }
+
+        beginTest("A lane's steps are kept as they are set, held to what they can be, and a change is undone");
+        {
+            juce::ValueTree layer("instrument");
+            juce::UndoManager undo;
+            const auto lane = laneOf("pitch");
+            expect(InstrumentSteps::get(layer, lane) == LaneSteps());
+            const LaneSteps steps {.values = {0, -12, 7}, .loopStart = 1, .loopEnd = 3, .framesPerStep = 3, .addUp = true};
+            undo.beginNewTransaction();
+            InstrumentSteps::set(layer, lane, steps, &undo);
+            expect(InstrumentSteps::get(juce::ValueTree::fromXml(layer.toXmlString()), lane) == steps);
+            expect(InstrumentSteps::get(layer, laneOf("level")).values.empty(), "of that lane alone");
+            undo.beginNewTransaction();
+            InstrumentSteps::set(layer, lane, {.values = std::vector<int>(100, 99), .loopStart = 5, .loopEnd = 5, .framesPerStep = 0}, &undo);
+            const auto held = InstrumentSteps::get(layer, lane);
+            expect(held.values == std::vector<int>((size_t) InstrumentSteps::maxSteps, 48) && held.framesPerStep == 1
+                   && held.loopStart == 0 && held.loopEnd == 0);
+            undo.beginNewTransaction();
+            InstrumentSteps::set(layer, lane, {}, &undo);
+            expectEquals(layer.getNumChildren(), 0);
+            undo.undo();
+            undo.undo();
+            expect(InstrumentSteps::get(layer, lane) == steps);
         }
 
         beginTest("A controller sent on a note's channel overrides its oscillators; a reset of them gives those back");

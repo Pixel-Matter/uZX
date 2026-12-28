@@ -15,7 +15,7 @@ namespace MoTool::uZX {
 //==============================================================================
 /**
     Plays a patch for one note, a frame at a time: each modifier gives a value, and each route takes its
-    modifier's, times its amount, to its target. A modifier reads the note's age and gate and no other
+    modifier's, times its amount, to its target. A modifier reads the note's time and gate and no other
     modifier, so the order of neither matters. Each of the patch's layers is played on a voice.
 
     It knows no MIDI: the voice it is given comes with the pitch and level that were played.
@@ -38,11 +38,17 @@ public:
                 adsrs_[i].reset();
             }
         }
+        steps_ = {};
+        envelopes_ = {};
     }
 
-    /** The gate closes: the ADSRs go to their release. */
+    /** The gate closes: the ADSRs go to their release, and the steps to those after their loop. */
     void noteOff() noexcept {
         gate_ = false;
+        for (std::size_t i = 0; i < patch_.numModifiers; ++i)
+            if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[i]);
+                steps != nullptr && steps->loops() && steps->loopEnd < steps->count && steps_[i].next < steps->loopEnd)
+                steps_[i] = {.next = steps->loopEnd, .frame = 0, .sum = steps_[i].sum};
         for (std::size_t i = 0; i < patch_.numModifiers; ++i)
             if (adsrOf(i) != nullptr)
                 adsrs_[i].noteOff();
@@ -73,6 +79,14 @@ public:
         for (std::size_t i = 0; i < patch_.numModifiers; ++i)
             values_[i] = nextValue(i);
         ++age_;
+
+        for (std::size_t layer = 0; layer < patch_.numLayers; ++layer) {
+            bool on = patch_.layers[layer].envelope.on;
+            for (std::size_t i = 0; i < patch_.numRoutes; ++i)
+                if (patch_.routes[i].target == PatchTarget::EnvelopeOn && patch_.routes[i].layer == layer)
+                    on = values_[patch_.routes[i].source].raw > 0.0f;
+            envelopes_[layer] = {.on = on, .starts = on && !envelopes_[layer].on};
+        }
     }
 
     /** Plays a layer's frame on a voice that comes with its played pitch and level, and its timbre. */
@@ -80,31 +94,49 @@ public:
         const auto& [tone, noise, envelope, level] = patch_.layers[layer];
         const double played = voice.pitch;
         const double tonePitch = oscillatorPitch(played, tone);
-        double moved = 0.0;
+        double moved = 0.0, envelopeMoved = 0.0;
         voice.level *= level;
 
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
             const auto& value = values_[route.source];
+            if (route.layer != layer && route.target != PatchTarget::InstrumentPitch)
+                continue;
             switch (route.target) {
                 case PatchTarget::InstrumentPitch:
+                case PatchTarget::LayerPitch:
                     moved += static_cast<double>(route.amount) * value.raw;
                     break;
-                case PatchTarget::LayerPitch:
-                    if (route.layer == layer)
-                        moved += static_cast<double>(route.amount) * value.raw;
-                    break;
                 case PatchTarget::LayerLevel:
-                    if (route.layer == layer)
-                        voice.level *= route.amount * value.share + (1.0f - route.amount);
+                    voice.level *= route.amount * value.share + (1.0f - route.amount);
+                    break;
+                case PatchTarget::ToneOn:
+                    voice.timbre.tone = value.raw > 0.0f;
+                    break;
+                case PatchTarget::NoiseOn:
+                    voice.timbre.noise = value.raw > 0.0f;
+                    break;
+                case PatchTarget::EnvelopeOn:
+                    voice.timbre.envelope = voice.timbre.drivesEnvelope = value.raw > 0.0f;
+                    break;
+                case PatchTarget::NoisePitch:
+                    voice.timbre.noisePitch += route.amount * value.raw;
+                    break;
+                case PatchTarget::EnvelopePitch:
+                    envelopeMoved += static_cast<double>(route.amount) * value.raw;
+                    break;
+                case PatchTarget::EnvelopeShape:
+                    voice.timbre.envelopeShape =
+                        static_cast<EnvelopeShapeEnum::Enum>(std::clamp(std::lround(value.raw), 0L, 7L));
                     break;
             }
         }
 
         voice.pitch = tonePitch + moved;
         if (voice.timbre.drivesEnvelope)
-            voice.envelopeOffset += oscillatorPitch(played, envelope) - tonePitch;
-        voice.restartEnvelope = voice.restartEnvelope || (voice.attack && envelope.on && envelope.restart);
+            voice.envelopeOffset += oscillatorPitch(played, envelope) - tonePitch + envelopeMoved;
+        // With the note, and each time steps turn the envelope on
+        voice.restartEnvelope = voice.restartEnvelope || (envelopes_[layer].starts && envelope.restart);
         voice.timbre.noisePitch += noise.keyFollow * static_cast<float>(played + moved - keyFollowCentre);
         if (noise.period != 0)
             voice.timbre.noisePitch =
@@ -119,12 +151,18 @@ public:
         return true;
     }
 
-    /** True when a layer is over: every ADSR on its level has ended or, without one, the gate has closed. */
+    /** True when a layer is over: every ADSR on its level has ended or, without one, the gate has closed. Also
+        when steps on its level have come to an end at 0, whatever the gate. */
     bool isFinished(std::size_t layer) const noexcept {
         bool hasLevelAdsr = false;
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
-            if (route.target != PatchTarget::LayerLevel || route.layer != layer || adsrOf(route.source) == nullptr)
+            if (route.target != PatchTarget::LayerLevel || route.layer != layer)
+                continue;
+            if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[route.source]);
+                steps != nullptr && steps_[route.source].next == steps->count && steps_[route.source].sum <= 0)
+                return true;
+            if (adsrOf(route.source) == nullptr)
                 continue;
             if (!adsrs_[route.source].isIdle())
                 return false;
@@ -144,7 +182,7 @@ private:
     /** A modifier's value in a frame. */
     struct Value
     {
-        float raw = 0.0f;    // 0..1 from an ADSR, -1..1 from an LFO
+        float raw = 0.0f;    // 0..1 from an ADSR, -1..1 from an LFO, the value of a step
         float share = 0.0f;  // the same as 0..1, for a level
     };
 
@@ -153,8 +191,37 @@ private:
             const auto value = lfoValue(*lfo);
             return {.raw = value, .share = 0.5f * (value + 1.0f)};
         }
+        if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[modifier])) {
+            const auto value = static_cast<float>(nextStep(*steps, steps_[modifier]));
+            return {.raw = value, .share = std::clamp(value / static_cast<float>(Steps::fullLevel), 0.0f, 1.0f)};
+        }
         const auto value = adsrs_[modifier].advance();
         return {.raw = value, .share = value};
+    }
+
+    /** Where steps are: the one that comes next, or goes on, and the value so far. */
+    struct StepState
+    {
+        std::uint16_t next = 0;
+        std::uint8_t frame = 0;  // of that step
+        int sum = 0;  // the last step's value, or the sum of them all
+    };
+
+    int nextStep(const Steps& steps, StepState& state) const noexcept {
+        if (state.next >= steps.count)
+            return state.sum;  // the last one stays
+        if (state.frame == 0) {
+            const int value = patch_.stepValues[steps.first + state.next];
+            state.sum = steps.addUp ? std::clamp(state.sum + value, -1000, 1000) : value;
+        }
+        if (++state.frame >= steps.framesPerStep) {
+            state.frame = 0;
+            ++state.next;
+            // Without steps for a key let go, those that repeat do so to the note's end
+            if (steps.loops() && state.next == steps.loopEnd && (gate_ || steps.loopEnd == steps.count))
+                state.next = steps.loopStart;
+        }
+        return state.sum;
     }
 
     const Adsr* adsrOf(std::size_t modifier) const noexcept {
@@ -172,6 +239,12 @@ private:
     ChipPatch patch_{};
     std::array<Value, ChipPatch::maxModifiers> values_{};  // of this frame: each once, however many routes read it
     std::array<LinearAdsr, ChipPatch::maxModifiers> adsrs_{};  // of the modifiers that are ADSRs, by modifier
+    std::array<StepState, ChipPatch::maxModifiers> steps_{};   // of those that are steps
+    struct Envelope
+    {
+        bool on = false, starts = false;
+    };
+    std::array<Envelope, ChipPatch::maxLayers> envelopes_{};  // of each layer in this frame
     double frameRate_ = 50.0;
     int age_ = 0;  // frames since the note started
     bool gate_ = false;

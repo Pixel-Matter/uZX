@@ -78,12 +78,18 @@ namespace IDs {
     DECLARE_ID(timer)           // TIMER: the chip's timer the command is for; its frame is `i`
     DECLARE_ID(cmd)             // TIMER: TAYM's command: 1 start, 2 modulate, 3 stop
     DECLARE_ID(base)            // TIMER: base timer value
-    DECLARE_ID(lane)            // TIMER: timer lane index; -1 none, -2 unchanged
+    DECLARE_ID(lane)            // TIMER: timer lane index; -1 none, -2 unchanged. STEPS: which parameter they move
     DECLARE_ID(first)           // TIMER: first action
     DECLARE_ID(count)           // TIMER: number of actions
     DECLARE_ID(PALETTE)         // the project's instruments (InstrumentPalette), an INSTRUMENT each
     DECLARE_ID(INSTRUMENT)
     DECLARE_ID(LAYER)           // in an INSTRUMENT, or in the plugin's state: a layer after the first
+    DECLARE_ID(STEPS)           // in either, or in a LAYER: the steps of a layer's lane (uZX::InstrumentSteps)
+    DECLARE_ID(values)          // STEPS: whole numbers with spaces between
+    DECLARE_ID(loopStart)       // STEPS: the first step that repeats
+    DECLARE_ID(loopEnd)         // STEPS: the step after the last that repeats; no loop where they are equal
+    DECLARE_ID(framesPerStep)
+    DECLARE_ID(addUp)           // STEPS: each is added to the sum of those before it
     DECLARE_ID(slot)            // INSTRUMENT: its number, 1 to 127, which a note has as its colour
     DECLARE_ID(instrument)      // a MIDI clip's slot, for its notes without a colour; absent = 0, the plugin's own
     DECLARE_ID(projectFps)

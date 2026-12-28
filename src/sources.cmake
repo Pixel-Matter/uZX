@@ -68,6 +68,7 @@ set(SHARED_SOURCES
     plugins/uZX/instrument/ChipInstrument.cpp
     plugins/uZX/instrument/ChipInstrumentPlugin.cpp
     plugins/uZX/instrument/InstrumentLayers.cpp
+    plugins/uZX/instrument/InstrumentSteps.cpp
     plugins/uZX/instrument/PaletteSounds.cpp
     plugins/uZX/scope/ScopePlugin.cpp
 )

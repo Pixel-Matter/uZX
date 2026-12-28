@@ -267,6 +267,79 @@ int main() {
         check(patch.numLayers == ChipPatch::maxLayers && patch.numRoutes == numRoutes, "a full patch drops the layer and its route");
     }
 
+    // A patch of one layer with steps on one target
+    const auto stepsOn = [](PatchTarget target, std::initializer_list<int> values, Steps steps = {}, ChipLayer layer = {}) {
+        ChipPatch patch;
+        patch.addLayer(layer);
+        patch.addRoute({.source = patch.addSteps(std::vector<int>(values), steps), .target = target});
+        return patch;
+    };
+
+    {
+        PatchPlayer player;
+        player.noteOn(stepsOn(PatchTarget::LayerPitch, {0, 4, 7}), frameRate);
+        check(pitchesAre(player, {60.0, 64.0, 67.0, 67.0}), "the last step stays");
+        player.noteOn(stepsOn(PatchTarget::LayerPitch, {12, 0, 4}, {.loopStart = 1, .loopEnd = 3}), frameRate);
+        check(pitchesAre(player, {72.0, 60.0, 64.0, 60.0}), "steps repeat from the loop's start");
+        player.noteOff();
+        check(pitchesAre(player, {64.0, 60.0}), "and go on when the key is let go, where none come after them");
+        player.noteOn(stepsOn(PatchTarget::LayerPitch, {0, 4}, {.framesPerStep = 2}), frameRate);
+        check(pitchesAre(player, {60.0, 60.0, 64.0, 64.0, 64.0}), "a step lasts its frames");
+        player.noteOn(stepsOn(PatchTarget::LayerPitch, {-1}, {.loopEnd = 1, .addUp = true}), frameRate);
+        check(pitchesAre(player, {59.0, 58.0, 57.0}), "steps that add up slide");
+        player.noteOn(stepsOn(PatchTarget::LayerPitch, {1, 2}, {.addUp = true}), frameRate);
+        check(pitchesAre(player, {61.0, 63.0, 63.0}), "and stay at their sum");
+    }
+
+    {
+        PatchPlayer player;
+        player.noteOn(stepsOn(PatchTarget::LayerLevel, {15, 12, 3, 0}, {.loopStart = 0, .loopEnd = 2}), frameRate);
+        check(levelsAre(player, {1.0f, 0.8f, 1.0f}), "a level's steps are the chip's volumes, and repeat while the key is held");
+        player.noteOff();
+        check(levelsAre(player, {0.2f}), "a key let go takes the steps after the loop at once");
+        player.noteOn(stepsOn(PatchTarget::LayerLevel, {15, 9, 0}), frameRate);
+        check(levelsAre(player, {1.0f, 0.6f}) && !player.isFinished(), "a drum sounds");
+        player.nextFrame();
+        check(player.isFinished(), "and ends at its last step of 0, though the key is held");
+    }
+
+    {
+        // Two frames of noise, then a fixed envelope for two that starts anew each time it comes on
+        const auto two = stepsOn(PatchTarget::NoiseOn, {1, 0}, {.loopEnd = 2, .framesPerStep = 2});
+        auto patch = two;
+        const auto add = [&](PatchTarget target, std::vector<int> values, Steps steps) {
+            patch.addRoute({.source = patch.addSteps(values, steps), .target = target});
+        };
+        const Steps loopOfTwo{.loopEnd = 2, .framesPerStep = 2};
+        add(PatchTarget::EnvelopeOn, {0, 1}, loopOfTwo);
+        add(PatchTarget::ToneOn, {1, 0}, loopOfTwo);
+        add(PatchTarget::NoisePitch, {-6, 6}, loopOfTwo);
+        add(PatchTarget::EnvelopePitch, {0, 12}, loopOfTwo);
+        add(PatchTarget::EnvelopeShape, {0, 3}, loopOfTwo);
+        PatchPlayer player;
+        player.noteOn(patch, frameRate);
+        std::array<NoteVoice, 7> voices;
+        for (std::size_t i = 0; i < voices.size(); ++i)
+            voices[i] = play(player, 60.0, i == 0);
+        check(voices[0].timbre.tone && voices[0].timbre.noise && !voices[0].timbre.envelope && !voices[0].restartEnvelope,
+              "steps switch the oscillators");
+        check(voices[0].timbre.noisePitch == 24.0f && voices[2].timbre.noisePitch == 36.0f, "and move the noise");
+        check(!voices[2].timbre.tone && !voices[2].timbre.noise && voices[2].timbre.envelope && voices[2].timbre.drivesEnvelope,
+              "each its own");
+        check(voices[2].envelopeOffset == 12.0 && voices[2].timbre.envelopeShape == EnvelopeShapeEnum::SawDown,
+              "the envelope has its pitch and its shape");
+        check(voices[2].restartEnvelope && !voices[3].restartEnvelope && voices[6].restartEnvelope,
+              "it restarts each time steps turn it on");
+    }
+
+    {
+        ChipPatch patch;
+        patch.addLayer({});
+        const std::vector<int> values(ChipPatch::maxStepValues, 1);
+        check(patch.addSteps(values, {}) == 0 && patch.addSteps(std::vector<int>{1}, {}) == ChipPatch::maxModifiers,
+              "a patch without room drops the steps");
+    }
+
     std::cout << "PatchPlayerTest: ok\n";
     return EXIT_SUCCESS;
 }

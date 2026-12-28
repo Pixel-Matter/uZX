@@ -205,7 +205,7 @@ public:
                     all = all && StringArray::fromTokens(tones, "+", {}).contains(song.toneOf(key));
                 expect(all, tones);
             };
-            Layers::add(own.state, own.oscParams, song.undo());
+            Layers::add(own.state, 0, song.undo());
             Layers::getAdded(own.state)[0].setProperty("tonePitch", 7.0, nullptr);
             has(heard(), {a4, a4 + 7});
 
@@ -224,7 +224,7 @@ public:
             expectEquals((int) Layers::getAdded(inSlot).size(), 1, "a copy has the layers");
             Layers::getAdded(inSlot)[0].setProperty("tonePitch", 4.0, nullptr);
             has(heard(), {a4, a4 + 4});
-            Layers::add(inSlot, own.oscParams, song.undo());
+            Layers::add(inSlot, 0, song.undo());
             Layers::getAdded(inSlot)[1].setProperty("tonePitch", 12.0, nullptr);
             has(heard(), {a4, a4 + 4, a4 + 12});
             song.undo().undo();

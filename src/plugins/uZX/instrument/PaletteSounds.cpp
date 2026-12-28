@@ -41,14 +41,14 @@ void PaletteSounds::make(const juce::ValueTree& instrument) {
 
 void PaletteSounds::valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& id) {
     if (id != tracktion::IDs::name)
-        make(tree.hasType(MoTool::IDs::LAYER) ? tree.getParent() : tree);
+        make(InstrumentLayers::getInstrument(tree));
 }
 
 void PaletteSounds::valueTreeChildAdded(juce::ValueTree& parent, juce::ValueTree& child) {
     if (parent.hasType(MoTool::IDs::PALETTE) || child.hasType(MoTool::IDs::PALETTE))
         makeAll();
     else
-        make(parent);
+        make(InstrumentLayers::getInstrument(parent));
 }
 
 void PaletteSounds::valueTreeChildRemoved(juce::ValueTree& parent, juce::ValueTree& child, int) {

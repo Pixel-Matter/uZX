@@ -51,7 +51,7 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     addLayerButton.setTooltip("Add a copy of this layer, which plays on a chip channel of its own");
     addLayerButton.onClick = [this] {
         const auto last = addedLayers.size() + 1;
-        InstrumentLayers::add(shown.isValid() ? shown : plugin->state, getLayerValues(), plugin->edit.getUndoManager());
+        InstrumentLayers::add(shown.isValid() ? shown : plugin->state, shownLayer, plugin->edit.getUndoManager());
         showLayer(last);
     };
     removeLayerButton.setTooltip("Remove this layer. The first one stays");

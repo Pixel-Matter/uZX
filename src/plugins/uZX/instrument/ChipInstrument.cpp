@@ -1,7 +1,6 @@
 #include "ChipInstrument.h"
 
 #include "InstrumentLayers.h"
-#include "../../../models/Ids.h"
 
 namespace MoTool::uZX {
 
@@ -25,12 +24,8 @@ ChipInstrumentFx::~ChipInstrumentFx() {
 void ChipInstrumentFx::restoreStateFromValueTree(const ValueTree& v) {
     oscParams.restoreStateFromValueTree(v);
     staticParams.restoreStateFromValueTree(v);
-    if (v != state) {
-        for (const auto& layer : InstrumentLayers::getAdded(state))
-            state.removeChild(layer, undoManager);
-        for (const auto& layer : InstrumentLayers::getAdded(v))
-            state.appendChild(layer.createCopy(), undoManager);
-    }
+    if (v != state)
+        InstrumentLayers::copyParts(v, state, undoManager);
     compileLayers();
     setMpe(staticParams.mpe.getStoredValue());
     shownSlot_.store(getShownSlot());
@@ -50,8 +45,7 @@ ChipPatch ChipInstrumentFx::patchFor(int channel) const {
 
 ValueTree ChipInstrumentFx::copyInstrument() {
     auto instrument = oscParams.copyValues();
-    for (const auto& layer : InstrumentLayers::getAdded(state))
-        instrument.appendChild(layer.createCopy(), nullptr);
+    InstrumentLayers::copyParts(state, instrument, nullptr);
     return instrument;
 }
 
@@ -67,13 +61,13 @@ void ChipInstrumentFx::valueTreePropertyChanged(ValueTree& v, const Identifier& 
         setMpe(staticParams.mpe.getStoredValue());
     } else if (v == state && id == IDs::shownInstrument) {
         shownSlot_.store(getShownSlot());
-    } else if (v.hasType(MoTool::IDs::LAYER)) {
+    } else if (InstrumentLayers::isPart(v)) {
         compileLayers();
     }
 }
 
 void ChipInstrumentFx::valueTreeChildAdded(ValueTree&, ValueTree& child) {
-    if (child.hasType(MoTool::IDs::LAYER))
+    if (InstrumentLayers::isPart(child))
         compileLayers();
 }
 

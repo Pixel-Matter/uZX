@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <variant>
 
 #include "EnvelopeShape.h"
@@ -59,8 +60,24 @@ struct Lfo
     float delay = 0.0f;  ///< seconds
 };
 
+/** Values one after another, whole numbers of the patch's `stepValues` in the unit of what they move. The last one
+    stays, unless some of them repeat. Steps after those that repeat are for a key that was let go: the note goes
+    to them then. */
+struct Steps
+{
+    static constexpr int fullLevel = 15;  ///< a step that leaves all of a level: the chip's volumes
+
+    std::uint16_t first = 0;  ///< in `stepValues`
+    std::uint16_t count = 0;
+    std::uint16_t loopStart = 0, loopEnd = 0;  ///< the steps that repeat, from one to before the other; none if equal
+    std::uint8_t framesPerStep = 1;
+    bool addUp = false;  ///< each step is added to the sum of those before it
+
+    bool loops() const noexcept { return loopEnd > loopStart; }
+};
+
 /** What gives a value in every frame of a note, for the routes to take to their targets. */
-using PatchModifier = std::variant<Adsr, Lfo>;
+using PatchModifier = std::variant<Adsr, Lfo, Steps>;
 
 /** A parameter a route drives, named by what has it. Each has its unit and its rule for combining routes. */
 enum class PatchTarget
@@ -68,6 +85,12 @@ enum class PatchTarget
     InstrumentPitch,  ///< semitones, added to the pitch of every layer's tone and envelope
     LayerPitch,       ///< the same for one layer
     LayerLevel,       ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its bottom
+    ToneOn,           ///< switches of a layer's oscillators, on above 0. The last route sets one
+    NoiseOn,
+    EnvelopeOn,
+    NoisePitch,       ///< semitones, added to the pitch of a layer's noise
+    EnvelopePitch,    ///< the same for its envelope, on top of the layer's pitch
+    EnvelopeShape,    ///< the number of an EnvelopeShapeEnum. The last route sets it
 };
 
 /** Takes a modifier's value, times an amount, to one target. */
@@ -88,8 +111,10 @@ struct PatchRoute
 struct ChipPatch
 {
     static constexpr std::size_t maxLayers = 4;
-    static constexpr std::size_t maxModifiers = 24;
-    static constexpr std::size_t maxRoutes = 32;
+    // Of each layer the ADSRs of its level and its pitch and eight lanes of 64 steps, and two LFOs for all of them
+    static constexpr std::size_t maxModifiers = maxLayers * 10 + 2;
+    static constexpr std::size_t maxRoutes = maxLayers * 11 + 1;
+    static constexpr std::size_t maxStepValues = maxLayers * 8 * 64;
 
     /** Returns the layer's number, for its routes. A full patch drops the layer, and then its routes. */
     std::uint8_t addLayer(const ChipLayer& layer) noexcept {
@@ -107,6 +132,18 @@ struct ChipPatch
         return static_cast<std::uint8_t>(numModifiers++);
     }
 
+    /** Adds steps with these values. Returns the modifier's number; a patch without room for them drops them, and
+        then their routes. */
+    std::uint8_t addSteps(std::span<const int> values, Steps steps) noexcept {
+        if (values.size() > maxStepValues - numStepValues || numModifiers == maxModifiers)
+            return maxModifiers;
+        steps.first = static_cast<std::uint16_t>(numStepValues);
+        steps.count = static_cast<std::uint16_t>(values.size());
+        for (const int value : values)
+            stepValues[numStepValues++] = static_cast<std::int8_t>(value);
+        return addModifier(steps);
+    }
+
     /** A full patch drops the route, as does one without its modifier or its layer. */
     void addRoute(const PatchRoute& route) noexcept {
         if (numRoutes < maxRoutes && route.source < numModifiers && route.layer < numLayers)
@@ -117,6 +154,8 @@ struct ChipPatch
     std::size_t numLayers = 0;
     std::array<PatchModifier, maxModifiers> modifiers{};
     std::size_t numModifiers = 0;
+    std::array<std::int8_t, maxStepValues> stepValues{};
+    std::size_t numStepValues = 0;
     std::array<PatchRoute, maxRoutes> routes{};
     std::size_t numRoutes = 0;
 };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <algorithm>
 #include <atomic>
 #include <memory>
 
@@ -188,12 +189,14 @@ public:
             return values;
         }
 
-        /** What a note that starts now plays, from the values as they are, with the layers after the first
-            (InstrumentLayers::compileAdded). */
-        ChipPatch patch(const ChipPatch& addedLayers) const {
-            ChipPatch result;
-            addTo(result);
-            result.append(addedLayers);
+        /** What a note that starts now plays: the instrument's layers as they were compiled from its tree
+            (InstrumentLayers::compile), with these values, as they are now, in place of the stored ones. */
+        ChipPatch patch(ChipPatch result) const {
+            ChipPatch first;
+            addTo(first);  // which is what the compiled patch begins with
+            result.layers[0] = first.layers[0];
+            std::copy_n(first.modifiers.begin(), first.numModifiers, result.modifiers.begin());
+            std::copy_n(first.routes.begin(), first.numRoutes, result.routes.begin());
             const auto vibrato = result.addModifier(Lfo {.rate = vibratoRate.getLiveValue(),
                                                          .delay = vibratoDelay.getLiveValue()});
             const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
@@ -261,12 +264,12 @@ private:
     void valueTreePropertyChanged(ValueTree&, const Identifier&) override;
     void valueTreeChildAdded(ValueTree& parent, ValueTree& child) override;
     void valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) override;
-    void updateAddedLayers();
+    void compileLayers();
 
     const PaletteSounds* palette_ = nullptr;
     std::atomic<int> shownSlot_ {0};  // the state's, for the audio thread
-    mutable SpinLock addedLayersLock_;  // held for a copy
-    ChipPatch addedLayers_;  // of its own instrument, compiled on the message thread for the audio thread
+    mutable SpinLock layersLock_;  // held for a copy
+    ChipPatch layers_;  // of its own instrument, compiled on the message thread for the audio thread
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentFx)
 };

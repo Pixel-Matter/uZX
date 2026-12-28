@@ -31,7 +31,7 @@ void ChipInstrumentFx::restoreStateFromValueTree(const ValueTree& v) {
         for (const auto& layer : InstrumentLayers::getAdded(v))
             state.appendChild(layer.createCopy(), undoManager);
     }
-    updateAddedLayers();
+    compileLayers();
     setMpe(staticParams.mpe.getStoredValue());
     shownSlot_.store(getShownSlot());
 }
@@ -40,12 +40,12 @@ ChipPatch ChipInstrumentFx::patchFor(int channel) const {
     if (palette_ != nullptr)
         if (const auto patch = palette_->get(getSelectedSlot(channel).value_or(shownSlot_.load())))
             return *patch;
-    ChipPatch added;
+    ChipPatch layers;
     {
-        const SpinLock::ScopedLockType locked(addedLayersLock_);
-        added = addedLayers_;
+        const SpinLock::ScopedLockType locked(layersLock_);
+        layers = layers_;
     }
-    return oscParams.patch(added);
+    return oscParams.patch(layers);
 }
 
 ValueTree ChipInstrumentFx::copyInstrument() {
@@ -55,10 +55,10 @@ ValueTree ChipInstrumentFx::copyInstrument() {
     return instrument;
 }
 
-void ChipInstrumentFx::updateAddedLayers() {
-    const auto added = InstrumentLayers::compileAdded(state);
-    const SpinLock::ScopedLockType locked(addedLayersLock_);
-    addedLayers_ = added;
+void ChipInstrumentFx::compileLayers() {
+    const auto layers = InstrumentLayers::compile(state);
+    const SpinLock::ScopedLockType locked(layersLock_);
+    layers_ = layers;
 }
 
 void ChipInstrumentFx::valueTreePropertyChanged(ValueTree& v, const Identifier& id) {
@@ -68,13 +68,13 @@ void ChipInstrumentFx::valueTreePropertyChanged(ValueTree& v, const Identifier& 
     } else if (v == state && id == IDs::shownInstrument) {
         shownSlot_.store(getShownSlot());
     } else if (v.hasType(MoTool::IDs::LAYER)) {
-        updateAddedLayers();
+        compileLayers();
     }
 }
 
 void ChipInstrumentFx::valueTreeChildAdded(ValueTree&, ValueTree& child) {
     if (child.hasType(MoTool::IDs::LAYER))
-        updateAddedLayers();
+        compileLayers();
 }
 
 void ChipInstrumentFx::valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) {

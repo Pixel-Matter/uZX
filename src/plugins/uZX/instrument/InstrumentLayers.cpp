@@ -30,15 +30,33 @@ void remove(const juce::ValueTree& layer, juce::UndoManager& undo) {
     layer.getParent().removeChild(layer, &undo);
 }
 
-ChipPatch compileAdded(const juce::ValueTree& instrument) {
+namespace {
+
+/** Reads a copy: values it lacks are written into a tree as they are read (ParameterValue::referTo). */
+template <typename Params>
+void read(Params& params, const juce::ValueTree& tree) {
+    auto values = tree.createCopy();
+    params.referTo(values, nullptr);
+}
+
+}  // namespace
+
+ChipPatch compile(const juce::ValueTree& instrument) {
+    auto layers = getAdded(instrument);
+    layers.insert(layers.begin(), instrument);
     ChipPatch patch;
-    for (const auto& layer : getAdded(instrument)) {
-        auto values = layer.createCopy();  // values it lacks are written into a tree as they are read
+    for (const auto& layer : layers) {
         ChipInstrumentFx::LayerParameters params;
-        params.referTo(values, nullptr);
+        read(params, layer);
         params.addTo(patch);
     }
     return patch;
+}
+
+ChipPatch compilePatch(const juce::ValueTree& instrument) {
+    ChipInstrumentFx::OscParameters params;
+    read(params, instrument);
+    return params.patch(compile(instrument));
 }
 
 }  // namespace MoTool::uZX::InstrumentLayers

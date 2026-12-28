@@ -22,7 +22,9 @@ void add(juce::ValueTree instrument, ChipInstrumentFx::LayerValues& copied, juce
 /** Removes one of getAdded(). One undo step. */
 void remove(const juce::ValueTree& layer, juce::UndoManager&);
 
-/** The layers after the first with their envelopes, for OscParameters::patch(). */
-ChipPatch compileAdded(const juce::ValueTree& instrument);
+/** The layers with their envelopes, for OscParameters::patch(). */
+ChipPatch compile(const juce::ValueTree& instrument);
+/** What a note plays of an instrument with the values its tree has. */
+ChipPatch compilePatch(const juce::ValueTree& instrument);
 
 }  // namespace MoTool::uZX::InstrumentLayers

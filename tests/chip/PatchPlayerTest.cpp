@@ -232,15 +232,12 @@ int main() {
 
     {
         // A kick's fall on the first layer alone, a fifth above it at half the level, and a vibrato over both
-        ChipPatch added;
-        added.addLayer({.tone = {.pitch = 7.0f}, .level = 0.5f});
-        added.addRoute({.source = added.addModifier(Adsr{0.0f, 0.0f, 1.0f, 0.04f}), .target = PatchTarget::LayerLevel});
-
         auto patch = patchOf({{.target = PatchTarget::LayerPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f},
                               {.target = PatchTarget::LayerLevel, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}}});
-        patch.append(added);
+        const auto second = patch.addLayer({.tone = {.pitch = 7.0f}, .level = 0.5f});
+        patch.addRoute({.source = patch.addModifier(Adsr{0.0f, 0.0f, 1.0f, 0.04f}), .target = PatchTarget::LayerLevel,
+                        .layer = second});
         patch.addRoute({.source = patch.addModifier(Lfo{.rate = 12.5f}), .target = PatchTarget::InstrumentPitch});
-        check(patch.numLayers == 2 && patch.numModifiers == 4 && patch.numRoutes == 4, "a patch appended has all it had");
 
         PatchPlayer player;
         player.noteOn(patch, frameRate);
@@ -253,9 +250,9 @@ int main() {
             }
             return voices;
         };
-        const auto first = layers(), second = layers();
-        check(std::abs(first[0].pitch - 66.0) < 1e-5 && std::abs(second[0].pitch - 61.0) < 1e-5, "its fall and the vibrato");
-        check(std::abs(first[1].pitch - 67.0) < 1e-5 && std::abs(second[1].pitch - 68.0) < 1e-5, "the vibrato alone");
+        const auto first = layers(), next = layers();
+        check(std::abs(first[0].pitch - 66.0) < 1e-5 && std::abs(next[0].pitch - 61.0) < 1e-5, "its fall and the vibrato");
+        check(std::abs(first[1].pitch - 67.0) < 1e-5 && std::abs(next[1].pitch - 68.0) < 1e-5, "the vibrato alone");
         check(first[0].level == 1.0f && first[1].level == 0.5f, "each layer has its level");
         player.noteOff();
         player.nextFrame();
@@ -266,8 +263,8 @@ int main() {
         while (patch.numLayers < ChipPatch::maxLayers)
             patch.addLayer({});
         const auto numRoutes = patch.numRoutes;
-        patch.append(added);
-        check(patch.numLayers == ChipPatch::maxLayers && patch.numRoutes == numRoutes, "a full patch drops the layer and its routes");
+        patch.addRoute({.source = 0, .target = PatchTarget::LayerLevel, .layer = patch.addLayer({})});
+        check(patch.numLayers == ChipPatch::maxLayers && patch.numRoutes == numRoutes, "a full patch drops the layer and its route");
     }
 
     std::cout << "PatchPlayerTest: ok\n";

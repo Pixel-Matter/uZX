@@ -113,21 +113,6 @@ struct ChipPatch
             routes[numRoutes++] = route;
     }
 
-    /** Adds the layers of another patch, with their modifiers and routes. */
-    void append(const ChipPatch& other) noexcept {
-        const auto firstLayer = numLayers, firstModifier = numModifiers;
-        for (std::size_t i = 0; i < other.numLayers; ++i)
-            addLayer(other.layers[i]);
-        for (std::size_t i = 0; i < other.numModifiers; ++i)
-            addModifier(other.modifiers[i]);
-        for (std::size_t i = 0; i < other.numRoutes; ++i) {
-            auto route = other.routes[i];
-            route.source = static_cast<std::uint8_t>(route.source + firstModifier);
-            route.layer = static_cast<std::uint8_t>(route.layer + firstLayer);
-            addRoute(route);
-        }
-    }
-
     std::array<ChipLayer, maxLayers> layers{};
     std::size_t numLayers = 0;
     std::array<PatchModifier, maxModifiers> modifiers{};

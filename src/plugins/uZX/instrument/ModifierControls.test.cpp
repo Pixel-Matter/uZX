@@ -60,7 +60,8 @@ public:
         /** What the rows say: the target, the amount and the scale of each. */
         String rows() {
             StringArray text;
-            const auto boxes = all<ComboBox>(editor);  // the one that adds a row, and two of each
+            const auto boxes =
+                all<ComboBox>(*findDescendant<Viewport>(editor));  // the one that adds a row, and two of each
             const auto amounts = all<Slider>(*findDescendant<Viewport>(editor));
             for (size_t i = 0; i < amounts.size(); ++i)
                 text.add(boxes[2 * i + 1]->getText() + " by " + amounts[i]->getTextFromValue(amounts[i]->getValue())
@@ -125,15 +126,17 @@ public:
         {
             Rig rig;
             expectEquals(rig.rows(), String());
-            choose(*all<ComboBox>(rig.editor).front(), "1: Tone Pitch");
+            choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor)).front(), "1: Tone Pitch");
             expectEquals(rig.rows(), String("1: Tone Pitch by 1 st"));
-            expectEquals(all<ComboBox>(rig.editor).front()->getSelectedId(), 0, "ready to add another");
-            choose(*all<ComboBox>(rig.editor)[2], "Mod Wheel");
-            choose(*all<ComboBox>(rig.editor)[1], "1: Noise Pitch");
+            expectEquals(all<ComboBox>(*findDescendant<Viewport>(rig.editor)).front()->getSelectedId(),
+                         0,
+                         "ready to add another");
+            choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor))[2], "Mod Wheel");
+            choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor))[1], "1: Noise Pitch");
             expectEquals(rig.rows(), String("1: Noise Pitch by 1 st x Mod Wheel"), "one unit, so the amount stays");
-            choose(*all<ComboBox>(rig.editor)[1], "All Layers: Level");
+            choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor))[1], "All Layers: Level");
             expectEquals(rig.rows(), String("All Layers: Level by 50% x Mod Wheel"));
-            choose(*all<ComboBox>(rig.editor).front(), "1: Pitch Env Attack");
+            choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor)).front(), "1: Pitch Env Attack");
             expectEquals((int) uZX::InstrumentLayers::compilePatch(rig.instrument).numRoutes, 4);
             all<Slider>(*findDescendant<Viewport>(rig.editor))[1]->setValue(-0.5, sendNotificationSync);
             expectEquals(rig.rows(), String("All Layers: Level by 50% x Mod Wheel, 1: Pitch Env Attack by -0.5 s"));
@@ -158,7 +161,8 @@ public:
             Rig rig;
             const auto offered = [&] {
                 StringArray names;
-                for (PopupMenu::MenuItemIterator items(*all<ComboBox>(rig.editor).front()->getRootMenu(), true);
+                for (PopupMenu::MenuItemIterator items(
+                         *all<ComboBox>(*findDescendant<Viewport>(rig.editor)).front()->getRootMenu(), true);
                      items.next();)
                     names.add(items.getItem().text);
                 return names;
@@ -171,11 +175,37 @@ public:
             TestHelpers::flushMessageQueue();
             expect(offered().contains("Layer 2") && offered().contains("2: Amp Decay")
                    && offered().contains("LFO 2: Rate"));
-            choose(*all<ComboBox>(rig.editor).front(), "LFO 2: Rate");
+            choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor)).front(), "LFO 2: Rate");
             expectEquals(rig.rows(), String("LFO 2: Rate by 4 Hz"));
             Modifiers::remove(second, rig.undo);
             TestHelpers::flushMessageQueue();
             expectEquals(rig.rows(), String());
+        }
+
+        beginTest("An LFO's shape and trigger are chosen from boxes, and its range and an ADSR's one-shot are buttons");
+        {
+            Rig rig;
+            const auto boxes = all<ComboBox>(rig.editor);  // before those of the targets
+            expectEquals(boxes[0]->getNumItems(), 8);
+            expectEquals(boxes[1]->getNumItems(), 4);
+            expectEquals(boxes[0]->getText() + ", " + boxes[1]->getText(), String("Sine, Note"));
+            choose(*boxes[0], "Exp Down");
+            choose(*boxes[1], "Hold");
+            click(rig.editor, "Bipolar");
+            expectEquals(rig.lfo[uZX::IDs::shape].toString() + ", " + rig.lfo[uZX::IDs::trigger].toString(),
+                         String("ExpDown, Hold"));
+            expect(!(bool) rig.lfo[uZX::IDs::bipolar] && !find(rig.editor, "Bipolar")->getToggleState());
+            for (auto* box : {boxes[0], boxes[1]})
+                expect(!box->getWantsKeyboardFocus() && box->getTooltip().isNotEmpty());
+
+            auto adsr = Modifiers::add(rig.instrument, uZX::modifierKinds[0], rig.undo);
+            uZX::ModifierEditor envelope(adsr, rig.undo);
+            envelope.setSize(uZX::ModifierEditor::getNeededWidth(), 240);
+            expectEquals((int) all<Slider>(envelope).size(), 5);
+            click(envelope, "One-Shot");
+            expect((bool) adsr[uZX::IDs::oneShot]);
+            for (auto* child : envelope.getChildren())
+                expect(envelope.getLocalBounds().contains(child->getBounds()), child->getBounds().toString());
         }
 
         beginTest(
@@ -187,7 +217,7 @@ public:
             rate->setValue(12.0, sendNotificationSync);
             expectWithinAbsoluteError((float) rig.lfo[uZX::IDs::rate], 12.0f, 1.0e-6f);
             for (int i = 0; i < 9; ++i)
-                choose(*all<ComboBox>(rig.editor).front(), "1: Tone Pitch");
+                choose(*all<ComboBox>(*findDescendant<Viewport>(rig.editor)).front(), "1: Tone Pitch");
             for (auto* child : rig.editor.getChildren())
                 expect(rig.editor.getLocalBounds().contains(child->getBounds()), child->getBounds().toString());
             auto& scrolled = *findDescendant<Viewport>(rig.editor);

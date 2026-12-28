@@ -32,9 +32,9 @@ public:
 
 private:
     static constexpr int knobSize = 32, spacing = 8, groupPadding = 8, groupHeaderHeight = spacing;
-    static constexpr int buttonHeight = 18;
+    static constexpr int buttonHeight = 18, oneShotWidth = 54, oneShotHeight = 14;
     static constexpr int numRows = 3;
-    static constexpr int getRightWidth() { return 224; }  // the envelopes', with room for the modifiers' names
+    static constexpr int getRightWidth() { return getGroupWidth(6); }  // of an envelope
     static constexpr int getGroupWidth(int knobs) { return groupPadding * 2 + (knobSize + spacing) * knobs - spacing; }
     int getGroupHeight() const { return groupHeaderHeight + groupPadding * 2 + knobSize + ampLevelSlider.getLabelHeight(); }
 
@@ -51,9 +51,10 @@ private:
     ToggleButton envelopeRestartButton;
 
     LabeledSlider ampLevelSlider;
-    LabeledSlider adsrAttackSlider, adsrDecaySlider, adsrSustainSlider, adsrReleaseSlider;
+    LabeledSlider adsrAttackSlider, adsrHoldSlider, adsrDecaySlider, adsrSustainSlider, adsrReleaseSlider;
     LabeledSlider pitchDepthSlider;
-    LabeledSlider pitchAttackSlider, pitchDecaySlider, pitchSustainSlider, pitchReleaseSlider;
+    LabeledSlider pitchAttackSlider, pitchHoldSlider, pitchDecaySlider, pitchSustainSlider, pitchReleaseSlider;
+    SmallToggleButton ampOneShotButton, pitchOneShotButton;  // beside the titles of their groups
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipOscillatorControls)
 };

@@ -61,7 +61,7 @@ public:
 private:
     static constexpr int rowHeight = 18, gap = 4, scrollBarWidth = 8;
     static constexpr int targetWidth = 136, amountWidth = 60, scaleWidth = 94;
-    static constexpr int knobSize = 32, captionHeight = 14;
+    static constexpr int boxWidth = 88, buttonWidth = 56, captionHeight = 14;
 
     struct Row;
     struct Settings;

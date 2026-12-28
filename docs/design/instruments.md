@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Steps 1 to 7 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, the steps with the frames view, and the modifiers that go to any parameter. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Steps 1 to 8 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, the noise and envelope oscillators, the palette with its selector, the layers, the steps with the frames view, the modifiers that go to any parameter, and the LFO's shapes with hold and one-shot. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -231,11 +231,11 @@ A modifier may read another, by a route to its settings and by that route's scal
 
 | Modifier | Settings | Who needs it |
 | --- | --- | --- |
-| **ADSR** | Built. Added: hold, and one-shot, which runs to its end whatever the key does | ChipNomad's AHD |
-| **LFO** | Built as a sine. Added: shape; free, per note, once, hold | ChipNomad's ten shapes, four triggers |
+| **ADSR** | Built, with hold, and one-shot, which runs to its end whatever the key does | ChipNomad's AHD |
+| **LFO** | Built: rate, delay; one of eight shapes, Random among them, around zero or up from it; free, per note, once, hold | ChipNomad's ten shapes, four triggers |
 | **Steps** | Built: values; loop; frames per step; add up or not. The steps after a loop play when the key is let go | PT3, Bitphase, ChipNomad |
 | **Velocity, Key, Pressure, Timbre, Mod Wheel** | Built. None: they are how the note is played | Everyone |
-| **Another controller, Random** | Which controller; for each note or each step | When someone asks |
+| **Another controller** | Which controller | When someone asks |
 
 **Steps** are one lane each, with a loop and a speed of its own. The editor shows lanes under each other on one ruler. A tracker's sample is several lanes with one loop.
 
@@ -335,8 +335,14 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - `InstrumentModifiers` has the kinds, the parameters with their units and ranges, and where they are stored. `PatchPlayer` reads the settings in every frame.
     - `ModifierList` and `ModifierEditor` are the device's controls. The fixed vibrato and tremolo are gone, with their knobs and their automation.
     - The mod wheel is that of the note's channel. As MPE it is also channel 1's, whichever is higher.
-    - Not built: **+** on a knob and a mark on one that is moved, steps as a modifier with several targets, any controller but the mod wheel, Random, and a route to an envelope's Restart.
-8. **LFO shapes and triggers, hold and one-shot.**
+    - Not built: **+** on a knob and a mark on one that is moved, steps as a modifier with several targets, any controller but the mod wheel, and a route to an envelope's Restart.
+8. **LFO shapes and triggers, hold and one-shot**: done.
+    - Eight shapes and a **Bipolar** switch are ChipNomad's ten: its `uniTri`, `uniSin`, ramps and exponential shapes have the switch off. A sine and a triangle start at 0 on their way up in both ranges.
+    - **Free** is counted from the song's own time, so it is one wave for all notes, and the same on each playback. With another modifier on its rate it is only roughly so: each note goes on from its start at the rate it has.
+    - **Random** is worked out from the note's time and key and the cycle's number, not drawn, so a render is what was heard. With **Hold** it is one value for each note, which is why there is no modifier of its own for that.
+    - A cycle of a whole number of frames stays that long, so an LFO at a fraction of 50 Hz can stand for a tracker's.
+    - Hold and one-shot are in the layer's two envelopes and in an added ADSR. A one-shot note whose key is up still gives way to held ones on the chip.
+    - Not built: a shape, a trigger, **Bipolar** and **One-Shot** as targets, a rate in beats, and a phase to start from.
 9. **Mono, Legato, glide.** It needs step 1 only, and can come earlier.
 
 The import of PT3 follows step 6. ChipNomad's follows step 8.

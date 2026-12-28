@@ -350,8 +350,11 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 | **Period** of Noise | Moves the noise from its pitch in steps of the chip's period, 1 to 31: up in number is lower in sound |
 | Shape of Envelope | One of the eight shapes in the table above |
 | **Restart** | Each note starts the shape anew. Unlit, the envelope runs on from note to note |
+| **A**, **H**, **D**, **S**, **R** of Amp and Pitch | The attack, hold, decay, sustain and release of that envelope. For the hold it stays at its top |
+| **One-Shot** of Amp and Pitch | The envelope plays to its end, however long the key is held. From **S** it goes on to the release at once |
 
 - For a drum, turn **Noise** on, set **Key** of the tone to 0% and give **Pitch** a short **D** with some **Depth**.
+- For a drum as long on a short note as on a long one, light **One-Shot** of **Amp**. Set its **S** to 0 and its **D** to the drum's length.
 - For a buzzing bass, turn **Envelope** on and set its **Pitch** to -12. For the envelope alone, turn **Tone** off.
 - The **Pitch** envelope moves the tone and the envelope together, and the noise as far as its **Key** says.
 - The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
@@ -436,8 +439,8 @@ To give an instrument a vibrato that the mod wheel brings in:
 
 | Modifier | What it gives |
 | --- | --- |
-| **ADSR** | An envelope from 0 to 1, with the knobs of **Amp** |
-| **LFO** | A sine wave between −1 and 1, **Rate** times a second, from **Delay** seconds into the note |
+| **ADSR** | An envelope from 0 to 1, with the knobs and the **One-Shot** of **Amp** |
+| **LFO** | A [wave](#shape-an-lfo) between −1 and 1, **Rate** times a second, from **Delay** seconds into the note |
 | **Velocity**, **Pressure** | How hard the note is struck, or its key held down: 0 to 1 |
 | **Key** | How many octaves the key is above C4. Below C4 it is less than 0 |
 | **Timbre** | Controller 74 of the note: −1 to 1, and 0 in the middle |
@@ -452,12 +455,41 @@ A parameter moves from where its knob is, by the **Amount** times what the modif
 More about modifiers:
 
 - One modifier can have many targets, and one target many modifiers.
-- An ADSR and an LFO have settings that are targets too: an ADSR sent to **LFO 1: Rate** makes the LFO faster.
+- The knobs of an ADSR and an LFO are targets too: an ADSR sent to **LFO 1: Rate** makes the LFO faster. An LFO's boxes and **Bipolar** are not, nor are **One-Shot** and **Restart**.
 - **Scaled by** takes the amount from none, at the other modifier's lowest, to all of it, at its highest.
 - **×** takes a target off, and **−** removes the modifier. Its targets go back to their knobs.
 - Double-click an **Amount** for the one it started with.
 - The velocity and the pressure set a note's level without a modifier too.
 - An instrument has up to eight modifiers, one at most of each kind that has no knobs, and up to 64 targets for all of them.
+
+### Shape an LFO
+
+A new LFO is a sine that starts with each note. Two boxes and a button beside its knobs change that.
+
+The first box is the wave:
+
+| Shape | How one cycle goes |
+| --- | --- |
+| **Sine**, **Triangle** | Up from 0 and back |
+| **Ramp Up**, **Ramp Down** | Straight from one end to the other, then a jump back |
+| **Exp Up**, **Exp Down** | The same, fast at first and then slower |
+| **Square** | The top for half of the cycle, then the bottom |
+| **Random** | One value, and another in the next cycle |
+
+The second box is when it starts and how long it goes on:
+
+| Trigger | What a note does |
+| --- | --- |
+| **Note** | Starts the wave anew |
+| **Free** | Joins the wave where it is: it runs on with the song, the same for all notes |
+| **Once** | Plays one cycle. After it the LFO gives 0 |
+| **Hold** | Plays one cycle. After it the LFO stays where the cycle ended |
+
+**Bipolar** is lit for a wave between −1 and 1, which moves a parameter to both sides of its knob. Unlit, the wave is between 0 and 1, and moves it to one side only.
+
+- For a pitch that falls in at a note's start, choose **Exp Down** and **Once**, and turn **Bipolar** off.
+- For a value that differs from note to note, choose **Random** and **Hold**.
+- **Random** is the same each time the song plays.
 - **Restart** is the one control no modifier moves. A change is heard from the next note.
 
 ## AY Chip

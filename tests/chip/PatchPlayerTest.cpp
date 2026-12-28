@@ -1,11 +1,13 @@
 #include "../../src/chip/PatchPlayer.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <initializer_list>
 #include <iostream>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 using namespace MoTool::uZX;
@@ -487,6 +489,121 @@ int main() {
         player.noteOff();
         playNext(player, {});
         check(player.isFinished(), "a key let go before the first frame is let go");
+    }
+
+    // What an LFO on the pitch, or another modifier, gives in each frame
+    const auto gives = [&](const PatchModifier& modifier, std::initializer_list<double> expected,
+                           const PatchPlayer::Played& played = {}) {
+        PatchPlayer player;
+        player.noteOn(patchWith({modifier}, {{.source = 0}}), frameRate);
+        auto frame = played;
+        for (const auto value : expected) {
+            if (!near(playNext(player, frame).pitch, played.key + value))
+                return false;
+            ++frame.frame;
+        }
+        return true;
+    };
+
+    {
+        // At 12.5 Hz a cycle is four frames
+        using Shape = LfoShapeEnum;
+        const auto wave = [](Shape::Enum shape, bool bipolar) { return Lfo{.rate = 12.5f, .shape = shape, .bipolar = bipolar}; };
+        check(gives(wave(Shape::Sine, true), {0, 1, 0, -1, 0}) && gives(wave(Shape::Sine, false), {0, 0.5, 1, 0.5, 0}), "a sine");
+        check(gives(Lfo{.rate = 6.25f, .shape = Shape::Triangle}, {0, 0.5, 1, 0.5, 0, -0.5, -1, -0.5, 0}), "a triangle");
+        check(gives(wave(Shape::Triangle, false), {0, 0.5, 1, 0.5, 0}), "a triangle over zero");
+        check(gives(wave(Shape::RampUp, false), {0, 0.25, 0.5, 0.75, 0}) && gives(wave(Shape::RampUp, true), {-1, -0.5, 0, 0.5, -1}),
+              "a ramp up");
+        check(gives(wave(Shape::RampDown, false), {1, 0.75, 0.5, 0.25, 1}), "a ramp down");
+        const double e = std::exp(-1.25);
+        check(gives(wave(Shape::ExpDown, false), {1, e, e * e, e * e * e, 1}), "an exponential fall");
+        check(gives(wave(Shape::ExpUp, false), {0, 1 - e, 1 - e * e, 1 - e * e * e, 0}), "an exponential rise");
+        check(gives(wave(Shape::Square, true), {1, 1, -1, -1, 1}) && gives(wave(Shape::Square, false), {1, 1, 0, 0, 1}), "a square");
+        check(gives(Lfo{.rate = 25.0f, .shape = Shape::Square, .bipolar = false}, {1, 0, 1, 0}), "as fast as the frames");
+    }
+
+    {
+        // A cycle of whole frames is no frame longer or shorter for the sums: five up and five down, two up and one down
+        for (const auto [rate, top, cycle] : {std::tuple{5.0f, 5, 10}, std::tuple{50.0f / 3.0f, 2, 3}, std::tuple{50.0f / 7.0f, 4, 7}}) {
+            PatchPlayer player;
+            player.noteOn(patchWith({Lfo{.rate = rate, .shape = LfoShapeEnum::Square, .bipolar = false}}, {{.source = 0}}), frameRate);
+            for (int i = 0; i < 3000; ++i)
+                check(near(playNext(player, {}).pitch, i % cycle < top ? 61.0 : 60.0), "a cycle of whole frames stays so");
+        }
+    }
+
+    {
+        using Trigger = LfoTriggerEnum;
+        const auto ramp = [](Trigger::Enum trigger, LfoShapeEnum::Enum shape, float delay = 0.0f) {
+            return Lfo{.rate = 12.5f, .delay = delay, .shape = shape, .trigger = trigger, .bipolar = false};
+        };
+        check(gives(ramp(Trigger::Once, LfoShapeEnum::RampDown, 0.04f), {0, 0, 1, 0.75, 0.5, 0.25, 0, 0, 0}), "Once is one cycle");
+        check(gives(ramp(Trigger::Hold, LfoShapeEnum::RampUp), {0, 0.25, 0.5, 0.75, 1, 1, 1}), "Hold stays where the cycle ends");
+        check(gives(Lfo{.rate = 25.0f, .shape = LfoShapeEnum::Square, .trigger = Trigger::Hold}, {1, -1, -1, -1}), "for a square at the bottom");
+        check(gives(ramp(Trigger::Note, LfoShapeEnum::RampUp), {0, 0.25, 0.5}, {.frame = 101}), "a note starts its own");
+        check(gives(ramp(Trigger::Free, LfoShapeEnum::RampUp), {0.25, 0.5, 0.75, 0}, {.frame = 101}), "a free one runs on");
+        check(gives(ramp(Trigger::Free, LfoShapeEnum::RampUp, 0.04f), {0, 0, 0.75, 0}, {.frame = 101}), "while it waits too");
+    }
+
+    {
+        // Random: one value a cycle of two frames
+        const auto random = [&](LfoTriggerEnum::Enum trigger, const PatchPlayer::Played& played, bool bipolar = false) {
+            PatchPlayer player;
+            player.noteOn(patchWith({Lfo{.rate = 25.0f, .shape = LfoShapeEnum::Random, .trigger = trigger, .bipolar = bipolar}},
+                                    {{.source = 0}}),
+                          frameRate);
+            std::vector<double> values;
+            auto frame = played;
+            for (int i = 0; i < 200; ++i, ++frame.frame)
+                values.push_back(playNext(player, frame).pitch - played.key);
+            return values;
+        };
+        const auto values = random(LfoTriggerEnum::Note, {});
+        double least = 1.0, most = 0.0, sum = 0.0;
+        for (std::size_t i = 0; i < values.size(); i += 2) {
+            check(near(values[i], values[i + 1]) && (i == 0 || !near(values[i], values[i - 1])), "a new value each cycle");
+            least = std::min(least, values[i]), most = std::max(most, values[i]), sum += values[i];
+        }
+        check(least >= 0.0 && least < 0.1 && most > 0.9 && most <= 1.0 && std::abs(sum / 100.0 - 0.5) < 0.1, "over the whole range");
+        check(random(LfoTriggerEnum::Note, {}) == values, "the same each time the song plays");
+        check(!near(random(LfoTriggerEnum::Note, {.frame = 8})[0], values[0]) && !near(random(LfoTriggerEnum::Note, {.key = 61})[0], values[0]),
+              "another for each note");
+        check(near(random(LfoTriggerEnum::Free, {.key = 61, .frame = 8})[0], random(LfoTriggerEnum::Free, {})[8]), "but one for all of a free one");
+        const auto early = random(LfoTriggerEnum::Free, {.frame = -8});
+        check(near(early[8], random(LfoTriggerEnum::Free, {})[0]) && !near(early[0], early[2]), "before the start of time too");
+        check(near(random(LfoTriggerEnum::Hold, {})[199], values[0]), "one that holds is one value a note");
+        check(near(random(LfoTriggerEnum::Note, {}, true)[0], 2.0 * values[0] - 1.0), "both ways");
+    }
+
+    {
+        check(gives(Adsr{.attack = 0.04f, .decay = 0.08f, .sustain = 0.25f, .hold = 0.06f}, {0.5, 1, 1, 1, 1, 0.75, 0.5, 0.25, 0.25}),
+              "a hold is between the attack and the decay");
+        check(gives(Adsr{.decay = 0.04f, .sustain = 0.0f, .hold = 0.02f}, {1, 0.5, 0, 0}), "or at the start");
+        PatchPlayer player;
+        player.noteOn(patchWith({Adsr{.sustain = 0.0f}, PlayedValue::Velocity},
+                                {{.source = 0}, {.source = 1, .target = PatchTarget::AdsrHold, .amount = 0.08f, .owner = 0}}),
+                      frameRate);
+        for (const double value : {1, 1, 0})
+            check(near(playNext(player, {.velocity = 0.5f}).pitch, 60.0 + value), "its hold can be moved");
+    }
+
+    {
+        // One-shot: a key let go at once does not end it, and one that is held does not keep it
+        for (const bool held : {false, true}) {
+            PatchPlayer player;
+            player.noteOn(patchWith({Adsr{.decay = 0.08f, .sustain = 0.5f, .release = 0.08f, .oneShot = true}},
+                                    {{.source = 0, .target = PatchTarget::LayerLevel}}),
+                          frameRate);
+            if (!held)
+                player.noteOff();
+            for (const float level : {0.75f, 0.5f, 0.25f, 0.0f}) {
+                check(!player.isFinished(), "it is not over before its end");
+                check(near(playNext(player, {}).level, level), "a one-shot goes from its decay to its release");
+            }
+            check(player.isFinished(), "and then the note is over");
+        }
+        check(gives(Adsr{.sustain = 1.0f, .oneShot = true}, {1, 0, 0}), "without a time it is one frame");
+        check(gives(Adsr{.decay = 0.04f, .sustain = 0.0f, .release = 1.0f, .oneShot = true}, {0.5, 0, 0}), "at 0 it has no release");
     }
 
     {

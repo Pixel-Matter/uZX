@@ -539,6 +539,49 @@ public:
             expectEquals(voicesOf(decoder, rig), String("60.0 T 30.0 -"), "not where every channel is an ordinary one");
         }
 
+        beginTest("A free LFO is in one place for all notes, whenever they start, and goes with the song's time");
+        {
+            juce::UndoManager undo;
+            const auto pitches = [&](int startsAt) {
+                Rig rig;
+                NoteDecoder decoder;
+                auto lfo = addLfo(rig, "instrumentPitch", 4.0f);
+                lfo.setProperty(uZX::IDs::shape, "RampUp", nullptr);
+                lfo.setProperty(uZX::IDs::trigger, "Free", nullptr);
+                lfo.setProperty(uZX::IDs::bipolar, false, nullptr);
+                rig.position = startsAt * frame;
+                rig.play(1, {{0, on(60, 2)}});
+                const auto first = voicesOf(decoder, rig);
+                rig.play(1, {{0, on(72, 3)}});
+                return first + " | " + voicesOf(decoder, rig);
+            };
+            expectEquals(pitches(4), String("60.0 T 30.0 - | 61.0 T 30.0 -; 73.0 T 30.0 -"));
+            expectEquals(pitches(6), String("62.0 T 30.0 - | 63.0 T 30.0 -; 75.0 T 30.0 -"));
+        }
+
+        beginTest("With One-Shot a note plays its amp envelope to the end, however short or long it is");
+        {
+            for (const int held : {1, 20}) {
+                Rig rig;
+                NoteDecoder decoder;
+                auto& p = rig.fx.oscParams;
+                p.ampHold.setStoredValue(0.04f);
+                p.ampDecay.setStoredValue(0.1f);
+                p.ampSustain.setStoredValue(0.0f);
+                p.ampOneShot.setStoredValue(true);
+                rig.play(held, {{0, on(60)}});
+                int frames = voicesOf(decoder, rig).isEmpty() ? 0 : 1;
+                if (held == 1) {
+                    rig.play(1, {{0, off(60)}});
+                    for (; voicesOf(decoder, rig).isNotEmpty(); ++frames)
+                        rig.play(1);
+                    expectEquals(frames, 7, "two that are held and five that fall, the last to nothing");
+                } else {
+                    expect(voicesOf(decoder, rig).isEmpty(), "it has ended under the held key");
+                }
+            }
+        }
+
         beginTest("Velocity moves what the knobs of a playing instrument set, and an automated knob stays what it is moved from");
         {
             Rig rig;

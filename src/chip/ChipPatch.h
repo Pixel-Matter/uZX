@@ -110,6 +110,7 @@ enum class PatchTarget
 
     // Of a modifier
     AdsrAttack,  ///< seconds
+    AdsrHold,
     AdsrDecay,
     AdsrSustain,
     AdsrRelease,

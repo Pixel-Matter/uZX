@@ -84,7 +84,7 @@ Grouped by theme, not ordered.
 ### Instrument & synthesis
 
 - [ ] **Portamento and legato** modes for ChipInstrument
-- [ ] **Modifiers system**: Random, any MIDI CC, Sidechain, LFO shapes; ADSR, LFO, steps, the played values and free routing are built ([instruments.md](design/instruments.md))
+- [ ] **Modifiers system**: any MIDI CC, Sidechain; ADSR, LFO, steps, the played values and free routing are built ([instruments.md](design/instruments.md))
 - [ ] **Velocity/pressure sensitivity** module (offset, gain, curve)
 - [ ] **Drum rack track**: map each MIDI note to a separate instrument
 - [ ] **Chip mixing track**: downmix instrument tracks to PSG register values ([track-types.md](design/track-types.md))

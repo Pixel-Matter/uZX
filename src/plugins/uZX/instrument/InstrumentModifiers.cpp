@@ -9,7 +9,7 @@
 namespace MoTool::uZX {
 
 // clang-format off
-const std::array<RouteTarget, 30> routeTargets {{
+const std::array<RouteTarget, 33> routeTargets {{
     {RouteOwner::Instrument, PatchTarget::InstrumentPitch, "instrumentPitch", "", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
     {RouteOwner::Instrument, PatchTarget::InstrumentLevel, "instrumentLevel", "", "Level", "%", -100.0f, 100.0f, 1.0f, 50.0f},
 
@@ -28,20 +28,23 @@ const std::array<RouteTarget, 30> routeTargets {{
     {RouteOwner::Layer, PatchTarget::EnvelopeShape, "envelopeShape", "Envelope", "Shape", "", 0.0f, 7.0f, 1.0f, 7.0f},
 
     {RouteOwner::LayerAmp, PatchTarget::AdsrAttack, "ampAttack", "Amp", "Attack", "s", -6.0f, 6.0f, 0.02f, 0.2f},
+    {RouteOwner::LayerAmp, PatchTarget::AdsrHold, "ampHold", "Amp", "Hold", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::LayerAmp, PatchTarget::AdsrDecay, "ampDecay", "Amp", "Decay", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::LayerAmp, PatchTarget::AdsrSustain, "ampSustain", "Amp", "Sustain", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::LayerAmp, PatchTarget::AdsrRelease, "ampRelease", "Amp", "Release", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::LayerPitchDepth, PatchTarget::RouteAmount, "pitchDepth", "Pitch Env", "Depth", "st", -48.0f, 48.0f, 0.01f, 12.0f},
     {RouteOwner::LayerPitchEnvelope, PatchTarget::AdsrAttack, "pitchAttack", "Pitch Env", "Attack", "s", -6.0f, 6.0f, 0.02f, 0.2f},
+    {RouteOwner::LayerPitchEnvelope, PatchTarget::AdsrHold, "pitchHold", "Pitch Env", "Hold", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::LayerPitchEnvelope, PatchTarget::AdsrDecay, "pitchDecay", "Pitch Env", "Decay", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::LayerPitchEnvelope, PatchTarget::AdsrSustain, "pitchSustain", "Pitch Env", "Sustain", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::LayerPitchEnvelope, PatchTarget::AdsrRelease, "pitchRelease", "Pitch Env", "Release", "s", -6.0f, 6.0f, 0.02f, 0.2f},
 
     {RouteOwner::AdsrModifier, PatchTarget::AdsrAttack, "attack", "", "Attack", "s", -6.0f, 6.0f, 0.02f, 0.2f},
+    {RouteOwner::AdsrModifier, PatchTarget::AdsrHold, "hold", "", "Hold", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::AdsrModifier, PatchTarget::AdsrDecay, "decay", "", "Decay", "s", -6.0f, 6.0f, 0.02f, 0.2f},
     {RouteOwner::AdsrModifier, PatchTarget::AdsrSustain, "sustain", "", "Sustain", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::AdsrModifier, PatchTarget::AdsrRelease, "release", "", "Release", "s", -6.0f, 6.0f, 0.02f, 0.2f},
-    {RouteOwner::LfoModifier, PatchTarget::LfoRate, "rate", "", "Rate", "Hz", -20.0f, 20.0f, 0.1f, 4.0f},
+    {RouteOwner::LfoModifier, PatchTarget::LfoRate, "rate", "", "Rate", "Hz", -50.0f, 50.0f, 0.1f, 4.0f},
     {RouteOwner::LfoModifier, PatchTarget::LfoDelay, "delay", "", "Delay", "s", -2.0f, 2.0f, 0.02f, 0.2f},
 }};
 // clang-format on
@@ -67,14 +70,20 @@ PatchModifier read(const juce::ValueTree& modifier) {
     if (kind.is<Lfo>()) {
         LfoValues values;
         values.referTo(copy, nullptr);
-        return Lfo{.rate = values.rate.getStoredValue(), .delay = values.delay.getStoredValue()};
+        return Lfo{.rate = values.rate.getStoredValue(),
+                   .delay = values.delay.getStoredValue(),
+                   .shape = values.shape.getStoredValue(),
+                   .trigger = values.trigger.getStoredValue(),
+                   .bipolar = values.bipolar.getStoredValue()};
     }
     AdsrValues values;
     values.referTo(copy, nullptr);
     return Adsr{values.attack.getStoredValue(),
                 values.decay.getStoredValue(),
                 values.sustain.getStoredValue() / 100.0f,
-                values.release.getStoredValue()};
+                values.release.getStoredValue(),
+                values.hold.getStoredValue(),
+                values.oneShot.getStoredValue()};
 }
 
 }  // namespace

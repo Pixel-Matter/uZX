@@ -77,7 +77,7 @@ public:
                         names.addIfNotAlreadyThere(Modifiers::getTargetName(owner, target));
                         ++added;
                     }
-            expectEquals((int) added, 2 + 2 * 22 + 6);
+            expectEquals((int) added, 2 + 2 * 24 + 7);
             expectEquals(names.size(), (int) added);
             expect(names.contains("All Layers: Pitch") && names.contains("1: Pitch") && names.contains("2: Tone Pitch")
                        && names.contains("2: Pitch Env Depth") && names.contains("LFO 1: Rate"),
@@ -113,6 +113,30 @@ public:
             expect(instrument.isEquivalentTo(before));
             uZX::InstrumentLayers::remove(layer, undo);
             expectEquals((int) Modifiers::getRoutes(instrument, Modifiers::getNumber(lfo)).size(), 1);
+        }
+
+        beginTest("The patch has an LFO's shape, trigger and range, and an ADSR's hold and one-shot, plain ones as "
+                  "they start");
+        {
+            juce::ValueTree instrument("INSTRUMENT");
+            auto lfo = Modifiers::add(instrument, kindOf("lfo"), undo);
+            auto adsr = Modifiers::add(instrument, kindOf("adsr"), undo);
+            const auto read = [&] {
+                const auto patch =
+                    uZX::InstrumentLayers::compilePatch(juce::ValueTree::fromXml(instrument.toXmlString()));
+                return std::pair(std::get<uZX::Lfo>(patch.modifiers[2]), std::get<uZX::Adsr>(patch.modifiers[3]));
+            };
+            const auto [wave, envelope] = read();
+            expect(wave.shape == uZX::LfoShape::Sine && wave.trigger == uZX::LfoTrigger::Note && wave.bipolar);
+            expect(exactlyEqual(envelope.hold, 0.0f) && !envelope.oneShot);
+            lfo.setProperty(uZX::IDs::shape, "ExpDown", nullptr);
+            lfo.setProperty(uZX::IDs::trigger, "Free", nullptr);
+            lfo.setProperty(uZX::IDs::bipolar, false, nullptr);
+            adsr.setProperty(uZX::IDs::hold, 0.5f, nullptr);
+            adsr.setProperty(uZX::IDs::oneShot, true, nullptr);
+            const auto [set, held] = read();
+            expect(set.shape == uZX::LfoShape::ExpDown && set.trigger == uZX::LfoTrigger::Free && !set.bipolar);
+            expect(exactlyEqual(held.hold, 0.5f) && held.oneShot);
         }
 
         beginTest("A route that is sent elsewhere keeps what scales it, and its amount in the same unit");

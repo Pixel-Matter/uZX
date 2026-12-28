@@ -25,14 +25,18 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     , envelopeRestartButton(layer.envelopeRestart)
     , ampLevelSlider(layer.ampLevel)
     , adsrAttackSlider(layer.ampAttack)
+    , adsrHoldSlider(layer.ampHold)
     , adsrDecaySlider(layer.ampDecay)
     , adsrSustainSlider(layer.ampSustain)
     , adsrReleaseSlider(layer.ampRelease)
     , pitchDepthSlider(layer.pitchDepth)
     , pitchAttackSlider(layer.pitchAttack)
+    , pitchHoldSlider(layer.pitchHold)
     , pitchDecaySlider(layer.pitchDecay)
     , pitchSustainSlider(layer.pitchSustain)
     , pitchReleaseSlider(layer.pitchRelease)
+    , ampOneShotButton(layer.ampOneShot)
+    , pitchOneShotButton(layer.pitchOneShot)
 {
     for (auto* component : std::initializer_list<Component*> {
              &toneGroup, &noiseGroup, &envelopeGroup, &toneOnButton, &noiseOnButton, &envelopeOnButton,
@@ -45,15 +49,21 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
 
     addAndMakeVisible(ampLevelSlider);
     addAndMakeVisible(adsrAttackSlider);
+    addAndMakeVisible(adsrHoldSlider);
     addAndMakeVisible(adsrDecaySlider);
     addAndMakeVisible(adsrSustainSlider);
     addAndMakeVisible(adsrReleaseSlider);
 
     addAndMakeVisible(pitchDepthSlider);
     addAndMakeVisible(pitchAttackSlider);
+    addAndMakeVisible(pitchHoldSlider);
     addAndMakeVisible(pitchDecaySlider);
     addAndMakeVisible(pitchSustainSlider);
     addAndMakeVisible(pitchReleaseSlider);
+    for (auto* button : {&ampOneShotButton, &pitchOneShotButton}) {
+        button->setTooltip("Play the envelope to its end, however long the key is held");
+        addAndMakeVisible(button);
+    }
 }
 
 void ChipOscillatorControls::paint(Graphics&) {
@@ -108,10 +118,17 @@ void ChipOscillatorControls::resized() {
     // The envelopes, each in a row of its own. The third is free (getFreeArea)
     row = nextRow(rows);
     place(row, ampGroup,
-          {&ampLevelSlider, &adsrAttackSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
+          {&ampLevelSlider, &adsrAttackSlider, &adsrHoldSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
     row = nextRow(rows);
     place(row, pitchGroup,
-          {&pitchDepthSlider, &pitchAttackSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
+          {&pitchDepthSlider, &pitchAttackSlider, &pitchHoldSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
+    const auto placeOneShot = [](Component& button, const GroupComponent& group) {
+        auto title = group.getBounds().removeFromTop(oneShotHeight);
+        title.removeFromRight(groupPadding);
+        button.setBounds(title.removeFromRight(oneShotWidth));
+    };
+    placeOneShot(ampOneShotButton, ampGroup);
+    placeOneShot(pitchOneShotButton, pitchGroup);
 }
 
 Rectangle<int> ChipOscillatorControls::getFreeArea() const {

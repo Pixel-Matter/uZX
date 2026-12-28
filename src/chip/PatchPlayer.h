@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <variant>
 
@@ -35,6 +36,7 @@ public:
         float pressure = 0.0f;
         float timbre = 0.5f;
         float modWheel = 0.0f;
+        std::int64_t frame = 0;  // its number, counted from the start of time: where a free LFO is
     };
 
     /** A note starts, with the patch as it is now. An ADSR that still has a level attacks from that level. */
@@ -46,7 +48,6 @@ public:
             if (adsrOf(i) == nullptr)
                 adsrs_[i].reset();
         values_ = {};
-        lfos_ = {};
         steps_ = {};
         envelopes_ = {};
         putInOrder();
@@ -167,6 +168,7 @@ public:
                         static_cast<EnvelopeShapeEnum::Enum>(std::clamp(std::lround(added), 0L, 7L));
                     break;
                 case PatchTarget::AdsrAttack:
+                case PatchTarget::AdsrHold:
                 case PatchTarget::AdsrDecay:
                 case PatchTarget::AdsrSustain:
                 case PatchTarget::AdsrRelease:
@@ -230,7 +232,7 @@ private:
     /** A modifier's value in a frame. */
     struct Value
     {
-        float raw = 0.0f;    // 0..1 from an ADSR, -1..1 from an LFO, the value of a step
+        float raw = 0.0f;    // 0..1 from an ADSR, -1..1 or 0..1 from an LFO, the value of a step
         float share = 0.0f;  // where that is in the modifier's range, 0..1, for a level, a switch and a scale
     };
 
@@ -301,8 +303,11 @@ private:
                 lfo.rate = std::max(0.0f, lfo.rate + addedTo(modifier, PatchTarget::LfoRate));
                 lfo.delay += addedTo(modifier, PatchTarget::LfoDelay);
             }
+            if (starts_)
+                lfos_[modifier].noteOn(*own, frameRate_, played.frame, static_cast<int>(std::lround(played.key)),
+                                       static_cast<std::uint32_t>(modifier));
             const auto value = lfos_[modifier].advance(lfo, frameRate_);
-            return {.raw = value, .share = 0.5f * (value + 1.0f)};
+            return {.raw = value, .share = lfo.bipolar ? 0.5f * (value + 1.0f) : value};
         }
         if (const auto* steps = std::get_if<Steps>(&patch_.modifiers[modifier])) {
             const auto value = static_cast<float>(nextStep(*steps, steps_[modifier]));
@@ -312,6 +317,7 @@ private:
         auto settings = std::get<Adsr>(patch_.modifiers[modifier]);
         if (moves_[modifier]) {
             settings.attack += addedTo(modifier, PatchTarget::AdsrAttack);
+            settings.hold += addedTo(modifier, PatchTarget::AdsrHold);
             settings.decay += addedTo(modifier, PatchTarget::AdsrDecay);
             settings.sustain = std::clamp(settings.sustain + addedTo(modifier, PatchTarget::AdsrSustain), 0.0f, 1.0f);
             settings.release += addedTo(modifier, PatchTarget::AdsrRelease);

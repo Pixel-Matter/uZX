@@ -177,7 +177,7 @@ public:
             const auto shown = device.getIntersection(studio.panel.getLocalBounds());
             for (const auto& group : {tone, noise, envelope, amp, pitch})
                 expect(shown.contains(group), group.toString() + " in " + shown.toString());
-            expect(item->getWidth() < 480, String(item->getWidth()));
+            expect(item->getWidth() <= 480, String(item->getWidth()));
             for (auto* child : controls->getChildren())
                 expect(controls->getLocalBounds().contains(child->getBounds()) && ! child->getBounds().isEmpty(),
                        child->getName() + " " + child->getBounds().toString());
@@ -247,8 +247,12 @@ public:
             expectWithinAbsoluteError((float) Layers::getAdded(own)[0]["tonePitch"], 5.0f, 1.0e-6f, "a copy");
             click(*find("On", 1));
             expect((bool) Layers::getAdded(own)[0]["noiseOn"] && ! params.noiseOn.getStoredValue(), "its switch is its own");
+            click(*find("One-Shot", 0));
+            click(*find("One-Shot", 1));
+            expect((bool) Layers::getAdded(own)[0]["ampOneShot"] && ! params.ampOneShot.getStoredValue());
+            expect((bool) Layers::getAdded(own)[0]["pitchOneShot"] && ! params.pitchOneShot.getStoredValue());
             click(*find("1"));
-            expect(! find("On", 1)->getToggleState());
+            expect(! find("On", 1)->getToggleState() && ! find("One-Shot")->getToggleState());
             click(*find("On", 0));
             expect(! params.toneOn.getStoredValue() && (bool) Layers::getAdded(own)[0]["toneOn"]);
 

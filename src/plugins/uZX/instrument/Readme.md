@@ -65,13 +65,14 @@ classDiagram
         -bool triggerNote
         +noteStarted()
         +noteStopped()
-        +renderFrame(NoteFrame, modWheel, direct)
+        +renderFrame(NoteFrame, number, modWheel, direct)
     }
 
     class PatchPlayer {
         <<src/chip, no JUCE>>
         -ChipPatch patch
         -LinearAdsr adsrs
+        -LfoPlayer lfos
         +noteOn(ChipPatch, frameRate)
         +noteOff()
         +nextFrame(Played)

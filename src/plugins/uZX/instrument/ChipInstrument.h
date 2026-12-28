@@ -28,15 +28,19 @@ namespace IDs {
     DECLARE_ID(envelopeShape)
     DECLARE_ID(envelopeRestart)
     DECLARE_ID(ampAttack)
+    DECLARE_ID(ampHold)
     DECLARE_ID(ampDecay)
     DECLARE_ID(ampSustain)
     DECLARE_ID(ampRelease)
+    DECLARE_ID(ampOneShot)
     DECLARE_ID(ampVelocity)
     DECLARE_ID(ampLevel)
     DECLARE_ID(pitchAttack)
+    DECLARE_ID(pitchHold)
     DECLARE_ID(pitchDecay)
     DECLARE_ID(pitchSustain)
     DECLARE_ID(pitchRelease)
+    DECLARE_ID(pitchOneShot)
     DECLARE_ID(pitchDepth)
     DECLARE_ID(mpe)
     DECLARE_ID(shownInstrument)
@@ -92,15 +96,19 @@ public:
         ParameterValue<bool>  envelopeRestart   {{"envelopeRestart",   IDs::envelopeRestart,   "Restart", "Envelope Restart on Note", true}};
 
         ParameterValue<float> ampAttack    {{"ampAttack",   IDs::ampAttack,   "A", "Amp Attack Time",   0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+        ParameterValue<float> ampHold      {{"ampHold",     IDs::ampHold,     "H", "Amp Hold Time",     0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> ampDecay     {{"ampDecay",    IDs::ampDecay,    "D", "Amp Decay Time",    0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> ampSustain   {{"ampSustain",  IDs::ampSustain,  "S", "Amp Sustain Level", 100.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<float> ampRelease   {{"ampRelease",  IDs::ampRelease,  "R", "Amp Release Time",  0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+        ParameterValue<bool>  ampOneShot   {{"ampOneShot",  IDs::ampOneShot,  "One-Shot", "Amp One-Shot", false}};
      // ParameterValue<float> ampVelocity  {{"ampVelocity", IDs::ampVelocity, "V", "Amp Velocity Sensitivity", 100.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<float> ampLevel     {{"ampLevel",    IDs::ampLevel,    "Level", "Amp Level",      100.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<float> pitchAttack  {{"pitchAttack", IDs::pitchAttack, "A", "Pitch Attack Time",  0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+        ParameterValue<float> pitchHold    {{"pitchHold",   IDs::pitchHold,   "H", "Pitch Hold Time",    0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> pitchDecay   {{"pitchDecay",  IDs::pitchDecay,  "D", "Pitch Decay Time",   0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> pitchSustain {{"pitchSustain",IDs::pitchSustain,"S", "Pitch Sustain Level",0.0f,  {0.0f, 100.0f}, "%"}};
         ParameterValue<float> pitchRelease {{"pitchRelease",IDs::pitchRelease,"R", "Pitch Release Time", 0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
+        ParameterValue<bool>  pitchOneShot {{"pitchOneShot",IDs::pitchOneShot,"One-Shot", "Pitch One-Shot", false}};
         ParameterValue<float> pitchDepth   {{"pitchDepth",  IDs::pitchDepth,  "Depth", "Pitch Depth",    0.0f,  {-48.0f, 48.0f}, "st"}};
 
         /** Adds the layer to a patch, with the envelopes of its level and its pitch, from the values as they are.
@@ -121,9 +129,11 @@ public:
                              .restart = envelopeRestart.getLiveValue()},
                 .level = ampLevel.getLiveValue() / 100.0f});
             const auto amp = patch.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
-                                                     ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
+                                                     ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue(),
+                                                     ampHold.getLiveValue(), ampOneShot.getLiveValue()});
             const auto pitchEnvelope = patch.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
-                                                       pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()});
+                                                               pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue(),
+                                                               pitchHold.getLiveValue(), pitchOneShot.getLiveValue()});
             patch.addRoute({.source = amp, .target = PatchTarget::LayerLevel, .owner = layer});
             patch.addRoute({.source = pitchEnvelope, .target = PatchTarget::LayerPitch, .amount = pitchDepth.getLiveValue(),
                             .owner = layer});
@@ -150,15 +160,19 @@ public:
             visitor(envelopeShape);
             visitor(envelopeRestart);
             visitor(ampAttack);
+            visitor(ampHold);
             visitor(ampDecay);
             visitor(ampSustain);
             visitor(ampRelease);
+            visitor(ampOneShot);
             // visitor(ampVelocity);
             visitor(ampLevel);
             visitor(pitchAttack);
+            visitor(pitchHold);
             visitor(pitchDecay);
             visitor(pitchSustain);
             visitor(pitchRelease);
+            visitor(pitchOneShot);
             visitor(pitchDepth);
         }
     };

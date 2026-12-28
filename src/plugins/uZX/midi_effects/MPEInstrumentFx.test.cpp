@@ -25,7 +25,7 @@ struct FrameVoice : MPEEffectVoice<FrameVoice, FrameFx>
     void setCurrentPlayRate(double) {}
 
     template <typename Direct>
-    void renderFrame(NoteFrame& frame, float, Direct&& direct) {
+    void renderFrame(NoteFrame& frame, int, float, Direct&& direct) {
         NoteVoice voice {.channel = currentlyPlayingNote.midiChannel,
                          .key = currentlyPlayingNote.initialNote,
                          .pitch = currentlyPlayingNote.initialNote + currentlyPlayingNote.totalPitchbendInSemitones};

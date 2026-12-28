@@ -67,7 +67,7 @@ One layer each.
 | An oscillator's pitch and fine tune | Its Pitch | Yes with linear pitch; else through the period |
 | Envelope by a ratio N:D | An envelope oscillator, Pitch `12 × log2(D / N)`, an octave less for a triangle | Within 1 of the period: see the lock in `instruments.md`'s questions |
 | AY Plus: the envelope's own pitch | The envelope's Pitch, 48 semitones less, 60 for a triangle: ChipNomad writes the tone's period into the envelope as it is, and μZX counts the pitch that sounds | Within 1 |
-| Volume ADSR, modulations | Modifiers with a route each | Yes, with hold, one-shot, LFO shapes and triggers built |
+| Volume ADSR, modulations | Modifiers with a route each. AHD is an ADSR with One-Shot and no sustain. `uniTri` and `uniSin` are a triangle and a sine with Bipolar off, which the ramps and the exponential shapes have too | Yes, but for two: its random values are drawn anew each time, and an LFO on `hold` stays at its last frame, ours at the end of the wave |
 | Modulation on Pitch, and on one oscillator's pitch | Instrument Pitch, the oscillator's Pitch | Yes |
 | Table: pitch | Steps on instrument Pitch. An absolute row is Steps on Key follow at 0 | Yes |
 | Table: volume | Steps on Level | With ChipNomad's volume law |
@@ -162,7 +162,7 @@ The bundled instruments use absolute pitch more: a kick and a snare are drawn th
 
 ## Order of work
 
-After step 8 of `instruments.md` and the PT3 import, whose stages it shares.
+After the PT3 import, whose stages it shares. Steps 1 to 8 of `instruments.md`, which it needs, are built.
 
 1. **Read the file.** `.cnm` and `.cni` are text. A reader of our own gives plain structs; the library's needs the whole of its project type.
 2. **Instruments first**: open a `.cni` as a slot. 22 come with ChipNomad, and it tests the instrument with no song.

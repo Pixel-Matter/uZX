@@ -2,6 +2,7 @@
 
 #include "../../../gui/common/LabeledSlider.h"
 #include "../../../gui/common/LookAndFeel.h"
+#include "../../../gui/common/ToggleButton.h"
 #include "../../../models/Ids.h"
 
 namespace MoTool::uZX {
@@ -124,24 +125,53 @@ void ModifierList::resized() {
 //==============================================================================
 // ModifierEditor
 //==============================================================================
-/** The knobs of a modifier that has settings. */
+/** The controls of a modifier that has settings, in a row. */
 struct ModifierEditor::Settings
 {
     Settings(ValueTree modifier, UndoManager& undo) {
         const auto& kind = InstrumentModifiers::getKind(modifier);
-        const auto addKnobs = [&](auto& values) {
+        const auto addControls = [&](auto& values) {
             values.referTo(modifier, &undo);
-            values.visit([this](auto& value) { knobs.push_back(std::make_unique<LabeledSlider>(value)); });
+            values.visit([this](auto& value) { add(value); });
         };
         if (kind.is<Adsr>())
-            addKnobs(adsr);
+            addControls(adsr);
         else if (kind.is<Lfo>())
-            addKnobs(lfo);
+            addControls(lfo);
+    }
+
+    void add(ParameterValue<float>& value) { controls.push_back(std::make_unique<LabeledSlider>(value)); }
+    void add(ParameterValue<bool>& value) { controls.push_back(std::make_unique<ToggleButton>(value)); }
+    template <Util::EnumChoiceConcept Choice>
+    void add(ParameterValue<Choice>& value) {
+        struct Box : ComboBox
+        {
+            explicit Box(ParameterValue<Choice>& of) : binding(*this, makeResolveParamEndpoint(of)) {
+                setWantsKeyboardFocus(false);
+            }
+            ComboBoxParamEndpointBinding binding;
+        };
+        controls.push_back(std::make_unique<Box>(value));
+    }
+
+    static constexpr int knobSize = 32, height = knobSize + LabeledSlider::labelHeight - LabeledSlider::labelOverlap;
+
+    void place(Rectangle<int> row) {
+        for (auto& control : controls) {
+            const bool isKnob = dynamic_cast<LabeledSlider*>(control.get()) != nullptr;
+            const int width = isKnob                                              ? knobSize
+                              : dynamic_cast<ComboBox*>(control.get()) != nullptr ? boxWidth
+                                                                                  : buttonWidth;
+            const auto area = row.removeFromLeft(width);
+            // What is no knob is as tall as a button, level with the knobs' middles
+            control->setBounds(isKnob ? area : area.withHeight(knobSize).withSizeKeepingCentre(width, rowHeight));
+            row.removeFromLeft(2 * gap);
+        }
     }
 
     AdsrValues adsr;
     LfoValues lfo;
-    std::vector<std::unique_ptr<LabeledSlider>> knobs;  // after the values they refer to
+    std::vector<std::unique_ptr<Component>> controls;  // after the values they refer to
 };
 
 /** A parameter the modifier is sent to. */
@@ -221,8 +251,8 @@ ModifierEditor::ModifierEditor(const ValueTree& modifier, UndoManager& undo)
     remove_.setWantsKeyboardFocus(false);
     remove_.onClick = [this] { InstrumentModifiers::remove(modifier_, undo_); };
     addAndMakeVisible(remove_);
-    for (auto& knob : settings_->knobs)
-        addAndMakeVisible(*knob);
+    for (auto& control : settings_->controls)
+        addAndMakeVisible(*control);
 
     prepare(addTarget_, "Add Target", "Send the modifier to one more parameter");
     addTarget_.setTextWhenNothingSelected("Add Target");
@@ -311,7 +341,7 @@ void ModifierEditor::paint(Graphics& g) {
     g.drawText(InstrumentModifiers::getName(modifier_), title_, Justification::centredLeft, false);
     g.setColour(Colors::Theme::textSecondary);
     g.setFont(Fonts::ui(Fonts::caption));
-    if (settings_->knobs.empty())
+    if (settings_->controls.empty())
         g.drawText(
             String::fromUTF8(InstrumentModifiers::getKind(modifier_).about), about_, Justification::centredLeft, true);
     auto captions = captions_;
@@ -327,15 +357,10 @@ void ModifierEditor::resized() {
     title_ = area.removeFromTop(20);
     remove_.setBounds(title_.removeFromRight(20));
     area.removeFromTop(gap);
-    if (settings_->knobs.empty()) {
+    if (settings_->controls.empty())
         about_ = area.removeFromTop(captionHeight);
-    } else {
-        auto knobs = area.removeFromTop(knobSize + settings_->knobs.front()->getLabelHeight());
-        for (auto& knob : settings_->knobs) {
-            knob->setBounds(knobs.removeFromLeft(knobSize));
-            knobs.removeFromLeft(2 * gap);
-        }
-    }
+    else
+        settings_->place(area.removeFromTop(Settings::height));
     area.removeFromTop(gap);
     captions_ = area.removeFromTop(captionHeight);
     viewport_.setBounds(area);

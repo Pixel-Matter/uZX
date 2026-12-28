@@ -66,7 +66,7 @@ Timbre, bend and pressure exist only in a clip in MPE mode (`MidiClip::setMPEMod
 
 ## The palette and the selector
 
-[instruments.md](instruments.md) proposes what a slot holds, an instrument for a whole clip, and a fix in the engine that the selector needs: playback that starts inside a note of an MPE clip does not restate controller 103.
+[instruments.md](instruments.md) proposes what a slot holds, and an instrument for a whole clip. Our fork of the engine restates controller 103 when playback starts inside a note of an MPE clip.
 
 **The palette** is up to 128 numbered slots, stored in the project. A slot has a name, a display colour and a reference to a library instrument. **Slot 0 is the instrument plugin's own patch.** A clip that never sets a colour plays as a track with one instrument, as an imported MIDI file or a recorded take does.
 

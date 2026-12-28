@@ -205,6 +205,7 @@ set(TEST_SOURCES
     controllers/EndEditedNotes.test.cpp
     controllers/SoundingNotesTestHelpers.h
     controllers/SoundingNotes.test.cpp
+    controllers/StartInsideNote.test.cpp
     controllers/SilentNotes.test.cpp
     controllers/NotePriority.test.cpp
     controllers/MainCommands.test.cpp

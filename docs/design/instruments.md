@@ -1,6 +1,6 @@
 # Instruments: layers, oscillators and modifiers
 
-> **Status: proposal.** Steps 1 and 3 of the [order of work](#order-of-work), the refactoring and the noise and envelope oscillators, are built; the rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
+> **Status: proposal.** Steps 1 to 3 of the [order of work](#order-of-work) are built: the refactoring, the engine's fix for the selector, and the noise and envelope oscillators. The rest is not. One plugin for every kind of chip instrument, made of layers of oscillators, with modifiers routed to anything. The owner asked for oscillators as the unit and for modifiers that combine as in Bitwig Studio; how both are done here is a recommendation. [What stands in the way](#what-stands-in-the-way) was read in the code and in the engine, not run.
 
 How a note of an MPE clip finds its instrument, what an instrument is, and what of it reaches MIDI to PSG. [midi-ay-pipeline.md](midi-ay-pipeline.md) has the stages and the wires, [chip-patch.md](chip-patch.md) the patch player that exists, [midi-editor.md](midi-editor.md) the palette and the note editor, [module-import.md](module-import.md) the import of PT3, [chipnomad-import.md](chipnomad-import.md) how ChipNomad works and what of it becomes what.
 
@@ -114,11 +114,11 @@ The last two need a direction. It can be added as an attribute on an oscillator,
 | **On** | Yes | Yes | Yes |
 | **Pitch**, semitones | Yes | Yes | Yes |
 | **Key follow**, 0 to 100% | 100% at first | 0% at first | 100% at first |
-| **Period**, in the chip's steps | Added after the tuning | The base, 0 to 31 | Added after the tuning |
+| **Period**, in the chip's steps | Added after the tuning | | Added after the tuning |
 | **Shape**, **Restart** | | | The eight shapes; whether a note restarts it |
 
 - **Key follow 0 is a fixed pitch.** The key counts from a centre, C4: `centre + follow × (key − centre) + Pitch`. A drum's tone and a tracker's absolute step need nothing more.
-- **Noise has a pitch too.** Semitones scale its period, `period × 2^(−semitones / 12)`, rounded and held to 1 to 31. Keyfollow and vibrato then act on it as on a tone, and a tracker's lane still writes exact periods.
+- **Noise has a pitch in place of a period.** It counts semitones up from the lowest noise, 0 to 60: `period = 32 × 2^(−pitch / 12)`, rounded and held to 1 to 31. Key follow and vibrato act on it as on a tone. Half a semitone is fine enough to reach each of the 31 periods, so a tracker's lane still gets exact ones.
 - **Bends and glide move every oscillator** as far as its key follow says. A fixed one stays.
 - **Instrument Pitch** moves all the layers: one vibrato for the whole sound. A noise takes of it what its key follow says.
 
@@ -143,7 +143,7 @@ One note, four oscillators:
 
 ```
 Layer 1   Tone       Pitch ◄ ADSR 1
-          Noise      On ◄ Steps: 8 frames, then off    Period ◄ Steps    Key follow 30%
+          Noise      On ◄ Steps: 8 frames, then off    Pitch ◄ Steps    Key follow 30%
           Level ◄ ADSR 2
 Layer 2   Tone       Pitch +7
           Level ◄ Steps
@@ -192,7 +192,7 @@ struct Route
 | Vibrato on the mod wheel | LFO ─► Pitch, scaled by controller 1 |
 | A kick that falls further when hit harder | ADSR ─► Pitch, scaled by velocity |
 | An LFO that speeds up | ADSR ─► the LFO's rate |
-| Noise that is brighter on high keys | Key follow of the noise, or key ─► its Period for another curve |
+| Noise that is brighter on high keys | Key follow of the noise, or key ─► its Pitch for another curve |
 | An arpeggio over a slow pitch fall | Steps ─► Pitch and ADSR ─► Pitch: they add up |
 
 ### Why not Tracktion's own modifiers
@@ -288,7 +288,6 @@ A state saved today becomes one layer with a tone, two ADSRs, two LFOs and four 
 
 | Found | Where | Means |
 | --- | --- | --- |
-| **Playback that starts inside a note loses its instrument.** For an MPE clip the engine restates timbre, pressure, bend and the note on, and no other controller | `MPEStartTrimmer::reconstructExpression` in the Tracktion fork | Every start, locate and loop inside a held note would play the wrong slot. The fork has to restate the last value of controller 103, before the note on. No other way was found: the sequence cannot fix it. The fork's list in [TODO.md](../TODO.md) has two more fixes to the same functions |
 | A selector added at a note's time comes behind the note | `MidiMessageSequence::addEvent` puts equal times in the order they were added | The sequence is written anew, with the selector in front. The instrument also reads the selectors of a moment before its notes |
 | A full frame drops the newest voice | `NoteFrame::add`, sixteen voices | A note of four layers sends up to four voices and an envelope for each, so a few notes can fill it. It has to drop the worst |
 
@@ -300,10 +299,10 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - A patch is modifiers and routes; a target is named by its owner, `InstrumentPitch` and `LayerLevel`. The patch has one layer, so a route has no layer number until step 5.
     - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices. Nothing after it knows of layers.
     - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
-2. **The fork restates controller 103**, with the test that playback from inside a note plays its slot. It can go beside step 1.
+2. **The fork restates controller 103** and a channel's other controllers when playback starts inside a note: done. `StartInsideNote.test.cpp` has them before the note on, and a clip's noise from inside its note as from the top. Step 4 adds the test with a slot.
 3. **Noise and envelope oscillators** in the one layer: done.
-    - On, Pitch, Key follow, Shape and Restart, and the noise's Period. The controllers say which of them were sent, and replace those alone.
-    - Not built, as nothing uses them yet: a Period of the tone and the envelope, which comes with a tracker's steps, and a Pitch of the noise, which without a route is another way to set its Period.
+    - On, Pitch, Key follow, Shape and Restart. The controllers say which of them were sent, and replace those alone.
+    - Not built, as nothing uses it yet: a Period of the tone and the envelope, which comes with a tracker's steps.
     - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and the noise as far as it follows the keys. So a kick's fall does not sweep a fixed noise.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.
 5. **Layers.** The example above, except its steps.

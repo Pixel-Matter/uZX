@@ -10,6 +10,7 @@
 #include "DragGesture.h"
 #include "TimelineGrid.h"
 #include "../../controllers/EditState.h"
+#include "../../models/tuning/ProjectTuning.h"
 #include "../../viewmodels/timeline/MidiPitchAxis.h"
 #include "../../viewmodels/timeline/NoteAudition.h"
 #include "../../viewmodels/timeline/TrackNotes.h"
@@ -19,8 +20,10 @@ namespace MoTool {
 //==============================================================================
 /** The clip editor's content for a MIDI clip: the notes of every MIDI clip on the open clip's track
     (TrackNotes), each at its time in the project on the time axis of the grid it is given
-    (TimelineGrid::getZoom), and at its key on a pitch axis of its own (MidiPitchAxis). A column of piano
-    keys stands at its left and the notes have the rest, on the keys' lanes and the grid's lines. The open
+    (TimelineGrid::getZoom), and at its key on a pitch axis of its own (MidiPitchAxis). A column
+    with the keys stands at its left and the notes have the rest, on the keys' lanes and the grid's lines.
+    The keys and the lanes look as View > Keys and View > Note Lanes say, as the timeline's do, in the
+    project's key. A press of the menu's button anywhere here has the menu of both. The open
     clip's notes are lit and the other clips' dim; a selected note has a colour of its own. Each clip's
     extent is marked under the notes (ClipEditor::paintTrackClipFrames), and a clip that is no MIDI clip is
     named there.
@@ -94,7 +97,8 @@ namespace MoTool {
 class NoteEditorComponent : public Component,
                             private ZoomViewState::Listener,
                             private TimelineGrid::Listener,
-                            private ValueTree::Listener  // of the open clip's track, for its clips' extents
+                            private ChangeListener,      // of the app's settings, for the keys and the lanes
+                            private ValueTree::Listener  // of the edit: its key, and the track's clips' extents
 {
 public:
     NoteEditorComponent(EditViewState& evs, TimelineGrid& g);
@@ -106,6 +110,9 @@ public:
     /** The width of the column left of the notes. The notes take the rest, so the owner gives the width that starts
         them at the timeline's left edge (EditViewState::getTimelineLeft). 0 until set. */
     void setLeftColumnWidth(int width);
+
+    /** Shows the menu of a right click: PopupMenu's own way, unless a test has another. */
+    std::function<void(PopupMenu)> showMenu = [](PopupMenu menu) { menu.showMenuAsync({}); };
 
     /** Where the keys are now: the axis of the notes' area, at the pitch scroll. */
     MidiPitchAxis getPitchAxis() const;
@@ -146,12 +153,17 @@ public:
 private:
     void viewRangeChanged() override { repaint(); }
     void gridChanged() override { repaint(); }
+    void changeListenerCallback(ChangeBroadcaster*) override { repaint(); }
     // A clip of the track that moved, was renamed or came or went has its extent drawn again
     void valueTreePropertyChanged(ValueTree& tree, const Identifier&) override;
     void valueTreeChildAdded(ValueTree& parent, ValueTree& child) override;
     void valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) override;
 
-    Rectangle<int> getKeysArea() const { return getLocalBounds().withWidth(jmin(leftColumnWidth, getWidth())); }
+    Rectangle<int> getLeftColumn() const { return getLocalBounds().withWidth(jmin(leftColumnWidth, getWidth())); }
+    /** The keys: as wide as the timeline's, at the notes' left edge. Empty when they are hidden. */
+    Rectangle<int> getKeysArea() const;
+    /** The key the lanes are shaded for: the project's, as a MIDI clip has none of its own. */
+    DetectedKey getKey() const;
     Rectangle<int> getNotesArea() const { return getLocalBounds().withTrimmedLeft(jmin(leftColumnWidth, getWidth())); }
     /** The part of the notes' area that has lanes: all of it, but in a view taller than all the keys, which
         is empty above the highest. */

@@ -75,6 +75,15 @@ public:
         undo.clearUndoHistory();
 
         EditViewState view(*edit, selection);
+        // As the pictures below have them, whatever a test before this one or the user chose
+        const auto wereKeys = getNoteKeys(engine);
+        const auto wereLanes = getNoteLanes(engine);
+        setNoteKeys(engine, NoteKeys::piano);
+        setNoteLanes(engine, NoteLanes::piano);
+        const ScopeGuard restoreLook {[&] {
+            setNoteKeys(engine, wereKeys);
+            setNoteLanes(engine, wereLanes);
+        }};
         const auto light = Colors::Theme::light, primary = Colors::Theme::primary;
         const auto noteOf = [](TrackNotes& notes, const ValueTree& state) {
             for (const auto& note : notes.getNotes())
@@ -287,13 +296,15 @@ public:
             undo.clearUndoHistory();
         }
 
-        beginTest("The keys stand in the left column, as wide as it is set, a lane's height each");
+        beginTest("The keys stand at the notes' left edge, as wide as the timeline's, a lane's height each");
         {
             const auto image = snapshotOf(editor);
+            constexpr int keysLeft = keysWidth - EditViewState::pianoKeysWidth;
+            expect(image.getPixelAt(keysLeft - 1, 144) == Colors::Theme::backgroundAlt, "nothing left of them");
             // The lanes of C4 (138 to 150) and C#4 above it: a white key, and a black one over the column's left
-            expect(image.getPixelAt(4, 144).getBrightness() > 0.75f, "C4 is a white key");
-            expect(image.getPixelAt(4, 132).getBrightness() < 0.35f, "C#4 a black one");
-            expect(image.getPixelAt(4, 96).getBrightness() > 0.75f, "E4 a white one, beside its note's lane");
+            expect(image.getPixelAt(keysLeft + 4, 144).getBrightness() > 0.75f, "C4 is a white key");
+            expect(image.getPixelAt(keysLeft + 4, 132).getBrightness() < 0.35f, "C#4 a black one");
+            expect(image.getPixelAt(keysLeft + 4, 96).getBrightness() > 0.75f, "E4 a white one, beside its note's lane");
             expect(image.getPixelAt(keysWidth - 1, 120).getBrightness() > 0.75f, "D4's reaches the column's edge");
             expect(image.getPixelAt(keysWidth + 2, 120).getBrightness() < 0.5f, "and the lanes start there");
 
@@ -301,6 +312,63 @@ public:
             expectEquals(editor.getNoteBounds(noteOf(notes, c4)).getX(), 100.0f, "a wider column moves the notes");
             expect(snapshotOf(editor).getPixelAt(99, 120).getBrightness() > 0.75f);
             editor.setLeftColumnWidth(keysWidth);
+        }
+
+        beginTest("The keys and the lanes look as the timeline's do, in the project's key, and a right click has their menu");
+        {
+            editor.setBufferedToImage(true);  // what was painted last shows until the editor asks to be painted
+            const auto shown = [&] {
+                TestHelpers::flushMessageQueue();
+                return holder.createComponentSnapshot(holder.getLocalBounds(), false, 1.0f);
+            };
+            const Rectangle<int> keysArea(keysWidth - EditViewState::pianoKeysWidth, 0, EditViewState::pianoKeysWidth, height);
+            const Rectangle<int> lanesArea(keysWidth, 0, axisWidth, height);
+            const auto piano = shown();
+            const int blackEnd = keysWidth - 4;  // right of a piano's black key, in the lane of C#4
+            expect(piano.getPixelAt(blackEnd, 129).getBrightness() > 0.75f);
+
+            setNoteKeys(engine, NoteKeys::blocks);
+            const auto blocks = shown();
+            expect(blocks.getPixelAt(blackEnd, 129).getBrightness() < 0.35f, "a block is as wide as the column");
+            expect(! differIn(piano, blocks, lanesArea));
+
+            setNoteLanes(engine, NoteLanes::scale);
+            const auto inC = shown();
+            expect(! differIn(blocks, inC, lanesArea), "C major's rows are the piano's");
+            const auto project = Helpers::getProjectTuning(*edit);
+            auto inEb = project;
+            inEb.tonic = Scale::Tonic(3);
+            Helpers::setProjectTuning(*edit, inEb);
+            const auto inOtherKey = shown();
+            expect(differIn(inC, inOtherKey, lanesArea) && differIn(inC, inOtherKey, keysArea), "another key's are not");
+            Helpers::setProjectTuning(*edit, project);
+            expect(! differIn(inC, shown(), holder.getLocalBounds()), "and back");
+
+            setNoteLanes(engine, NoteLanes::hidden);
+            const auto noLanes = shown();
+            expect(differIn(inC, noLanes, lanesArea));
+            expect(noLanes.getPixelAt(135, 96) == light, "the notes stay without their lanes");
+            setNoteKeys(engine, NoteKeys::hidden);
+            expect(shown().getPixelAt(keysWidth - 4, 144) == Colors::Theme::backgroundAlt, "no keys");
+
+            int menus = 0;
+            const auto showMenu = std::exchange(editor.showMenu, [&](PopupMenu menu) {
+                ++menus;
+                expect(menu.containsAnyActiveItems());
+            });
+            for (const Point<float> point : {Point<float> {5.0f, 100.0f}, Point<float> {253.0f, 200.0f}}) {
+                const auto e = mouseEventFor(editor, point, point, ModifierKeys(ModifierKeys::rightButtonModifier));
+                editor.mouseDown(e);
+                editor.mouseUp(e);
+            }
+            expectEquals(menus, 2, "over the left column, with the keys hidden too, and over the lanes");
+            editor.showMenu = showMenu;
+
+            setNoteKeys(engine, NoteKeys::piano);
+            setNoteLanes(engine, NoteLanes::piano);
+            expect(! differIn(piano, shown(), holder.getLocalBounds()));
+            editor.setBufferedToImage(false);
+            undo.clearUndoHistory();
         }
 
         beginTest("A wheel turned up or down scrolls the keys, over the notes and over the keys' column");
@@ -337,19 +405,20 @@ public:
 
             beginTest("With the lowest key's lane in view it paints, and so does a view taller than all the keys");
             auto image = snapshotOf(editor);
-            expect(image.getPixelAt(4, height - 6).getBrightness() > 0.75f, "the lowest key, a C, at the bottom");
+            constexpr int onKeys = keysWidth - EditViewState::pianoKeysWidth + 4;
+            expect(image.getPixelAt(onKeys, height - 6).getBrightness() > 0.75f, "the lowest key, a C, at the bottom");
             expect(! image.getPixelAt(200, height - 6).isTransparent());
             holder.setSize(keysWidth + axisWidth, 1600);
             editor.setBounds(holder.getLocalBounds());
             image = snapshotOf(editor);
             const int top = 1600 - MidiPitchAxis::numKeys * MidiPitchAxis::keyHeight;  // of the highest key's lane
             expectEquals(editor.getPitchAxis().yOfKey(127), static_cast<float>(top));
-            expect(image.getPixelAt(4, top + 6).getBrightness() > 0.75f, "the highest key, a G");
-            expect(image.getPixelAt(4, top - 6).getBrightness() < 0.5f, "above it no key");
-            expect(image.getPixelAt(4, top - 6) == image.getPixelAt(200, top - 6)
-                       && image.getPixelAt(4, 6) == image.getPixelAt(259, 6),
+            expect(image.getPixelAt(onKeys, top + 6).getBrightness() > 0.75f, "the highest key, a G");
+            expect(image.getPixelAt(onKeys, top - 6).getBrightness() < 0.5f, "above it no key");
+            expect(image.getPixelAt(onKeys, top - 6) == Colors::Theme::backgroundAlt
+                       && image.getPixelAt(200, top - 6) == image.getPixelAt(259, 6),
                    "nor a lane, a grid line or a clip's edge: the background");
-            expect(image.getPixelAt(4, 1594).getBrightness() > 0.75f, "the lowest at the bottom still");
+            expect(image.getPixelAt(onKeys, 1594).getBrightness() > 0.75f, "the lowest at the bottom still");
             holder.setSize(keysWidth + axisWidth, height);
             editor.setBounds(holder.getLocalBounds());
             zoom.setViewY(52.5);
@@ -504,6 +573,7 @@ public:
         const ModifierKeys withCmd {ModifierKeys::leftButtonModifier | ModifierKeys::commandModifier};
         const ModifierKeys withShift {ModifierKeys::leftButtonModifier | ModifierKeys::shiftModifier};
         const ModifierKeys rightButton {ModifierKeys::rightButtonModifier};
+        editor.showMenu = [](PopupMenu) {};  // a right click's: none on the screen
         const Point<float> onC4 {72.0f, 144.0f}, onE4 {135.0f, 96.0f}, onG4 {397.0f, 60.0f}, emptyLane {253.0f, 200.0f};
         const KeyPress esc {KeyPress::escapeKey};
         auto& transport = edit->getTransport();

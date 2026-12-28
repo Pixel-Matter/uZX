@@ -141,8 +141,9 @@ Choose a register parameter in the list to inspect its values against the editor
 
 A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity) and [deleted](#delete-notes).
 
-- **Keys**: the column at the left is a piano's keys, one for each lane, with the white keys named. Middle C is `C4`.
-- The keys and the lanes are a piano's whatever **View → Keys** and **View → Note Lanes** are set to.
+- **Keys**: the keys left of the note area, one for each lane, with the white keys named. Middle C is `C4`.
+- Right-click the keys or the note area to choose how the keys and the lanes look. The choice is the one under **View → Keys** and **View → Note Lanes**, and the timeline follows it too. See [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
+- With **Scale** lanes, the lanes and the **Key Blocks** follow the project's key.
 - **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key.
 - **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
 - A clip of another kind has its name in its band.
@@ -377,6 +378,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Drag | The strip above the clip editor | Make the clip editor taller or shorter |
 | Wheel or swipe | Clip editor's ruler, curve area, **Velocity** lane or scroll bar | Scroll the clip editor sideways |
 | Wheel | Clip editor's keys or note area | Scroll the keys up or down |
+| Right-click | Clip editor's keys or note area | How the keys and note lanes look |
 | Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |
 | `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, **Velocity** lane, or scroll bar | Zoom the clip editor around the pointer |
 | Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |

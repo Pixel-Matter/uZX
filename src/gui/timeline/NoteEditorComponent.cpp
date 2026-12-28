@@ -51,12 +51,14 @@ NoteEditorComponent::NoteEditorComponent(EditViewState& evs, TimelineGrid& g)
     press.onEnd = [this](DragGesture::End how) { pressEnded(how); };
     zoom.addListener(this);
     grid.addListener(this);
-    trackState.addListener(this);
+    editViewState.edit.state.addListener(this);
+    editViewState.edit.engine.getPropertyStorage().getPropertiesFile().addChangeListener(this);
 }
 
 NoteEditorComponent::~NoteEditorComponent() {
     press.cancel();  // a button that is down: the view is let go
-    trackState.removeListener(this);
+    editViewState.edit.engine.getPropertyStorage().getPropertiesFile().removeChangeListener(this);
+    editViewState.edit.state.removeListener(this);
     grid.removeListener(this);
     zoom.removeListener(this);
 }
@@ -69,7 +71,7 @@ void NoteEditorComponent::setClip(tracktion::MidiClip* clip) {
         audition.stop();  // and so is a note that sounds
         notes.reset();    // before the track it reads
         track = clipTrack;
-        trackState = track != nullptr ? track->state : ValueTree();  // the listener goes with it
+        trackState = track != nullptr ? track->state : ValueTree();
         if (track != nullptr) {
             notes = std::make_unique<TrackNotes>(*track, editViewState.selectionManager);
             notes->onChange = [this] {
@@ -93,6 +95,14 @@ void NoteEditorComponent::setLeftColumnWidth(int width) {
 
 void NoteEditorComponent::resized() {
     centreUnscrolledPitch();
+}
+
+Rectangle<int> NoteEditorComponent::getKeysArea() const {
+    return getLeftColumn().removeFromRight(getNoteKeysWidth(editViewState.edit.engine));
+}
+
+DetectedKey NoteEditorComponent::getKey() const {
+    return Helpers::getProjectTuning(editViewState.edit).getKey();
 }
 
 //==============================================================================
@@ -228,6 +238,10 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     press.cancel();  // one whose release never came
     const auto pairedWith = std::exchange(pairStart, std::nullopt);
     pairMade.reset();
+    if (e.mods.isPopupMenu()) {
+        showMenu(buildKeysColumnMenu(editViewState.edit.engine));
+        return;
+    }
     // The notes' area has the presses so far: the keys have none
     if (notes == nullptr || ! NotePress::isForNotes(e.mods) || ! getLanesArea().toFloat().contains(e.position))
         return;
@@ -463,10 +477,11 @@ void NoteEditorComponent::showTime(tracktion::TimeRange time) {
 }
 
 //==============================================================================
-/** What the track's tree tells: TrackNotes tells of its MIDI clips, and here of every clip's extent */
+/** What the edit's tree tells: TrackNotes tells of the track's MIDI clips, and here of every clip's extent */
 
-void NoteEditorComponent::valueTreePropertyChanged(ValueTree& tree, const Identifier&) {
-    if (tree.getParent() == trackState && tracktion::Clip::isClipState(tree))
+void NoteEditorComponent::valueTreePropertyChanged(ValueTree& tree, const Identifier& property) {
+    if ((tracktion::Clip::isClipState(tree) && tree.getParent() == trackState)
+        || (tree == editViewState.edit.state && Helpers::isProjectTuningProperty(property)))
         repaint();
 }
 
@@ -541,16 +556,21 @@ void NoteEditorComponent::paint(Graphics& g) {
     const auto axis = getPitchAxis();
     const auto& lanes = MidiPitchAxis::getLanes();
     const int lineWidth = editViewState.getLineWidth();
-    // The keys are a piano's and the lanes are shaded as its keys are, each C's the lighter: the lanes of
-    // every clip of the track, whatever key a clip is in
     const auto laneView = makeLaneView(lanes, axis.makeLayout(), lineWidth);
-    const DetectedKey keyOfC {Scale::Tonic::C};
+    const auto lanesMode = getNoteLanes(editViewState);
+    const auto key = getKey();
 
     // A view taller than all the keys is empty above the highest
     const auto area = getLanesArea();
-    if (const Graphics::ScopedSaveState saved(g); laneView && g.reduceClipRegion(getKeysArea().withTop(area.getY())))
-        paintNoteKeys(g, *laneView, lanes, std::nullopt, NoteKeys::piano, NoteLanes::piano,
-                      static_cast<float>(leftColumnWidth), background);
+    g.setColour(Colors::Theme::backgroundAlt);  // left of the keys, in the look of the header's column over it
+    g.fillRect(getLeftColumn());
+    const auto keysArea = getKeysArea();
+    if (const Graphics::ScopedSaveState saved(g);
+        laneView && g.reduceClipRegion(keysArea.withTop(jmin(area.getY(), keysArea.getBottom())))) {
+        g.setOrigin(keysArea.getX(), 0);
+        paintNoteKeys(g, *laneView, lanes, key, getNoteKeys(editViewState.edit.engine), lanesMode,
+                      static_cast<float>(keysArea.getWidth()), background);
+    }
 
     // The notes' area: the grid's lines, the lanes over the finest of them, and the grid's other lines again
     // over the lanes, as under the notes of a PSG clip in the tracks
@@ -558,8 +578,8 @@ void NoteEditorComponent::paint(Graphics& g) {
     if (! g.reduceClipRegion(area))
         return;
     MoLookAndFeel::drawTimelineGrid(g, area, grid.getTicks(), lineWidth);
-    if (laneView) {
-        paintNoteLanes(g, *laneView, lanes, NoteLanes::piano, keyOfC, background);
+    if (laneView && lanesMode != NoteLanes::hidden) {
+        paintNoteLanes(g, *laneView, lanes, lanesMode, key, background);
         paintTicksOverLanes(g, *laneView, grid, -area.getX(), background);
     }
 

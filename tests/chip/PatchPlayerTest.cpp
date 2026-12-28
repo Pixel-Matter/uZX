@@ -236,7 +236,7 @@ int main() {
                               {.target = PatchTarget::LayerLevel, .modifier = Adsr{0.0f, 0.0f, 1.0f, 0.0f}}});
         const auto second = patch.addLayer({.tone = {.pitch = 7.0f}, .level = 0.5f});
         patch.addRoute({.source = patch.addModifier(Adsr{0.0f, 0.0f, 1.0f, 0.04f}), .target = PatchTarget::LayerLevel,
-                        .layer = second});
+                        .owner = second});
         patch.addRoute({.source = patch.addModifier(Lfo{.rate = 12.5f}), .target = PatchTarget::InstrumentPitch});
 
         PatchPlayer player;
@@ -263,7 +263,7 @@ int main() {
         while (patch.numLayers < ChipPatch::maxLayers)
             patch.addLayer({});
         const auto numRoutes = patch.numRoutes;
-        patch.addRoute({.source = 0, .target = PatchTarget::LayerLevel, .layer = patch.addLayer({})});
+        patch.addRoute({.source = 0, .target = PatchTarget::LayerLevel, .owner = patch.addLayer({})});
         check(patch.numLayers == ChipPatch::maxLayers && patch.numRoutes == numRoutes, "a full patch drops the layer and its route");
     }
 

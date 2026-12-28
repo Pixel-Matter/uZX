@@ -78,7 +78,7 @@ void addTo(ChipPatch& patch, std::uint8_t layerNumber, const juce::ValueTree& la
                                                             .loopEnd = static_cast<std::uint16_t>(steps.loopEnd),
                                                             .framesPerStep = static_cast<std::uint8_t>(steps.framesPerStep),
                                                             .addUp = steps.addUp});
-        patch.addRoute({.source = modifier, .target = lane.target, .layer = layerNumber});
+        patch.addRoute({.source = modifier, .target = lane.target, .owner = layerNumber});
     }
 }
 

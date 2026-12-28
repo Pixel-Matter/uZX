@@ -128,9 +128,9 @@ public:
                                                      ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
             const auto pitch = patch.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
                                                        pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()});
-            patch.addRoute({.source = amp, .target = PatchTarget::LayerLevel, .layer = layer});
+            patch.addRoute({.source = amp, .target = PatchTarget::LayerLevel, .owner = layer});
             patch.addRoute({.source = pitch, .target = PatchTarget::LayerPitch, .amount = pitchDepth.getLiveValue(),
-                            .layer = layer});
+                            .owner = layer});
             return layer;
         }
 
@@ -205,7 +205,7 @@ public:
                              .amount = vibratoDepth.getLiveValue()});
             for (std::uint8_t layer = 0; layer < result.numLayers; ++layer)
                 result.addRoute({.source = tremolo, .target = PatchTarget::LayerLevel,
-                                 .amount = tremoloDepth.getLiveValue() / 100.0f, .layer = layer});
+                                 .amount = tremoloDepth.getLiveValue() / 100.0f, .owner = layer});
             return result;
         }
 

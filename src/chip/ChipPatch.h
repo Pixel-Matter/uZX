@@ -99,7 +99,7 @@ struct PatchRoute
     std::uint8_t source = 0;  ///< which of the patch's modifiers
     PatchTarget target = PatchTarget::InstrumentPitch;
     float amount = 1.0f;  ///< in the target's unit: semitones for a pitch, the share a route can take for a level
-    std::uint8_t layer = 0;  ///< which layer's, for a target a layer has
+    std::uint8_t owner = 0;  ///< which layer has the target; none for one of the instrument
 };
 
 //==============================================================================
@@ -146,7 +146,7 @@ struct ChipPatch
 
     /** A full patch drops the route, as does one without its modifier or its layer. */
     void addRoute(const PatchRoute& route) noexcept {
-        if (numRoutes < maxRoutes && route.source < numModifiers && route.layer < numLayers)
+        if (numRoutes < maxRoutes && route.source < numModifiers && route.owner < numLayers)
             routes[numRoutes++] = route;
     }
 

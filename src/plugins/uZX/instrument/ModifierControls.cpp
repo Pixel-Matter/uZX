@@ -1,5 +1,6 @@
 #include "ModifierControls.h"
 
+#include "../../../gui/common/BarSlider.h"
 #include "../../../gui/common/LabeledSlider.h"
 #include "../../../gui/common/LookAndFeel.h"
 #include "../../../gui/common/ToggleButton.h"
@@ -9,13 +10,10 @@ namespace MoTool::uZX {
 
 namespace {
 
-/** How much a route moves its parameter, as a bar from zero with the value over it. */
-struct AmountSlider : Slider
+/** How much a route moves its parameter. */
+struct AmountSlider : BarSlider
 {
     AmountSlider() {
-        setSliderStyle(RotaryHorizontalVerticalDrag);
-        setTextBoxStyle(NoTextBox, false, 0, 0);
-        setWantsKeyboardFocus(false);
         setTitle("Amount");
         setTooltip("How far the parameter is moved. Double-click for the amount it started with");
     }
@@ -32,19 +30,6 @@ struct AmountSlider : Slider
         auto text = String(value, 2);
         text = text.trimCharactersAtEnd("0").trimCharactersAtEnd(".");
         return (text.isEmpty() || text == "-" ? "0" : text) + (unit.isEmpty() || unit == "%" ? unit : " " + unit);
-    }
-
-    void paint(Graphics& g) override {
-        const auto area = getLocalBounds().toFloat();
-        g.setColour(Colors::Theme::backgroundDark);
-        g.fillRoundedRectangle(area, 2.0f);
-        const auto xOf = [&](double value) { return (float) valueToProportionOfLength(value) * area.getWidth(); };
-        const float zero = xOf(0.0), end = xOf(getValue());
-        g.setColour(Colors::Theme::selection);
-        g.fillRoundedRectangle(area.withX(jmin(zero, end)).withRight(jmax(zero, end)), 2.0f);
-        g.setColour(Colors::Theme::textPrimary);
-        g.setFont(Fonts::ui(Fonts::caption));
-        g.drawText(getTextFromValue(getValue()), getLocalBounds(), Justification::centred, false);
     }
 
     String unit;

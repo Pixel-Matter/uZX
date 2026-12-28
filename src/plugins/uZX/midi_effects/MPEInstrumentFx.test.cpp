@@ -192,6 +192,19 @@ public:
                          "a note starts with what its channel was sent before it");
         }
 
+        beginTest("The envelope shape's controller 70 is no pressure, nor is 102 its fine part, as JUCE has them");
+        {
+            FrameFx fx;
+            process(fx, 0, 16, {on(2, 60)});
+            process(fx, 16, 16, {at(MidiMessage::controllerEvent(2, 102, 5), 16),
+                                 at(MidiMessage::controllerEvent(2, 70, 100), 16)});
+            expectEquals(fx.notes(), String("ch2 key 60 pressure 0 timbre 64"));
+            process(fx, 32, 16, {at(MidiMessage::channelPressureChange(2, 90), 32)});
+            expectEquals(fx.notes(), String("ch2 key 60 pressure 90 timbre 64"));
+            process(fx, 48, 16, {at(MidiMessage::allControllersOff(2), 48)});
+            expectEquals(fx.notes(), String(), "a reset of all controllers still ends its channel's notes");
+        }
+
         beginTest("On channels 2 to 16 a channel's pitch wheel bends its note and no other");
         {
             FrameFx fx;

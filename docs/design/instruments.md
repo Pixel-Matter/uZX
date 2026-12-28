@@ -299,7 +299,7 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
 1. **Refactoring**: done.
     - A patch is modifiers and routes; a target is named by its owner, `TonePitch` and `LayerLevel`. The patch has one layer with one tone, so a route has no layer number until step 5.
     - A voice's name has a `part`, which of its note's voices it is: the instrument is to number its layers' voices, an envelope's driver too. Nothing after it knows of layers.
-    - Controllers come before the patch.
+    - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. 102 was only that pressure's fine part, so it does nothing until the selector reads it.
 2. **The fork restates controller 102**, with the test that playback from inside a note plays its slot. It can go beside step 1.
 3. **Noise and envelope oscillators** in the one layer, with On, Pitch, Key follow, Period, Shape. Drums and buzzers can be made. The controllers then have to say which of them were sent, as the others leave the patch's values.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour. This is step 3 of `midi-editor.md`.

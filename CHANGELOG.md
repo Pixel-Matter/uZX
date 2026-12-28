@@ -20,6 +20,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Fixed: **μZX Instrument** sometimes left a note silent or sounding on after its end, the same note on every playback from the same place
 - Fixed: notes of a **μZX Instrument** with an automated parameter came up to an audio buffer early
 - Fixed: **μZX Instrument** let fading notes take a held note's place on the chip
+- Fixed: controller 70, the envelope shape, also made the notes of **μZX Instrument** louder
 - Fixed: a PSG parameter's curve stopped at its last change, and a parameter set only once had none
 
 ### Notes view

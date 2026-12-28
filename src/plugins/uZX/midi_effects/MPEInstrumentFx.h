@@ -81,11 +81,13 @@ public:
         // );
         if (takeBend(m))
             return;
+        // Of the stream's controllers JUCE is given the reset alone, which ends a channel's notes: it would read
+        // 70, the envelope shape, as a pressure, and 102 as the fine part of that pressure
+        if (controllers.decode(m) && ! m.isResetAllControllers())
+            return;
         mpeInstrument.processNextMidiEvent(m);
 
-        if (m.isController())
-            controllers.decode(m);
-        else if (m.isProgramChange())
+        if (m.isProgramChange())
             handleProgramChange(m.getChannel(), m.getProgramChangeNumber());
     }
 

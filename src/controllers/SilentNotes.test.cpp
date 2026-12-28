@@ -328,10 +328,6 @@ public:
             // 43200, where the last note starts: G4 on beat 1.5, at the double just below 0.9 s. The engine
             // hands its start to the block that ends there, a hair before the block's end. From the loop's
             // start no block ends there.
-            //
-            // Playback starts behind the clip's last event, where a debug build of the engine asserts, once
-            // for each channel it looks for sounding notes on (tracktion_MPEStartTrimmer.h:31; docs/TODO.md,
-            // Tracktion fork). The project is played as it is, so the test's output has those lines.
             {
                 Device device(engine, 48000.0);
                 expect(device.isAt(48000.0), "the device is at 48 kHz");

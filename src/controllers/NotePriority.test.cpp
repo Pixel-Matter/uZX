@@ -46,10 +46,6 @@ public:
         std::vector<ChipState> states;
     };
 
-    // A song played by hand has a note at its clip's end that playback does not reach: in a debug build the
-    // engine asserts when playback starts behind the last event of an MPE clip, as in an empty one
-    // (tracktion_MPEStartTrimmer.h, reconstructExpression)
-
     void runTest() override {
         auto& engine = *tracktion::Engine::getEngines()[0];
 
@@ -202,7 +198,6 @@ public:
         {
             // Only the notes of one time are put in the order of their keys
             Song song(engine, 120.0, 2);
-            song.add(48, 7.5, 0.25);  // not reached
             {
                 Played played(song);
                 played.strike(1, 72);
@@ -269,7 +264,6 @@ public:
         beginTest("Controller 86 on a channel still sets its notes' priority, over and under the others'");
         {
             Song song(engine, 120.0, 2);
-            song.add(48, 7.5, 0.25);  // not reached: the notes are played by hand, a channel each
             Played played(song);
             played.send(juce::MidiMessage::controllerEvent(5, 86, 127));
             played.strike(5, 60);
@@ -286,7 +280,6 @@ public:
         {
             Song song(engine, 120.0, 2);
             song.instrument->instrument.staticParams.mpe.setStoredValue(false);
-            song.add(48, 7.5, 0.25);  // not reached
             song.settle();
             Played played(song);
             played.strike(1, 60);

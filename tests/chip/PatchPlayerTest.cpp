@@ -31,8 +31,10 @@ struct Line
     float amount = 1.0f;
 };
 
+/** A patch of one layer. */
 ChipPatch patchOf(std::initializer_list<Line> lines) {
     ChipPatch patch;
+    patch.addLayer({});
     for (const auto& line : lines)
         patch.addRoute({.source = patch.addModifier(line.modifier), .target = line.target, .amount = line.amount});
     return patch;
@@ -41,7 +43,8 @@ ChipPatch patchOf(std::initializer_list<Line> lines) {
 /** The next frame of a note played at key 60 and full level. */
 NoteVoice frame(PatchPlayer& player) {
     NoteVoice voice{.key = 60, .pitch = 60.0, .level = 1.0f};
-    player.render(voice);
+    player.nextFrame();
+    player.render(0, voice);
     return voice;
 }
 
@@ -64,9 +67,9 @@ bool pitchesAre(PatchPlayer& player, std::initializer_list<double> expected) {
 int main() {
     {
         PatchPlayer player;
-        player.noteOn({}, frameRate);
+        player.noteOn(patchOf({}), frameRate);
         const auto voice = frame(player);
-        check(voice.pitch == 60.0 && voice.level == 1.0f, "an empty patch leaves the note as it was played");
+        check(voice.pitch == 60.0 && voice.level == 1.0f, "a layer without routes leaves the note as it was played");
         check(!player.isFinished(), "a patch without a level envelope lasts while its gate is open");
         player.noteOff();
         check(player.isFinished(), "a patch without a level envelope ends with its gate");
@@ -140,7 +143,7 @@ int main() {
 
     {
         // An attack of two frames
-        ChipPatch patch;
+        auto patch = patchOf({});
         const auto adsr = patch.addModifier(Adsr{0.04f, 0.0f, 1.0f, 0.0f});
         patch.addRoute({.source = adsr, .target = PatchTarget::LayerLevel});
         patch.addRoute({.source = adsr, .target = PatchTarget::InstrumentPitch, .amount = 12.0f});
@@ -154,9 +157,11 @@ int main() {
     }
 
     {
-        ChipPatch patch;
+        auto patch = patchOf({});
         for (std::size_t i = 0; i < ChipPatch::maxModifiers; ++i)
-            patch.addRoute({.source = patch.addModifier(Lfo{})});
+            patch.addModifier(Lfo{});
+        for (std::size_t i = 0; i < ChipPatch::maxRoutes; ++i)
+            patch.addRoute({.source = 0});
         patch.addRoute({.source = 0});
         check(patch.numRoutes == ChipPatch::maxRoutes, "a full patch drops the route");
 
@@ -168,17 +173,18 @@ int main() {
 
     // The next frame of a key, with the timbre of the patch's oscillators
     const auto play = [](PatchPlayer& player, double key, bool attack = false) {
-        NoteVoice voice{.key = static_cast<int>(key), .pitch = key, .level = 1.0f, .attack = attack, .timbre = player.timbre()};
-        player.render(voice);
+        NoteVoice voice{.key = static_cast<int>(key), .pitch = key, .level = 1.0f, .attack = attack, .timbre = player.timbre(0)};
+        player.nextFrame();
+        player.render(0, voice);
         return voice;
     };
 
     {
         // A drum: a fixed tone and a fixed noise, whose pitch envelope still moves the tone
-        ChipPatch patch = patchOf(
+        auto patch = patchOf(
             {{.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}});
-        patch.tone = {.on = true, .pitch = -24.0f, .keyFollow = 0.0f};
-        patch.noise = {.on = true, .pitch = 24.0f};
+        patch.layers[0].tone = {.on = true, .pitch = -24.0f, .keyFollow = 0.0f};
+        patch.layers[0].noise = {.on = true, .pitch = 24.0f};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto first = play(player, 96.0, true);
@@ -191,23 +197,23 @@ int main() {
     }
 
     {
-        ChipPatch patch;
-        patch.noise = {.on = true, .pitch = 24.0f, .keyFollow = 1.0f};
+        auto patch = patchOf({});
+        patch.layers[0].noise = {.on = true, .pitch = 24.0f, .keyFollow = 1.0f};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto at = [&](double key) { return noisePeriodAt(play(player, key).timbre.noisePitch); };
         check(at(60.0) == 8 && at(72.0) == 4 && at(48.0) == 16, "noise that follows the keys halves its period an octave up");
         check(at(120.0) == 1 && at(0.0) == 31, "and stays in the chip's range");
 
-        patch.noise.period = 3;
+        patch.layers[0].noise.period = 3;
         player.noteOn(patch, frameRate);
         check(at(60.0) == 11 && at(72.0) == 7 && at(0.0) == 31, "its period is added to the pitch's, in the chip's steps");
     }
 
     {
         // A buzzer an octave under its tone, and one whose envelope stays where it is
-        ChipPatch patch;
-        patch.envelope = {.on = true, .pitch = -12.0f, .shape = EnvelopeShapeEnum::Saw};
+        auto patch = patchOf({});
+        patch.layers[0].envelope = {.on = true, .pitch = -12.0f, .shape = EnvelopeShapeEnum::Saw};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto first = play(player, 64.0, true);
@@ -216,7 +222,7 @@ int main() {
               "it shapes the level and is driven");
         check(first.restartEnvelope && !play(player, 64.0).restartEnvelope, "a note restarts it once");
 
-        patch.envelope = {.on = true, .keyFollow = 0.0f, .restart = false};
+        patch.layers[0].envelope = {.on = true, .keyFollow = 0.0f, .restart = false};
         player.noteOn(patch, frameRate);
         const auto fixed = play(player, 67.0, true);
         check(fixed.pitch + fixed.envelopeOffset == 60.0, "an envelope that follows no key has a fixed pitch");

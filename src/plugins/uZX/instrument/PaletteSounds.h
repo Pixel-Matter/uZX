@@ -6,7 +6,7 @@
 #include <memory>
 #include <optional>
 
-#include "ChipInstrumentVoice.h"
+#include "../../../chip/ChipPatch.h"
 #include "../../../models/InstrumentPalette.h"
 
 namespace MoTool::uZX {
@@ -21,7 +21,7 @@ public:
     ~PaletteSounds() override;
 
     /** A slot's sound; none for an empty slot. From any thread. */
-    std::optional<ChipInstrumentSound> get(int slot) const;
+    std::optional<ChipPatch> get(int slot) const;
 
 private:
     void valueTreePropertyChanged(juce::ValueTree&, const juce::Identifier&) override;
@@ -29,9 +29,9 @@ private:
     void valueTreeChildRemoved(juce::ValueTree& parent, juce::ValueTree& child, int) override;
 
     void makeAll();
-    void set(int slot, const std::optional<ChipInstrumentSound>&);
+    void set(int slot, const std::optional<ChipPatch>&);
 
-    using Slots = std::array<std::optional<ChipInstrumentSound>, InstrumentPalette::lastSlot + 1>;
+    using Slots = std::array<std::optional<ChipPatch>, InstrumentPalette::lastSlot + 1>;
 
     tracktion::Edit& edit_;
     juce::ValueTree editState_;

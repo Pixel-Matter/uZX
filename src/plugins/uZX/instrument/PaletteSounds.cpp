@@ -8,11 +8,11 @@ namespace MoTool::uZX {
 namespace {
 
 /** Reads a copy: values it lacks are written into a tree as they are read (ParameterValue::referTo). */
-ChipInstrumentSound soundOf(const juce::ValueTree& instrument) {
+ChipPatch soundOf(const juce::ValueTree& instrument) {
     auto values = instrument.createCopy();
     ChipInstrumentFx::OscParameters params;
     params.referTo(values, nullptr);
-    return params.sound();
+    return params.patch();
 }
 
 }  // namespace
@@ -26,14 +26,14 @@ PaletteSounds::~PaletteSounds() {
     editState_.removeListener(this);
 }
 
-std::optional<ChipInstrumentSound> PaletteSounds::get(int slot) const {
+std::optional<ChipPatch> PaletteSounds::get(int slot) const {
     if (! juce::isPositiveAndBelow(slot, static_cast<int>(slots_->size())))
         return {};
     const juce::SpinLock::ScopedLockType locked(lock_);
     return (*slots_)[static_cast<size_t>(slot)];
 }
 
-void PaletteSounds::set(int slot, const std::optional<ChipInstrumentSound>& sound) {
+void PaletteSounds::set(int slot, const std::optional<ChipPatch>& sound) {
     const juce::SpinLock::ScopedLockType locked(lock_);
     (*slots_)[static_cast<size_t>(slot)] = sound;
 }

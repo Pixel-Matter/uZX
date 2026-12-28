@@ -6,13 +6,6 @@
 
 namespace MoTool::uZX {
 
-/** What a note plays: a patch, under the instrument's Level knob. */
-struct ChipInstrumentSound
-{
-    ChipPatch patch;
-    float level = 1.0f;  // 0..1
-};
-
 //==============================================================================
 /**
     One note of a chip instrument: an MPE note played through the instrument's patch.
@@ -31,11 +24,9 @@ public:
         : MPEEffectVoice<ChipInstrumentVoice<OwnerMidiFx>, OwnerMidiFx>(owner) {}
 
     //==============================================================================
-    /** Called by VoiceManager when a new note starts on this voice. Its sound is asked for once, here. */
+    /** Called by VoiceManager when a new note starts on this voice. Its patch is asked for once, here. */
     void noteStarted() {
-        const auto sound = this->midiFx.soundFor(this->currentlyPlayingNote.midiChannel);
-        ampLevel = sound.level;
-        player.noteOn(sound.patch, noteFrameRate);
+        player.noteOn(this->midiFx.patchFor(this->currentlyPlayingNote.midiChannel), noteFrameRate);
         triggerNote = true;
     }
 
@@ -52,25 +43,14 @@ public:
     void notePitchbendChanged() {}
     void noteTimbreChanged() {}
 
-    /** The note as it is played, before the patch: what the next frame starts from. */
-    NoteVoice playedVoice() const {
+    /** Plays the next frame: adds a voice to it for each layer, numbered as its part, or ends the note once its
+        patch has. `direct` is given each voice as it is played, before the patch, to change what its channel's
+        controllers say. */
+    template <typename Direct>
+    void renderFrame(NoteFrame& frame, Direct&& direct) {
         const auto& note = this->currentlyPlayingNote;
-        return {
-            .channel = note.midiChannel,
-            .key = note.initialNote,
-            .pitch = note.initialNote + note.totalPitchbendInSemitones,
-            .level = note.noteOnVelocity.asUnsignedFloat(),
-            .attack = triggerNote,
-            // Not in the frame it starts in: a note that is let go before its first frame is still heard to start
-            .released = this->isPlayingButReleased() && !triggerNote,
-            .timbre = player.timbre(),
-        };
-    }
-
-    /** Plays the next frame on the voice as it is played, with what its channel's controllers say: adds it to
-        the frame, or ends the note once its patch has. */
-    void renderFrame(NoteVoice voice, NoteFrame& frame) {
-        player.render(voice);
+        const auto pressure = note.pressure.asUnsignedFloat();
+        player.nextFrame();
 
         // The frame a note starts in always goes out, so the note is heard to start
         if (player.isFinished() && !triggerNote) {
@@ -78,18 +58,33 @@ public:
             this->clearCurrentNote();
             return;
         }
-        triggerNote = false;
 
-        // The instrument's law from before it had a patch: velocity scales what the patch leaves of the level,
-        // and pressure is added beside it, both under the Level knob. Until velocity and pressure are modifiers.
-        const auto pressure = this->currentlyPlayingNote.pressure.asUnsignedFloat();
-        voice.level = jlimit(0.0f, 1.0f, ampLevel * (voice.level + pressure));
-        frame.add(voice);
+        for (size_t layer = 0; layer < player.patch().numLayers; ++layer) {
+            if (player.isFinished(layer) && !triggerNote)
+                continue;
+            NoteVoice voice {
+                .channel = note.midiChannel,
+                .key = note.initialNote,
+                .part = static_cast<int>(layer),
+                .pitch = note.initialNote + note.totalPitchbendInSemitones,
+                .level = note.noteOnVelocity.asUnsignedFloat(),
+                .attack = triggerNote,
+                // Not in the frame it starts in: a note that is let go before its first frame is still heard to start
+                .released = this->isPlayingButReleased() && !triggerNote,
+                .timbre = player.timbre(layer),
+            };
+            direct(voice);
+            player.render(layer, voice);
+            // The instrument's law from before it had a patch: velocity scales what the patch leaves of the level,
+            // and pressure is added beside it, both under the layer's Level. Until velocity and pressure are modifiers.
+            voice.level = jlimit(0.0f, 1.0f, voice.level + player.patch().layers[layer].level * pressure);
+            frame.add(voice);
+        }
+        triggerNote = false;
     }
 
 private:
     PatchPlayer player;
-    float ampLevel = 1.0f;  // the Level knob, 0..1
     bool triggerNote = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChipInstrumentVoice)

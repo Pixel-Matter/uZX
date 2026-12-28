@@ -53,10 +53,10 @@ public:
     // Render
 
     // Renders the frames that start in the range, each active voice in the order the notes were struck, those
-    // of one time in the order of their keys (VoiceManager::startNewMoment). A voice comes with the priority of
-    // a note of the channel it was played on (performancePriority), the controllers of that channel give it its
-    // timbre and pan, and another priority if they have one, then it plays its instrument on that and adds
-    // itself to the frame, and the encoder sends what changed. A voice says whether its key was let go; where
+    // of one time in the order of their keys (VoiceManager::startNewMoment). What a voice adds to the frame has
+    // the priority of a note of the channel it was played on (performancePriority), and the controllers of that
+    // channel give it its timbre and pan, and another priority if they have one, before it plays its instrument
+    // on that. The encoder sends what changed. A voice says whether its key was let go; where
     // that puts it among the others is the reader's to say (NoteDecoder).
     // Frames sit on a grid counted from the start of time, whatever the block size.
     void renderNextSubBlock(MidiBufferContext& c) {
@@ -70,10 +70,10 @@ public:
                 continue;
             NoteFrame frame;
             voices.forEachActiveVoice([&](auto* voice) {
-                auto played = voice->playedVoice();
-                played.priority = performancePriority(bends.isMpe(), played.channel);
-                controllers.applyTo(played);
-                voice->renderFrame(played, frame);
+                voice->renderFrame(frame, [this](NoteVoice& played) {
+                    played.priority = performancePriority(bends.isMpe(), played.channel);
+                    controllers.applyTo(played);
+                });
             });
             controllers.takeRestarts(frame);
             encoder.encode(frame, c.buffer, s / c.sampleRate);

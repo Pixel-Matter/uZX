@@ -59,26 +59,17 @@ public:
     ChipInstrumentFx(const ValueTree& vt, UndoManager* um = nullptr, const PaletteSounds* palette = nullptr);
     ~ChipInstrumentFx() override;
 
-    /** An instrument's values, in the tree they refer to (referTo): the plugin's state for its own. */
-    class OscParameters : public ParamsBase<OscParameters> {
-    public:
-        OscParameters() = default;
-
+    /** The values each layer of an instrument has. */
+    struct LayerValues
+    {
         //==============================================================================
         /**
          * TODO: Parameters to implement
          */
-        // [x] tone, noise and envelope, each with a pitch and a key follow
-        // [x] amp adsr
-        // [x] amp lfo: tremolo
         // amp steps, etc
-        // amp level
         // pan, adsr, lfo, steps
         // coarse and fine tune
         // snap to envelope period
-        // [x] pitch envelope
-        // [x] pitch lfo: vibrato
-        // [x] AY env shape, retrigger
         // unison voices, detune
 
         // As they start, a tone that plays the notes as they are: what a project saved before them has
@@ -109,57 +100,32 @@ public:
         ParameterValue<float> pitchSustain {{"pitchSustain",IDs::pitchSustain,"S", "Pitch Sustain Level",0.0f,  {0.0f, 100.0f}, "%"}};
         ParameterValue<float> pitchRelease {{"pitchRelease",IDs::pitchRelease,"R", "Pitch Release Time", 0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<float> pitchDepth   {{"pitchDepth",  IDs::pitchDepth,  "Depth", "Pitch Depth",    0.0f,  {-48.0f, 48.0f}, "st"}};
-        // A depth of zero is no vibrato and no tremolo, which is what a project saved before them has
-        ParameterValue<float> vibratoRate  {{"vibratoRate", IDs::vibratoRate, "Rate",  "Vibrato Rate",   6.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
-        ParameterValue<float> vibratoDepth {{"vibratoDepth",IDs::vibratoDepth,"Depth", "Vibrato Depth",  0.0f,  {0.0f, 12.0f, 0.01f, 0.5f}, "st"}};
-        ParameterValue<float> vibratoDelay {{"vibratoDelay",IDs::vibratoDelay,"Delay", "Vibrato Delay",  0.0f,  {0.0f, 2.0f, 0.02f}, "s"}};
-        ParameterValue<float> tremoloRate  {{"tremoloRate", IDs::tremoloRate, "Rate",  "Tremolo Rate",   4.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
-        ParameterValue<float> tremoloDepth {{"tremoloDepth",IDs::tremoloDepth,"Depth", "Tremolo Depth",  0.0f,  {0.0f, 100.0f}, "%"}};
 
-        /** What a note that starts now plays: the patch and the Level knob, from the values as they are. */
-        ChipInstrumentSound sound() const { return {.patch = patch(), .level = ampLevel.getLiveValue() / 100.0f}; }
-
-        /** The values as they are stored, and nothing else of the tree: an instrument for the palette. */
-        ValueTree copyValues() {
-            ValueTree values("VALUES");
-            visit([&](auto& value) {
-                values.setProperty(value.definition.propertyID, value.getPropertyAsValue().getValue(), nullptr);
-            });
-            return values;
-        }
-
-        /** The instrument's patch, from the values as they are now. */
-        ChipPatch patch() const {
-            ChipPatch result;
-            result.tone = {.on = toneOn.getLiveValue(),
-                           .pitch = tonePitch.getLiveValue(),
-                           .keyFollow = toneKeyFollow.getLiveValue() / 100.0f};
-            result.noise = {.on = noiseOn.getLiveValue(),
-                            .pitch = noisePitch.getLiveValue(),
-                            .period = noisePeriod.getLiveValue(),
-                            .keyFollow = noiseKeyFollow.getLiveValue() / 100.0f};
-            result.envelope = {.on = envelopeOn.getLiveValue(),
-                               .pitch = envelopePitch.getLiveValue(),
-                               .keyFollow = envelopeKeyFollow.getLiveValue() / 100.0f,
-                               .shape = envelopeShape.getLiveValue(),
-                               .restart = envelopeRestart.getLiveValue()};
-
-            const auto amp = result.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
-                                                      ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
-            const auto pitch = result.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
-                                                        pitchSustain.getLiveValue() / 100.0f,
-                                                        pitchRelease.getLiveValue()});
-            const auto vibrato = result.addModifier(Lfo {.rate = vibratoRate.getLiveValue(),
-                                                         .delay = vibratoDelay.getLiveValue()});
-            const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
-
-            result.addRoute({.source = amp, .target = PatchTarget::LayerLevel});
-            result.addRoute({.source = pitch, .target = PatchTarget::InstrumentPitch, .amount = pitchDepth.getLiveValue()});
-            result.addRoute({.source = vibrato, .target = PatchTarget::InstrumentPitch,
-                             .amount = vibratoDepth.getLiveValue()});
-            result.addRoute({.source = tremolo, .target = PatchTarget::LayerLevel,
-                             .amount = tremoloDepth.getLiveValue() / 100.0f});
-            return result;
+        /** Adds the layer to a patch, with the envelopes of its level and its pitch, from the values as they are.
+            Returns its number. */
+        std::uint8_t addTo(ChipPatch& patch) const {
+            const auto layer = patch.addLayer({
+                .tone = {.on = toneOn.getLiveValue(),
+                         .pitch = tonePitch.getLiveValue(),
+                         .keyFollow = toneKeyFollow.getLiveValue() / 100.0f},
+                .noise = {.on = noiseOn.getLiveValue(),
+                          .pitch = noisePitch.getLiveValue(),
+                          .period = noisePeriod.getLiveValue(),
+                          .keyFollow = noiseKeyFollow.getLiveValue() / 100.0f},
+                .envelope = {.on = envelopeOn.getLiveValue(),
+                             .pitch = envelopePitch.getLiveValue(),
+                             .keyFollow = envelopeKeyFollow.getLiveValue() / 100.0f,
+                             .shape = envelopeShape.getLiveValue(),
+                             .restart = envelopeRestart.getLiveValue()},
+                .level = ampLevel.getLiveValue() / 100.0f});
+            const auto amp = patch.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
+                                                     ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue()});
+            const auto pitch = patch.addModifier(Adsr {pitchAttack.getLiveValue(), pitchDecay.getLiveValue(),
+                                                       pitchSustain.getLiveValue() / 100.0f, pitchRelease.getLiveValue()});
+            patch.addRoute({.source = amp, .target = PatchTarget::LayerLevel, .layer = layer});
+            patch.addRoute({.source = pitch, .target = PatchTarget::LayerPitch, .amount = pitchDepth.getLiveValue(),
+                            .layer = layer});
+            return layer;
         }
 
         template<typename Visitor>
@@ -187,6 +153,49 @@ public:
             visitor(pitchSustain);
             visitor(pitchRelease);
             visitor(pitchDepth);
+        }
+    };
+
+    /** An instrument's values, in the tree they refer to (referTo): the plugin's state for its own. They are its
+        layer's, and those that move the whole of it. */
+    class OscParameters : public ParamsBase<OscParameters>, public LayerValues {
+    public:
+        OscParameters() = default;
+
+        // A depth of zero is no vibrato and no tremolo, which is what a project saved before them has
+        ParameterValue<float> vibratoRate  {{"vibratoRate", IDs::vibratoRate, "Rate",  "Vibrato Rate",   6.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
+        ParameterValue<float> vibratoDepth {{"vibratoDepth",IDs::vibratoDepth,"Depth", "Vibrato Depth",  0.0f,  {0.0f, 12.0f, 0.01f, 0.5f}, "st"}};
+        ParameterValue<float> vibratoDelay {{"vibratoDelay",IDs::vibratoDelay,"Delay", "Vibrato Delay",  0.0f,  {0.0f, 2.0f, 0.02f}, "s"}};
+        ParameterValue<float> tremoloRate  {{"tremoloRate", IDs::tremoloRate, "Rate",  "Tremolo Rate",   4.0f,  {0.1f, 20.0f, 0.1f, 0.5f}, "Hz"}};
+        ParameterValue<float> tremoloDepth {{"tremoloDepth",IDs::tremoloDepth,"Depth", "Tremolo Depth",  0.0f,  {0.0f, 100.0f}, "%"}};
+
+        /** The values as they are stored, and nothing else of the tree: an instrument for the palette. */
+        ValueTree copyValues() {
+            ValueTree values("VALUES");
+            visit([&](auto& value) {
+                values.setProperty(value.definition.propertyID, value.getPropertyAsValue().getValue(), nullptr);
+            });
+            return values;
+        }
+
+        /** What a note that starts now plays, from the values as they are. */
+        ChipPatch patch() const {
+            ChipPatch result;
+            addTo(result);
+            const auto vibrato = result.addModifier(Lfo {.rate = vibratoRate.getLiveValue(),
+                                                         .delay = vibratoDelay.getLiveValue()});
+            const auto tremolo = result.addModifier(Lfo {.rate = tremoloRate.getLiveValue()});
+            result.addRoute({.source = vibrato, .target = PatchTarget::InstrumentPitch,
+                             .amount = vibratoDepth.getLiveValue()});
+            for (std::uint8_t layer = 0; layer < result.numLayers; ++layer)
+                result.addRoute({.source = tremolo, .target = PatchTarget::LayerLevel,
+                                 .amount = tremoloDepth.getLiveValue() / 100.0f, .layer = layer});
+            return result;
+        }
+
+        template<typename Visitor>
+        void visit(Visitor&& visitor) {
+            LayerValues::visit(visitor);
             visitor(vibratoRate);
             visitor(vibratoDepth);
             visitor(vibratoDelay);
@@ -219,7 +228,7 @@ public:
 
     /** What a note that starts now on a MIDI channel plays: the slot selected on the channel, and where none
         was, as for a note played by hand, the one that is shown. Its own instrument for a slot that is empty. */
-    ChipInstrumentSound soundFor(int channel) const;
+    ChipPatch patchFor(int channel) const;
 
     /** The palette's slot whose instrument the device shows, kept in the state. No undo step. */
     int getShownSlot() const { return state[IDs::shownInstrument]; }
@@ -232,9 +241,6 @@ public:
     UndoManager* undoManager = nullptr;
     OscParameters oscParams;
     StaticParams staticParams;
-
-    // TODO multi-oscillator support
-    // OwnedArray<OscParameters> oscParams; // Parameter sets for all four oscillators, indexed 0-3
 
 private:
     void valueTreePropertyChanged(ValueTree&, const Identifier&) override;

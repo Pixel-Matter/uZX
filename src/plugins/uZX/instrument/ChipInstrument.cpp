@@ -20,18 +20,17 @@ ChipInstrumentFx::~ChipInstrumentFx() {
 }
 
 void ChipInstrumentFx::restoreStateFromValueTree(const ValueTree& v) {
-    // TODO for every oscillator
     oscParams.restoreStateFromValueTree(v);
     staticParams.restoreStateFromValueTree(v);
     setMpe(staticParams.mpe.getStoredValue());
     shownSlot_.store(getShownSlot());
 }
 
-ChipInstrumentSound ChipInstrumentFx::soundFor(int channel) const {
+ChipPatch ChipInstrumentFx::patchFor(int channel) const {
     if (palette_ != nullptr)
-        if (const auto sound = palette_->get(getSelectedSlot(channel).value_or(shownSlot_.load())))
-            return *sound;
-    return oscParams.sound();
+        if (const auto patch = palette_->get(getSelectedSlot(channel).value_or(shownSlot_.load())))
+            return *patch;
+    return oscParams.patch();
 }
 
 void ChipInstrumentFx::valueTreePropertyChanged(ValueTree& v, const Identifier& id) {

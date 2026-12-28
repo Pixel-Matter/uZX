@@ -62,12 +62,10 @@ classDiagram
 
     class ChipInstrumentVoice {
         -PatchPlayer player
-        -float ampLevel
         -bool triggerNote
         +noteStarted()
         +noteStopped()
-        +playedVoice() NoteVoice
-        +renderFrame(NoteVoice, NoteFrame)
+        +renderFrame(NoteFrame, direct)
     }
 
     class PatchPlayer {
@@ -76,7 +74,8 @@ classDiagram
         -LinearAdsr adsrs
         +noteOn(ChipPatch, frameRate)
         +noteOff()
-        +render(NoteVoice)
+        +nextFrame()
+        +render(layer, NoteVoice)
         +isFinished()
     }
 

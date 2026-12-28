@@ -14,9 +14,9 @@ namespace MoTool::uZX {
 
 //==============================================================================
 /**
-    Plays a patch on one voice, a frame at a time: each modifier gives a value, and each route takes its
+    Plays a patch for one note, a frame at a time: each modifier gives a value, and each route takes its
     modifier's, times its amount, to its target. A modifier reads the note's age and gate and no other
-    modifier, so the order of neither matters.
+    modifier, so the order of neither matters. Each of the patch's layers is played on a voice.
 
     It knows no MIDI: the voice it is given comes with the pitch and level that were played.
     See docs/design/chip-patch.md.
@@ -55,58 +55,76 @@ public:
             adsr.reset();
     }
 
-    /** The timbre of the patch's oscillators, for a voice to come to render() with, changed or not. */
-    NoteTimbre timbre() const noexcept {
-        return {.tone = patch_.tone.on,
-                .noise = patch_.noise.on,
-                .envelope = patch_.envelope.on,
-                .drivesEnvelope = patch_.envelope.on,
-                .envelopeShape = patch_.envelope.shape,
-                .noisePitch = patch_.noise.pitch};
+    const ChipPatch& patch() const noexcept { return patch_; }
+
+    /** The timbre of a layer's oscillators, for a voice to come to render() with, changed or not. */
+    NoteTimbre timbre(std::size_t layer) const noexcept {
+        const auto& [tone, noise, envelope, level] = patch_.layers[layer];
+        return {.tone = tone.on,
+                .noise = noise.on,
+                .envelope = envelope.on,
+                .drivesEnvelope = envelope.on,
+                .envelopeShape = envelope.shape,
+                .noisePitch = noise.pitch};
     }
 
-    /** Plays the next frame on a voice that comes with its played pitch and level, and its timbre. */
-    void render(NoteVoice& voice) noexcept {
-        const double played = voice.pitch;
-        const double tone = oscillatorPitch(played, patch_.tone);
-        voice.pitch = tone;
-
-        // Each modifier once, however many routes read it
-        std::array<Value, ChipPatch::maxModifiers> values{};
+    /** Steps the modifiers to the next frame, which render() then plays, layer by layer. */
+    void nextFrame() noexcept {
         for (std::size_t i = 0; i < patch_.numModifiers; ++i)
-            values[i] = nextValue(i);
+            values_[i] = nextValue(i);
+        ++age_;
+    }
+
+    /** Plays a layer's frame on a voice that comes with its played pitch and level, and its timbre. */
+    void render(std::size_t layer, NoteVoice& voice) const noexcept {
+        const auto& [tone, noise, envelope, level] = patch_.layers[layer];
+        const double played = voice.pitch;
+        const double tonePitch = oscillatorPitch(played, tone);
+        double moved = 0.0;
+        voice.level *= level;
 
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
-            const auto& value = values[route.source];
+            const auto& value = values_[route.source];
             switch (route.target) {
                 case PatchTarget::InstrumentPitch:
-                    voice.pitch += static_cast<double>(route.amount) * value.raw;
+                    moved += static_cast<double>(route.amount) * value.raw;
+                    break;
+                case PatchTarget::LayerPitch:
+                    if (route.layer == layer)
+                        moved += static_cast<double>(route.amount) * value.raw;
                     break;
                 case PatchTarget::LayerLevel:
-                    voice.level *= route.amount * value.share + (1.0f - route.amount);
+                    if (route.layer == layer)
+                        voice.level *= route.amount * value.share + (1.0f - route.amount);
                     break;
             }
         }
 
+        voice.pitch = tonePitch + moved;
         if (voice.timbre.drivesEnvelope)
-            voice.envelopeOffset += oscillatorPitch(played, patch_.envelope) - tone;
-        voice.restartEnvelope = voice.restartEnvelope || (voice.attack && patch_.envelope.on && patch_.envelope.restart);
-        voice.timbre.noisePitch += patch_.noise.keyFollow
-                                 * static_cast<float>(played + (voice.pitch - tone) - keyFollowCentre);
-        if (patch_.noise.period != 0)
-            voice.timbre.noisePitch = noisePitchOf(
-                std::clamp(noisePeriodAt(voice.timbre.noisePitch) + patch_.noise.period, 1, 31));
-        ++age_;
+            voice.envelopeOffset += oscillatorPitch(played, envelope) - tonePitch;
+        voice.restartEnvelope = voice.restartEnvelope || (voice.attack && envelope.on && envelope.restart);
+        voice.timbre.noisePitch += noise.keyFollow * static_cast<float>(played + moved - keyFollowCentre);
+        if (noise.period != 0)
+            voice.timbre.noisePitch =
+                noisePitchOf(std::clamp(noisePeriodAt(voice.timbre.noisePitch) + noise.period, 1, 31));
     }
 
-    /** True when the note is over: every ADSR on the level has ended or, in a patch without one, the gate has
-        closed. */
+    /** True when the note is over: each of its layers is. */
     bool isFinished() const noexcept {
+        for (std::size_t layer = 0; layer < patch_.numLayers; ++layer)
+            if (!isFinished(layer))
+                return false;
+        return true;
+    }
+
+    /** True when a layer is over: every ADSR on its level has ended or, without one, the gate has closed. */
+    bool isFinished(std::size_t layer) const noexcept {
         bool hasLevelAdsr = false;
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
-            if (route.target != PatchTarget::LayerLevel || adsrOf(route.source) == nullptr)
+            if (route.target != PatchTarget::LayerLevel || route.layer != layer || adsrOf(route.source) == nullptr)
                 continue;
             if (!adsrs_[route.source].isIdle())
                 return false;
@@ -152,6 +170,7 @@ private:
     }
 
     ChipPatch patch_{};
+    std::array<Value, ChipPatch::maxModifiers> values_{};  // of this frame: each once, however many routes read it
     std::array<LinearAdsr, ChipPatch::maxModifiers> adsrs_{};  // of the modifiers that are ADSRs, by modifier
     double frameRate_ = 50.0;
     int age_ = 0;  // frames since the note started

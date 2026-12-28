@@ -24,13 +24,12 @@ struct FrameVoice : MPEEffectVoice<FrameVoice, FrameFx>
     void noteTimbreChanged() { ++changes; }
     void setCurrentPlayRate(double) {}
 
-    NoteVoice playedVoice() const {
-        return {.channel = currentlyPlayingNote.midiChannel,
-                .key = currentlyPlayingNote.initialNote,
-                .pitch = currentlyPlayingNote.initialNote + currentlyPlayingNote.totalPitchbendInSemitones};
-    }
-
-    void renderFrame(NoteVoice voice, NoteFrame& frame) {
+    template <typename Direct>
+    void renderFrame(NoteFrame& frame, Direct&& direct) {
+        NoteVoice voice {.channel = currentlyPlayingNote.midiChannel,
+                         .key = currentlyPlayingNote.initialNote,
+                         .pitch = currentlyPlayingNote.initialNote + currentlyPlayingNote.totalPitchbendInSemitones};
+        direct(voice);
         voice.level = level = level > 0.5f ? 0.25f : 0.75f;
         frame.add(voice);
     }

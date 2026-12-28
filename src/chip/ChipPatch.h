@@ -42,6 +42,15 @@ struct EnvelopeOscillator
     bool restart = true;  ///< a note restarts it, or lets it run on
 };
 
+/** Oscillators that share a chip channel, each on or off, and the level they share. */
+struct ChipLayer
+{
+    ToneOscillator tone{};
+    NoiseOscillator noise{};
+    EnvelopeOscillator envelope{};
+    float level = 1.0f;  ///< 0..1, scales what is played
+};
+
 //==============================================================================
 /** An LFO: a sine that starts at zero once the note is `delay` old. */
 struct Lfo
@@ -56,7 +65,8 @@ using PatchModifier = std::variant<Adsr, Lfo>;
 /** A parameter a route drives, named by what has it. Each has its unit and its rule for combining routes. */
 enum class PatchTarget
 {
-    InstrumentPitch,  ///< semitones, added to the pitch of the tone and the envelope
+    InstrumentPitch,  ///< semitones, added to the pitch of every layer's tone and envelope
+    LayerPitch,       ///< the same for one layer
     LayerLevel,       ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its bottom
 };
 
@@ -66,19 +76,28 @@ struct PatchRoute
     std::uint8_t source = 0;  ///< which of the patch's modifiers
     PatchTarget target = PatchTarget::InstrumentPitch;
     float amount = 1.0f;  ///< in the target's unit: semitones for a pitch, the share a route can take for a level
+    std::uint8_t layer = 0;  ///< which layer's, for a target a layer has
 };
 
 //==============================================================================
 /**
-    What an instrument or a chip effect does to a voice, as modifiers and the routes from them: plain data of
-    a fixed size, copied to swap it. It is one layer: a tone, a noise and an envelope that share a chip
-    channel, each on or off. PatchPlayer plays it.
+    What an instrument or a chip effect does to a voice, as layers, modifiers and the routes from those: plain
+    data of a fixed size, copied to swap it. Each layer sounds as a voice of its own. PatchPlayer plays it.
     See docs/design/chip-patch.md.
 */
 struct ChipPatch
 {
-    static constexpr std::size_t maxModifiers = 8;
-    static constexpr std::size_t maxRoutes = 8;
+    static constexpr std::size_t maxLayers = 4;
+    static constexpr std::size_t maxModifiers = 24;
+    static constexpr std::size_t maxRoutes = 32;
+
+    /** Returns the layer's number, for its routes. A full patch drops the layer, and then its routes. */
+    std::uint8_t addLayer(const ChipLayer& layer) noexcept {
+        if (numLayers == maxLayers)
+            return maxLayers;
+        layers[numLayers] = layer;
+        return static_cast<std::uint8_t>(numLayers++);
+    }
 
     /** Returns the modifier's number, for its routes. A full patch drops the modifier, and then its routes. */
     std::uint8_t addModifier(const PatchModifier& modifier) noexcept {
@@ -88,15 +107,14 @@ struct ChipPatch
         return static_cast<std::uint8_t>(numModifiers++);
     }
 
-    /** A full patch drops the route, as does one without its modifier. */
+    /** A full patch drops the route, as does one without its modifier or its layer. */
     void addRoute(const PatchRoute& route) noexcept {
-        if (numRoutes < maxRoutes && route.source < numModifiers)
+        if (numRoutes < maxRoutes && route.source < numModifiers && route.layer < numLayers)
             routes[numRoutes++] = route;
     }
 
-    ToneOscillator tone{};
-    NoiseOscillator noise{};
-    EnvelopeOscillator envelope{};
+    std::array<ChipLayer, maxLayers> layers{};
+    std::size_t numLayers = 0;
     std::array<PatchModifier, maxModifiers> modifiers{};
     std::size_t numModifiers = 0;
     std::array<PatchRoute, maxRoutes> routes{};

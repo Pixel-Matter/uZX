@@ -83,11 +83,11 @@ void NoteEditorComponent::setClip(tracktion::MidiClip* clip) {
     repaint();
 }
 
-void NoteEditorComponent::setKeysWidth(int width) {
+void NoteEditorComponent::setLeftColumnWidth(int width) {
     const int newWidth = jmax(0, width);
-    if (keysWidth == newWidth)
+    if (leftColumnWidth == newWidth)
         return;
-    keysWidth = newWidth;
+    leftColumnWidth = newWidth;
     repaint();
 }
 
@@ -550,7 +550,7 @@ void NoteEditorComponent::paint(Graphics& g) {
     const auto area = getLanesArea();
     if (const Graphics::ScopedSaveState saved(g); laneView && g.reduceClipRegion(getKeysArea().withTop(area.getY())))
         paintNoteKeys(g, *laneView, lanes, std::nullopt, NoteKeys::piano, NoteLanes::piano,
-                      static_cast<float>(keysWidth), background);
+                      static_cast<float>(leftColumnWidth), background);
 
     // The notes' area: the grid's lines, the lanes over the finest of them, and the grid's other lines again
     // over the lanes, as under the notes of a PSG clip in the tracks

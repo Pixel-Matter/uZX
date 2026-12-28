@@ -73,7 +73,7 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
     } else if (midi != nullptr) {
         if (noteEditor == nullptr) {
             noteEditor = std::make_unique<NoteEditorComponent>(editViewState, grid);
-            noteEditor->setKeysWidth(leftColumnWidth);
+            noteEditor->setLeftColumnWidth(leftColumnWidth);
             velocityLane = std::make_unique<VelocityLaneComponent>(editViewState, grid);
             velocityLane->setLabelWidth(leftColumnWidth);
             // The lane draws the editor's notes: it is drawn again when the editor is for a change in them
@@ -151,7 +151,7 @@ void ClipEditorPanel::setLeftColumnWidth(int width) {
     if (psgParameters != nullptr)
         psgParameters->setListWidth(width);
     if (noteEditor != nullptr)
-        noteEditor->setKeysWidth(width);
+        noteEditor->setLeftColumnWidth(width);
     if (velocityLane != nullptr)
         velocityLane->setLabelWidth(width);
     resized();

@@ -103,9 +103,9 @@ public:
     /** Shows `clip` as the open one, with the notes of the other MIDI clips on its track, until another is
         set; nullptr shows none. */
     void setClip(tracktion::MidiClip* clip);
-    /** The width of the keys' column. The notes take the rest, so the owner gives the width that starts
+    /** The width of the column left of the notes. The notes take the rest, so the owner gives the width that starts
         them at the timeline's left edge (EditViewState::getTimelineLeft). 0 until set. */
-    void setKeysWidth(int width);
+    void setLeftColumnWidth(int width);
 
     /** Where the keys are now: the axis of the notes' area, at the pitch scroll. */
     MidiPitchAxis getPitchAxis() const;
@@ -151,8 +151,8 @@ private:
     void valueTreeChildAdded(ValueTree& parent, ValueTree& child) override;
     void valueTreeChildRemoved(ValueTree& parent, ValueTree& child, int) override;
 
-    Rectangle<int> getKeysArea() const { return getLocalBounds().withWidth(jmin(keysWidth, getWidth())); }
-    Rectangle<int> getNotesArea() const { return getLocalBounds().withTrimmedLeft(jmin(keysWidth, getWidth())); }
+    Rectangle<int> getKeysArea() const { return getLocalBounds().withWidth(jmin(leftColumnWidth, getWidth())); }
+    Rectangle<int> getNotesArea() const { return getLocalBounds().withTrimmedLeft(jmin(leftColumnWidth, getWidth())); }
     /** The part of the notes' area that has lanes: all of it, but in a view taller than all the keys, which
         is empty above the highest. */
     Rectangle<int> getLanesArea() const;
@@ -242,7 +242,7 @@ private:
     tracktion::AudioTrack::Ptr track;  // the open clip's
     ValueTree trackState;
     std::unique_ptr<TrackNotes> notes;  // of `track`
-    int keysWidth = 0;
+    int leftColumnWidth = 0;
 
     // The press that is down: from mouseDown to its end, which pressEnded() hears of
     DragGesture press;

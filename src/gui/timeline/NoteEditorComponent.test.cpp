@@ -88,7 +88,7 @@ public:
             ZoomViewState zoom {*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
             TimelineGrid grid(view, zoom);
             NoteEditorComponent editor(view, grid);
-            editor.setKeysWidth(keysWidth);
+            editor.setLeftColumnWidth(keysWidth);
             editor.setSize(keysWidth + axisWidth, height);
             expect(editor.getTrackNotes() == nullptr);
             expect(! zoom.hasViewY(), "nothing to centre: the edit gets no pitch scroll");
@@ -105,7 +105,7 @@ public:
             ZoomViewState zoom {*edit, ValueTree(IDs::ZOOMVIEWSTATE)};
             TimelineGrid grid(view, zoom);
             NoteEditorComponent editor(view, grid);
-            editor.setKeysWidth(keysWidth);
+            editor.setLeftColumnWidth(keysWidth);
             editor.setClip(verse.get());
             expect(! zoom.hasViewY(), "not before there is a height to centre them in");
             editor.setSize(keysWidth + axisWidth, height);
@@ -166,7 +166,7 @@ public:
         NoteEditorComponent editor(view, grid);
         holder.addAndMakeVisible(editor);
         holder.setSize(keysWidth + axisWidth, height);
-        editor.setKeysWidth(keysWidth);
+        editor.setLeftColumnWidth(keysWidth);
         editor.setBounds(holder.getLocalBounds());
         editor.setClip(verse.get());
         TestHelpers::flushMessageQueue();
@@ -297,10 +297,10 @@ public:
             expect(image.getPixelAt(keysWidth - 1, 120).getBrightness() > 0.75f, "D4's reaches the column's edge");
             expect(image.getPixelAt(keysWidth + 2, 120).getBrightness() < 0.5f, "and the lanes start there");
 
-            editor.setKeysWidth(100);
+            editor.setLeftColumnWidth(100);
             expectEquals(editor.getNoteBounds(noteOf(notes, c4)).getX(), 100.0f, "a wider column moves the notes");
             expect(snapshotOf(editor).getPixelAt(99, 120).getBrightness() > 0.75f);
-            editor.setKeysWidth(keysWidth);
+            editor.setLeftColumnWidth(keysWidth);
         }
 
         beginTest("A wheel turned up or down scrolls the keys, over the notes and over the keys' column");
@@ -934,7 +934,7 @@ public:
             tracktion::MidiClip::Ptr bridge = other->insertMIDIClip("Bridge", {2_tp, 4_tp}, nullptr);
             for (const int ending : {0, 1, 2}) {
                 auto leaving = std::make_unique<NoteEditorComponent>(view, grid);
-                leaving->setKeysWidth(keysWidth);
+                leaving->setLeftColumnWidth(keysWidth);
                 leaving->setSize(keysWidth + axisWidth, height);
                 leaving->setClip(verse.get());
                 leaving->mouseDown(mouseEventFor(*leaving, from, from, left));
@@ -1782,7 +1782,7 @@ public:
             expect(beginsNoStep([&] {
                 for (const auto& from : {onE4, onE4End}) {
                     NoteEditorComponent other(view, grid);
-                    other.setKeysWidth(keysWidth);
+                    other.setLeftColumnWidth(keysWidth);
                     other.setSize(keysWidth + axisWidth, height);
                     other.setClip(verse.get());
                     other.mouseDown(mouseEventFor(other, from, from, left));
@@ -2109,7 +2109,7 @@ public:
             // In an editor of its own: one that closes its clip lets its TrackNotes go, which `notes` here is
             {
                 NoteEditorComponent other(view, grid);
-                other.setKeysWidth(keysWidth);
+                other.setLeftColumnWidth(keysWidth);
                 other.setSize(keysWidth + axisWidth, height);
                 other.setClip(verse.get());
                 other.mouseDown(mouseEventFor(other, onE4, onE4, left));
@@ -2190,7 +2190,7 @@ public:
             // An editor that goes mid-drag ends the key the drag had
             {
                 NoteEditorComponent other(view, grid);
-                other.setKeysWidth(keysWidth);
+                other.setLeftColumnWidth(keysWidth);
                 other.setSize(keysWidth + axisWidth, height);
                 other.setClip(verse.get());
                 other.mouseDown(mouseEventFor(other, onE4, onE4, left));
@@ -2275,7 +2275,7 @@ public:
             // An editor that goes within the moment ends its note
             {
                 NoteEditorComponent other(view, grid);
-                other.setKeysWidth(keysWidth);
+                other.setLeftColumnWidth(keysWidth);
                 other.setSize(keysWidth + axisWidth, height);
                 other.setClip(verse.get());
                 other.getTrackNotes()->selectOnly(e4);
@@ -2541,7 +2541,7 @@ public:
         zoom.setRange({0_tp, 8_tp});
         TimelineGrid grid(view, zoom);
         NoteEditorComponent editor(view, grid);
-        editor.setKeysWidth(keysWidth);
+        editor.setLeftColumnWidth(keysWidth);
         editor.setSize(keysWidth + axisWidth, height);
         editor.setClip(song.get());
         TestHelpers::flushMessageQueue();

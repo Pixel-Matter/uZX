@@ -120,7 +120,7 @@ public:
         holder.addAndMakeVisible(editor);
         holder.addAndMakeVisible(lane);
         holder.setSize(labelWidth + axisWidth, editorHeight + laneHeight);
-        editor.setKeysWidth(labelWidth);
+        editor.setLeftColumnWidth(labelWidth);
         editor.setBounds(0, 0, labelWidth + axisWidth, editorHeight);
         lane.setLabelWidth(labelWidth);
         lane.setBounds(0, editorHeight, labelWidth + axisWidth, laneHeight);

@@ -488,7 +488,7 @@ More about modifiers:
 - One modifier can have many targets, and one target many modifiers. The tooltip of a knob or a button names what moves it.
 - The knobs of an ADSR and an LFO are targets too: an ADSR sent to **LFO 1: Rate** makes the LFO faster. An LFO's boxes and **Bipolar** are not, nor are **One-Shot** and **Restart**.
 - **Scaled by** takes the amount from none, at the other modifier's lowest, to all of it, at its highest.
-- **×** takes a target off, and **−** removes the modifier. Its targets go back to their knobs.
+- **×** beside a target takes it off. The bin beside the modifier's name removes the modifier, and its targets go back to their knobs. **×** in the corner only closes it.
 - Double-click an **Amount** for the one it started with.
 - The velocity and the pressure set a note's level without a modifier too.
 - An instrument has up to eight modifiers, one at most of each kind that has no knobs, and up to 64 targets for all of them.

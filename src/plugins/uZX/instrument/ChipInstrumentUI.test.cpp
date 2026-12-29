@@ -395,6 +395,9 @@ public:
             press(*list, "LFO 1");
             expect(editor() == nullptr && item->getWidth() == width);
             press(*list, "LFO 1");
+            press(*item, "Close Modifier");
+            expect(editor() == nullptr && item->getWidth() == width && Modifiers::get(song.instrument->state).size() == 1);
+            press(*list, "LFO 1");
             song.edit->getUndoManager().undo();
             TestHelpers::flushMessageQueue();
             expect(editor() == nullptr && item->getWidth() == width && Modifiers::get(song.instrument->state).empty(),

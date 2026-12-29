@@ -8,6 +8,7 @@
 
 #include "InstrumentModifiers.h"
 #include "../../../gui/common/ParamBindings.h"
+#include "../../../gui/devices/DevicePanelItem.h"
 
 namespace MoTool::uZX {
 
@@ -73,7 +74,7 @@ private:
 class ModifierEditor : public Component, private ValueTree::Listener, private AsyncUpdater
 {
 public:
-    /** `show` is to show a modifier in its place, by its number. */
+    /** `show` is to show a modifier in its place, by its number, or none for 0. */
     ModifierEditor(const ValueTree& modifier, UndoManager&, std::function<void(int)> show);
     ~ModifierEditor() override;
 
@@ -113,7 +114,7 @@ private:
     ValueTree modifier_, instrument_;
     std::vector<Choice> choices_;
 
-    TextButton remove_{String::fromUTF8("−")};
+    BackgroundlessIconButton remove_{"Remove Modifier", Icons::bin()}, close_{"Close Modifier", Icons::close()};
     std::unique_ptr<Settings> settings_;
     Rectangle<int> title_, about_, captions_;
     Viewport viewport_;

@@ -26,6 +26,7 @@ public:
                                    &Icons::menu(),
                                    &Icons::add(),
                                    &Icons::close(),
+                                   &Icons::bin(),
                                    &Icons::stopwatch()};
             for (auto* icon : icons) {
                 expect(!icon->isEmpty());

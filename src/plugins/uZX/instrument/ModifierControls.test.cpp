@@ -282,7 +282,10 @@ public:
             auto& scrolled = *findDescendant<Viewport>(rig.editor);
             expect(scrolled.canScrollVertically() && !scrolled.canScrollHorizontally(),
                    "more rows than fit are scrolled to");
-            click(rig.editor, String::fromUTF8("−"));
+            click(rig.editor, "Close Modifier");
+            expectEquals(rig.shown, 0);
+            expect(Modifiers::find(rig.instrument, 1).isValid(), "it is closed, not removed");
+            click(rig.editor, "Remove Modifier");
             expect(Modifiers::getRoutes(rig.instrument, 1).empty() && rig.rows().isEmpty());
 
             uZX::ModifierEditor played(rig.wheel, rig.undo, [](int) {});

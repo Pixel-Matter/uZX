@@ -295,11 +295,15 @@ struct ModifierEditor::Row : Component
 
 ModifierEditor::ModifierEditor(const ValueTree& modifier, UndoManager& undo, std::function<void(int)> show)
     : undo_(undo), modifier_(modifier), instrument_(modifier.getParent()),
-      settings_(std::make_unique<Settings>(modifier, undo, std::move(show))) {
+      settings_(std::make_unique<Settings>(modifier, undo, show)) {
     remove_.setTooltip("Remove this modifier. What it moves goes back to its knobs");
-    remove_.setWantsKeyboardFocus(false);
     remove_.onClick = [this] { InstrumentModifiers::remove(modifier_, undo_); };
-    addAndMakeVisible(remove_);
+    close_.setTooltip("Close");
+    close_.onClick = [show] { show(0); };
+    for (auto* button : {&remove_, &close_}) {
+        button->setWantsKeyboardFocus(false);
+        addAndMakeVisible(button);
+    }
     for (auto& control : settings_->controls)
         addAndMakeVisible(*control);
 
@@ -385,11 +389,15 @@ void ModifierEditor::valueTreePropertyChanged(ValueTree& tree, const Identifier&
         settings_->modulated.update(instrument_, modifier_);  // by how much another modifier moves this one
 }
 
+static Font getTitleFont() {
+    return Font(Fonts::ui(Fonts::body)).withStyle(Font::bold);
+}
+
 void ModifierEditor::paint(Graphics& g) {
     if (modifier_.getParent() != instrument_)
         return;
     g.setColour(Colors::Theme::textPrimary);
-    g.setFont(Font(Fonts::ui(Fonts::body)).withStyle(Font::bold));
+    g.setFont(getTitleFont());
     g.drawText(InstrumentModifiers::getName(modifier_), title_, Justification::centredLeft, false);
     g.setColour(Colors::Theme::textSecondary);
     g.setFont(Fonts::ui(Fonts::caption));
@@ -406,8 +414,10 @@ void ModifierEditor::paint(Graphics& g) {
 
 void ModifierEditor::resized() {
     auto area = getLocalBounds();
-    title_ = area.removeFromTop(20);
-    remove_.setBounds(title_.removeFromRight(20));
+    auto header = area.removeFromTop(20);
+    close_.setBounds(header.removeFromRight(20));
+    title_ = header.removeFromLeft(GlyphArrangement::getStringWidthInt(getTitleFont(), InstrumentModifiers::getName(modifier_)) + gap);
+    remove_.setBounds(header.removeFromLeft(20));
     area.removeFromTop(gap);
     if (settings_->controls.empty())
         about_ = area.removeFromTop(captionHeight);

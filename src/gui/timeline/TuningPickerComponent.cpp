@@ -253,15 +253,24 @@ void TuningPickerComponent::refresh() {
                 tableBox_.setSelectedId(static_cast<int>(i) + 1, dontSendNotification);
     }
 
-    // The clock only names a fitted tuning's notes; a tracker table is the same at any clock.
+    // The clock names a fitted tuning's notes, so it can be chosen. A tracker table's notes are the same at any
+    // clock: it shows the one it was made for.
     clockBox_.setEnabled(tuning.fit.has_value());
     clockBox_.setSelectedId(0, dontSendNotification);
     a4Label_.setText({}, dontSendNotification);
-    if (tuning.fit) {
+    const auto showClock = [this](double clock, double a4) {
         for (size_t i = 0; i < std::size(tuningClocks); ++i)
-            if (exactlyEqual(tuningClocks[i].hz, tuning.fit->chipClock))
+            if (exactlyEqual(tuningClocks[i].hz, clock))
                 clockBox_.setSelectedId(static_cast<int>(i) + 1, dontSendNotification);
-        a4Label_.setText("A4 = " + String(tuning.fit->a4Frequency, 1) + " Hz", dontSendNotification);
+        if (clockBox_.getSelectedId() == 0)  // of no machine in the list
+            clockBox_.setText(String(clock / 1.0e6, 4) + " MHz", dontSendNotification);
+        a4Label_.setText("A4 = " + String(a4, 1) + " Hz", dontSendNotification);
+    };
+    if (tuning.fit) {
+        showClock(tuning.fit->chipClock, tuning.fit->a4Frequency);
+    } else if (tuning.table) {
+        const auto table = makeBuiltinTuning(*tuning.table);
+        showClock(table->getClockFrequency(), table->getReferenceTuning()->getA4Frequency());
     }
 
     // A note's score is its key's in the scale chosen. Detection scores major and minor only, on the grid in effect.

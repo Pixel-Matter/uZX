@@ -10,10 +10,11 @@ namespace MoTool {
 /** Lets the user settle a PSG clip's tuning and key when detection is unsure, or override
     them. Tracker tables and fitted tunings (12TET, just intonations) are listed with their
     scores; a fitted tuning also takes a chip clock, which renames its notes and leaves its
-    score alone. A key is picked as a note and a scale; in a major or minor one the notes have
-    their scores. Shows the clip's pitch classes at sub-semitone resolution on the selected
-    grid, so a wrong grid is visible as peaks between the lines. Choices are written to the
-    clip state at once; "Use detected" removes them.
+    score alone. A table shows the clock it was made for. A key is picked as a note and a
+    scale; in a major or minor one the notes have their scores. Shows the clip's pitch classes
+    at sub-semitone resolution on the selected grid, so a wrong grid is visible as peaks
+    between the lines. Choices are written to the clip state at once; "Use detected" removes
+    them.
 
     The picker holds the clip weakly and closes itself when the clip is deleted, which
     also happens when its Edit is replaced or closed: a clip must never outlive its Edit.

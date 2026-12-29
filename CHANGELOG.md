@@ -8,6 +8,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Fixed: a triangle envelope was drawn, and named in the frame hover, an octave higher than it sounds
 
 ### Tuning and key
+- **Tuning and Key…** shows the chip clock and A4 that a tracker table was made for
 - Fixed: the key box of **Tuning and Key…** listed major and minor keys beside the box of all scales; it now picks the note alone
 
 ## [player-v0.9.0-beta] - 2026-12-24

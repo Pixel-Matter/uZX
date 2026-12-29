@@ -1936,6 +1936,26 @@ public:
             expect(noteBox->getItemText(0) != minorScores, "as a major key");
             scaleBox->setSelectedId(getScaleMenuId(Scale::ScaleType::HarmonicMinor), sendNotificationSync);
             expectEquals(keyClip->getTuning().key.getName(), String("A Harmonic Minor"), "a scale of a submenu");
+
+            beginTest("The clock box shows the clock a tracker table was made for, and takes one for a fitted tuning only");
+            const auto expectClock = [&](const String& clock, const String& a4, bool canChoose) {
+                TestHelpers::flushMessageQueue();
+                const auto* clockBox = boxWith(clock);
+                expect(clockBox != nullptr, clock);
+                if (clockBox != nullptr)
+                    expect(clockBox->isEnabled() == canChoose, clock);
+                expect(std::any_of(keyPicker.getChildren().begin(), keyPicker.getChildren().end(), [&](auto* child) {
+                           auto* label = dynamic_cast<Label*>(child);
+                           return label != nullptr && label->getText() == a4;
+                       }),
+                       clock + ", " + a4);
+            };
+            keyClip->chooseTuningTable(BuiltinTuningType::CustomPT_2_ASM);
+            expectClock("Pentagon  1.7500 MHz", "A4 = 440.0 Hz", false);
+            keyClip->chooseTuningTable(BuiltinTuningType::CustomPT_0_PT);
+            expectClock("1.6250 MHz", "A4 = 440.0 Hz", false);
+            keyClip->chooseFit({TuningSystemType::EqualTemperament, Scale::Tonic::C, 432.0, tuningClocks[2].hz, 0.0f});
+            expectClock("Atari ST  2.0000 MHz", "A4 = 432.0 Hz", true);
         }
     }
 };

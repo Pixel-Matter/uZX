@@ -24,7 +24,9 @@ class TuningPreviewComponent : public juce::Component,
                                private ListBoxModel,
                                private Value::Listener {
 public:
-    TuningPreviewComponent(TuningViewModel& vm, TuningPlayer& tp);
+    /** With somewhere to send a tuning, the window has a button for it. */
+    TuningPreviewComponent(TuningViewModel& vm, TuningPlayer& tp,
+                           std::function<void(const ProjectTuning&)> sendToProject = nullptr);
     ~TuningPreviewComponent() override;
 
     void resized() override;
@@ -151,6 +153,7 @@ private:
     // Label tuningNameLabel;
 
     TextButton exportButton;
+    TextButton sendButton;  // in Studio
 
     TuningPreviewGrid tuningGrid;
 

@@ -1,4 +1,5 @@
 #include "NotesToPsgPlugin.h"
+#include "NotesToPsgPluginUI.h"
 
 #include <JuceHeader.h>
 
@@ -188,6 +189,35 @@ public:
 
             converter.staticParams.useProjectTuning.setStoredValue(true);
             expectEquals(a4Period(), 231, "following again: the project's table");
+        }
+
+        beginTest("Its panel shows the table that plays: the project's while it follows, and else its preset");
+        {
+            NotesToPsgPluginUI ui(converterPtr);
+            ComboBox* box = nullptr;
+            for (auto* child : ui.getChildren())
+                if (auto* combo = dynamic_cast<ComboBox*>(child))
+                    box = combo;
+            expect(box != nullptr);
+            if (box != nullptr) {
+                expect(! box->isEnabled());
+                expectEquals(box->getText(), String("ProTracker #0"));
+
+                // A just intonation sent or picked: a sawtooth at the tone's pitch is in tune with it
+                ProjectTuning just {.tonic = Scale::Tonic::D, .scale = Scale::ScaleType::Phrygian};
+                just.pickTable(BuiltinTuningType::Just5Limit);
+                setProject(just);
+                TestHelpers::flushMessageQueue();
+                expectEquals(box->getText(), String("Just Intonation 5L"));
+                expectEquals(converter.getTuningSystem().midiNoteToPeriod(50), 768);
+                expectEquals(converter.getTuningSystem().midiNoteToPeriod(50, TuningSystem::Envelope), 48);
+
+                converter.staticParams.useProjectTuning.setStoredValue(false);
+                TestHelpers::flushMessageQueue();
+                expect(box->isEnabled());
+                expectEquals(box->getText(), String("ProTracker #2"), "its own preset is still there");
+                converter.staticParams.useProjectTuning.setStoredValue(true);
+            }
         }
 
         beginTest("Keeping the presets of an older edit turns following off in every converter");

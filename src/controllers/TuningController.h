@@ -17,6 +17,9 @@ public:
 
     void initialize() override;
 
+    /** Takes the window's tuning to the project. Set before initialize(); without it the window offers no sending. */
+    std::function<void(const ProjectTuning&)> sendToProject;
+
 private:
     std::unique_ptr<te::Edit> createOrLoadStartupEdit() override;
     /** Tuning edits are scratch: not saved, no shared selection or view state. */

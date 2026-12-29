@@ -243,7 +243,8 @@ void TuningPreviewComponent::PlayControls::layout(juce::Rectangle<int>& area) {
 
 
 //================================================================================
-TuningPreviewComponent::TuningPreviewComponent(TuningViewModel& vm, TuningPlayer& tp)
+TuningPreviewComponent::TuningPreviewComponent(TuningViewModel& vm, TuningPlayer& tp,
+                                               std::function<void(const ProjectTuning&)> sendToProject)
     : viewModel(vm)
     , tuningPlayer(tp)
     , tuningGrid(viewModel, tuningPlayer)
@@ -253,6 +254,13 @@ TuningPreviewComponent::TuningPreviewComponent(TuningViewModel& vm, TuningPlayer
     setupTuningTableControls();
     setupTuningGrid();
     setupExportButton();
+    if (sendToProject != nullptr) {
+        sendButton.setButtonText("Send to Project");
+        sendButton.setTooltip("Have the project play this table, with this A4, root and scale");
+        MoLookAndFeel::setLargeText(sendButton);
+        sendButton.onClick = [this, sendToProject] { sendToProject(viewModel.getProjectTuning()); };
+        addAndMakeVisible(sendButton);
+    }
 
     updateControlsState();
     viewModel.addChangeListener(this);
@@ -279,12 +287,14 @@ void TuningPreviewComponent::resized() {
     // Right column: Controls and grid
     layoutControlSections(bounds);
 
-    // Reserve space for export button
+    // Reserve space for the buttons
     auto exportArea = bounds.removeFromBottom(Controls::actionHeight);
     bounds.removeFromBottom(gap);
 
     tuningGrid.setBounds(bounds);
     exportButton.setBounds(exportArea.removeFromLeft(moduleWidth * 2));
+    exportArea.removeFromLeft(gap);
+    sendButton.setBounds(exportArea.removeFromLeft(moduleWidth * 5 / 2));
 }
 
 void TuningPreviewComponent::layoutControlSections(juce::Rectangle<int>& area) {

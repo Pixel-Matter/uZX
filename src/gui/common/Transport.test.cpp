@@ -225,7 +225,9 @@ public:
             // Changed anywhere: by its menu, by another window, by undo and redo
             auto& undo = edit->getUndoManager();
             undo.beginNewTransaction();
+            expect(tuning->getTooltip().contains("A4 at 440.0 Hz"));
             Helpers::setProjectTuning(*edit, {BuiltinTuningType::CustomPT_2_ASM, 440.0, Scale::Tonic::E, Scale::ScaleType::AeolianOrMinor});
+            expect(! tuning->getTooltip().contains("A4"), "a tracker table's periods are what they are");
             expectEquals(tuning->getText(), String("PT #2"));
             expectEquals(key->getText(), String("E minor"));
             undo.undo();

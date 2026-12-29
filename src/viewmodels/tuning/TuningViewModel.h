@@ -5,6 +5,7 @@
 #include "../../controllers/Parameters.h"
 #include "../../formats/tuning/TuningCsv.h"
 
+#include "../../models/tuning/ProjectTuning.h"
 #include "../../models/tuning/TemperamentSystem.h"
 #include "../../models/tuning/TuningSystemBase.h"
 #include "../../models/tuning/TuningRegistry.h"
@@ -243,7 +244,7 @@ public:
 
         ParameterValue<Scale::Tonic> tonic            {{IDs::key.toString(),          IDs::key,            "Key",              "Selected key tonic",        Scale::Tonic::C,                     Scale::Tonic::getLongLabels()}};
         ParameterValue<Scale::ScaleType> scaleType    {{IDs::scale.toString(),        IDs::scale,          "Scale",            "Selected scale type",       Scale::ScaleType::IonianOrMajor,     Scale::ScaleType::getLongLabels()}};
-        ParameterValue<double> a4Frequency            {{IDs::a4Freq.toString(),       IDs::a4Freq,         "A4",               "Concert A frequency",       440.0,                               NormalisableRange<double>(220.0, 880.0, 0.1), "Hz"}};
+        ParameterValue<double> a4Frequency            {{IDs::a4Freq.toString(),       IDs::a4Freq,         "A4",               "Concert A frequency",       440.0,                               NormalisableRange<double>(minTuningA4, maxTuningA4, 0.1), "Hz"}};
         ParameterValue<BuiltinTuningType> tuningTable {{IDs::tuningTable.toString(),  IDs::tuningTable,    "Tuning Table",     "Selected tuning table",     BuiltinTuningType::EqualTemperament, BuiltinTuningType::getLongLabels()}};
         ParameterValue<TuningSystemType> tuningType   {{IDs::tuningSystem.toString(), IDs::tuningSystem,   "Reference tuning", "Reference tuning system",   TuningSystemType::EqualTemperament,  TuningSystemTypeLabels }};
 
@@ -470,7 +471,7 @@ public:
     // used in tests only
     void setA4Frequency(double frequency) {
         // DBG("setA4Frequency: " << frequency);
-        if (frequency >= 220.0 && frequency <= 880.0) {
+        if (frequency >= minTuningA4 && frequency <= maxTuningA4) {
             selectedParams.a4Frequency.setStoredValue(frequency);
         }
     }
@@ -539,6 +540,22 @@ public:
         return tuningSystem->getReferenceTuning()->getType();
     }
 
+    /** The table, A4 and key as a project keeps them. The clock is not in it: a project has its chips'. */
+    ProjectTuning getProjectTuning() const {
+        ProjectTuning tuning {selectedParams.tuningTable.getStoredValue(), selectedParams.a4Frequency.getStoredValue(),
+                              getCurrentTonic(), getCurrentScaleType()};
+        if (tuning.usesA4()) {  // a computed table plays the reference system, which can be another than its own
+            switch (getTuningType()) {
+                case TuningSystemType::EqualTemperament: tuning.table = BuiltinTuningType::EqualTemperament; break;
+                case TuningSystemType::Just5Limit:       tuning.table = BuiltinTuningType::Just5Limit; break;
+                case TuningSystemType::Just5LimitT45_64: tuning.table = BuiltinTuningType::Just5Limit2; break;
+                case TuningSystemType::Pythagorean:      tuning.table = BuiltinTuningType::Pythagorean; break;
+                case TuningSystemType::CustomRational:   jassertfalse; break;  // not in the window's list
+            }
+        }
+        return tuning;
+    }
+
 private:
     // Value::Listener implementation for bidirectional sync
     void valueChanged(Value& value) override {
@@ -554,7 +571,7 @@ private:
         } else if (value.refersToSameSourceAs(selectedParams.a4Frequency.getPropertyAsValue())) {
             selectedParams.a4Frequency.forceUpdateOfCachedValue();
             double newFreq = selectedParams.a4Frequency.getStoredValue();
-            if (newFreq >= 220.0 && newFreq <= 880.0) {
+            if (newFreq >= minTuningA4 && newFreq <= maxTuningA4) {
                 rebuildTuningSystem();
                 // DBG("A4 frequency changed from valueChanged sendChangeMessage");
                 sendChangeMessage();

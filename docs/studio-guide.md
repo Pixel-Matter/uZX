@@ -18,11 +18,23 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 | Control | Description |
 |---------|-------------|
-| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A4 is 440 Hz in equal temperament and 433 Hz in the other three. At 433 Hz and the ZX Spectrum's clock, envelopes are exactly in tune with the tones in keys such as D Phrygian. A MIDI to PSG with **Project tuning** on plays it (see [Track Devices](#track-devices)). A PSG clip keeps the tuning detected or picked for it (see [Tuning table and key](detection.md#tuning-table-and-key)). The change can be undone |
+| Project tuning | The tuning of the project's notes, the first box at the left end of the bar: equal temperament (`12TET`) in a new project. It has no caption: the box is as wide as the tuning's name, and its tooltip says what it is. Click it to pick another: equal temperament, a just intonation or the Pythagorean tuning, each worked out for the clock of the chip a track plays on, or a tracker's table (ProTracker, Vortex Tracker, Sound Tracker), which plays its own periods. A4 is 440 Hz in equal temperament and 433 Hz in the other three; for another, see [Send a Tuning to the Project](#send-a-tuning-to-the-project). At 433 Hz and the ZX Spectrum's clock, envelopes are exactly in tune with the tones in keys such as D Phrygian. A MIDI to PSG with **Project tuning** on plays it (see [Track Devices](#track-devices)). A PSG clip keeps the tuning detected or picked for it (see [Tuning table and key](detection.md#tuning-table-and-key)). The change can be undone |
 | Project key | The project's key, the box right of the tuning: `C major` in a new project. Click it to pick the key's tonic, one of the twelve notes in the menu's first column, or its scale, in the second: **Major**, **Minor**, the other five modes, and under them the other scales in submenus by family (minor variations, modes of the harmonic and melodic minor, pentatonic, blues, symmetrical, exotic and bebop). A click changes one of the two and keeps the other, so `D minor` becomes `D Dorian` with one click on **Dorian**. A just intonation or the Pythagorean tuning is built on the key's tonic, so the tonic changes how they sound; equal temperament and the tracker tables sound the same in every key. The scale changes no sound: it says which rows **Scale** note lanes shade. The change can be undone |
 | Record | Arm recording |
 | Automation Read | The first of the two square buttons right of the position, a line: lit while on, when parameters follow their automation curves during playback |
 | Automation Write | The second of the two, a line through its points: red while on, when the controls you move are recorded as automation |
+
+### Send a Tuning to the Project
+
+The [Tuning Tables window](user-guide.md#explore-tuning-tables) sets what the transport bar's boxes do, and the A4 too. Its grid marks with a green square the tones an envelope is exactly in tune with.
+
+1. Choose **Settings → Tuning Tables...** (`Cmd+Shift+T`) and click a table.
+2. Set its root, its scale and **Concert A frequency**, and click cells to hear the notes.
+3. Click **Send to Project**. The project's tuning and key change, and every MIDI to PSG with **Project tuning** on plays them.
+
+- Set **Chip clock** in the window to your AY chip's, so that the grid shows the periods the chip will play. Sending doesn't change the clocks of the project's chips.
+- A tracker table plays its own periods, whatever the A4.
+- **Edit → Undo** in the main window brings the project's old tuning back.
 
 ## Importing PSG Files
 
@@ -297,7 +309,7 @@ The panel at the bottom of the window shows the devices of one track: its plugin
 - Selecting notes in the clip editor shows the devices of their track.
 - With none of these selected, the panel keeps the track it showed last.
 
-**MIDI to PSG** turns MIDI notes into notes for the first AY chip after it on the track, at that chip's clock: set the clock in the AY chip, never in MIDI to PSG. With **Project tuning** on, as in a new MIDI to PSG, it plays in the project's tuning and key, set by the two boxes at the left end of Studio's transport bar, and follows them when they change. Turn it off to play the plugin's own **Tuning preset** instead; the preset can't be picked while Project tuning is on. In a project saved by an earlier version, Project tuning is off, so the project sounds as it was saved. Equal temperament and the just intonations are computed for the chip's clock, so they stay in tune on any clock. A tracker table plays its own periods, made for one clock; when the chip runs at another, the panel shows how far every note sounds off, such as `⚠ Pentagon @ ZX Spectrum +23¢`. Set the chip's clock to the table's to play the table as written.
+**MIDI to PSG** turns MIDI notes into notes for the first AY chip after it on the track, at that chip's clock: set the clock in the AY chip, never in MIDI to PSG. With **Project tuning** on, as in a new MIDI to PSG, it plays in the project's tuning and key, set by the two boxes at the left end of Studio's transport bar, and follows them when they change. Turn it off to play the plugin's own **Tuning preset** instead; while Project tuning is on, the box shows the project's and can't be changed. In a project saved by an earlier version, Project tuning is off, so the project sounds as it was saved. Equal temperament and the just intonations are computed for the chip's clock, so they stay in tune on any clock. A tracker table plays its own periods, made for one clock; when the chip runs at another, the panel shows how far every note sounds off, such as `⚠ Pentagon @ ZX Spectrum +23¢`. Set the chip's clock to the table's to play the table as written.
 
 MIDI to PSG plays the notes of every MIDI channel on the chip's three channels, several notes of one MIDI channel too. Velocity sets a note's volume, then polyphonic aftertouch, or channel pressure on channels 2 to 16.
 

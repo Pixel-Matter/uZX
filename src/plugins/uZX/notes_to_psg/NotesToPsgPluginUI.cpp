@@ -1,6 +1,7 @@
 #include "NotesToPsgPluginUI.h"
 #include "../../../gui/common/LookAndFeel.h"
 #include "../../../gui/devices/PluginUIAdapterRegistry.h"
+#include "../../../models/tuning/ProjectTuning.h"
 #include "../../../models/tuning/TemperamentSystem.h"
 #include "../../../models/tuning/TuningDetector.h"
 
@@ -27,7 +28,11 @@ NotesToPsgPluginUI::TuningGroup::TuningGroup(NotesToPsgPluginUI& ui)
 }
 
 void NotesToPsgPluginUI::TuningGroup::update() {
-    combo.setEnabled(! plugin.staticParams.useProjectTuning.getStoredValue());
+    const bool follows = plugin.staticParams.useProjectTuning.getStoredValue();
+    const auto table = follows ? Helpers::getProjectTuning(plugin.edit).table
+                               : plugin.staticParams.tuningTable.getStoredValue();
+    combo.setSelectedId(static_cast<int>(table.asUnderlying()) + 1, dontSendNotification);
+    combo.setEnabled(! follows);
 }
 
 void NotesToPsgPluginUI::TuningGroup::resize(Rectangle<int>& r) {

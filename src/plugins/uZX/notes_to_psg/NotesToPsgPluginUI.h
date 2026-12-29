@@ -40,7 +40,7 @@ private:
     struct TuningGroup {
         TuningGroup(NotesToPsgPluginUI& ui);
         void resize(Rectangle<int>& r);
-        /** The preset can be picked only while it is what plays. */
+        /** Shows the table that plays: the project's, or the preset, which can be picked only then. */
         void update();
 
         NotesToPsgPlugin& plugin;

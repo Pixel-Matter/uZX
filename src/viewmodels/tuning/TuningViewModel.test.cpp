@@ -333,6 +333,41 @@ public:
             expectEquals(triangle.tonePeriodsPerEnvPeriod, 32, "a tone keeps in step with it at multiples of 32");
         }
 
+        beginTest("What the window sends to a project plays the periods the window shows");
+        {
+            TuningViewModel vm(*edit);
+            const auto expectSamePeriods = [&](const String& what) {
+                const auto sent = vm.getProjectTuning().makeTuningSystem(
+                    vm.selectedParams.clockFrequencyMhz.getStoredValue() * MHz);
+                for (int note = 24; note < 108; ++note)
+                    expectEquals(sent->midiNoteToPeriod(note), vm.getTuningSystem()->midiNoteToPeriod(note),
+                                 what + ", note " + String(note));
+            };
+            for (int i = 0; i < static_cast<int>(BuiltinTuningType::size()); ++i) {
+                const BuiltinTuningType table(i);
+                vm.selectedParams.tuningTable.setStoredValue(table);
+                TestHelpers::flushMessageQueue();
+                expect(vm.getProjectTuning().table == table);
+                expectSamePeriods(String(table.getLabel().data()));
+            }
+
+            // Set by hand: the system, the root, the scale, and an A4 at the end of its slider
+            vm.selectedParams.tuningTable.setStoredValue(BuiltinTuningType::EqualTemperament);
+            TestHelpers::flushMessageQueue();
+            vm.selectedParams.tuningType.setStoredValue(TuningSystemType::Just5LimitT45_64);
+            TestHelpers::flushMessageQueue();
+            vm.setCurrentTonic(Scale::Tonic::G);
+            vm.setCurrentScaleType(Scale::ScaleType::Dorian);
+            vm.setA4Frequency(880.0);
+            TestHelpers::flushMessageQueue();
+            expectSamePeriods("by hand");
+            Helpers::setProjectTuning(*edit, vm.getProjectTuning());
+            const auto kept = Helpers::getProjectTuning(*edit);
+            expect(kept.table == BuiltinTuningType::Just5Limit2);
+            expect(kept.tonic == Scale::Tonic::G && kept.scale == Scale::ScaleType::Dorian);
+            expectEquals(kept.a4Frequency, 880.0);
+        }
+
         beginTest("Default export filename generation");
         {
             TuningViewModel viewModel(*edit);

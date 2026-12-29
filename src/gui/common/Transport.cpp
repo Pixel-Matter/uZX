@@ -243,8 +243,7 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     // A screen reader reads the value as the label's title, then what it is, then the tooltip as help.
     // The tuning and the key have no unit: their tooltips alone name them.
     struct { Label& value; Label* unit; const char* what; const char* tip; } tips[] = {
-        { tuningLabel_, nullptr, "Project tuning",
-          "The project's tuning, which MIDI to PSG plays unless it has its own preset: click to pick another" },
+        { tuningLabel_, nullptr, "Project tuning", "" },  // updateTuningLabels() has its tooltip
         { keyLabel_, nullptr, "Project key",
           "The project's key; a just intonation is built on its tonic: click to pick another" },
         { bpmControl_, &bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
@@ -537,6 +536,9 @@ void TransportBar::showFpsMenu() {
 void TransportBar::updateTuningLabels() {
     const auto tuning = Helpers::getProjectTuning(edit_);
     tuningLabel_.setText(tuning.getLabel(), dontSendNotification);
+    tuningLabel_.setTooltip("The project's tuning"
+                            + (tuning.usesA4() ? ", A4 at " + String(tuning.a4Frequency, 1) + " Hz" : String())
+                            + ", which MIDI to PSG plays unless it has its own preset: click to pick another");
     keyLabel_.setText(tuning.getKeyName(), dontSendNotification);
     resized();  // the two are as wide as their text
 }

@@ -88,11 +88,12 @@ TuningPickerComponent::TuningPickerComponent(PsgClip& clip)
         else if (selected > 0 && selected <= static_cast<int>(listedTables_.size()))
             c->chooseTuningTable(listedTables_[static_cast<size_t>(selected - 1)]);
     };
-    keyBox_.onChange = [this] {
-        auto* c = clip_.get();
-        const int selected = keyBox_.getSelectedId();
-        if (c != nullptr && selected > 0 && selected <= static_cast<int>(listedKeys_.size()))
-            c->chooseKey(listedKeys_[static_cast<size_t>(selected - 1)]);
+    for (int tonic = 0; tonic < 12; ++tonic)
+        tonicBox_.addItem(Scale::getTonicName(Scale::Tonic(tonic)), tonic + 1);
+    tonicBox_.setTitle("Key");
+    tonicBox_.onChange = [this] {
+        if (auto* c = clip_.get())
+            c->chooseKey(getKeyForMenuId(tonicBox_.getSelectedId(), c->getTuning().key));
     };
     addScaleItems(*scaleBox_.getRootMenu(), {});
     scaleBox_.setTitle("Scale");
@@ -115,7 +116,7 @@ TuningPickerComponent::TuningPickerComponent(PsgClip& clip)
     };
 
     for (auto* c : std::initializer_list<Component*>{
-             &tableLabel_, &tableBox_, &detectedButton_, &clockLabel_, &clockBox_, &a4Label_, &keyLabel_, &keyBox_,
+             &tableLabel_, &tableBox_, &detectedButton_, &clockLabel_, &clockBox_, &a4Label_, &keyLabel_, &tonicBox_,
              &scaleBox_,
              histogramView_.get(), &tablesButton_})
         addAndMakeVisible(c);
@@ -179,7 +180,7 @@ void TuningPickerComponent::resized() {
     row = area.removeFromTop(Controls::height);
     keyLabel_.setBounds(row.removeFromLeft(labelWidth));
     scaleBox_.setBounds(row.removeFromRight(scaleWidth));
-    keyBox_.setBounds(row.reduced(Space::tight, 0));
+    tonicBox_.setBounds(row.reduced(Space::tight, 0));
 
     // The histogram, then the way to the tables themselves under it
     tablesButton_.setBounds(area.removeFromBottom(Controls::height).removeFromRight(buttonWidth));
@@ -223,21 +224,11 @@ void TuningPickerComponent::rebuildLists(const PsgClip& clip) {
     listedFits_ = detection.fits;
     for (size_t i = 0; i < listedFits_.size(); ++i)
         tableBox_.addItem(getListedFitText(i), firstFitItemId + static_cast<int>(i));
-
-    listedKeys_.clear();  // scores changed with the data: refresh() lists them again
 }
 
 String TuningPickerComponent::getListedFitText(size_t index) const {
     const auto& fit = listedFits_[index];
     return getFitLabel(fit) + "  " + String(roundToInt(fit.share * 100)) + "%";
-}
-
-void TuningPickerComponent::rebuildKeyList(const std::vector<DetectedKey>& keys) {
-    listedKeys_ = keys;
-    keyBox_.clear(dontSendNotification);
-    for (size_t i = 0; i < listedKeys_.size(); ++i)
-        keyBox_.addItem(listedKeys_[i].getName() + "  " + String(listedKeys_[i].correlation, 2),
-                        static_cast<int>(i) + 1);
 }
 
 void TuningPickerComponent::refresh() {
@@ -273,21 +264,15 @@ void TuningPickerComponent::refresh() {
         a4Label_.setText("A4 = " + String(tuning.fit->a4Frequency, 1) + " Hz", dontSendNotification);
     }
 
-    // Keys are ranked on the grid in effect, so choosing a table can reorder them.
-    const bool sameRanking =
-        listedKeys_.size() == tuning.keys.size()
-        && std::equal(listedKeys_.begin(), listedKeys_.end(), tuning.keys.begin(), [](const auto& a, const auto& b) {
-               return a.isSameKey(b);
-           });
-    if (!sameRanking)
-        rebuildKeyList(tuning.keys);
-    // The keys listed are the detected ones, major and minor; a key in another scale is named in their place
-    keyBox_.setSelectedId(0, dontSendNotification);
-    for (size_t i = 0; i < listedKeys_.size(); ++i)
-        if (tuning.hasKey && listedKeys_[i].isSameKey(tuning.key))
-            keyBox_.setSelectedId(static_cast<int>(i) + 1, dontSendNotification);
-    if (tuning.hasKey && keyBox_.getSelectedId() == 0)
-        keyBox_.setText(tuning.key.getName(), dontSendNotification);
+    // A note's score is its key's in the scale chosen. Detection scores major and minor only, on the grid in effect.
+    for (int tonic = 0; tonic < 12; ++tonic) {
+        auto text = Scale::getTonicName(Scale::Tonic(tonic));
+        for (const auto& key : tuning.keys)
+            if (key.isSameKey({Scale::Tonic(tonic), tuning.key.scale}))
+                text << "  " << String(key.correlation, 2);
+        tonicBox_.changeItemText(tonic + 1, text);
+    }
+    tonicBox_.setSelectedId(tuning.hasKey ? static_cast<int>(tuning.key.tonic) + 1 : 0, dontSendNotification);
     scaleBox_.setEnabled(tuning.hasKey);
     scaleBox_.setSelectedId(tuning.hasKey ? getScaleMenuId(tuning.key.scale) : 0, dontSendNotification);
 

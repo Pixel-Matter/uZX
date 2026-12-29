@@ -78,8 +78,8 @@ Right-click a clip and choose **Tuning and Key…**.
 
 - **Tuning.** The list has the tracker tables, best first, and then the fitted tunings with their tonics and A4: 12TET, 5-limit and Pythagorean. Each has its score.
 - **Chip clock.** For a fitted tuning, choose the machine the tune was written for. The window shows the A4 that gives. The score stays the same, but the notes are named for that clock. The box is off for tracker tables, which play the same register values on any clock.
-- **Key.** The list has the major and minor keys with their scores. Detection tells only these apart.
-- **Scale.** The box right of the key sets any other scale on the same tonic. For D Dorian, pick `D minor` and then **Dorian**. The key box then shows the scale's name in place of a score.
+- **Key.** The first box is the key's note, one of the twelve. In a major or minor key each has its score, as detection tells only these apart.
+- **Scale.** The box right of the note sets the scale: **Major**, **Minor** or any other. For D Dorian, pick `D` and then **Dorian**.
 - **The histogram** shows how often each pitch sounds, more finely than a semitone, over the grid of the chosen tuning. Peaks between the lines mean that the grid is wrong. The notes of the key have brighter lines and labels.
 
 What you pick is kept with the clip, and with the other clips of the same tune. **Use detected** removes it. If you pick a table but no key, the key is worked out again on that table, since another table can name every note differently.

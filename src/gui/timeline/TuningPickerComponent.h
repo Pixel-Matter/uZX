@@ -10,10 +10,11 @@ namespace MoTool {
 /** Lets the user settle a PSG clip's tuning and key when detection is unsure, or override
     them. Tracker tables and fitted tunings (12TET, just intonations) are listed with their
     scores; a fitted tuning also takes a chip clock, which renames its notes and leaves its
-    score alone. Shows the ranked keys with their scores and the clip's
-    pitch classes at sub-semitone resolution on the selected grid, so a wrong grid is
-    visible as peaks between the lines. Choices are written to the clip state at once;
-    "Use detected" removes them.
+    score alone. A table shows the clock it was made for. A key is picked as a note and a
+    scale; in a major or minor one the notes have their scores. Shows the clip's pitch classes
+    at sub-semitone resolution on the selected grid, so a wrong grid is visible as peaks
+    between the lines. Choices are written to the clip state at once; "Use detected" removes
+    them.
 
     The picker holds the clip weakly and closes itself when the clip is deleted, which
     also happens when its Edit is replaced or closed: a clip must never outlive its Edit.
@@ -45,8 +46,8 @@ private:
     Label keyLabel_{{}, "Key"};
     ComboBox clockBox_;
     ComboBox tableBox_;
-    ComboBox keyBox_;
-    ComboBox scaleBox_;  // the key's scale: any of Scale's, where detection tells major from minor only
+    ComboBox tonicBox_;  // the key's note, and its scale: any of Scale's, where detection tells major from minor only
+    ComboBox scaleBox_;
     TextButton detectedButton_{"Use detected"};
     TextButton tablesButton_{"Tuning Tables..."};  // the tables themselves, in their own window
     std::unique_ptr<HistogramView> histogramView_;
@@ -55,12 +56,10 @@ private:
     // never into a detection that may have been recomputed since.
     std::vector<BuiltinTuningType> listedTables_;
     std::vector<TuningFit> listedFits_;
-    std::vector<DetectedKey> listedKeys_;
 
     static constexpr int firstFitItemId = 1000;
 
     void rebuildLists(const PsgClip& clip);
-    void rebuildKeyList(const std::vector<DetectedKey>& keys);
     String getListedFitText(size_t index) const;
     void refresh();
     void close();

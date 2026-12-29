@@ -299,7 +299,7 @@ More about Viz mode:
 
 μZX works out which tuning table the tracker used and which key the tune is in. If no table fits, it fits a tuning to the notes. The result decides how the notes are named.
 
-To see it, right-click a clip and choose **Tuning and Key…**. The window ranks the tables, tunings and keys, and you can pick another of each. Your choice is kept with the clip, and **Use detected** removes it.
+To see it, right-click a clip and choose **Tuning and Key…**. The window ranks the tables and tunings and scores the keys, and you can pick another of each. Your choice is kept with the clip, and **Use detected** removes it.
 
 ![The Tuning and Key window](images/screenshots/tuning-and-key.png)
 

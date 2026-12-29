@@ -1898,7 +1898,7 @@ public:
         expect(weak.get() == nullptr, "the picker must not keep the clip alive past its Edit");
         picker.reset();  // must not touch the deleted clip or Edit
 
-        beginTest("The scale box sets the key's scale and keeps its tonic; the key box names a key it does not list");
+        beginTest("The key box lists the twelve notes and the scale box the scales: each sets its own part of the key");
         {
             auto keyEdit = te::Edit::createSingleTrackEdit(engine);
             PsgClip::Ptr keyClip = PsgClip::insertTo(*te::getAudioTracks(*keyEdit)[0], data,
@@ -1912,25 +1912,50 @@ public:
                 return static_cast<ComboBox*>(nullptr);
             };
             auto* scaleBox = boxWith("Minor");
-            expect(scaleBox != nullptr && boxWith("D minor") != nullptr, "D minor: listed with the detected keys");
-            if (scaleBox == nullptr)
+            auto* noteBox = boxWith("D  ");  // and its score
+            expect(scaleBox != nullptr && noteBox != nullptr, "D minor");
+            if (scaleBox == nullptr || noteBox == nullptr)
                 return;
+            expectEquals(noteBox->getNumItems(), 12);
+            for (int i = 0; i < noteBox->getNumItems(); ++i)
+                expect(! noteBox->getItemText(i).containsIgnoreCase("m"), "no scale: " + noteBox->getItemText(i));
+            const auto minorScores = noteBox->getItemText(0);
             scaleBox->setSelectedId(getScaleMenuId(Scale::ScaleType::Dorian), sendNotificationSync);
             expectEquals(keyClip->getTuning().key.getName(), String("D Dorian"));
             TestHelpers::flushMessageQueue();
             expectEquals(scaleBox->getText(), String("Dorian"));
-            auto* keyBox = boxWith("D Dorian");
-            expect(keyBox != nullptr, "the key box names the key, which is none of the detected");
-            if (keyBox == nullptr)
-                return;
-            keyBox->setSelectedId(1, sendNotificationSync);  // the best detected key
+            expectEquals(noteBox->getText(), String("D"), "detection scores no Dorian");
+            noteBox->setSelectedId(10, sendNotificationSync);
             TestHelpers::flushMessageQueue();
-            const auto detected = keyClip->getTuning().keys.front();
-            expect(keyClip->getTuning().key.isSameKey(detected), "a detected key sets tonic and scale");
-            expectEquals(scaleBox->getText(), getKeyScaleName(detected.scale));
+            expectEquals(keyClip->getTuning().key.getName(), String("A Dorian"), "another note, the same scale");
+            expectEquals(noteBox->getText(), String("A"));
+            expectEquals(scaleBox->getText(), String("Dorian"));
+            scaleBox->setSelectedId(getScaleMenuId(Scale::ScaleType::IonianOrMajor), sendNotificationSync);
+            TestHelpers::flushMessageQueue();
+            expect(noteBox->getText().startsWith("A  "), "scored again: " + noteBox->getText());
+            expect(noteBox->getItemText(0) != minorScores, "as a major key");
             scaleBox->setSelectedId(getScaleMenuId(Scale::ScaleType::HarmonicMinor), sendNotificationSync);
-            expectEquals(keyClip->getTuning().key.getName(),
-                         Scale::getTonicName(detected.tonic) + " Harmonic Minor", "a scale of a submenu");
+            expectEquals(keyClip->getTuning().key.getName(), String("A Harmonic Minor"), "a scale of a submenu");
+
+            beginTest("The clock box shows the clock a tracker table was made for, and takes one for a fitted tuning only");
+            const auto expectClock = [&](const String& clock, const String& a4, bool canChoose) {
+                TestHelpers::flushMessageQueue();
+                const auto* clockBox = boxWith(clock);
+                expect(clockBox != nullptr, clock);
+                if (clockBox != nullptr)
+                    expect(clockBox->isEnabled() == canChoose, clock);
+                expect(std::any_of(keyPicker.getChildren().begin(), keyPicker.getChildren().end(), [&](auto* child) {
+                           auto* label = dynamic_cast<Label*>(child);
+                           return label != nullptr && label->getText() == a4;
+                       }),
+                       clock + ", " + a4);
+            };
+            keyClip->chooseTuningTable(BuiltinTuningType::CustomPT_2_ASM);
+            expectClock("Pentagon  1.7500 MHz", "A4 = 440.0 Hz", false);
+            keyClip->chooseTuningTable(BuiltinTuningType::CustomPT_0_PT);
+            expectClock("1.6250 MHz", "A4 = 440.0 Hz", false);
+            keyClip->chooseFit({TuningSystemType::EqualTemperament, Scale::Tonic::C, 432.0, tuningClocks[2].hz, 0.0f});
+            expectClock("Atari ST  2.0000 MHz", "A4 = 432.0 Hz", true);
         }
     }
 };

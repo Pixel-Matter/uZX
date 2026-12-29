@@ -26,6 +26,10 @@ namespace {
 
 using T = PsgParamType;
 
+int getEnvelopeTonePeriod(const PsgParamFrameData& data) noexcept {
+    return envelopePeriodToTonePeriod(data.getRaw(T::EnvelopePeriod), data.getRaw(T::EnvelopeShape));
+}
+
 int8_t getEnvelopeChannel(const PsgParamFrameData& data) noexcept {
     int owner = -1;
     for (int ch = 0; ch < 3; ++ch) {
@@ -38,7 +42,7 @@ int8_t getEnvelopeChannel(const PsgParamFrameData& data) noexcept {
     if (owner < 0)
         return -1;
     const bool toneApart = data.getRaw(T(T::ToneIsOnA + owner)) > 0
-        && data.getRaw(T(T::TonePeriodA + owner)) != envelopePeriodToTonePeriod(data.getRaw(T::EnvelopePeriod));
+        && data.getRaw(T(T::TonePeriodA + owner)) != getEnvelopeTonePeriod(data);
     return toneApart ? int8_t {-1} : static_cast<int8_t>(owner);
 }
 
@@ -55,7 +59,7 @@ void PsgSoundingStates::add(int from, int to, int storedFrame, bool startsFrame,
     state.envelopeChannel = getEnvelopeChannel(data);
     state.noisePeriod = static_cast<uint8_t>(data.getRaw(T::NoisePeriod));
 
-    const bool envelopeIsLow = envelopePeriodToTonePeriod(data.getRaw(T::EnvelopePeriod)) > T {T::TonePeriodA}.getScale().end;
+    const bool envelopeIsLow = getEnvelopeTonePeriod(data) > T {T::TonePeriodA}.getScale().end;
     for (int ch = 0; ch < 3; ++ch) {
         const bool onEnvelope = data.getRaw(T(T::EnvelopeIsOnA + ch)) > 0;
         if (envelopeIsLow && onEnvelope)

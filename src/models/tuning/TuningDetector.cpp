@@ -302,9 +302,15 @@ static TuningFit guessClock(const TuningFit& fit) {
 //==============================================================================
 void PitchHistogram::Builder::addFrame(const PsgParamFrameData& frame, int frames) {
     jassert(frames > 0);
-    visitFrameNotes(frame, [this, frames](const PsgFrameNote& note) {
+    // A triangle envelope is counted an octave up, where a step of its period is as fine as a sawtooth's: an octave
+    // changes neither its place on a grid nor its pitch class
+    const int envelopeOctave = isTriangleEnvelope(frame.getRaw(PsgParamType::EnvelopeShape)) ? 2 : 1;
+    visitFrameNotes(frame, [this, frames, envelopeOctave](const PsgFrameNote& note) {
         jassert(note.period >= 0 && note.period < (1 << 16));
-        (note.isEnvelopePitch ? envelope_ : tone_)[static_cast<size_t>(note.period)] += frames;
+        if (note.isEnvelopePitch)
+            envelope_[static_cast<size_t>(note.period / envelopeOctave)] += frames;
+        else
+            tone_[static_cast<size_t>(note.period)] += frames;
     });
 }
 

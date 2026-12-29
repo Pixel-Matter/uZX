@@ -318,9 +318,8 @@ void drawEnvelopeStripes(Graphics& g, float x, float y, float width, float heigh
 
     // Up-first shapes: 4-7, C-F (attack first)
     // Down-first shapes: 0-3, 8-B (decay first)
-    // Triangle shapes: A (down-up), E (up-down)
     bool isUpFirst = (shape >= 4 && shape <= 7) || (shape >= 0xC);
-    bool isTriangle = (shape == 0xA || shape == 0xE);
+    const bool isTriangle = isTriangleEnvelope(shape);
 
     // A diagonal crosses the note at 45°: one period on x is the note's height. A zigzag's V is
     // two spacings wide.
@@ -464,6 +463,7 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
 
     // Rows A, B, C, Env, Noise share the period and Hz columns.
     const int envPeriod = data.getRaw(T::EnvelopePeriod);
+    const int envTonePeriod = envelopePeriodToTonePeriod(envPeriod, data.getRaw(T::EnvelopeShape));
     std::array<String, 5> periods, freqs, volumes;
     for (size_t ch = 0; ch < 3; ++ch) {
         const int period = data.getRaw(T(T::TonePeriodA + int(ch)));
@@ -472,14 +472,14 @@ std::vector<std::pair<String, Colour>> formatPsgFrame(const PsgParamFrameData& d
         volumes[ch] = number(data.getRaw(T(T::VolumeA + int(ch))), 1);
     }
     periods[3] = number(envPeriod, 4);
-    freqs[3] = hz(envelopePeriodToTonePeriod(envPeriod));
+    freqs[3] = hz(envTonePeriod);
     periods[4] = number(data.getRaw(T::NoisePeriod), 2);
 
     // The note each pitch is nearest in the clip's tuning, and how far off: A, B, C and the envelope
     std::array<std::pair<String, String>, 4> notes;
     int noteWidth = 0, centsWidth = 0;
     for (size_t row = 0; row < notes.size(); ++row) {
-        const int period = row < 3 ? data.getRaw(T(T::TonePeriodA + int(row))) : envelopePeriodToTonePeriod(envPeriod);
+        const int period = row < 3 ? data.getRaw(T(T::TonePeriodA + int(row))) : envTonePeriod;
         notes[row] = describeNote(grid, jmax(1, period));
         noteWidth = jmax(noteWidth, notes[row].first.length());
         centsWidth = jmax(centsWidth, notes[row].second.length());

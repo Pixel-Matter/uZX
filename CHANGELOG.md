@@ -4,6 +4,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ## [Unreleased]
 
+### Notes view
+- Fixed: a triangle envelope was drawn, and named in the frame hover, an octave higher than it sounds
+
 ## [player-v0.9.0-beta] - 2026-12-24
 
 ### Opening files

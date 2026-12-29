@@ -412,19 +412,24 @@ struct PsgFrameNote {
     bool     isEnvelopePitch;
     bool     hasEnvMod;
     bool     hasNoiseMod;
-    int      period;        // tone period, or 16 * envelope period for an envelope pitch
+    int      period;        // of the tone, or of a tone at an envelope's pitch: envelopePeriodToTonePeriod
 };
 
-/** An envelope period P sounds at the pitch of tone period 16*P: the AY divides
-    its clock by 256 for the envelope but by 16 for tone. Mapping through the
-    tone scale keeps every pitch in one normalized space. The chip plays period 0
-    as period 1. */
-inline constexpr int envelopePeriodToTonePeriod(int envPeriod) noexcept {
-    return 16 * std::max(1, envPeriod);
+/** True for the values of the shape register that go up and down, \/\/ and /\/\. */
+inline constexpr bool isTriangleEnvelope(int shape) noexcept {
+    return shape == 0xA || shape == 0xE;
 }
 
-inline float envelopePeriodToTonePitch(int envPeriod) noexcept {
-    return PsgParamType{PsgParamType::TonePeriodA}.getScale().valueToNormalized(envelopePeriodToTonePeriod(envPeriod));
+/** The tone period at the pitch of an envelope of this period and shape. A sawtooth of period P sounds as tone
+    period 16*P: the AY divides its clock by 256 for the envelope but by 16 for tone. A triangle takes two of its
+    periods to repeat, so it sounds as 32*P, an octave lower. Mapping through the tone scale keeps every pitch in
+    one normalized space. The chip plays period 0 as period 1. */
+inline constexpr int envelopePeriodToTonePeriod(int envPeriod, int shape) noexcept {
+    return (isTriangleEnvelope(shape) ? 32 : 16) * std::max(1, envPeriod);
+}
+
+inline float envelopePeriodToTonePitch(int envPeriod, int shape) noexcept {
+    return PsgParamType{PsgParamType::TonePeriodA}.getScale().valueToNormalized(envelopePeriodToTonePeriod(envPeriod, shape));
 }
 
 /** The smallest tone period drawn as a note: smaller ones, above about 14 kHz on a 1.77 MHz chip, are unlikely
@@ -442,7 +447,8 @@ template <typename Fn>
 inline void visitFrameNotes(const PsgParamFrameData& data, Fn&& fn) {
     const int hearableMax = PsgParamType{PsgParamType::TonePeriodA}.getScale().end;
 
-    const int envTonePeriod = envelopePeriodToTonePeriod(data.getRaw(PsgParamType::EnvelopePeriod));
+    const int envTonePeriod = envelopePeriodToTonePeriod(data.getRaw(PsgParamType::EnvelopePeriod),
+                                                         data.getRaw(PsgParamType::EnvelopeShape));
     const bool envHearable = envTonePeriod >= hearableMinTonePeriod && envTonePeriod <= hearableMax;
     const float envPitch = envHearable
         ? PsgParamType{PsgParamType::TonePeriodA}.valueToNormalized(envTonePeriod) : 0.0f;

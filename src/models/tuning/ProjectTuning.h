@@ -22,6 +22,10 @@ struct ProjectTuning
     Scale::Tonic tonic = Scale::Tonic::C;  // the key's, and a just intonation's
     Scale::ScaleType scale = Scale::ScaleType::IonianOrMajor;  // the key's
 
+    /** Goes over to a table and the A4 it is made for. A just intonation's is not 440 Hz but 433: at the ZX Spectrum's
+        clock its periods are then whole multiples of 16 in many keys, so that an envelope is in tune with its tone. */
+    void pickTable(BuiltinTuningType newTable);
+
     /** False for a tracker table, which the A4 does not change. */
     bool usesA4() const { return ! isTrackerTable(table); }
     /** The key in the shape a PSG clip's has. */

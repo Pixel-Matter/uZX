@@ -148,6 +148,25 @@ public:
             expectWithinAbsoluteError(e4 / b4, 1.5, 0.005);
         }
 
+        beginTest("A picked just intonation has its envelopes in tune with its tones, as in the Tuning window");
+        {
+            ProjectTuning tuning;
+            tuning.tonic = Scale::Tonic::D;
+            tuning.scale = Scale::ScaleType::Phrygian;
+            tuning.pickTable(BuiltinTuningType::Just5Limit);
+            expectEquals(tuning.a4Frequency, 433.0);
+            const auto system = tuning.makeTuningSystem(zx);
+            expectEquals(system->midiNoteToPeriod(50), 768);  // D3
+            for (int note : {38, 39, 41, 43, 45, 46, 48, 50, 51, 53, 55, 57, 58, 60})  // D Phrygian from D2 to C4
+                expectEquals(system->midiNoteToPeriod(note),
+                             16 * system->midiNoteToPeriod(note, TuningSystem::Envelope), "note " + String(note));
+
+            tuning.pickTable(BuiltinTuningType::CustomPT_2_ASM);
+            tuning.pickTable(BuiltinTuningType::EqualTemperament);
+            expectEquals(tuning.a4Frequency, 440.0);
+            expect(tuning.tonic == Scale::Tonic::D && tuning.scale == Scale::ScaleType::Phrygian, "the key stays");
+        }
+
         beginTest("A tracker table is its own periods at any clock, whatever the A4");
         {
             const ProjectTuning tuning {BuiltinTuningType::CustomPT_2_ASM, 432.0, Scale::Tonic::C, Scale::ScaleType::IonianOrMajor};

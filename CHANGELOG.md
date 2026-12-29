@@ -14,6 +14,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - The note editor has a **Velocity** lane under the notes: drag a note's bar to make the selected notes louder or quieter
 - Track Devices are always shown at the bottom of the window, and show the track of a selected clip or of selected notes too
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
+- Fixed: envelopes were off from the tones in a project's just intonation. In a saved project, pick the tuning again
 - Fixed: a PSG file imported onto a track with **MIDI to PSG** or **μZX Instrument** was silent; it now goes on a new track
 - **μZX Instrument** has **Noise** and **Envelope** beside its **Tone**, each with its own pitch, for drums and buzzing basses. See [Track Devices](docs/studio-guide.md#track-devices)
 - A **μZX Instrument** has up to four **Layers**, which a note plays at once, each on a chip channel of its own. See [Track Devices](docs/studio-guide.md#track-devices)

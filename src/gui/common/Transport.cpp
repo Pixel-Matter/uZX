@@ -553,7 +553,7 @@ void TransportBar::showTuningMenu() {
             menu.addSeparator();
         menu.addItem(String(table.getLabel().data()), true, table == current.table, [this, table] {
             auto tuning = Helpers::getProjectTuning(edit_);
-            tuning.table = table;
+            tuning.pickTable(table);
             Helpers::setProjectTuning(edit_, tuning);
         });
     }

@@ -6,6 +6,13 @@
 
 namespace MoTool {
 
+void ProjectTuning::pickTable(BuiltinTuningType newTable) {
+    TuningOptions options {.builtinTable = newTable};
+    makeBuiltinTuning(options);  // fills in the A4
+    table = newTable;
+    a4Frequency = options.a4Frequency;
+}
+
 std::unique_ptr<TuningSystem> ProjectTuning::makeTuningSystem(double chipClock) const {
     TuningOptions options {.builtinTable = table};
     auto tuning = makeBuiltinTuning(options);  // fills in the system the table is made of

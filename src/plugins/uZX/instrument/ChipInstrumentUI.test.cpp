@@ -412,6 +412,52 @@ public:
             expect(hidden != nullptr && ! hidden->isVisible());
         }
 
+        beginTest("The mouse reaches every control of the device, also after another layer or instrument is shown");
+        {
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            auto* list = item != nullptr ? findDescendant<uZX::ModifierList>(*item) : nullptr;
+            expect(list != nullptr);
+            if (list == nullptr)
+                return;
+            const auto expectReached = [&](const String& when) {
+                int count = 0;
+                const std::function<void(Component&)> visit = [&](Component& in) {
+                    for (auto* child : in.getChildren()) {
+                        if (! child->isVisible())
+                            continue;
+                        if (dynamic_cast<Button*>(child) == nullptr && dynamic_cast<Slider*>(child) == nullptr
+                            && dynamic_cast<ComboBox*>(child) == nullptr) {
+                            visit(*child);
+                            continue;
+                        }
+                        ++count;
+                        auto* hit = item->getComponentAt(item->getLocalPoint(child, child->getLocalBounds().getCentre()));
+                        auto* button = dynamic_cast<Button*>(child);
+                        expect(hit == child || child->isParentOf(hit),
+                               when + ": " + (button != nullptr ? button->getButtonText() : child->getTitle()));
+                    }
+                };
+                visit(*item);
+                expect(count > 20, String(count));
+            };
+            expectReached("at first");
+            uZX::InstrumentModifiers::add(song.instrument->state, uZX::modifierKinds[1], song.edit->getUndoManager());
+            uZX::InstrumentLayers::add(song.instrument->state, 0, song.edit->getUndoManager());
+            TestHelpers::flushMessageQueue();
+            expectReached("with a modifier and a second layer");
+            Array<Button*> found;
+            collectButtons(*item, "2", found);
+            expect(found.size() == 1);
+            if (! found.isEmpty())
+                click(*found[0]);
+            expectReached("the second layer");
+            song.instrument->addInstrument();
+            TestHelpers::flushMessageQueue();
+            expectReached("another instrument");
+        }
+
         beginTest("The Player's track devices show no MPE button");
         {
             Song song(engine);

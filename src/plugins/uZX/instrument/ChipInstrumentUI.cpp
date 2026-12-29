@@ -134,7 +134,7 @@ void ChipInstrumentUI::update() {
         addAndMakeVisible(*voiceControls);
     }
     oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues());
-    addAndMakeVisible(*oscillatorControls);
+    addAndMakeVisible(*oscillatorControls, 0);  // at the back: the modifiers' list lies over its free area
 
     for (size_t i = 0; i < layerButtons.size(); ++i) {
         layerButtons[i].setVisible(i <= addedLayers.size());

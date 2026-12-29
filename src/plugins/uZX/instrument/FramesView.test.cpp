@@ -177,19 +177,108 @@ public:
             expect(rig.get("pitch").loopStart == 1 && rig.get("pitch").loopEnd == 4, "to the last step");
             expect(choose("pitch", 2, "Loop to Here"));
             expect(rig.get("pitch").loopStart == 1 && rig.get("pitch").loopEnd == 3);
+            expectEquals(rig.played("pitch", 0, 6) + ", " + rig.played("pitch", 48, 1), String("0 4 7 4 7 4, -"));
             expect(choose("pitch", 3, "Loop from Here"));
-            expect(rig.get("pitch").loopStart == 3 && rig.get("pitch").loopEnd == 4, "past the end there was");
+            expect(rig.get("pitch").loopStart == 1, "a repeated step is the one of the loop");
+            expect(choose("pitch", 0, "No Loop") && ! choose("pitch", 0, "No Loop"));
+            expect(rig.get("pitch").hasRelease() && rig.get("pitch").holds(), "what is after the loop stays the release's");
+            expect(choose("pitch", 0, "Clear Release") && ! choose("pitch", 0, "Clear Release"));
+            expectEquals(textOf(rig.get("pitch")), String("0 4 7"));
+            rig.set("pitch", {.values = {0, 4, 7, 12}});
             expect(choose("pitch", 0, "2"));
             expectEquals(rig.played("pitch", 0, 6), String("0 0 4 4 7 7"));
             expect(choose("pitch", 0, "Steps Add Up"));
             expectEquals(rig.played("pitch", 0, 6), String("0 0 4 4 11 11"));
-            expect(choose("pitch", 0, "No Loop") && ! choose("pitch", 0, "No Loop"));
             expect(choose("pitch", 5, "End Here"));
             expectEquals(textOf(rig.get("pitch")), String("0 4 7"), "the third step is there, at two frames each");
             rig.undo.undo();
             expectEquals(textOf(rig.get("pitch")), String("0 4 7 12"));
             expect(choose("pitch", 0, "Clear Steps") && rig.get("pitch").values.empty());
             expect(! choose("noiseOn", 0, "Steps Add Up"));
+        }
+
+        const auto stepsOf = [&](Rig& rig, const String& lane) {
+            const auto steps = rig.get(lane);
+            StringArray held, release;
+            for (int i = 0; i < (int) steps.values.size(); ++i)
+                (steps.hasRelease() && i >= steps.loopEnd ? release : held).add(String(steps.values[(size_t) i]));
+            return held.joinIntoString(" ") + " | " + release.joinIntoString(" ");
+        };
+
+        beginTest("Steps drawn from the frame the key is let go in are the release's, and leave what is held as it was");
+        {
+            Rig rig;
+            rig.instrument.setProperty(uZX::IDs::ampRelease, 1.0f, nullptr);
+            rig.view.setKeyUp(8);
+            const Mouse mouse {rig.view};
+            mouse.click(at(rig, "toneOn", 10, 0.5f));
+            expectEquals(stepsOf(rig, "toneOn"), String("1 | 1 1 0"), "a lane without steps is held as its button says");
+            expectEquals(rig.played("toneOn", 6, 6), String("1 1 1 1 0 0"));
+
+            rig.set("pitch", {.values = {12, 7, 0}});
+            mouse.click(at(rig, "pitch", 8, 0.25f));
+            expectEquals(stepsOf(rig, "pitch"), String("12 7 0 | -6"), "the last step is held until then");
+            expectEquals(rig.played("pitch", 0, 11), String("12 7 0 0 0 0 0 0 -6 -6 -6"));
+            rig.view.setKeyUp(12);
+            expectEquals(rig.played("pitch", 6, 8), String("0 0 0 0 0 0 -6 -6"), "whenever that is");
+            mouse.click(at(rig, "pitch", 5, 1.0f));
+            expectEquals(stepsOf(rig, "pitch"), String("12 7 0 0 0 12 | -6"), "more steps go before the release");
+            expectEquals(rig.played("pitch", 4, 9), String("0 12 12 12 12 12 12 12 -6"));
+            rig.undo.undo();
+            rig.undo.undo();
+            expectEquals(stepsOf(rig, "pitch"), String("12 7 0 | "), "a press is one step to undo");
+        }
+
+        beginTest("A loop goes on until the key is let go; what is drawn on its repeats is drawn in the loop");
+        {
+            Rig rig;
+            rig.instrument.setProperty(uZX::IDs::ampRelease, 1.0f, nullptr);
+            rig.view.setKeyUp(8);
+            const Mouse mouse {rig.view};
+            rig.set("pitch", {.values = {0, 4, 7}, .loopStart = 0, .loopEnd = 3});
+            mouse.click(at(rig, "pitch", 10, 1.0f));
+            expectEquals(stepsOf(rig, "pitch"), String("0 4 7 | 7 0 12"), "the release goes on as the loop did up to the pointer");
+            mouse.click(at(rig, "pitch", 4, 0.02f));
+            expectEquals(stepsOf(rig, "pitch"), String("0 -12 7 | 7 0 12"));
+            expectEquals(rig.played("pitch", 0, 12), String("0 -12 7 0 -12 7 0 -12 7 0 12 12"));
+        }
+
+        beginTest("Steps that ignore the key stay where they are when one after it is drawn over, and slides stay slides");
+        {
+            Rig rig;
+            rig.instrument.setProperty(uZX::IDs::ampRelease, 1.0f, nullptr);
+            rig.view.setKeyUp(4);
+            const Mouse mouse {rig.view};
+            rig.set("pitch", {.values = {1, 2, 3, 4, 5, 6, 7}});
+            expectEquals(rig.played("pitch", 0, 8), String("1 2 3 4 5 6 7 7"));
+            mouse.click(at(rig, "pitch", 5, 1.0f));
+            expectEquals(stepsOf(rig, "pitch"), String("1 2 3 4 | 5 12 7"));
+
+            rig.set("pitch", {.values = {2, 2}, .addUp = true});
+            mouse.click(at(rig, "pitch", 5, 0.25f));
+            expectEquals(rig.played("pitch", 0, 8), String("2 4 4 4 4 -2 -2 -2"), "steps that add up are held by one that adds nothing");
+            mouse.click(at(rig, "pitch", 3, 1.0f));
+            expectEquals(rig.played("pitch", 0, 8), String("2 4 4 16 16 10 10 10"));
+            auto steps = rig.get("pitch");
+            uZX::InstrumentSteps::setAddUp(steps, false);
+            expect(steps.holds() && steps.loopEnd == 4 && steps.values == std::vector<int> {2, 2, 0, 12, 0, -6});
+            uZX::InstrumentSteps::clearRelease(steps);
+            expect(! steps.loops() && steps.values == std::vector<int> {2, 2, 0, 12});
+        }
+
+        beginTest("A loop that is set where there is a release leaves that as it is");
+        {
+            namespace Steps = uZX::InstrumentSteps;
+            uZX::LaneSteps steps {.values = {0, 4, 7, 12, 3}, .loopStart = 3, .loopEnd = 4};
+            Steps::loopTo(steps, 1);
+            expect(steps.values == std::vector<int> {0, 4, 3} && steps.loopStart == 0 && steps.loopEnd == 2);
+            Steps::loopFrom(steps, 1);
+            expect(steps.loopStart == 1 && steps.loopEnd == 2);
+            steps = {.values = {0, 4, 7, 12, 3}, .loopStart = 1, .loopEnd = 4};
+            Steps::endAt(steps, 0);
+            expect(steps.values == std::vector<int> {0, 3} && steps.holds() && steps.loopEnd == 1);
+            steps = {.values = std::vector<int>(64, 1), .loopStart = 0, .loopEnd = 60};
+            expect(! Steps::makeStepAt(steps, 20, 10, 0).has_value() && steps.values.size() == 64, "a full lane takes no more");
         }
 
         beginTest("A drag on the ruler moves the frame the key is let go in, and draws nothing");

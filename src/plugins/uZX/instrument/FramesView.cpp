@@ -221,10 +221,14 @@ void FramesView::paint(Graphics& g) {
 }
 
 void FramesView::paintRuler(Graphics& g) const {
-    for (int frame = 0; frame < numFrames; frame += 8) {
-        g.setColour(Colors::Theme::textSecondary);
-        g.drawText(String(frame), labelWidth + frame * frameWidth + 5, 0, 24, rulerHeight, Justification::centredLeft, false);
-    }
+    g.setColour(Colors::Theme::textSecondary);
+    const auto write = [&](const String& text, int frame, int width) {
+        g.drawText(text, labelWidth + frame * frameWidth + 5, 0, width, rulerHeight, Justification::centredLeft, false);
+    };
+    for (int frame = 0; frame < keyUp_; frame += 8)
+        write(String(frame), frame, 24);
+    if ((numFrames - keyUp_) * frameWidth >= 48)
+        write("Release", keyUp_, 44);
     // The key is let go
     const int x = labelWidth + keyUp_ * frameWidth;
     g.setColour(Colors::Theme::highlight);
@@ -243,32 +247,34 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
     auto label = area.withX(0).withWidth(labelWidth - Space::tight);
     g.setColour(steps.values.empty() ? Colors::Theme::textSecondary : Colors::Theme::textPrimary);
     g.drawText(stepLanes[lane].name, label, Justification::centredLeft, false);
-    const int hoveredStep = hovered ? hover_->x / steps.framesPerStep : 0;
     if (hovered) {
         // The step under the pointer, or what is played there
-        const bool isStep = hoveredStep < (int) steps.values.size();
-        const auto value = isStep ? std::optional((float) steps.values[(size_t) hoveredStep]) : getPlayed(lane, hover_->x);
+        const auto step = InstrumentSteps::stepAt(steps, hover_->x, keyUp_);
+        const auto value = step.has_value() ? std::optional((float) steps.values[(size_t) *step]) : getPlayed(lane, hover_->x);
         if (value.has_value())
             g.drawText(describe(lane, *value), label, Justification::centredRight, false);
     }
 
     g.setColour(Colors::Theme::background);
     g.fillRect(area);
+    g.setColour(Colors::Theme::highlight.withAlpha(0.08f));
+    g.fillRect(area.withLeft(area.getX() + keyUp_ * frameWidth));
     g.setColour(Colors::Theme::backgroundAlt);
     for (int frame = 8; frame < numFrames; frame += 8)
         g.fillRect(area.getX() + frame * frameWidth, area.getY(), 1, area.getHeight());
     if (kind == LaneKind::Movement)
         g.fillRect(area.getX(), area.getCentreY(), area.getWidth(), 1);
 
-    if (steps.loopEnd > steps.loopStart) {
+    if (steps.loops() && ! steps.holds()) {
+        const auto held = steps.hasRelease() ? area.withWidth(keyUp_ * frameWidth) : area;
         const int left = area.getX() + steps.loopStart * steps.framesPerStep * frameWidth;
         const int right = area.getX() + steps.loopEnd * steps.framesPerStep * frameWidth;
-        const auto loop = Rectangle<int>(left, area.getY(), right - left, area.getHeight()).getIntersection(area);
+        const auto loop = Rectangle<int>(left, area.getY(), right - left, area.getHeight()).getIntersection(held);
         g.setColour(Colors::Theme::primary.withAlpha(0.15f));
         g.fillRect(loop);
         g.setColour(Colors::Timeline::loopEndOn);
-        g.fillRect(loop.withWidth(1));
-        if (right <= area.getRight())
+        g.fillRect(loop.withWidth(jmin(1, loop.getWidth())));
+        if (right <= held.getRight())
             g.fillRect(loop.withLeft(loop.getRight() - 1));
     }
 
@@ -292,18 +298,36 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
         g.fillRect(barOf(frame.values[lane], (float) getCell(lane, i).getX(), (float) frameWidth - 1.0f));
     }
 
-    // The steps, by their number: from a loop's end on, not where they are played
-    for (size_t i = 0; i < steps.values.size(); ++i) {
-        const auto x = (float) (area.getX() + (int) i * steps.framesPerStep * frameWidth);
-        const auto width = jmin((float) (steps.framesPerStep * frameWidth), (float) area.getRight() - x) - 1.0f;
-        if (width <= 0.0f)
-            break;
-        const auto value = (float) steps.values[i];
+    paintSteps(g, lane, steps);
+}
+
+void FramesView::paintSteps(Graphics& g, size_t lane, const LaneSteps& steps) const {
+    if (steps.values.empty())
+        return;
+    const auto area = getLaneArea(lane);
+    const auto kind = kindOf(lane);
+    const auto hovered = hover_.has_value() && hover_->y == (int) lane
+                           ? InstrumentSteps::stepAt(steps, hover_->x, keyUp_) : std::nullopt;
+    const int length = steps.framesPerStep;
+    for (int frame = 0, end = 0; frame < numFrames; frame = end) {
+        // To the end of the step, which the release cuts short
+        const bool inRelease = steps.hasRelease() && frame >= keyUp_;
+        const int start = inRelease ? keyUp_ : 0;
+        end = start + ((frame - start) / length + 1) * length;
+        end = jmin(end, numFrames, steps.hasRelease() && ! inRelease ? keyUp_ : numFrames);
+
+        // A step where it is drawn, and paler what it leads to: the loop again, or the last one that stays
+        const auto step = InstrumentSteps::stepAt(steps, frame, keyUp_);
+        const bool isRepeat = ! step.has_value() || (! inRelease && *step != frame / length);
+        if (isRepeat && (! frames_[(size_t) frame].sounds || (! step.has_value() && steps.addUp)))
+            continue;
+        const auto value = (float) (step.has_value() ? steps.values[(size_t) *step] : steps.values.back());
         const auto y = kind == LaneKind::Switch ? (value > 0.0f ? (float) area.getY() : (float) area.getBottom() - 2.0f)
-                     : kind == LaneKind::Choice ? (float) area.getBottom() - (value + 0.5f) * choiceHeight - 1.0f
+                     : kind == LaneKind::Choice ? (float) area.getBottom() - (value + 0.5f) * (float) area.getHeight() / 8.0f - 1.0f
                                                 : jlimit((float) area.getY(), (float) area.getBottom() - 2.0f, yOf(lane, value) - 1.0f);
-        g.setColour(hovered && (int) i == hoveredStep ? Colors::Theme::highlight : Colors::Theme::textPrimary);
-        g.fillRect(x, y, width, 2.0f);
+        g.setColour(step.has_value() && step == hovered ? Colors::Theme::highlight
+                    : isRepeat ? Colors::Theme::textDisabled : Colors::Theme::textPrimary);
+        g.fillRect((float) (area.getX() + frame * frameWidth), y, (float) ((end - frame) * frameWidth) - 1.0f, 2.0f);
     }
 }
 
@@ -339,8 +363,11 @@ void FramesView::mouseDown(const MouseEvent& e) {
     if (kindOf(*lane) == LaneKind::Switch) {
         // The press switches its step, and a drag gives the others the same
         const auto steps = getSteps(*lane);
-        const auto step = (size_t) (frame / steps.framesPerStep);
-        stroke_->painted = (step < steps.values.size() ? steps.values[step] : getValueAfter(*lane, steps)) > 0 ? 0 : 1;
+        const auto step = InstrumentSteps::stepAt(steps, frame, keyUp_);
+        const int value = step.has_value()        ? steps.values[(size_t) *step]
+                          : steps.values.empty() ? getValueWithout(*lane)
+                                                 : steps.values.back();
+        stroke_->painted = value > 0 ? 0 : 1;
     }
     undo_.beginNewTransaction("Draw Steps");
     drawTo(e.position);
@@ -360,9 +387,7 @@ void FramesView::mouseUp(const MouseEvent&) {
     }
 }
 
-int FramesView::getValueAfter(size_t lane, const LaneSteps& steps) const {
-    if (! steps.values.empty())
-        return steps.addUp ? 0 : steps.values.back();
+int FramesView::getValueWithout(size_t lane) const {
     switch (stepLanes[lane].target) {
         case PatchTarget::LayerLevel: return Steps::fullLevel;
         case PatchTarget::ToneOn: return layer_.tone.on ? 1 : 0;
@@ -379,13 +404,11 @@ void FramesView::drawTo(Point<float> to) {
     const auto lane = stroke_->lane;
     auto steps = getSteps(lane);
     const auto from = std::exchange(stroke_->last, to);
-    const int first = frameAt(from.x) / steps.framesPerStep, last = frameAt(to.x) / steps.framesPerStep;
-    const int after = getValueAfter(lane, steps);
-    if (const auto needed = (size_t) jmax(first, last) + 1; steps.values.size() < needed)
-        steps.values.resize(needed, after);
-    for (int step = jmin(first, last); step <= jmax(first, last); ++step) {
-        const float way = first == last ? 1.0f : (float) (step - first) / (float) (last - first);
-        steps.values[(size_t) step] = stroke_->painted.value_or(valueAt(lane, from.y + (to.y - from.y) * way));
+    const int first = frameAt(from.x), last = frameAt(to.x), way = first <= last ? 1 : -1;
+    for (int frame = first; frame != last + way; frame += way) {
+        const float part = first == last ? 1.0f : (float) (frame - first) / (float) (last - first);
+        if (const auto step = InstrumentSteps::makeStepAt(steps, frame, keyUp_, getValueWithout(lane)))
+            steps.values[(size_t) *step] = stroke_->painted.value_or(valueAt(lane, from.y + (to.y - from.y) * part));
     }
     setHover(Point<int>(frameAt(to.x), (int) lane));
     InstrumentSteps::set(getLayer(), stepLanes[lane], steps, &undo_);
@@ -394,8 +417,8 @@ void FramesView::drawTo(Point<float> to) {
 PopupMenu FramesView::makeMenu(size_t lane, int frame) {
     const auto steps = getSteps(lane);
     const int count = (int) steps.values.size();
-    const int step = jlimit(0, jmax(0, count - 1), frame / steps.framesPerStep);
-    const bool any = count > 0, loops = steps.loopEnd > steps.loopStart;
+    const int step = InstrumentSteps::stepAt(steps, frame, keyUp_).value_or(jmax(0, count - 1));
+    const bool any = count > 0, release = steps.hasRelease(), inRelease = release && step >= steps.loopEnd;
     // Changes the lane's steps when it is chosen: those it has by then, unless the view is gone
     const auto change = [this, lane](const String& name, std::function<void(LaneSteps&)> apply) {
         return [view = SafePointer<FramesView>(this), lane, name, apply = std::move(apply)] {
@@ -409,16 +432,11 @@ PopupMenu FramesView::makeMenu(size_t lane, int frame) {
     };
 
     PopupMenu menu;
-    menu.addItem("Loop from Here", any, false, change("Loop Steps", [step](LaneSteps& s) {
-        if (s.loopEnd <= step)
-            s.loopEnd = (int) s.values.size();
-        s.loopStart = step;
-    }));
-    menu.addItem("Loop to Here", any, false, change("Loop Steps", [step](LaneSteps& s) {
-        s.loopStart = jmin(s.loopStart, step);
-        s.loopEnd = step + 1;
-    }));
-    menu.addItem("No Loop", loops, false, change("Loop Steps", [](LaneSteps& s) { s.loopStart = s.loopEnd = 0; }));
+    menu.addItem("Loop from Here", any && ! inRelease, false,
+                 change("Loop Steps", [step](LaneSteps& s) { InstrumentSteps::loopFrom(s, step); }));
+    menu.addItem("Loop to Here", any && ! inRelease, false,
+                 change("Loop Steps", [step](LaneSteps& s) { InstrumentSteps::loopTo(s, step); }));
+    menu.addItem("No Loop", steps.loops() && ! steps.holds(), false, change("Loop Steps", InstrumentSteps::clearLoop));
     menu.addSeparator();
     PopupMenu speeds;
     for (int frames : {1, 2, 3, 4, 5, 6, 8, 12, 16})
@@ -426,10 +444,11 @@ PopupMenu FramesView::makeMenu(size_t lane, int frame) {
                        change("Frames per Step", [frames](LaneSteps& s) { s.framesPerStep = frames; }));
     menu.addSubMenu("Frames per Step", speeds, any);
     if (kindOf(lane) == LaneKind::Movement || kindOf(lane) == LaneKind::Level)
-        menu.addItem("Steps Add Up", any, steps.addUp, change("Steps Add Up", [](LaneSteps& s) { s.addUp = ! s.addUp; }));
+        menu.addItem("Steps Add Up", any, steps.addUp, change("Steps Add Up", [](LaneSteps& s) { InstrumentSteps::setAddUp(s, ! s.addUp); }));
     menu.addSeparator();
-    menu.addItem("End Here", step + 1 < count, false,
-                 change("End Steps", [step](LaneSteps& s) { s.values.resize(jmin(s.values.size(), (size_t) step + 1)); }));
+    menu.addItem("End Here", step + 1 < (release && ! inRelease ? steps.loopEnd : count), false,
+                 change("End Steps", [step](LaneSteps& s) { InstrumentSteps::endAt(s, step); }));
+    menu.addItem("Clear Release", release, false, change("Clear Release", InstrumentSteps::clearRelease));
     menu.addItem("Clear Steps", any, false, change("Clear Steps", [](LaneSteps& s) { s = {}; }));
     return menu;
 }
@@ -439,10 +458,11 @@ String FramesView::getTooltip() {
     if (stroke_.has_value())
         return {};
     if (at.y < rulerHeight)
-        return "Frames of a test note, 50 a second. Drag to move the frame its key is let go in";
+        return "Frames of a test note, 50 a second. Drag to move the yellow line, where its key is let go";
     if (const auto lane = laneAt((float) at.y))
-        return kindOf(*lane) == LaneKind::Switch ? "Click or drag to switch it step by step. Right-click for the steps' loop and speed"
-                                                 : "Drag to draw steps. Right-click for their loop and speed";
+        return String(kindOf(*lane) == LaneKind::Switch ? "Click or drag to switch it step by step."
+                                                        : "Drag to draw steps.")
+               + " Right of the yellow line they are for the release. Right-click for their loop and speed";
     return {};
 }
 

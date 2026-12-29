@@ -430,7 +430,8 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 1. Click **Frames** at the top of **μZX Instrument**. The lanes of the chosen layer open right of its knobs.
 2. Drag across a lane. Each frame you pass gets a step at the pointer's height, and its value is shown beside the lane's name.
 3. In **Tone**, **Noise** and **Env**, click a frame to turn the oscillator on or off there, or drag to give more frames the same.
-4. Right-click a step and choose **Loop from Here**, then another and choose **Loop to Here**. The steps between them repeat.
+4. Right-click a step and choose **Loop from Here**, then another and choose **Loop to Here**. The steps between them repeat while the key is held.
+5. Draw right of the yellow line, under **Release**, for what plays once the key is let go.
 
 | Lane | What a step sets |
 | --- | --- |
@@ -440,13 +441,14 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 | **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
 | **E Shape** | The envelope's shape, in place of the one chosen |
 
-- The bars are what the chip gets from a test note, C4 at full velocity. Pale bars are not heard, as their oscillator is off or the envelope sets the level. The light lines are the steps.
+- The bars are what the chip gets from a test note, C4 at full velocity. Pale bars are not heard, as their oscillator is off or the envelope sets the level.
+- The light lines are the steps, where they play. Grey ones are steps that repeat, or the last one that stays.
 - The yellow line is where the test note's key is let go. Drag its mark on the ruler to see a shorter or longer note.
-- Without a loop, the last step stays until the note ends.
-- A loop repeats while the key is held. Steps after it play when the key is let go. Without any, the loop goes on.
+- Without a loop, the last step before the yellow line stays until the key is let go.
+- A lane with nothing drawn under **Release** goes on as if the key were still held.
 - Drag past a pitch lane's edge for more than it shows, up to 48 semitones, or 60 for the noise.
 - **Frames per Step** in the right-click menu makes every step of the lane longer. **Steps Add Up** adds each step to those before it, so −1 in a loop is a slide down.
-- **End Here** removes the steps after this one, and **Clear Steps** all of the lane's.
+- **End Here** removes the steps after this one, and **Clear Steps** all of the lane's. **Clear Release** removes only those under **Release**.
 - Steps go before a controller sent to the instrument for the same switch or shape.
 - A lane holds up to 64 steps. **Undo** takes back a whole drag. A change is heard from the next note.
 
@@ -576,7 +578,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Right-click | An instrument beside the notes, in the clip editor | Rename or delete it |
 | Drag | A lane of **Frames**, in μZX Instrument | Draw the layer's [steps](#draw-steps) |
 | Click or drag | The **Tone**, **Noise** or **Env** lane of **Frames** | Turn the oscillator on or off in those frames |
-| Right-click | A lane of **Frames** | The steps' loop and speed, and clearing them |
+| Right-click | A lane of **Frames** | The steps' loop and speed, and clearing them or their release |
 | Drag | The ruler of **Frames** | Move where the test note's key is let go |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
 | Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |

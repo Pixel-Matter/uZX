@@ -13,7 +13,8 @@ namespace MoTool::uZX {
 /**
     A layer of an instrument frame by frame, a lane for each parameter steps can move, one under another on one
     ruler. What the chip gets is found by playing the instrument on a test note, so envelopes, LFOs and steps all
-    show. The steps are drawn over it, by their number, and with the pointer.
+    show. The steps are drawn over it, where they are played, and with the pointer. From the frame the test note's
+    key is let go in, they are those of the release.
     See docs/design/instruments.md.
 */
 class FramesView : public Component,
@@ -74,8 +75,8 @@ private:
 
     ValueTree getLayer() const;
     LaneSteps getSteps(size_t lane) const;
-    /** The value that a lane goes on with where it has no steps. */
-    int getValueAfter(size_t lane, const LaneSteps&) const;
+    /** The value of a lane that has no steps. */
+    int getValueWithout(size_t lane) const;
     /** Draws from where the pointer was to where it is. */
     void drawTo(Point<float>);
     PopupMenu makeMenu(size_t lane, int frame);
@@ -90,6 +91,7 @@ private:
     static String describe(size_t lane, float value);
 
     void paintLane(Graphics&, size_t lane) const;
+    void paintSteps(Graphics&, size_t lane, const LaneSteps&) const;
     void paintRuler(Graphics&) const;
     void setHover(std::optional<Point<int>>);
 

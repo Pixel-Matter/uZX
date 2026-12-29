@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include <optional>
 #include <vector>
 
 #include "../../../chip/ChipPatch.h"
@@ -38,6 +39,12 @@ struct LaneSteps
     bool addUp = false;  ///< each step is added to the sum of those before it
 
     bool operator==(const LaneSteps&) const = default;
+
+    bool loops() const { return loopEnd > loopStart; }
+    /** Whether steps are played once the key is let go: those after a loop. */
+    bool hasRelease() const { return loops() && loopEnd < static_cast<int>(values.size()); }
+    /** Whether the loop only keeps the step before the release until that comes, and repeats nothing. */
+    bool holds() const { return loopEnd - loopStart == 1 && (! addUp || values[static_cast<size_t>(loopStart)] == 0); }
 };
 
 //==============================================================================
@@ -50,6 +57,27 @@ inline constexpr int maxSteps = 64, maxFramesPerStep = 16;
 LaneSteps get(const juce::ValueTree& layer, const StepLane&);
 /** Writes the steps, held to what they can be, as part of the current undo step. Without values the lane has none. */
 void set(juce::ValueTree layer, const StepLane&, LaneSteps, juce::UndoManager*);
+
+/** The step that is played in a frame of a note whose key is let go in the frame `keyUp`, one that repeats too. None
+    where the steps have come to an end, and the last one stays. */
+std::optional<int> stepAt(const LaneSteps&, int frame, int keyUp);
+
+// Changes to steps, as they are drawn. What is played before the key is let go never moves what is played after it
+
+/** Gives a frame a step to draw in, and returns it: a repeated one is that of its loop. The frames before it sound as
+    they did, and `without` is the value of a lane that has no steps yet. A frame from `keyUp` on gets one of the
+    release. None where the lane is full. */
+std::optional<int> makeStepAt(LaneSteps&, int frame, int keyUp, int without);
+/** Makes the steps repeat from one on, up to where they did or else to the last. */
+void loopFrom(LaneSteps&, int step);
+/** Makes the steps repeat up to one. Those after it are the release, unless there is one: then they go. */
+void loopTo(LaneSteps&, int step);
+/** Takes the repeats away, and leaves the release. */
+void clearLoop(LaneSteps&);
+void clearRelease(LaneSteps&);
+/** Removes the steps after one, up to the release or, for one of the release, to the end. */
+void endAt(LaneSteps&, int step);
+void setAddUp(LaneSteps&, bool);
 
 /** Adds the steps of all the lanes to a patch, for its layer of that number. */
 void addTo(ChipPatch&, std::uint8_t layerNumber, const juce::ValueTree& layer);

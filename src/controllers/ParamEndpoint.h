@@ -13,6 +13,18 @@ namespace te = tracktion;
 namespace MoTool {
 
 //==============================================================================
+/** What sets a parameter besides its own control, for that to show. */
+struct ParameterDriver
+{
+    StringArray names;    ///< on screen; none where the control alone sets it
+    String takenOverBy;   ///< of a switch or a choice whose own value is not heard then: a word in its place
+    // How far a value is moved, down and up: times the one, plus the other, in its own unit
+    Range<float> factor {1.0f, 1.0f}, added;
+
+    bool operator==(const ParameterDriver&) const = default;
+};
+
+//==============================================================================
 /**
     Interface for unifying access to parameter metadata and value conversion.
 

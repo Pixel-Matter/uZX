@@ -39,6 +39,7 @@ public:
     inline static constexpr int labelOverlap = 1;
 
     int getLabelHeight() const { return labelHeight - labelOverlap; }
+    WidgetParamEndpointBinding& getBinding() { return binding; }
 
 private:
     // listener to update on mapping changes

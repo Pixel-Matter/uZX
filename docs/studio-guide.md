@@ -437,7 +437,7 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 | --- | --- |
 | **Level** | The chip's volume, 0 to 15. The **Amp** envelope and the velocity still shape it. Steps that end at 0 end the layer's sound |
 | **Pitch** | Semitones up or down for the whole layer. It adds to the **Pitch** envelope and the modifiers |
-| **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button. An envelope that comes on restarts, unless **Restart** is unlit |
+| **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button, which says **Steps** then. An envelope that comes on restarts, unless **Restart** is unlit |
 | **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
 | **E Shape** | The envelope's shape, in place of the one chosen |
 
@@ -473,15 +473,17 @@ To give an instrument a vibrato that the mod wheel brings in:
 | **Timbre** | Controller 74 of the note: −1 to 1, and 0 in the middle |
 | **Mod Wheel** | Controller 1 of the note's channel: 0 to 1. With **MPE** lit, the wheel on channel 1 is for every note |
 
-A parameter moves from where its knob is, by the **Amount** times what the modifier gives. Three kinds of target work in their own way:
+A parameter moves from where its knob is, by the **Amount** times what the modifier gives. A violet arc on the knob shows from where to where, for its modifiers and its [steps](#draw-steps) together.
+
+Three kinds of target work in their own way:
 
 - **Level** is only ever lowered. At 50%, half of it is gone when the modifier is at its lowest, and none at its highest. Below 0% it is the other way round.
-- **On** of an oscillator is set by the modifier in place of the button. At 50% the oscillator is on while the modifier is in the upper half of its range, and at −50% while it is in the lower.
+- **On** of an oscillator is set by the modifier in place of the button, which says **Mod** then. At 50% the oscillator is on while the modifier is in the upper half of its range, and at −50% while it is in the lower.
 - **Shape** is chosen by the modifier from the eight, in the order of their [table](#track-devices). At 7 the modifier's highest is the last of them.
 
 More about modifiers:
 
-- One modifier can have many targets, and one target many modifiers.
+- One modifier can have many targets, and one target many modifiers. The tooltip of a knob or a button names what moves it.
 - The knobs of an ADSR and an LFO are targets too: an ADSR sent to **LFO 1: Rate** makes the LFO faster. An LFO's boxes and **Bipolar** are not, nor are **One-Shot** and **Restart**.
 - **Scaled by** takes the amount from none, at the other modifier's lowest, to all of it, at its highest.
 - **×** takes a target off, and **−** removes the modifier. Its targets go back to their knobs.

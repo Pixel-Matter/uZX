@@ -19,9 +19,10 @@ namespace te = tracktion;
 //==============================================================================
 // ChipInstrumentUI
 //==============================================================================
-class ChipInstrumentUI : public PluginDeviceUI {
+class ChipInstrumentUI : public PluginDeviceUI, private ValueTree::Listener, private AsyncUpdater {
 public:
     ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr);
+    ~ChipInstrumentUI() override;
 
     void paint(Graphics& g) override;
     void resized() override;
@@ -41,6 +42,14 @@ private:
     void update();
     void showLayer(size_t layer);
     void updateModifiers();
+    /** Something of the instrument that is shown has changed. The knobs follow their own values; this is for what
+        moves those: modifiers, their routes, and steps. */
+    void instrumentChanged(const ValueTree& part);
+    void valueTreePropertyChanged(ValueTree& tree, const Identifier&) override { instrumentChanged(tree); }
+    void valueTreeChildAdded(ValueTree&, ValueTree& child) override { instrumentChanged(child); }
+    void valueTreeChildRemoved(ValueTree&, ValueTree& child, int) override { instrumentChanged(child); }
+    void valueTreeRedirected(ValueTree&) override {}
+    void handleAsyncUpdate() override;
     /** Shows a modifier beside the knobs, by its number, or none. Which one is this view's alone. */
     void showModifier(int number);
     /** Shows the frames at the right, or none. */
@@ -57,6 +66,7 @@ private:
 
     InstrumentChoices choices {plugin->edit};
     ComboBox choice;
+    ValueTree watched;  // the instrument that is shown, listened to
     ValueTree shown;  // the instrument of the palette whose values the knobs set; invalid for the device's own
     std::unique_ptr<ChipInstrumentFx::OscParameters> shownParams;  // its values, which the knobs refer to
 

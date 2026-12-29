@@ -1,4 +1,5 @@
 #include "ParamBindings.h"
+#include "gui/common/LookAndFeel.h"
 #include "gui/common/MouseListener.h"
 #include "controllers/App.h"
 
@@ -74,6 +75,13 @@ const ParameterEndpoint& WidgetParamEndpointBinding::endpoint() const noexcept {
     return *ownedEndpoint;
 }
 
+String WidgetParamEndpointBinding::describe(const ParameterDriver& driver) const {
+    const auto description = endpoint().getDescription();
+    if (driver.names.isEmpty())
+        return description;
+    return description + (driver.takenOverBy.isNotEmpty() ? "\nSet by " : "\nMoved by ") + driver.names.joinIntoString(", ");
+}
+
 void WidgetParamEndpointBinding::storedValueChanged(ParameterEndpoint&, float) {
     refreshFromSource();
 }
@@ -123,6 +131,11 @@ void SliderParamEndpointBinding::configureWidget() {
 
     if (const auto defaultValue = endpoint().getDefaultValue())
         slider.setDoubleClickReturnValue(true, static_cast<double>(*defaultValue));
+}
+
+void SliderParamEndpointBinding::showDriver(const ParameterDriver& driver) {
+    slider.setTooltip(describe(driver));
+    MoLookAndFeel::setMovedRange(slider, driver.factor, driver.added);
 }
 
 void SliderParamEndpointBinding::componentParentHierarchyChanged(Component&) {
@@ -183,6 +196,14 @@ void ComboBoxParamEndpointBinding::configureWidgetHandlers() {
     });
 }
 
+void ComboBoxParamEndpointBinding::showDriver(const ParameterDriver& driver) {
+    takenOverBy = driver.takenOverBy;
+    comboBox.setTooltip(describe(driver));
+    comboBox.setEnabled(takenOverBy.isEmpty());
+    MoLookAndFeel::setTakenOver(comboBox, takenOverBy.isNotEmpty());
+    refreshFromSource();
+}
+
 void ComboBoxParamEndpointBinding::fillItems() {
     comboBox.clear();
     for (int i = 0; i < endpoint().numberOfStates(); ++i) {
@@ -196,7 +217,10 @@ void ComboBoxParamEndpointBinding::refreshFromSource() {
         return;
     ScopedValueSetter<bool> svs(updating, true);
     const auto storedState = endpoint().floatToState(endpoint().getLiveFloatValue());
-    comboBox.setSelectedId(storedState + 1, dontSendNotification);
+    if (takenOverBy.isNotEmpty())
+        comboBox.setText(takenOverBy, dontSendNotification);
+    else
+        comboBox.setSelectedId(storedState + 1, dontSendNotification);
 }
 
 //============================================================================
@@ -290,6 +314,14 @@ void ToggleParamEndpointBinding::configureWidgetHandlers() {
         endpoint().setStoredFloatValue(newState ? 1.0f : 0.0f);
         endpoint().endGesture();
     });
+}
+
+void ToggleParamEndpointBinding::showDriver(const ParameterDriver& driver) {
+    const bool isTaken = driver.takenOverBy.isNotEmpty();
+    button.setTooltip(describe(driver));
+    button.setButtonText(isTaken ? driver.takenOverBy : buttonLabel);
+    button.setEnabled(! isTaken);
+    MoLookAndFeel::setTakenOver(button, isTaken);
 }
 
 void ToggleParamEndpointBinding::refreshFromSource() {

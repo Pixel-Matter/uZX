@@ -110,6 +110,7 @@ struct Theme {
     // colours they replace, success shares PSG channel B's green
     inline static const Colour primary       = accent(240.4f);  // sky-500
     inline static const Colour secondary     = accent(293.9f);  // violet-500
+    inline static const Colour moved         = secondary;       // on a control: something else moves its value or sets it
     inline static const Colour success       = accent(152.0f);
     inline static const Colour soloed        = success;
     inline static const Colour warning       = accent(44.4f);   // orange-500
@@ -335,6 +336,14 @@ public:
                           bool shouldDrawButtonAsDown) override;
     static void setLargeText(Button& button) { button.getProperties().set(largeTextProperty, true); }
     static constexpr const char* largeTextProperty = "largeText";
+
+    /** Has a knob show that its value is moved, down and up from it: times the one range, plus the other. */
+    static void setMovedRange(Slider&, Range<float> factor, Range<float> added);
+    /** Has a button or a box, whose text says so, show that something else sets its value. */
+    static void setTakenOver(Component&, bool);
+
+    void drawComboBox(Graphics&, int width, int height, bool isButtonDown, int buttonX, int buttonY, int buttonW,
+                      int buttonH, ComboBox&) override;
 
     void drawButtonText(Graphics& g,
                         TextButton& button,

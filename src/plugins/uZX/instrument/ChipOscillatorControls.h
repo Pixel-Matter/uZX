@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "ChipInstrument.h"
+#include "ModifierControls.h"
 #include "../../../gui/common/BarSlider.h"
 #include "../../../gui/common/LabeledSlider.h"
 #include "../../../gui/common/ToggleButton.h"
@@ -38,6 +39,9 @@ class ChipOscillatorControls : public Component {
 public:
     /** A value with an automatable parameter is set through it. */
     explicit ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer);
+
+    /** What else sets the layer's parameters, which the controls show. */
+    ModulatedControls modulated;
 
     void paint(Graphics& g) override;
     void resized() override;

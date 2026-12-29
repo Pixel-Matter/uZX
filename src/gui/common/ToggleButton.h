@@ -29,6 +29,8 @@ public:
         binding.midiMapping.removeChangeListener(this);
     }
 
+    WidgetParamEndpointBinding& getBinding() { return binding; }
+
 private:
     void changeListenerCallback(ChangeBroadcaster* /*source*/) override {
         // TODO if mapped button should show different state

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../../../chip/ChipPatch.h"
+#include "../../../controllers/ParamEndpoint.h"
 #include "../../../controllers/Parameters.h"
 #include "../../../util/enumchoice.h"
 
@@ -110,6 +111,7 @@ struct ModifierKind
     const char* name;        ///< on screen
     const char* about;       ///< on screen, of one without settings: what it is and between which values, in UTF-8
     PatchModifier modifier;  ///< what it is to the player, without its settings
+    float min = 0.0f, max = 1.0f;  ///< of its value
 
     template <typename Type>
     bool is() const noexcept {
@@ -119,11 +121,11 @@ struct ModifierKind
 
 inline constexpr std::array<ModifierKind, 7> modifierKinds{{
     {"adsr", "ADSR", "", Adsr{}},
-    {"lfo", "LFO", "", Lfo{}},
+    {"lfo", "LFO", "", Lfo{}, -1.0f},
     {"velocity", "Velocity", "How hard the note is struck, 0 to 1", PlayedValue::Velocity},
-    {"key", "Key", "The octaves from C4 to the note's key, below it less than 0", PlayedValue::Key},
+    {"key", "Key", "The octaves from C4 to the note's key, below it less than 0", PlayedValue::Key, -5.0f, 5.6f},
     {"pressure", "Pressure", "How hard the key is held down, 0 to 1", PlayedValue::Pressure},
-    {"timbre", "Timbre", "Controller 74 of the note, −1 to 1", PlayedValue::Timbre},
+    {"timbre", "Timbre", "Controller 74 of the note, −1 to 1", PlayedValue::Timbre, -1.0f},
     {"modWheel", "Mod Wheel", "Controller 1 of the note's channel, 0 to 1", PlayedValue::ModWheel},
 }};
 
@@ -187,6 +189,8 @@ std::vector<juce::ValueTree> getOwners(const juce::ValueTree& instrument);
 bool has(const juce::ValueTree& owner, const RouteTarget&);
 /** What a route leads to; nullptr for one that this version does not know. */
 const RouteTarget* getTarget(const juce::ValueTree& route);
+/** What a route to a parameter of a tree leads to, by the parameter's own id; nullptr where it can't be moved. */
+const RouteTarget* findTarget(const juce::ValueTree& owner, const juce::String& parameter);
 /** What a parameter is called among all of the instrument's. */
 juce::String getTargetName(const juce::ValueTree& owner, const RouteTarget&);
 
@@ -196,6 +200,10 @@ juce::ValueTree addRoute(juce::ValueTree owner, const RouteTarget&, int number, 
 /** Sends a route to another parameter, as part of the current undo step. What scales it stays, and its amount where
     the two parameters have one unit. */
 void moveRoute(const juce::ValueTree& route, juce::ValueTree owner, const RouteTarget&, juce::UndoManager&);
+
+/** What sets a parameter of a tree besides its own value, by the parameter's id: the modifiers sent to it, or to all of
+    its layer or its instrument, and its layer's steps. */
+ParameterDriver getDriver(const juce::ValueTree& instrument, const juce::ValueTree& owner, const juce::String& parameter);
 
 /** Whether a child of the first layer's tree, which is the instrument's, is of the layer. */
 bool isOfLayer(const juce::ValueTree& route);

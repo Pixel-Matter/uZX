@@ -5,6 +5,7 @@
 
 #include "../../../models/Ids.h"
 #include "InstrumentLayers.h"
+#include "InstrumentSteps.h"
 
 namespace MoTool::uZX {
 
@@ -84,6 +85,21 @@ PatchModifier read(const juce::ValueTree& modifier) {
                 values.release.getStoredValue(),
                 values.hold.getStoredValue(),
                 values.oneShot.getStoredValue()};
+}
+
+/** The id of a layer's level among the targets and the lanes, which name what all its oscillators share by itself. */
+juce::String withoutAmp(const juce::String& parameter) {
+    return parameter == "ampLevel" ? "level" : parameter;
+}
+
+/** Whether what is sent to a parameter takes the place of its value: a switch's or a choice's. */
+bool isTakenOver(PatchTarget target) {
+    return target == PatchTarget::ToneOn || target == PatchTarget::NoiseOn || target == PatchTarget::EnvelopeOn
+           || target == PatchTarget::EnvelopeShape;
+}
+
+juce::Range<float> multiply(juce::Range<float> range, float by) {
+    return juce::Range<float>::between(range.getStart() * by, range.getEnd() * by);
 }
 
 }  // namespace
@@ -208,6 +224,13 @@ const RouteTarget* getTarget(const juce::ValueTree& route) {
     return nullptr;
 }
 
+const RouteTarget* findTarget(const juce::ValueTree& owner, const juce::String& parameter) {
+    for (const auto& target : routeTargets)
+        if (withoutAmp(parameter) == target.id && has(owner, target))
+            return &target;
+    return nullptr;
+}
+
 juce::String getTargetName(const juce::ValueTree& owner, const RouteTarget& target) {
     juce::String of = "All Layers";
     if (owner.hasType(Ids::MODIFIER)) {
@@ -252,6 +275,64 @@ void moveRoute(const juce::ValueTree& route,
                       nullptr);
     route.getParent().removeChild(route, &undo);
     owner.appendChild(moved, &undo);
+}
+
+ParameterDriver getDriver(const juce::ValueTree& instrument,
+                          const juce::ValueTree& owner,
+                          const juce::String& parameter) {
+    const bool isLevel = parameter == "ampLevel", isPitch = parameter == "tonePitch" || parameter == "envelopePitch";
+    const auto moves = [&](const juce::ValueTree& of, const juce::String& target) {
+        return (of == owner && (target == withoutAmp(parameter) || (isPitch && target == "pitch")))
+               || (of == instrument
+                   && ((isLevel && target == "instrumentLevel") || (isPitch && target == "instrumentPitch")));
+    };
+
+    ParameterDriver driver;
+    const auto add = [&](const juce::String& name, const juce::String& word, PatchTarget target, juce::Range<float> by) {
+        if (isTakenOver(target)) {
+            driver.names = juce::StringArray(name);  // the last one has the say
+            driver.takenOverBy = word;
+            return;
+        }
+        driver.names.addIfNotAlreadyThere(name);
+        if (isLevel)
+            driver.factor = {driver.factor.getStart() * by.getStart(), driver.factor.getEnd() * by.getEnd()};
+        else
+            driver.added = {driver.added.getStart() + by.getStart(), driver.added.getEnd() + by.getEnd()};
+    };
+
+    for (const auto& lane : stepLanes) {
+        const auto steps = moves(owner, lane.id) ? InstrumentSteps::get(owner, lane) : LaneSteps();
+        if (steps.values.empty())
+            continue;
+        // ponytail: steps that add up are followed once through, not as often as they repeat
+        int sum = 0;
+        std::vector<float> values;
+        for (const int value : steps.values)
+            values.push_back((float) (sum = steps.addUp ? sum + value : value));
+        auto range = juce::Range<float>::findMinAndMax(values.data(), (int) values.size());
+        if (isLevel)
+            range = multiply(juce::Range<float>((float) lane.min, (float) lane.max).constrainRange(range), 1.0f / (float) lane.max);
+        add("the steps in Frames", "Steps", lane.target, range);
+    }
+    for (const auto& of : getOwners(instrument))
+        for (const auto& route : of) {
+            const auto* target = isRoute(route) && moves(of, route[Ids::target].toString()) ? getTarget(route) : nullptr;
+            const auto modifier = find(instrument, route[Ids::modifier]);
+            const int scaledBy = route[Ids::scaledBy];
+            if (target == nullptr || !modifier.isValid() || (scaledBy != 0 && !find(instrument, scaledBy).isValid()))
+                continue;
+            const auto& kind = getKind(modifier);
+            const bool fromZero = kind.is<Lfo>() && !(bool) modifier.getProperty(IDs::bipolar, true);
+            const float amount = juce::jlimit(target->min, target->max, (float) route[Ids::amount]);
+            auto by = multiply({fromZero ? 0.0f : kind.min, kind.max}, amount);
+            if (scaledBy != 0)
+                by = by.getUnionWith(0.0f);
+            if (isLevel)
+                by = {1.0f - std::abs(amount) / 100.0f, 1.0f};
+            add(getName(modifier), "Mod", target->target, by);
+        }
+    return driver;
 }
 
 bool isOfLayer(const juce::ValueTree& route) {

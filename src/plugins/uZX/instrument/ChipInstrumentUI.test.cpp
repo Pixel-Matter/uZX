@@ -2,6 +2,7 @@
 
 #include "ChipInstrumentUI.h"
 #include "InstrumentLayers.h"
+#include "InstrumentSteps.h"
 
 #include "../aychip/AYPlugin.h"
 #include "../notes_to_psg/NotesToPsgPlugin.h"
@@ -456,6 +457,92 @@ public:
             song.instrument->addInstrument();
             TestHelpers::flushMessageQueue();
             expectReached("another instrument");
+        }
+
+        beginTest("What modifiers and steps drive is marked: a button they set takes no clicks and says so");
+        {
+            namespace Modifiers = uZX::InstrumentModifiers;
+            Song song(engine);
+            Strip studio(song);
+            auto* item = findItem(studio.panel, song.instrument);
+            expect(item != nullptr);
+            if (item == nullptr)
+                return;
+            auto& undo = song.edit->getUndoManager();
+            auto& own = song.instrument->state;
+            const auto knob = [&](const String& tooltip) {
+                Slider* found = nullptr;
+                const std::function<void(Component&)> visit = [&](Component& in) {
+                    for (auto* child : in.getChildren()) {
+                        if (auto* slider = dynamic_cast<Slider*>(child); slider != nullptr && slider->getTooltip().startsWith(tooltip))
+                            found = slider;
+                        visit(*child);
+                    }
+                };
+                visit(*item);
+                return found;
+            };
+            const auto count = [&](const String& text) {
+                Array<Button*> found;
+                collectButtons(*item, text, found);
+                return found.size();
+            };
+            auto* pitch = knob("Tone Pitch");
+            expect(pitch != nullptr && pitch->getTooltip() == "Tone Pitch");
+            if (pitch == nullptr)
+                return;
+            const auto draw = [&] {
+                Image image(Image::ARGB, pitch->getWidth(), pitch->getHeight(), true, SoftwareImageType());
+                Graphics g(image);
+                pitch->paintEntireComponent(g, true);
+                int moved = 0;
+                for (int y = 0; y < image.getHeight(); ++y)
+                    for (int x = 0; x < image.getWidth(); ++x)
+                        moved += image.getPixelAt(x, y) == Colors::Theme::moved ? 1 : 0;
+                return moved;
+            };
+            expectEquals(draw(), 0);
+
+            const auto lfo = Modifiers::add(own, uZX::modifierKinds[1], undo);
+            const auto route = [&](const String& id) {
+                return Modifiers::addRoute(own, *Modifiers::findTarget(own, id), Modifiers::getNumber(lfo), undo);
+            };
+            auto toPitch = route("tonePitch");
+            route("toneOn");
+            TestHelpers::flushMessageQueue();
+            expectEquals(pitch->getTooltip(), String("Tone Pitch\nMoved by LFO 1"));
+            const int narrow = draw();
+            toPitch.setProperty(MoTool::IDs::amount, 24.0f, nullptr);
+            TestHelpers::flushMessageQueue();
+            expect(narrow > 0 && draw() > 2 * narrow, String(narrow) + ", " + String(draw()));
+            expectEquals(count("On"), 2, "the tone's says something else");
+            Array<Button*> taken;
+            collectButtons(*item, "Mod", taken);
+            expectEquals(taken.size(), 1);
+            if (taken.isEmpty())
+                return;
+            click(*taken[0]);
+            expect(song.instrument->instrument.oscParams.toneOn.getStoredValue(), "which takes no click");
+
+            uZX::InstrumentLayers::add(own, 0, undo);
+            uZX::InstrumentSteps::set(uZX::InstrumentLayers::getLayer(own, 1), uZX::stepLanes[7], {.values = {1, 2}}, &undo);
+            TestHelpers::flushMessageQueue();
+            auto* shape = findChild<ComboBox>(*findDescendant<uZX::ChipOscillatorControls>(*item));
+            const auto own1 = shape->getText();
+            expect(shape->isEnabled() && own1 != "Steps", "the first layer has none");
+            Array<Button*> second;
+            collectButtons(*item, "2", second);
+            click(*second[0]);
+            shape = findChild<ComboBox>(*findDescendant<uZX::ChipOscillatorControls>(*item));
+            expect(! shape->isEnabled() && shape->getText() == "Steps" && shape->getTooltip().endsWith("Set by the steps in Frames"));
+            uZX::InstrumentSteps::set(uZX::InstrumentLayers::getLayer(own, 1), uZX::stepLanes[7], {}, &undo);
+            TestHelpers::flushMessageQueue();
+            expect(shape->isEnabled() && shape->getText() == own1, "it has its own again");
+
+            Modifiers::remove(lfo, undo);
+            TestHelpers::flushMessageQueue();
+            expectEquals(count("Mod"), 0);
+            expectEquals(count("On"), 3);
         }
 
         beginTest("The Player's track devices show no MPE button");

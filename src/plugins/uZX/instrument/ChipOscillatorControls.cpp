@@ -85,6 +85,13 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
         button->setTooltip("Play the envelope to its end, however long the key is held");
         addAndMakeVisible(button);
     }
+
+    for (auto* child : getChildren())
+        if (auto* knob = dynamic_cast<LabeledSlider*>(child))
+            modulated.add(knob->getBinding());
+    for (auto* button : {&toneOnButton, &noiseOnButton, &envelopeOnButton})
+        modulated.add(button->getBinding());
+    modulated.add(envelopeShapeBinding);
 }
 
 void ChipOscillatorControls::paint(Graphics&) {

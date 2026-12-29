@@ -7,8 +7,22 @@
 #include <vector>
 
 #include "InstrumentModifiers.h"
+#include "../../../gui/common/ParamBindings.h"
 
 namespace MoTool::uZX {
+
+//==============================================================================
+/** The controls of a layer's parameters or of a modifier's: they show what else sets those. */
+class ModulatedControls
+{
+public:
+    void add(WidgetParamEndpointBinding& control) { controls_.push_back(&control); }
+    /** Follows a change of the instrument, whose parameters the controls set. */
+    void update(const ValueTree& instrument, const ValueTree& owner);
+
+private:
+    std::vector<WidgetParamEndpointBinding*> controls_;
+};
 
 //==============================================================================
 /** The modifiers of an instrument by their names, a button each, and one that adds another. */

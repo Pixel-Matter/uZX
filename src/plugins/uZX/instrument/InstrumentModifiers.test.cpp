@@ -5,6 +5,7 @@
 #include "../../../chip/PatchPlayer.h"
 #include "../../../models/Ids.h"
 #include "InstrumentLayers.h"
+#include "InstrumentSteps.h"
 
 namespace MoTool::Tests {
 
@@ -186,6 +187,64 @@ public:
             juce::ValueTree(routes[1]).setProperty(IDs::modifier, 7, nullptr);
             juce::ValueTree(routes[2]).setProperty(IDs::scaledBy, 9, nullptr);
             expectEquals((int) uZX::InstrumentLayers::compilePatch(instrument).numRoutes, 2);
+        }
+
+        beginTest("A parameter is driven by what is sent to it, to its layer or to the instrument, and by steps");
+        {
+            juce::ValueTree instrument("INSTRUMENT");
+            uZX::InstrumentLayers::add(instrument, 0, undo);
+            const auto layer = uZX::InstrumentLayers::getLayer(instrument, 1);
+            const auto lfo = Modifiers::add(instrument, kindOf("lfo"), undo);
+            const auto wheel = Modifiers::add(instrument, kindOf("modWheel"), undo);
+            const auto key = Modifiers::add(instrument, kindOf("key"), undo);
+            const auto draw = [&](const String& id, std::vector<int> values, bool addUp = false) {
+                for (const auto& lane : uZX::stepLanes)
+                    if (id == lane.id)
+                        uZX::InstrumentSteps::set(layer, lane, {.values = std::move(values), .addUp = addUp}, &undo);
+            };
+            /** What drives it, and how it moves a value of 100. */
+            const auto drive = [&](const juce::ValueTree& owner, const String& parameter) {
+                const auto driver = Modifiers::getDriver(instrument, owner, parameter);
+                if (driver.names.isEmpty())
+                    return String("-");
+                const auto names = driver.names.joinIntoString("+");
+                if (driver.takenOverBy.isNotEmpty())
+                    return driver.takenOverBy + ": " + names;
+                return names + " " + String(100.0f * driver.factor.getStart() + driver.added.getStart(), 1) + ".."
+                       + String(100.0f * driver.factor.getEnd() + driver.added.getEnd(), 1);
+            };
+            expectEquals(drive(instrument, "tonePitch"), String("-"));
+
+            addTo(instrument, "instrumentPitch", lfo).setProperty(IDs::amount, -2.0f, nullptr);
+            expectEquals(drive(instrument, "tonePitch"), String("LFO 1 98.0..102.0"));
+            expectEquals(drive(layer, "envelopePitch"), String("LFO 1 98.0..102.0"), "of all the layers");
+            expectEquals(drive(layer, "noisePitch"), String("-"), "which a noise does not follow");
+            addTo(layer, "pitch", wheel).setProperty(IDs::amount, 3.0f, nullptr);
+            draw("pitch", {-5, 4});
+            expectEquals(drive(layer, "tonePitch"), String("the steps in Frames+LFO 1+Mod Wheel 93.0..109.0"));
+            expectEquals(drive(instrument, "tonePitch"), String("LFO 1 98.0..102.0"), "the other layer's is its own");
+            draw("pitch", {-5, 4, -3}, true);
+            expectEquals(drive(layer, "envelopePitch"), String("the steps in Frames+LFO 1+Mod Wheel 93.0..104.0"));
+            lfo.getParent().getChildWithProperty(IDs::number, 1).setProperty(uZX::IDs::bipolar, false, nullptr);
+            expectEquals(drive(instrument, "tonePitch"), String("LFO 1 98.0..100.0"), "an LFO from 0 to 1");
+            auto scaled = addTo(instrument, "noisePitch", key);
+            scaled.setProperty(IDs::amount, 12.0f, nullptr);
+            expect(drive(instrument, "noisePitch").startsWith("Key 40.0.."));
+
+            addTo(instrument, "instrumentLevel", wheel).setProperty(IDs::amount, -50.0f, nullptr);
+            expectEquals(drive(layer, "ampLevel"), String("Mod Wheel 50.0..100.0"), "a level only goes down");
+            draw("level", {15, 3});
+            expectEquals(drive(layer, "ampLevel"), String("the steps in Frames+Mod Wheel 10.0..100.0"));
+
+            draw("toneOn", {1, 0});
+            expectEquals(drive(layer, "toneOn"), String("Steps: the steps in Frames"));
+            addTo(layer, "toneOn", wheel);
+            expectEquals(drive(layer, "toneOn"), String("Mod: Mod Wheel"), "as in the patch, where it is after the steps");
+            addTo(lfo, "rate", wheel);
+            expectEquals(drive(lfo, "rate"), String("Mod Wheel 100.0..104.0"));
+            expect(Modifiers::findTarget(layer, "ampLevel") == &targetOf("level")
+                   && Modifiers::findTarget(lfo, "rate") == &targetOf("rate")
+                   && Modifiers::findTarget(layer, "ampOneShot") == nullptr);
         }
     }
 };

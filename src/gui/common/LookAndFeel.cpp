@@ -126,10 +126,43 @@ void MoLookAndFeel::debugColourScheme() {
     DBG("menuText: " + cs.getUIColour(ColourScheme::menuText).toString());
 }
 
+static constexpr const char* takenOverProperty = "takenOver";
+static constexpr const char* movedRangeProperty = "movedRange";
+
+void MoLookAndFeel::setTakenOver(Component& control, bool isTaken) {
+    control.getProperties().set(takenOverProperty, isTaken);
+    control.repaint();
+}
+
+void MoLookAndFeel::setMovedRange(Slider& slider, Range<float> factor, Range<float> added) {
+    if (factor == Range(1.0f, 1.0f) && added.isEmpty())
+        slider.getProperties().remove(movedRangeProperty);
+    else
+        slider.getProperties().set(movedRangeProperty, Array<var> {factor.getStart(), factor.getEnd(), added.getStart(), added.getEnd()});
+    slider.repaint();
+}
+
+static void drawTakenOver(Graphics& g, const Component& control) {
+    g.setColour(Colors::Theme::moved);
+    g.drawRoundedRectangle(control.getLocalBounds().toFloat().reduced(0.5f), 4.0f, 1.0f);
+}
+
+void MoLookAndFeel::drawComboBox(Graphics& g, int width, int height, bool isButtonDown, int buttonX, int buttonY,
+                                 int buttonW, int buttonH, ComboBox& box) {
+    if (box.getProperties()[takenOverProperty])
+        drawTakenOver(g, box);
+    else
+        LookAndFeel_V4::drawComboBox(g, width, height, isButtonDown, buttonX, buttonY, buttonW, buttonH, box);
+}
+
 void MoLookAndFeel::drawButtonBackground(Graphics& g, Button& button,
                         const Colour& backgroundColour,
                         bool shouldDrawButtonAsHighlighted,
                         bool shouldDrawButtonAsDown) {
+    if (button.getProperties()[takenOverProperty]) {
+        drawTakenOver(g, button);
+        return;
+    }
     // auto cornerSize = 6.0f;
     auto cornerSize = 4.0f;
     // auto bounds = button.getLocalBounds().toFloat().reduced(0.5f, 0.5f);
@@ -388,6 +421,8 @@ void MoLookAndFeel::drawButtonText(Graphics& g,
     g.setFont(font);
     auto color = button.findColour(button.getToggleState() ? TextButton::textColourOnId : TextButton::textColourOffId)
                        .withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.3f);
+    if (button.getProperties()[takenOverProperty])
+        color = Colors::Theme::moved;
     g.setColour(color);
     // const int yIndent = jmin(2, button.proportionOfHeight(0.3f));
     const int xIndent = 1;
@@ -459,6 +494,20 @@ void MoLookAndFeel::drawRotarySlider(Graphics& g,
 
         g.setColour(fill);
         g.strokePath(valueArc, PathStrokeType(lineW, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+
+    // from where to where that is moved
+    if (const auto* moved = slider.getProperties()[movedRangeProperty].getArray()) {
+        const auto angleOf = [&](int end) {
+            const auto value = slider.getValue() * (double) (*moved)[end] + (double) (*moved)[2 + end];
+            const auto position = slider.valueToProportionOfLength(slider.getRange().clipValue(value));
+            return rotaryStartAngle + (float) position * (rotaryEndAngle - rotaryStartAngle);
+        };
+        Path movedArc;
+        movedArc.addCentredArc(
+            bounds.getCentreX(), bounds.getCentreY(), arcRadius, arcRadius, 0.0f, angleOf(0), angleOf(1), true);
+        g.setColour(Colors::Theme::moved);
+        g.strokePath(movedArc, PathStrokeType(lineW, PathStrokeType::curved, PathStrokeType::rounded));
     }
 }
 

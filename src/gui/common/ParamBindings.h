@@ -60,8 +60,14 @@ public:
     ParameterEndpoint& endpoint() noexcept;
     const ParameterEndpoint& endpoint() const noexcept;
 
+    /** Shows what sets the parameter besides the widget: a knob how far it is moved, a button or a box what has taken
+        its value over, in place of that, and takes no clicks then. The tooltip names it. */
+    virtual void showDriver(const ParameterDriver&) {}
+
 protected:
     virtual void refreshFromSource() = 0;
+    /** The tooltip of a widget with a driver, or without one. */
+    String describe(const ParameterDriver&) const;
 
     bool updating { false };
 
@@ -94,6 +100,8 @@ public:
 
     ~SliderParamEndpointBinding() override;
 
+    void showDriver(const ParameterDriver&) override;
+
 private:
     void configureWidget();
     void configureWidgetHandlers();
@@ -125,6 +133,8 @@ public:
 
     ~ComboBoxParamEndpointBinding() override;
 
+    void showDriver(const ParameterDriver&) override;
+
 private:
     void configureWidget();
     void configureWidgetHandlers();
@@ -133,6 +143,7 @@ private:
     void fillItems();
 
     ComboBox& comboBox;
+    String takenOverBy;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ComboBoxParamEndpointBinding)
 };
@@ -189,6 +200,8 @@ public:
     {}
 
     ~ToggleParamEndpointBinding() override;
+
+    void showDriver(const ParameterDriver&) override;
 
 private:
     void configureWidget();

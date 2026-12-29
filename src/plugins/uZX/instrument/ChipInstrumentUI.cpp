@@ -59,10 +59,24 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
             button->setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
 
     choices.onChange = [this] { update(); };
+    watched.addListener(this);
     update();
 
     setSize(0, 360);
     showFrames(plugin->state[IDs::framesShown]);
+}
+
+ChipInstrumentUI::~ChipInstrumentUI() {
+    watched.removeListener(this);
+}
+
+void ChipInstrumentUI::instrumentChanged(const ValueTree& part) {
+    if (InstrumentLayers::isPart(part))
+        triggerAsyncUpdate();
+}
+
+void ChipInstrumentUI::handleAsyncUpdate() {
+    oscillatorControls->modulated.update(getShownState(), InstrumentLayers::getLayer(getShownState(), shownLayer));
 }
 
 void ChipInstrumentUI::showForPlayer() {
@@ -135,6 +149,8 @@ void ChipInstrumentUI::update() {
     }
     oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues());
     addAndMakeVisible(*oscillatorControls, 0);  // at the back: the modifiers' list lies over its free area
+    watched = getShownState();
+    handleAsyncUpdate();
 
     for (size_t i = 0; i < layerButtons.size(); ++i) {
         layerButtons[i].setVisible(i <= addedLayers.size());

@@ -5,6 +5,7 @@
 #include "../../../gui/common/LookAndFeel.h"
 #include "../../../gui/common/ToggleButton.h"
 #include "../../../models/Ids.h"
+#include "InstrumentLayers.h"
 
 namespace MoTool::uZX {
 
@@ -42,6 +43,14 @@ void prepare(ComboBox& box, const String& title, const String& tooltip) {
 }
 
 }  // namespace
+
+//==============================================================================
+// ModulatedControls
+//==============================================================================
+void ModulatedControls::update(const ValueTree& instrument, const ValueTree& owner) {
+    for (auto* control : controls_)
+        control->showDriver(InstrumentModifiers::getDriver(instrument, owner, control->endpoint().getId()));
+}
 
 //==============================================================================
 // ModifierList
@@ -125,7 +134,11 @@ struct ModifierEditor::Settings
             addControls(lfo);
     }
 
-    void add(ParameterValue<float>& value) { controls.push_back(std::make_unique<LabeledSlider>(value)); }
+    void add(ParameterValue<float>& value) {
+        auto knob = std::make_unique<LabeledSlider>(value);
+        modulated.add(knob->getBinding());
+        controls.push_back(std::move(knob));
+    }
     void add(ParameterValue<bool>& value) { controls.push_back(std::make_unique<ToggleButton>(value)); }
     template <Util::EnumChoiceConcept Choice>
     void add(ParameterValue<Choice>& value) {
@@ -157,6 +170,7 @@ struct ModifierEditor::Settings
     AdsrValues adsr;
     LfoValues lfo;
     std::vector<std::unique_ptr<Component>> controls;  // after the values they refer to
+    ModulatedControls modulated;
 };
 
 /** A parameter the modifier is sent to. */
@@ -308,6 +322,7 @@ void ModifierEditor::rebuild() {
     addTarget_.clear(dontSendNotification);
     fill(addTarget_);
     addTarget_.setEnabled(InstrumentModifiers::canAddRoute(instrument_));
+    settings_->modulated.update(instrument_, modifier_);
     resized();
     repaint();
 }
@@ -316,6 +331,8 @@ void ModifierEditor::valueTreePropertyChanged(ValueTree& tree, const Identifier&
     for (auto& row : rows_)
         if (row->route == tree)
             row->refresh();
+    if (tree != modifier_ && InstrumentLayers::isPart(tree))
+        settings_->modulated.update(instrument_, modifier_);  // by how much another modifier moves this one
 }
 
 void ModifierEditor::paint(Graphics& g) {

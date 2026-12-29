@@ -169,6 +169,7 @@ public:
                 return Rectangle<int>();
             };
             const auto tone = boundsOf("Tone"), noise = boundsOf("Noise"), envelope = boundsOf("Envelope");
+            expect(noise.getWidth() == tone.getWidth() && envelope.getWidth() == tone.getWidth(), "all of one width");
             expect(! tone.isEmpty() && noise.getX() == tone.getX() && noise.getY() > tone.getBottom());
             expect(envelope.getX() == tone.getX() && envelope.getY() > noise.getBottom());
             const auto amp = boundsOf("Amp"), pitch = boundsOf("Pitch");

@@ -34,14 +34,11 @@ namespace IDs {
     DECLARE_ID(glide)
     DECLARE_ID(toneOn)
     DECLARE_ID(tonePitch)
-    DECLARE_ID(toneKeyFollow)
     DECLARE_ID(noiseOn)
     DECLARE_ID(noisePitch)
     DECLARE_ID(noisePeriod)
-    DECLARE_ID(noiseKeyFollow)
     DECLARE_ID(envelopeOn)
     DECLARE_ID(envelopePitch)
-    DECLARE_ID(envelopeKeyFollow)
     DECLARE_ID(envelopeShape)
     DECLARE_ID(envelopeRestart)
     DECLARE_ID(ampAttack)
@@ -98,16 +95,13 @@ public:
         // As they start, a tone that plays the notes as they are: what a project saved before them has
         ParameterValue<bool>  toneOn            {{"toneOn",            IDs::toneOn,            "On",     "Tone On/Off", true}};
         ParameterValue<float> tonePitch         {{"tonePitch",         IDs::tonePitch,         "Pitch",  "Tone Pitch",  0.0f, {-48.0f, 48.0f}, "st"}};
-        ParameterValue<float> toneKeyFollow     {{"toneKeyFollow",     IDs::toneKeyFollow,     "Key",    "Tone Key Follow", 100.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<bool>  noiseOn           {{"noiseOn",           IDs::noiseOn,           "On",     "Noise On/Off", false}};
         // From the lowest noise up: the chip has five octaves of it
         ParameterValue<float> noisePitch        {{"noisePitch",        IDs::noisePitch,        "Pitch",  "Noise Pitch", NoteTimbre{}.noisePitch, {0.0f, 60.0f}, "st"}};
         // Added to the pitch's period, for sounds made in the chip's steps, as a tracker's are
         ParameterValue<int>   noisePeriod       {{"noisePeriod",       IDs::noisePeriod,       "Period", "Noise Period", 0, {-31, 31}}};
-        ParameterValue<float> noiseKeyFollow    {{"noiseKeyFollow",    IDs::noiseKeyFollow,    "Key",    "Noise Key Follow", 0.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<bool>  envelopeOn        {{"envelopeOn",        IDs::envelopeOn,        "On",     "Envelope On/Off", false}};
         ParameterValue<float> envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0.0f, {-48.0f, 48.0f}, "st"}};
-        ParameterValue<float> envelopeKeyFollow {{"envelopeKeyFollow", IDs::envelopeKeyFollow, "Key",    "Envelope Key Follow", 100.0f, {0.0f, 100.0f}, "%"}};
         ParameterValue<EnvelopeShape> envelopeShape {{"envelopeShape", IDs::envelopeShape,     "Shape",  "Envelope Shape", EnvelopeShape::Triangle,
                                                       EnvelopeShape::getShortLabels()}};
         ParameterValue<bool>  envelopeRestart   {{"envelopeRestart",   IDs::envelopeRestart,   "Restart", "Envelope Restart on Note", true}};
@@ -133,15 +127,12 @@ public:
         InstrumentModifiers::LayerParts addTo(ChipPatch& patch) const {
             const auto layer = patch.addLayer({
                 .tone = {.on = toneOn.getLiveValue(),
-                         .pitch = tonePitch.getLiveValue(),
-                         .keyFollow = toneKeyFollow.getLiveValue() / 100.0f},
+                         .pitch = tonePitch.getLiveValue()},
                 .noise = {.on = noiseOn.getLiveValue(),
                           .pitch = noisePitch.getLiveValue(),
-                          .period = noisePeriod.getLiveValue(),
-                          .keyFollow = noiseKeyFollow.getLiveValue() / 100.0f},
+                          .period = noisePeriod.getLiveValue()},
                 .envelope = {.on = envelopeOn.getLiveValue(),
                              .pitch = envelopePitch.getLiveValue(),
-                             .keyFollow = envelopeKeyFollow.getLiveValue() / 100.0f,
                              .shape = envelopeShape.getLiveValue(),
                              .restart = envelopeRestart.getLiveValue()},
                 .level = ampLevel.getLiveValue() / 100.0f});
@@ -166,14 +157,11 @@ public:
         void visit(Visitor&& visitor) {
             visitor(toneOn);
             visitor(tonePitch);
-            visitor(toneKeyFollow);
             visitor(noiseOn);
             visitor(noisePitch);
             visitor(noisePeriod);
-            visitor(noiseKeyFollow);
             visitor(envelopeOn);
             visitor(envelopePitch);
-            visitor(envelopeKeyFollow);
             visitor(envelopeShape);
             visitor(envelopeRestart);
             visitor(ampAttack);

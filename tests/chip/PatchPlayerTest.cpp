@@ -177,7 +177,7 @@ int main() {
     // The next frame of a key, with the timbre of the patch's oscillators
     const auto play = [](PatchPlayer& player, double key, bool attack = false) {
         NoteVoice voice{.key = static_cast<int>(key), .pitch = key, .level = 1.0f, .attack = attack, .timbre = player.timbre(0)};
-        player.nextFrame();
+        player.nextFrame({.key = key});
         player.render(0, voice);
         return voice;
     };
@@ -185,27 +185,28 @@ int main() {
     {
         // A drum: a fixed tone and a fixed noise, whose pitch envelope still moves the tone
         auto patch = patchOf(
-            {{.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f}});
-        patch.layers[0].tone = {.on = true, .pitch = -24.0f, .keyFollow = 0.0f};
+            {{.target = PatchTarget::InstrumentPitch, .modifier = Adsr{0.0f, 0.04f, 0.0f, 0.0f}, .amount = 12.0f},
+             {.target = PatchTarget::TonePitch, .modifier = PlayedValue::Key, .amount = -12.0f}});
+        patch.layers[0].tone = {.on = true, .pitch = -24.0f};
         patch.layers[0].noise = {.on = true, .pitch = 24.0f};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto first = play(player, 96.0, true);
         const auto second = play(player, 30.0);
-        check(first.pitch == 42.0 && second.pitch == 36.0, "a tone that follows no key has its own pitch from C4");
+        check(first.pitch == 42.0 && second.pitch == 36.0, "a tone the key takes an octave from for each it goes up has its own pitch from C4");
         check(first.timbre.tone && first.timbre.noise && !first.timbre.envelope && !first.timbre.drivesEnvelope,
               "the oscillators that are on are the voice's timbre");
-        check(first.timbre.noisePitch == 24.0f && second.timbre.noisePitch == 24.0f, "a noise that follows no key stays");
+        check(first.timbre.noisePitch == 24.0f && second.timbre.noisePitch == 24.0f, "a noise follows neither the keys nor the pitch envelope");
         check(!first.restartEnvelope, "a patch without an envelope restarts none");
     }
 
     {
-        auto patch = patchOf({});
-        patch.layers[0].noise = {.on = true, .pitch = 24.0f, .keyFollow = 1.0f};
+        auto patch = patchOf({{.target = PatchTarget::NoisePitch, .modifier = PlayedValue::Key, .amount = 12.0f}});
+        patch.layers[0].noise = {.on = true, .pitch = 24.0f};
         PatchPlayer player;
         player.noteOn(patch, frameRate);
         const auto at = [&](double key) { return noisePeriodAt(play(player, key).timbre.noisePitch); };
-        check(at(60.0) == 8 && at(72.0) == 4 && at(48.0) == 16, "noise that follows the keys halves its period an octave up");
+        check(at(60.0) == 8 && at(72.0) == 4 && at(48.0) == 16, "noise that the key moves an octave for each of its own halves its period");
         check(at(120.0) == 1 && at(0.0) == 31, "and stays in the chip's range");
 
         patch.layers[0].noise.period = 3;
@@ -225,10 +226,11 @@ int main() {
               "it shapes the level and is driven");
         check(first.restartEnvelope && !play(player, 64.0).restartEnvelope, "a note restarts it once");
 
-        patch.layers[0].envelope = {.on = true, .keyFollow = 0.0f, .restart = false};
+        patch = patchOf({{.target = PatchTarget::EnvelopePitch, .modifier = PlayedValue::Key, .amount = -12.0f}});
+        patch.layers[0].envelope = {.on = true, .restart = false};
         player.noteOn(patch, frameRate);
         const auto fixed = play(player, 67.0, true);
-        check(fixed.pitch + fixed.envelopeOffset == 60.0, "an envelope that follows no key has a fixed pitch");
+        check(std::abs(fixed.pitch + fixed.envelopeOffset - 60.0) < 1e-4, "an envelope has a fixed pitch as a tone does");
         check(!fixed.restartEnvelope, "a note lets it run on when it is not to restart");
     }
 
@@ -356,7 +358,7 @@ int main() {
     // A patch of one layer, to add routes to by the number of their modifier
     const auto patchWith = [](std::initializer_list<PatchModifier> modifiers, std::initializer_list<PatchRoute> routes) {
         ChipPatch patch;
-        patch.addLayer({.noise = {.keyFollow = 0.0f}});
+        patch.addLayer({});
         for (const auto& modifier : modifiers)
             patch.addModifier(modifier);
         for (const auto& route : routes)
@@ -393,14 +395,11 @@ int main() {
     {
         PatchPlayer player;
         player.noteOn(patchWith({PlayedValue::Velocity},
-                                {{.source = 0, .target = PatchTarget::ToneKeyFollow, .amount = -1.0f},
-                                 {.source = 0, .target = PatchTarget::NoiseKeyFollow, .amount = 2.0f},
-                                 {.source = 0, .target = PatchTarget::EnvelopePitch, .amount = -12.0f},
+                                {{.source = 0, .target = PatchTarget::EnvelopePitch, .amount = -12.0f},
                                  {.source = 0, .target = PatchTarget::EnvelopeOn, .amount = 0.5f},
                                  {.source = 0, .target = PatchTarget::EnvelopeShape, .amount = 3.0f}}),
                       frameRate);
         const auto voice = playNext(player, {.key = 72.0}, true);
-        check(near(voice.pitch, 60.0) && near(voice.timbre.noisePitch, 42.0), "key follow moves between none and all");
         check(near(voice.pitch + voice.envelopeOffset, 60.0) && voice.restartEnvelope
                   && voice.timbre.envelopeShape == EnvelopeShapeEnum::SawDown,
               "the envelope has its own");

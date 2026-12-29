@@ -156,7 +156,7 @@ struct RouteTarget
     float first;  ///< the amount a new route has
 };
 
-extern const std::array<RouteTarget, 33> routeTargets;
+extern const std::array<RouteTarget, 30> routeTargets;
 
 //==============================================================================
 /**

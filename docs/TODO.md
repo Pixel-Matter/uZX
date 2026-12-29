@@ -112,7 +112,7 @@ Not upstream either, to fix in the fork:
 - [ ] A held note that has faded to silence still outranks a fading note that is heard. With decay and no sustain, a short note struck over three such notes plays, and its release is cut to silence when its key is let go: the held note that waited takes the chip channel back at level 0. MIDI to PSG asks whether a voice has tone, noise or envelope, never its level (`src/chip/ChipAllocator.cpp:20-22`). Whether a voice at level 0 is asked last among its priority is the owner's to say
 - [ ] Polyphonic aftertouch at μZX Instrument is ignored (JUCE reads it on the first channel of its own MPE zone alone), while MIDI to PSG reads it as a note's level
 - [ ] MPE's first channel at μZX Instrument beyond its wheel: its pressure, its pedals and its all-notes-off act on the notes of channel 1 alone, where the standard has them act on every note of the zone, and an MPE configuration message is ignored. Why JUCE's own zone is not used is in [midi-ay-pipeline.md](design/midi-ay-pipeline.md#the-wires)
-- [ ] Modifiers: MIDI CC, Keyfollow, Sidechain, and a period and pan as targets (ADSR, LFO and steps are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)
+- [ ] Modifiers: MIDI CC, Sidechain, and a period and pan as targets (ADSR, LFO, steps and the key are built); the design and what is left are in [chip-patch.md](design/chip-patch.md)
 - [ ] Keyfollow modifier for pitchBendRange (chord starts out of tune, then goes to tune)
 
 ## MIDI to PSG Plugin

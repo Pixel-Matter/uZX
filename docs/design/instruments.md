@@ -11,7 +11,7 @@ How a note of an MPE clip finds its instrument, what an instrument is, and what 
 ```
 Instrument      name, colour, Poly / Mono / Legato, glide, Pitch, Level
  ├ Layer ×1–4           one chip channel: Level, Pan, Priority
- │  └ Oscillator ×1–3   Tone, Noise or Envelope: On, Pitch, Key follow, Period, Shape
+ │  └ Oscillator ×1–3   Tone, Noise or Envelope: On, Pitch, Period, Shape
  ├ Modifier ×n          ADSR, LFO, Steps; velocity, key, pressure, timbre, a controller
  └ Route ×n             modifier ─► parameter: an amount, and a second modifier that scales it
 ```
@@ -113,14 +113,13 @@ The last two need a direction. It can be added as an attribute on an oscillator,
 | --- | --- | --- | --- |
 | **On** | Yes | Yes | Yes |
 | **Pitch**, semitones | Yes | Yes | Yes |
-| **Key follow**, 0 to 100% | 100% at first | 0% at first | 100% at first |
 | **Period**, in the chip's steps | Added after the tuning | Added to its pitch's | Added after the tuning |
 | **Shape**, **Restart** | | | The eight shapes; whether a note restarts it |
 
-- **Key follow 0 is a fixed pitch.** The key counts from a centre, C4: `centre + follow × (key − centre) + Pitch`. A drum's tone and a tracker's absolute step need nothing more.
-- **Noise has a pitch, and a period added to it.** The pitch counts semitones up from the lowest noise, 0 to 60: `period = 32 × 2^(−pitch / 12)`, rounded and held to 1 to 31. Key follow and vibrato act on it as on a tone. Half a semitone is fine enough to reach each of the 31 periods, so the note wire carries the pitch alone, and the exact period gets through.
-- **Bends and glide move every oscillator** as far as its key follow says. A fixed one stays.
-- **Instrument Pitch** moves all the layers: one vibrato for the whole sound. A noise takes of it what its key follow says.
+- **How far a pitch follows the keys is a route, not a parameter.** The tone and the envelope play the key, the noise its own pitch. The key counts octaves from C4 as a modifier, so key ─► Pitch by −12 semitones is a fixed pitch, C4 plus the knob, for a drum's tone and a tracker's absolute step. Key ─► the noise's Pitch by +12 follows the keys in full. Each oscillator had a Key follow of its own at first; it was a second way to say the same.
+- **Noise has a pitch, and a period added to it.** The pitch counts semitones up from the lowest noise, 0 to 60: `period = 32 × 2^(−pitch / 12)`, rounded and held to 1 to 31. What is sent to its Pitch acts on it, and nothing else. Half a semitone is fine enough to reach each of the 31 periods, so the note wire carries the pitch alone, and the exact period gets through.
+- **Bends and glide move the tone and the envelope**, one of a fixed pitch too: its route reads the key that was struck.
+- **Instrument Pitch** moves all the layers: one vibrato for the tone and the envelope of each. A noise takes none of it.
 
 **A timer oscillator is a fourth kind, for later**: pulse width, sync, wavetables and samples. The AY emulator plays timers already ([timer-fx.md](timer-fx.md)), from TAYM clips. What is missing is the way there: a voice that carries a timer on the note wire, and a mixer that writes its commands. Nothing in the layer has to change for it.
 
@@ -143,7 +142,7 @@ One note, four oscillators:
 
 ```
 Layer 1   Tone       Pitch ◄ ADSR 1
-          Noise      On ◄ Steps: 8 frames, then off    Pitch ◄ Steps    Key follow 30%
+          Noise      On ◄ Steps: 8 frames, then off    Pitch ◄ Steps and key, 4 semitones an octave
           Level ◄ ADSR 2
 Layer 2   Tone       Pitch +7
           Level ◄ Steps
@@ -193,7 +192,7 @@ struct PatchRoute
 | Vibrato on the mod wheel | LFO ─► Pitch, scaled by the mod wheel |
 | A kick that falls further when hit harder | ADSR ─► Pitch, scaled by velocity |
 | An LFO that speeds up | ADSR ─► the LFO's rate |
-| Noise that is brighter on high keys | Key follow of the noise, or key ─► its Pitch for another curve |
+| Noise that is brighter on high keys | Key ─► its Pitch |
 | An arpeggio over a slow pitch fall | Steps ─► Pitch and ADSR ─► Pitch: they add up |
 
 ### Why not Tracktion's own modifiers
@@ -216,7 +215,7 @@ It would also tie the player to the engine, and `src/chip/` is to run on hardwar
 
 | Parameter | Rule |
 | --- | --- |
-| Pitch, Key follow, Period, Pan, a modifier's settings | Added to the parameter's own value |
+| Pitch, Period, Pan, a modifier's settings | Added to the parameter's own value |
 | Level | Each takes its share, and an amount below 0 takes it at the modifier's top in place of its bottom |
 | On | The last route sets it: on where the modifier has the amount's share of its range or more, and with an amount below 0 where it has less. Without a route, the parameter's own value |
 | Shape | The last route sets it, by its number |
@@ -305,9 +304,9 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - Controllers come before the patch. The instrument takes 70 before JUCE, which read it as pressure. The selector is 103, as JUCE reads 102 as the fine part of that pressure.
 2. **The fork restates controller 103** and a channel's other controllers when playback starts inside a note: done. `StartInsideNote.test.cpp` has them before the note on, and a clip's noise from inside its note as from the top. `InstrumentPalette.test.cpp` has it with a slot.
 3. **Noise and envelope oscillators** in the one layer: done.
-    - On, Pitch, Key follow, Shape and Restart, and the noise's Period. The controllers say which of them were sent, and replace those alone.
+    - On, Pitch, Shape and Restart, and the noise's Period. The controllers say which of them were sent, and replace those alone.
     - Not built, as nothing uses it yet: a Period of the tone and the envelope, which comes with a tracker's steps.
-    - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and the noise as far as it follows the keys. So a kick's fall does not sweep a fixed noise.
+    - The device's pitch envelope and vibrato move the instrument's pitch: the tone and the envelope, a fixed one too, and not the noise. So a kick's fall does not sweep a fixed noise.
 4. **Palette and selector**: slots, the clip's instrument, notes in their slot's colour: done. This is step 3 of `midi-editor.md`.
     - `InstrumentPalette` (`src/models/`) has the palette, the note's and the clip's instrument and the selector. An `INSTRUMENT` has the plugin's own properties as they are.
     - `PaletteSounds` makes a changed slot a patch on the message thread, and a note copies it when it starts.

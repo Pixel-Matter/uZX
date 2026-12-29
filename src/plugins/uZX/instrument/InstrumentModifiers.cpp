@@ -10,7 +10,7 @@
 namespace MoTool::uZX {
 
 // clang-format off
-const std::array<RouteTarget, 33> routeTargets {{
+const std::array<RouteTarget, 30> routeTargets {{
     {RouteOwner::Instrument, PatchTarget::InstrumentPitch, "instrumentPitch", "", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
     {RouteOwner::Instrument, PatchTarget::InstrumentLevel, "instrumentLevel", "", "Level", "%", -100.0f, 100.0f, 1.0f, 50.0f},
 
@@ -18,14 +18,11 @@ const std::array<RouteTarget, 33> routeTargets {{
     {RouteOwner::Layer, PatchTarget::LayerLevel, "level", "", "Level", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::ToneOn, "toneOn", "Tone", "On", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::TonePitch, "tonePitch", "Tone", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
-    {RouteOwner::Layer, PatchTarget::ToneKeyFollow, "toneKeyFollow", "Tone", "Key", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::NoiseOn, "noiseOn", "Noise", "On", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::NoisePitch, "noisePitch", "Noise", "Pitch", "st", -60.0f, 60.0f, 0.01f, 12.0f},
     {RouteOwner::Layer, PatchTarget::NoisePeriod, "noisePeriod", "Noise", "Period", "", -31.0f, 31.0f, 1.0f, 8.0f},
-    {RouteOwner::Layer, PatchTarget::NoiseKeyFollow, "noiseKeyFollow", "Noise", "Key", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::EnvelopeOn, "envelopeOn", "Envelope", "On", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::EnvelopePitch, "envelopePitch", "Envelope", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
-    {RouteOwner::Layer, PatchTarget::EnvelopeKeyFollow, "envelopeKeyFollow", "Envelope", "Key", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::EnvelopeShape, "envelopeShape", "Envelope", "Shape", "", 0.0f, 7.0f, 1.0f, 7.0f},
 
     {RouteOwner::LayerAmp, PatchTarget::AdsrAttack, "ampAttack", "Amp", "Attack", "s", -6.0f, 6.0f, 0.02f, 0.2f},

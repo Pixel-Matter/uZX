@@ -19,7 +19,7 @@ Everything asked of the instrument so far is the same thing, a modifier on one f
 | A tracker's sample | Steps | Level, the three switches, period offset, noise period |
 | A drum's timbre | Constant | The switches, noise pitch |
 | Velocity sensitivity | Velocity | Level |
-| Keyfollow | Key | Any |
+| Keyfollow | Key (built) | Any |
 
 Wired by hand, each row is its own code in the voice: the instrument had two envelopes wired to the level and the pitch, the roadmap's LFO alone is four more pairings, and a tracker's sample would be a second voice implementation beside the first. As lines, every row is data for one player, and a new pairing needs no code in the player.
 
@@ -89,7 +89,7 @@ An ADSR's times and an LFO's rate are in seconds and Hz, as the knobs show them.
 
 ### Targets
 
-Each target has a unit and one rule for combining its lines. Period offset and Pan are planned; the others are built, and so are key follow and a modifier's own settings, which are added to.
+Each target has a unit and one rule for combining its lines. Period offset and Pan are planned; the others are built, and so are a modifier's own settings, which are added to.
 
 | Target | Unit | How its lines combine |
 | --- | --- | --- |

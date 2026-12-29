@@ -147,7 +147,11 @@ public:
             NoteDecoder decoder;
             auto& p = rig.fx.oscParams;
             p.tonePitch.setStoredValue(-24.0f);
-            p.toneKeyFollow.setStoredValue(0.0f);
+            juce::UndoManager undo;
+            const auto key = InstrumentModifiers::add(rig.state, modifierKinds[3], undo);
+            InstrumentModifiers::addRoute(rig.state, *InstrumentModifiers::findTarget(rig.state, "tonePitch"),
+                                          InstrumentModifiers::getNumber(key), undo)
+                .setProperty(MoTool::IDs::amount, -12.0f, nullptr);
             p.noiseOn.setStoredValue(true);
             p.noisePitch.setStoredValue(22.0f);
             p.pitchDepth.setStoredValue(12.0f);

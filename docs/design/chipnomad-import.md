@@ -69,7 +69,7 @@ One layer each.
 | AY Plus: the envelope's own pitch | The envelope's Pitch, 48 semitones less, 60 for a triangle: ChipNomad writes the tone's period into the envelope as it is, and μZX counts the pitch that sounds | Within 1 |
 | Volume ADSR, modulations | Modifiers with a route each. AHD is an ADSR with One-Shot and no sustain. `uniTri` and `uniSin` are a triangle and a sine with Bipolar off, which the ramps and the exponential shapes have too | Yes, but for two: its random values are drawn anew each time, and an LFO on `hold` stays at its last frame, ours at the end of the wave |
 | Modulation on Pitch, and on one oscillator's pitch | Instrument Pitch, the oscillator's Pitch | Yes |
-| Table: pitch | Steps on instrument Pitch. An absolute row is Steps on Key follow at 0 | Yes |
+| Table: pitch | Steps on instrument Pitch. An absolute row is Steps on the pitch of a tone that Key keeps in place | Yes |
 | Table: volume | Steps on Level | With ChipNomad's volume law |
 | Table: `AYM`, `NOA`, `ENT` | Steps on On and Shape, on the noise's Pitch, on the envelope's Pitch | Yes |
 | Table: `NOI`, `PBN`, `VOL`, `EPT` | Steps that add up | Yes |
@@ -145,7 +145,7 @@ A note takes its slot when it starts, and has three curves: bend, pressure and t
 | `RET` on rows without a note | 204, all but a few in one song | Repeated notes |
 | `TBX` on a note; inside one | 309; 69 | Variants of a slot; ducks, arpeggios |
 | Different instrument and table pairs in a song | 10 to 66 | A palette of 127 is enough |
-| Absolute pitch in a table | 29 rows, one song | Key follow at 0 is needed, and rare |
+| Absolute pitch in a table | 29 rows, one song | Key ─► Pitch by −12 semitones is needed, and rare |
 
 The bundled instruments use absolute pitch more: a kick and a snare are drawn that way.
 

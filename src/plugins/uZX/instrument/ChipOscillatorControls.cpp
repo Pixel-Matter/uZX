@@ -38,12 +38,9 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     , noiseOnButton(layer.noiseOn)
     , envelopeOnButton(layer.envelopeOn)
     , tonePitchSlider(layer.tonePitch)
-    , toneKeySlider(layer.toneKeyFollow)
     , noisePitchSlider(layer.noisePitch)
     , noisePeriodSlider(layer.noisePeriod)
-    , noiseKeySlider(layer.noiseKeyFollow)
     , envelopePitchSlider(layer.envelopePitch)
-    , envelopeKeySlider(layer.envelopeKeyFollow)
     , envelopeShapeBinding(envelopeShapeBox, makeResolveParamEndpoint(layer.envelopeShape))
     , envelopeRestartButton(layer.envelopeRestart)
     , ampLevelSlider(layer.ampLevel)
@@ -63,8 +60,8 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
 {
     for (auto* component : std::initializer_list<Component*> {
              &toneGroup, &noiseGroup, &envelopeGroup, &toneOnButton, &noiseOnButton, &envelopeOnButton,
-             &tonePitchSlider, &toneKeySlider, &noisePitchSlider, &noisePeriodSlider, &noiseKeySlider, &envelopePitchSlider,
-             &envelopeKeySlider, &envelopeShapeBox, &envelopeRestartButton})
+             &tonePitchSlider, &noisePitchSlider, &noisePeriodSlider, &envelopePitchSlider, &envelopeShapeBox,
+             &envelopeRestartButton})
         addAndMakeVisible(component);
 
     addAndMakeVisible(ampGroup);
@@ -103,14 +100,11 @@ void ChipOscillatorControls::paint(Graphics&) {
 void ChipOscillatorControls::resized() {
     const auto groupHeight = getGroupHeight();
 
-    // Puts a group at the left of the row, as wide as its knobs in a line, and takes it and the gap after it
-    // off the row
-    const auto place = [groupHeight](Rectangle<int>& row, GroupComponent& group, std::initializer_list<Component*> knobs) {
-        const auto bounds = row.removeFromLeft(getGroupWidth(static_cast<int>(knobs.size()))).withHeight(groupHeight);
-        row.removeFromLeft(spacing);
-        group.setBounds(bounds);
+    // Puts a group in the row, with its knobs in a line from the left
+    const auto place = [](Rectangle<int> row, GroupComponent& group, std::initializer_list<Component*> knobs) {
+        group.setBounds(row);
 
-        auto area = bounds.reduced(groupPadding);
+        auto area = row.reduced(groupPadding);
         area.removeFromTop(groupHeaderHeight);
         for (auto* knob : knobs) {
             knob->setBounds(area.removeFromLeft(knobSize));
@@ -131,14 +125,10 @@ void ChipOscillatorControls::resized() {
         from.removeFromTop(spacing);
         return row;
     };
-    auto row = nextRow(column);
-    place(row, toneGroup, {&toneOnButton, &tonePitchSlider, &toneKeySlider});
-    row = nextRow(column);
-    place(row, noiseGroup, {&noiseOnButton, &noisePitchSlider, &noisePeriodSlider, &noiseKeySlider});
-    row = nextRow(column);
-    place(row, envelopeGroup, {&envelopeOnButton, &envelopePitchSlider, &envelopeKeySlider});
-    envelopeGroup.setBounds(envelopeGroup.getBounds().withWidth(getOscillatorsWidth()));
-    auto shape = envelopeKeySlider.getBounds().translated(knobSize + spacing, 0).withWidth(2 * knobSize + spacing);
+    place(nextRow(column), toneGroup, {&toneOnButton, &tonePitchSlider});
+    place(nextRow(column), noiseGroup, {&noiseOnButton, &noisePitchSlider, &noisePeriodSlider});
+    place(nextRow(column), envelopeGroup, {&envelopeOnButton, &envelopePitchSlider});
+    auto shape = envelopePitchSlider.getBounds().translated(knobSize + spacing, 0).withWidth(2 * knobSize + spacing);
     envelopeShapeBox.setBounds(shape.removeFromTop(buttonHeight));
     shape.removeFromTop(spacing / 2);
     envelopeRestartButton.setBounds(shape.removeFromTop(buttonHeight));
@@ -146,11 +136,9 @@ void ChipOscillatorControls::resized() {
         shrinkToButton(*button);
 
     // The envelopes, each in a row of its own. The third is free (getFreeArea)
-    row = nextRow(rows);
-    place(row, ampGroup,
+    place(nextRow(rows), ampGroup,
           {&ampLevelSlider, &adsrAttackSlider, &adsrHoldSlider, &adsrDecaySlider, &adsrSustainSlider, &adsrReleaseSlider});
-    row = nextRow(rows);
-    place(row, pitchGroup,
+    place(nextRow(rows), pitchGroup,
           {&pitchDepthSlider, &pitchAttackSlider, &pitchHoldSlider, &pitchDecaySlider, &pitchSustainSlider, &pitchReleaseSlider});
     const auto placeOneShot = [](Component& button, const GroupComponent& group) {
         auto title = group.getBounds().removeFromTop(oneShotHeight);

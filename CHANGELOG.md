@@ -15,7 +15,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Track Devices are always shown at the bottom of the window, and show the track of a selected clip or of selected notes too
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
 - Fixed: a PSG file imported onto a track with **MIDI to PSG** or **μZX Instrument** was silent; it now goes on a new track
-- **μZX Instrument** has **Noise** and **Envelope** beside its **Tone**, each with its own pitch and key follow, for drums and buzzing basses. See [Track Devices](docs/studio-guide.md#track-devices)
+- **μZX Instrument** has **Noise** and **Envelope** beside its **Tone**, each with its own pitch, for drums and buzzing basses. See [Track Devices](docs/studio-guide.md#track-devices)
 - A **μZX Instrument** has up to four **Layers**, which a note plays at once, each on a chip channel of its own. See [Track Devices](docs/studio-guide.md#track-devices)
 - **Frames** in **μZX Instrument** shows a sound frame by frame, and you draw steps in it as in a tracker's sample or ornament. See [Draw Steps](docs/studio-guide.md#draw-steps)
 - **Modifiers** in **μZX Instrument**: send an LFO of eight shapes, an envelope, the velocity, the mod wheel and more to any parameter. See [Move Parameters with Modifiers](docs/studio-guide.md#move-parameters-with-modifiers)

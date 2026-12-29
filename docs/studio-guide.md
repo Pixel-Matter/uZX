@@ -347,18 +347,17 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 | Control | What it does |
 | --- | --- |
 | **Pitch** of Tone and Envelope | Moves it up or down from the note, in semitones |
-| **Key** | How far it follows the keys. At 100% it plays the note. At 0% every key plays the same pitch: C4, moved by **Pitch** |
-| **Pitch** of Noise | The noise from the lowest, 0, to the highest, 60 semitones up. With **Key** above 0% it is the pitch at C4, and higher keys make the noise higher |
+| **Pitch** of Noise | The noise from the lowest, 0, to the highest, 60 semitones up, whatever key is played |
 | **Period** of Noise | Moves the noise from its pitch in steps of the chip's period, 1 to 31: up in number is lower in sound |
 | Shape of Envelope | One of the eight shapes in the table above |
 | **Restart** | Each note starts the shape anew. Unlit, the envelope runs on from note to note |
 | **A**, **H**, **D**, **S**, **R** of Amp and Pitch | The attack, hold, decay, sustain and release of that envelope. For the hold it stays at its top |
 | **One-Shot** of Amp and Pitch | The envelope plays to its end, however long the key is held. From **S** it goes on to the release at once |
 
-- For a drum, turn **Noise** on, set **Key** of the tone to 0% and give **Pitch** a short **D** with some **Depth**.
+- For a drum, turn **Noise** on and give **Pitch** a short **D** with some **Depth**. To have it sound the same on every key, see [Follow the Keys or Not](#follow-the-keys-or-not).
 - For a drum as long on a short note as on a long one, light **One-Shot** of **Amp**. Set its **S** to 0 and its **D** to the drum's length.
 - For a buzzing bass, turn **Envelope** on and set its **Pitch** to -12. For the envelope alone, turn **Tone** off.
-- The **Pitch** envelope moves the tone and the envelope together, and the noise as far as its **Key** says.
+- The **Pitch** envelope moves the tone and the envelope together, and not the noise.
 - The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
 - The controllers above, sent to the instrument on a note's channel, replace what these controls say, in all of the note's layers. Controller 22 adds to the envelope's **Pitch**.
 
@@ -492,6 +491,14 @@ More about modifiers:
 - Double-click an **Amount** for the one it started with.
 - The velocity and the pressure set a note's level without a modifier too.
 - An instrument has up to eight modifiers, one at most of each kind that has no knobs, and up to 64 targets for all of them.
+
+### Follow the Keys or Not
+
+The tone and the envelope play the key that is struck, and the noise is the same on every key. The **Key** modifier changes that:
+
+- For a tone of one pitch, right-click its **Pitch**, choose **Modulate by → Key** and set the **Amount** to −12 st. Every key now plays C4, moved by the **Pitch** knob. The envelope's **Pitch** works alike.
+- For a noise that goes up with the keys, send **Key** to the **Pitch** of the noise by 12 st. The knob is then its pitch at C4.
+- An amount in between follows the keys in part: at −6 st, a tone moves half as far as they do.
 
 ### Shape an LFO
 

@@ -15,24 +15,22 @@
 namespace MoTool::uZX {
 
 //==============================================================================
-/** The key an oscillator that follows the keys in part, or not at all, counts them from: C4. */
-inline constexpr double keyFollowCentre = 60.0;
+/** The key PlayedValue::Key counts octaves from: C4. */
+inline constexpr double keyCentre = 60.0;
 
 /** The square wave of a layer. */
 struct ToneOscillator
 {
     bool on = true;
-    float pitch = 0.0f;      ///< semitones, added to what it follows of the key
-    float keyFollow = 1.0f;  ///< 0..1: how much of the played pitch's way from keyFollowCentre it goes; 0 is a fixed pitch
+    float pitch = 0.0f;  ///< semitones, added to the played pitch
 };
 
 /** The noise of a layer. */
 struct NoiseOscillator
 {
     bool on = false;
-    float pitch = NoteTimbre{}.noisePitch;  ///< semitones above the lowest noise, at keyFollowCentre
-    int period = 0;          ///< steps of the chip's period, added to its pitch's
-    float keyFollow = 0.0f;  ///< 0..1, of the pitch as it sounds, vibrato and pitch envelope included
+    float pitch = NoteTimbre{}.noisePitch;  ///< semitones above the lowest noise, whatever is played
+    int period = 0;  ///< steps of the chip's period, added to its pitch's
 };
 
 /** The chip's envelope as an oscillator: it shapes the layer's level, at a pitch of its own. */
@@ -40,7 +38,6 @@ struct EnvelopeOscillator
 {
     bool on = false;
     float pitch = 0.0f;  ///< semitones, as a tone's
-    float keyFollow = 1.0f;
     EnvelopeShapeEnum::Enum shape{};
     bool restart = true;  ///< a note restarts it, or lets it run on
 };
@@ -75,7 +72,7 @@ struct Steps
 enum class PlayedValue
 {
     Velocity,
-    Key,       ///< octaves from keyFollowCentre
+    Key,       ///< octaves from keyCentre
     Pressure,
     Timbre,    ///< controller 74, -1..1 from its middle
     ModWheel,  ///< controller 1
@@ -93,20 +90,17 @@ enum class PatchTarget
     InstrumentLevel,  ///< as a layer's, for all of them
 
     // Of a layer
-    LayerPitch,  ///< semitones, for its tone and envelope, and its noise as far as that follows the keys
+    LayerPitch,  ///< semitones, for its tone and envelope
     LayerLevel,  ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its
                  ///< bottom. An amount below 0 is the other way round
     ToneOn,      ///< the last route sets a switch: on where the modifier has the amount's share of its range, or, with an
                  ///< amount below 0, less than that
     TonePitch,
-    ToneKeyFollow,
     NoiseOn,
     NoisePitch,
     NoisePeriod,
-    NoiseKeyFollow,
     EnvelopeOn,
     EnvelopePitch,
-    EnvelopeKeyFollow,
     EnvelopeShape,  ///< the number of an EnvelopeShapeEnum. The last route sets it
 
     // Of a modifier

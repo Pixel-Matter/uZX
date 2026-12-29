@@ -31,7 +31,7 @@ public:
     /** What is played, for the modifiers that read it: a key struck in full and nothing else, unless told. */
     struct Played
     {
-        double key = keyFollowCentre;
+        double key = keyCentre;
         float velocity = 1.0f;  // 0..1, as the others
         float pressure = 0.0f;
         float timbre = 0.5f;
@@ -110,9 +110,7 @@ public:
     /** Plays a layer's frame on a voice that comes with its played pitch and level, and its timbre. */
     void render(std::size_t layer, NoteVoice& voice) const noexcept {
         const auto& [tone, noise, envelope, level] = patch_.layers[layer];
-        const double played = voice.pitch;
         double pitch = 0.0, tonePitch = tone.pitch, noisePitch = 0.0, envelopePitch = envelope.pitch;
-        double toneFollow = tone.keyFollow, noiseFollow = noise.keyFollow, envelopeFollow = envelope.keyFollow;
         double period = noise.period;
         voice.level *= level;
 
@@ -139,9 +137,6 @@ public:
                 case PatchTarget::TonePitch:
                     tonePitch += added;
                     break;
-                case PatchTarget::ToneKeyFollow:
-                    toneFollow += added;
-                    break;
                 case PatchTarget::NoiseOn:
                     voice.timbre.noise = isOn(i);
                     break;
@@ -151,17 +146,11 @@ public:
                 case PatchTarget::NoisePeriod:
                     period += added;
                     break;
-                case PatchTarget::NoiseKeyFollow:
-                    noiseFollow += added;
-                    break;
                 case PatchTarget::EnvelopeOn:
                     voice.timbre.envelope = voice.timbre.drivesEnvelope = isOn(i);
                     break;
                 case PatchTarget::EnvelopePitch:
                     envelopePitch += added;
-                    break;
-                case PatchTarget::EnvelopeKeyFollow:
-                    envelopeFollow += added;
                     break;
                 case PatchTarget::EnvelopeShape:
                     voice.timbre.envelopeShape =
@@ -179,13 +168,12 @@ public:
             }
         }
 
-        const double toneAt = oscillatorPitch(played, tonePitch, toneFollow);
-        voice.pitch = toneAt + pitch;
+        voice.pitch += tonePitch + pitch;
         if (voice.timbre.drivesEnvelope)
-            voice.envelopeOffset += oscillatorPitch(played, envelopePitch, envelopeFollow) - toneAt;
+            voice.envelopeOffset += envelopePitch - tonePitch;
         // With the note, and each time a route turns the envelope on
         voice.restartEnvelope = voice.restartEnvelope || (envelopes_[layer].starts && envelope.restart);
-        voice.timbre.noisePitch += static_cast<float>(noisePitch + std::clamp(noiseFollow, 0.0, 1.0) * (played + pitch - keyFollowCentre));
+        voice.timbre.noisePitch += static_cast<float>(noisePitch);
         if (const auto moved = static_cast<int>(std::lround(period)); moved != 0)
             voice.timbre.noisePitch = noisePitchOf(std::clamp(noisePeriodAt(voice.timbre.noisePitch) + moved, 1, 31));
     }
@@ -223,12 +211,6 @@ public:
     }
 
 private:
-    /** Where a tone or an envelope sounds for a played pitch. At full key follow and no pitch of its own that is
-        the played pitch, exactly. */
-    static double oscillatorPitch(double played, double pitch, double keyFollow) noexcept {
-        return played + (std::clamp(keyFollow, 0.0, 1.0) - 1.0) * (played - keyFollowCentre) + pitch;
-    }
-
     /** A modifier's value in a frame. */
     struct Value
     {
@@ -286,7 +268,7 @@ private:
                 case PlayedValue::Velocity:
                     return {.raw = played.velocity, .share = played.velocity};
                 case PlayedValue::Key:
-                    return {.raw = static_cast<float>((played.key - keyFollowCentre) / 12.0),
+                    return {.raw = static_cast<float>((played.key - keyCentre) / 12.0),
                             .share = static_cast<float>(played.key / 127.0)};
                 case PlayedValue::Pressure:
                     return {.raw = played.pressure, .share = played.pressure};

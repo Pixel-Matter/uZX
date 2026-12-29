@@ -78,7 +78,7 @@ public:
                         names.addIfNotAlreadyThere(Modifiers::getTargetName(owner, target));
                         ++added;
                     }
-            expectEquals((int) added, 2 + 2 * 24 + 7);
+            expectEquals((int) added, 2 + 2 * 21 + 7);
             expectEquals(names.size(), (int) added);
             expect(names.contains("All Layers: Pitch") && names.contains("1: Pitch") && names.contains("2: Tone Pitch")
                        && names.contains("2: Pitch Env Depth") && names.contains("LFO 1: Rate"),

@@ -1077,13 +1077,9 @@ void PsgClipComponent::showFrameHover() {
     frameHover_ = createPsgFrameHover(text);
     top->addAndMakeVisible(*frameHover_);
 
-    // Same placement as MoLookAndFeel::getTooltipBounds: away from the cursor, towards the centre.
     const auto pos = top->getLocalPoint(this, mouse);
-    const auto area = top->getLocalBounds();
-    const int w = frameHover_->getWidth(), h = frameHover_->getHeight();
-    frameHover_->setBounds(Rectangle<int>(pos.x > area.getCentreX() ? pos.x - (w + 12) : pos.x + 24,
-                                          pos.y > area.getCentreY() ? pos.y - (h + 6) : pos.y + 6,
-                                          w, h).constrainedWithin(area));
+    frameHover_->setBounds(MoLookAndFeel::placeHover(frameHover_->getWidth(), frameHover_->getHeight(), pos,
+                                                     top->getLocalBounds(), Range<int>::emptyRange(pos.y)));
 }
 
 void PsgClipComponent::hideFrameHover() {

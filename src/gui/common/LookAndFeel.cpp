@@ -560,10 +560,24 @@ Rectangle<int> MoLookAndFeel::getTooltipBounds(const String& tipText, Point<int>
     auto w = (int) tl.getWidth() + 2 * tooltipPadX;
     auto h = (int) tl.getHeight() + 2 * tooltipPadY;
 
-    return Rectangle<int>(screenPos.x > parentArea.getCentreX() ? screenPos.x - (w + 12) : screenPos.x + 24,
-                          screenPos.y > parentArea.getCentreY() ? screenPos.y - (h + 6)  : screenPos.y + 6,
-                          w, h)
-            .constrainedWithin(parentArea);
+    // A slider has its value in a bubble beside it. The mouse may be over its text box, which has the same tooltip.
+    auto freeRows = Range<int>::emptyRange(screenPos.y);
+    auto* hovered = Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    auto* slider = dynamic_cast<Slider*>(hovered);
+    if (slider == nullptr && hovered != nullptr)
+        slider = hovered->findParentComponentOfClass<Slider>();
+    if (slider != nullptr)
+        freeRows = freeRows.getUnionWith(
+            Range<int>::withStartAndLength(screenPos.y - slider->getMouseXYRelative().y, slider->getHeight()));
+    return placeHover(w, h, screenPos, parentArea, freeRows);
+}
+
+Rectangle<int> MoLookAndFeel::placeHover(
+    int width, int height, Point<int> mouse, Rectangle<int> area, Range<int> freeRows) {
+    return Rectangle<int>(mouse.x > area.getCentreX() ? mouse.x - (width + 12) : mouse.x + 24,
+                          mouse.y > area.getCentreY() ? freeRows.getStart() - (height + 6) : freeRows.getEnd() + 6,
+                          width, height)
+        .constrainedWithin(area);
 }
 
 void MoLookAndFeel::drawTooltip(Graphics& g, const String& text, int width, int height) {

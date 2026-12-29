@@ -35,6 +35,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 
 ### Interface
 - Fixed: a right click on a switch in Track Devices flipped it
+- Fixed: a knob's value and its tooltip covered each other
 - Fixed: the menu of a box near the bottom of the screen was cut off after a few items
 
 ### Notes view

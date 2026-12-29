@@ -372,6 +372,55 @@ public:
             press(false);
         }
 
+        beginTest("A slider's value bubble and its tooltip do not meet, wherever in the window the slider is");
+        {
+            ValueTree state {te::IDs::PLUGIN};
+            ParameterValue<float> value {{"testParam", "testParam", "Test Param", "A parameter for testing", 0.5f, {0.f, 1.0f}}};
+            value.referTo(state, nullptr);
+
+            MoLookAndFeel lf;
+            Slider slider {Slider::RotaryVerticalDrag, Slider::NoTextBox};
+            slider.setLookAndFeel(&lf);
+            SliderParamEndpointBinding binding(slider, value);
+
+            Component content;
+            DocumentWindow window("test", Colours::black, 0, false);
+            window.setContentNonOwned(&content, false);
+            content.addAndMakeVisible(slider);
+
+            // As wide as high, a wide window and a tall one, which used to have the bubble above or below; and a bar
+            for (const auto& [area, size] : {std::pair<Point<int>, Point<int>> {{600, 600}, {30, 30}},
+                                             {{1200, 500}, {30, 30}}, {{300, 900}, {30, 30}}, {{600, 600}, {95, 20}}}) {
+                content.setSize(area.x, area.y);
+                for (float x : {0.1f, 0.45f, 0.7f, 0.95f}) {
+                    for (float y : {0.1f, 0.45f, 0.55f, 0.95f}) {
+                        slider.setBounds(Rectangle<int>(size.x, size.y).withCentre(
+                            {roundToInt(x * (float) area.x), roundToInt(y * (float) area.y)}));
+                        const MouseEvent event(Desktop::getInstance().getMainMouseSource(), {5.0f, 5.0f}, {},
+                                               MouseInputSource::defaultPressure, MouseInputSource::defaultOrientation,
+                                               MouseInputSource::defaultRotation, MouseInputSource::defaultTiltX,
+                                               MouseInputSource::defaultTiltY, &slider, &slider, Time::getCurrentTime(),
+                                               {5.0f, 5.0f}, Time::getCurrentTime(), 1, false);
+                        slider.mouseDown(event);  // a drag shows the bubble, as a hover does
+                        auto* bubble = slider.getCurrentPopupDisplay();
+                        expect(bubble != nullptr);
+                        if (bubble != nullptr) {
+                            const auto drawn = bubble->getBounds().reduced(15);  // the rest is its shadow's
+                            for (const auto mouse : {slider.getPosition(), slider.getBounds().getBottomRight()}) {
+                                const auto tooltip = MoLookAndFeel::placeHover(
+                                    100, 40, mouse, content.getLocalBounds(), slider.getBounds().getVerticalRange());
+                                expect(!tooltip.intersects(drawn) && !tooltip.intersects(slider.getBounds()),
+                                       "tooltip " + tooltip.toString() + ", bubble " + drawn.toString() + ", slider "
+                                           + slider.getBounds().toString());
+                            }
+                        }
+                        slider.mouseUp(event);
+                    }
+                }
+            }
+            slider.setLookAndFeel(nullptr);
+        }
+
         beginTest("Slider outlives its binding");
         {
             ValueTree state {te::IDs::PLUGIN};

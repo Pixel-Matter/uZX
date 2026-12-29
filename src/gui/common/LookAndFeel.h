@@ -359,12 +359,19 @@ public:
 
     Rectangle<int> getTooltipBounds(const String& tipText, Point<int> screenPos, Rectangle<int> parentArea) override;
 
+    /** Where a hover of that size goes: beside the mouse towards the centre of the area, and above or below the rows it
+        is to leave free, which have the mouse's own in them. */
+    static Rectangle<int> placeHover(int width, int height, Point<int> mouse, Rectangle<int> area, Range<int> freeRows);
+
     // Slider specific LookAndFeel overrides
     void drawRotarySlider(Graphics& g, int x, int y, int width, int height,
                           float sliderPosProportional, float rotaryStartAngle,
                           float rotaryEndAngle, Slider& slider) override;
 
     int getSliderThumbRadius(Slider& slider) override;
+
+    /** The value's bubble is level with the slider: above and below it is the tooltip's place. */
+    int getSliderPopupPlacement(Slider&) override { return BubbleComponent::left | BubbleComponent::right; }
 
     void drawGroupComponentOutline(Graphics& g, int width, int height,
                                    const String& text, const Justification& position, GroupComponent& group) override;

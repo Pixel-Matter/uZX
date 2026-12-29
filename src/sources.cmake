@@ -90,6 +90,7 @@ set(GUI_SOURCES
     gui/common/MidiParameterMapping.cpp
     gui/common/MouseListener.cpp
     gui/common/LevelMeter.cpp
+    gui/common/EnvelopeShapes.cpp
     gui/common/Icons.cpp
 
     controllers/MainController.cpp

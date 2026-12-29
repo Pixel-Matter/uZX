@@ -216,7 +216,10 @@ public:
             shape->setSelectedItemIndex(3, sendNotificationSync);
             TestHelpers::flushMessageQueue();
             expect(params.envelopeShape.getStoredValue() == uZX::EnvelopeShape::SawDown);
-            expectEquals(shape->getText(), String("\\|\\|"), "drawn, as the names do not fit the box");
+            expectEquals(shape->getText(), String("Sawtooth, falling"));
+            expect(shape->getTooltip().startsWith("Sawtooth, falling"), "which the closed box draws");
+            for (PopupMenu::MenuItemIterator items(*shape->getRootMenu()); items.next();)
+                expect(items.getItem().image != nullptr, items.getItem().text);
         }
 
         beginTest("The voice mode and the glide are set in the device, for the instrument that is shown; the Player has neither");

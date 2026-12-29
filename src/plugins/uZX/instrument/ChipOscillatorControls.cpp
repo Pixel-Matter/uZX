@@ -91,6 +91,7 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     for (auto* button : {&toneOnButton, &noiseOnButton, &envelopeOnButton})
         modulated.add(button->getBinding());
     modulated.add(envelopeShapeBinding);
+    envelopeShapeBox.addIcons();
 }
 
 void ChipOscillatorControls::paint(Graphics&) {

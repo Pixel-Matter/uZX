@@ -349,7 +349,7 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 | **Pitch** of Tone and Envelope | Moves it up or down from the note, in semitones |
 | **Pitch** of Noise | The noise from the lowest, 0, to the highest, 60 semitones up, whatever key is played |
 | **Period** of Noise | Moves the noise from its pitch in steps of the chip's period, 1 to 31: up in number is lower in sound |
-| Shape of Envelope | One of the eight shapes in the table above |
+| Shape of Envelope | One of the eight shapes in the table above. The box draws it, and its menu has the names |
 | **Restart** | Each note starts the shape anew. Unlit, the envelope runs on from note to note |
 | **A**, **H**, **D**, **S**, **R** of Amp and Pitch | The attack, hold, decay, sustain and release of that envelope. For the hold it stays at its top |
 | **One-Shot** of Amp and Pitch | The envelope plays to its end, however long the key is held. From **S** it goes on to the release at once |
@@ -438,7 +438,7 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 | **Pitch** | Semitones up or down for the whole layer. It adds to the **Pitch** envelope and the modifiers |
 | **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button, which says **Steps** then. An envelope that comes on restarts, unless **Restart** is unlit |
 | **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
-| **E Shape** | The envelope's shape, in place of the one chosen |
+| **E Shape** | The envelope's shape, in place of the one chosen, drawn as the envelope goes. From the bottom of the lane to its top they are in the order of their [table](#track-devices) |
 
 - The bars are what the chip gets from a test note, C4 at full velocity. Pale bars are not heard, as their oscillator is off or the envelope sets the level.
 - The light lines are the steps, where they play. Grey ones are steps that repeat, or the last one that stays.

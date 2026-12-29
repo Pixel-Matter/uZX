@@ -1,6 +1,7 @@
 #include "FramesView.h"
 
 #include "../../../chip/PatchPlayer.h"
+#include "../../../gui/common/EnvelopeShapes.h"
 #include "../../../gui/common/LookAndFeel.h"
 #include "../aychip/EnvelopeShape.h"
 #include "../midi_effects/NoteFrame.h"
@@ -205,7 +206,7 @@ String FramesView::describe(size_t lane, float value) {
     switch (kindOf(lane)) {
         case LaneKind::Level: return String((int) value);
         case LaneKind::Switch: return value > 0.0f ? "On" : "Off";
-        case LaneKind::Choice: return EnvelopeShape::getShortLabels()[(size_t) value].data();
+        case LaneKind::Choice: return EnvelopeShape::getLongLabels()[(size_t) value].data();
         case LaneKind::Movement: break;
     }
     const auto rounded = String(std::abs(value), std::abs(value - std::round(value)) < 0.05f ? 0 : 1);
@@ -251,7 +252,10 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
         // The step under the pointer, or what is played there
         const auto step = InstrumentSteps::stepAt(steps, hover_->x, keyUp_);
         const auto value = step.has_value() ? std::optional((float) steps.values[(size_t) *step]) : getPlayed(lane, hover_->x);
-        if (value.has_value())
+        if (value.has_value() && kind == LaneKind::Choice)
+            drawEnvelopeShape(g, (EnvelopeShapeEnum::Enum) *value, label.removeFromRight(16).withSizeKeepingCentre(16, 8).toFloat(),
+                              Colors::Theme::textPrimary);
+        else if (value.has_value())
             g.drawText(describe(lane, *value), label, Justification::centredRight, false);
     }
 
@@ -278,14 +282,13 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
             g.fillRect(loop.withLeft(loop.getRight() - 1));
     }
 
-    const float choiceHeight = (float) area.getHeight() / 8.0f;
+    if (kind == LaneKind::Choice) {
+        paintShapes(g, lane, steps);
+        return;
+    }
     const auto barOf = [&](float value, float x, float width) -> Rectangle<float> {
-        switch (kind) {
-            case LaneKind::Switch: return value > 0.0f ? Rectangle<float>(x, (float) area.getY() + 2.0f, width, (float) area.getHeight() - 4.0f)
-                                                       : Rectangle<float>();
-            case LaneKind::Choice: return {x, (float) area.getBottom() - (value + 1.0f) * choiceHeight, width, choiceHeight};
-            default: break;
-        }
+        if (kind == LaneKind::Switch)
+            return value > 0.0f ? Rectangle<float>(x, (float) area.getY() + 2.0f, width, (float) area.getHeight() - 4.0f) : Rectangle<float>();
         const float from = yOf(lane, 0.0f), to = yOf(lane, value);
         return Rectangle<float>::leftTopRightBottom(x, jmin(from, to), x + width, jmax(from, to));
     };
@@ -299,6 +302,45 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
     }
 
     paintSteps(g, lane, steps);
+}
+
+void FramesView::paintShapes(Graphics& g, size_t lane, const LaneSteps& steps) const {
+    const auto area = getLaneArea(lane).toFloat();
+    const auto hovered = hover_.has_value() && hover_->y == (int) lane
+                           ? InstrumentSteps::stepAt(steps, hover_->x, keyUp_) : std::nullopt;
+    // As in the other lanes: light where a step is drawn, grey where one repeats or stays
+    const auto colourOf = [&](int frame) {
+        if (steps.values.empty())
+            return Colors::Theme::primary.withAlpha(frames_[(size_t) frame].heard[lane] ? 1.0f : 0.25f);
+        const auto step = InstrumentSteps::stepAt(steps, frame, keyUp_);
+        const bool inRelease = steps.hasRelease() && frame >= keyUp_;
+        return ! step.has_value() || (! inRelease && *step != frame / steps.framesPerStep) ? Colors::Theme::textDisabled
+             : step == hovered                                                             ? Colors::Theme::highlight
+                                                                                           : Colors::Theme::textPrimary;
+    };
+    /** The end of the frames from one on that have the same of something. */
+    const auto endOf = [](int from, int end, const auto& of) {
+        int to = from + 1;
+        while (to < end && of(to) == of(from))
+            ++to;
+        return to;
+    };
+    const auto shapeOf = [&](int frame) { return frames_[(size_t) frame].sounds ? (int) frames_[(size_t) frame].values[lane] : -1; };
+    const auto across = [&](int from, int to) {
+        return area.withX(area.getX() + (float) (from * frameWidth)).withWidth((float) ((to - from) * frameWidth));
+    };
+    for (int from = 0, to = 0; from < numFrames; from = to) {
+        to = endOf(from, numFrames, shapeOf);
+        if (shapeOf(from) < 0)
+            continue;
+        for (int part = from, end = 0; part < to; part = end) {
+            end = endOf(part, to, colourOf);
+            Graphics::ScopedSaveState state(g);
+            g.reduceClipRegion(across(part, end).toNearestInt());
+            drawEnvelopeShape(g, (EnvelopeShapeEnum::Enum) shapeOf(from), across(from, to).reduced(0.5f, 4.0f), colourOf(part),
+                              jmax(1, (to - from) / 2));
+        }
+    }
 }
 
 void FramesView::paintSteps(Graphics& g, size_t lane, const LaneSteps& steps) const {
@@ -323,7 +365,6 @@ void FramesView::paintSteps(Graphics& g, size_t lane, const LaneSteps& steps) co
             continue;
         const auto value = (float) (step.has_value() ? steps.values[(size_t) *step] : steps.values.back());
         const auto y = kind == LaneKind::Switch ? (value > 0.0f ? (float) area.getY() : (float) area.getBottom() - 2.0f)
-                     : kind == LaneKind::Choice ? (float) area.getBottom() - (value + 0.5f) * (float) area.getHeight() / 8.0f - 1.0f
                                                 : jlimit((float) area.getY(), (float) area.getBottom() - 2.0f, yOf(lane, value) - 1.0f);
         g.setColour(step.has_value() && step == hovered ? Colors::Theme::highlight
                     : isRepeat ? Colors::Theme::textDisabled : Colors::Theme::textPrimary);

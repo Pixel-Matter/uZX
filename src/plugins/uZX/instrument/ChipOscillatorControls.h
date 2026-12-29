@@ -4,6 +4,7 @@
 #include "ChipInstrument.h"
 #include "ModifierControls.h"
 #include "../../../gui/common/BarSlider.h"
+#include "../../../gui/common/EnvelopeShapes.h"
 #include "../../../gui/common/LabeledSlider.h"
 #include "../../../gui/common/ToggleButton.h"
 
@@ -72,7 +73,7 @@ private:
     LabeledSlider tonePitchSlider;
     LabeledSlider noisePitchSlider, noisePeriodSlider;
     LabeledSlider envelopePitchSlider;
-    ComboBox envelopeShapeBox;
+    EnvelopeShapeBox envelopeShapeBox;
     ComboBoxParamEndpointBinding envelopeShapeBinding;
     ToggleButton envelopeRestartButton;
 

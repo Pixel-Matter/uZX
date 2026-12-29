@@ -135,7 +135,7 @@ void MoLookAndFeel::setTakenOver(Component& control, bool isTaken) {
 }
 
 void MoLookAndFeel::setMovedRange(Slider& slider, Range<float> factor, Range<float> added) {
-    if (factor == Range(1.0f, 1.0f) && added.isEmpty())
+    if (factor == Range<float>(1.0f, 1.0f) && added.isEmpty())
         slider.getProperties().remove(movedRangeProperty);
     else
         slider.getProperties().set(movedRangeProperty, Array<var> {factor.getStart(), factor.getEnd(), added.getStart(), added.getEnd()});

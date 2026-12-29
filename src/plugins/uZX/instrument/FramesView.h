@@ -92,6 +92,7 @@ private:
 
     void paintLane(Graphics&, size_t lane) const;
     void paintSteps(Graphics&, size_t lane, const LaneSteps&) const;
+    void paintShapes(Graphics&, size_t lane, const LaneSteps&) const;
     void paintRuler(Graphics&) const;
     void setHover(std::optional<Point<int>>);
 

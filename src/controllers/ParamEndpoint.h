@@ -20,8 +20,6 @@ struct ParameterDriver
     String takenOverBy;   ///< of a switch or a choice whose own value is not heard then: a word in its place
     // How far a value is moved, down and up: times the one, plus the other, in its own unit
     Range<float> factor {1.0f, 1.0f}, added;
-
-    bool operator==(const ParameterDriver&) const = default;
 };
 
 //==============================================================================

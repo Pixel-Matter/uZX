@@ -33,6 +33,9 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Fixed: a note played through the envelope went on moving it under other notes after losing its chip channel
 - Fixed: a PSG parameter's curve stopped at its last change, and a parameter set only once had none
 
+### Interface
+- Fixed: a right click on a switch in Track Devices flipped it
+
 ### Notes view
 - Fixed: a triangle envelope was drawn, and named in the frame hover, an octave higher than it sounds
 

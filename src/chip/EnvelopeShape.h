@@ -32,17 +32,6 @@ struct EnvelopeShapeEnum
         "Attack, then silent",
         "Decay, then full",
     };
-
-    static inline constexpr std::string_view shortLabels[]{
-        "/\\/\\",
-        "\\/\\/",
-        "/|/|",
-        "\\|\\|",
-        "/~~~",
-        "\\___",
-        "/|__",
-        "\\|~~",
-    };
 };
 
 constexpr bool isTriangle(EnvelopeShapeEnum::Enum shape) noexcept {

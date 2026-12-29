@@ -125,7 +125,7 @@ void MidiParameterMapping::showMappingMenu(PopupMenu menu) {
     // Add MIDI mapping options directly to the main menu
     addMidiMappingSubmenusToMenu(menu);
 
-    menu.showMenuAsync({}, [mapping = WeakReference(this)](int result) {
+    menu.showMenuAsync({}, [mapping = WeakReference<MidiParameterMapping>(this)](int result) {
         if (mapping != nullptr)
             mapping->handleMenuResult(result);
     });

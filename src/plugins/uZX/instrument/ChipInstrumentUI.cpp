@@ -102,7 +102,7 @@ void ChipInstrumentUI::showModifier(int number) {
 }
 
 std::function<void(int)> ChipInstrumentUI::getModifierShower() {
-    return [ui = SafePointer(this)](int number) {
+    return [ui = SafePointer<ChipInstrumentUI>(this)](int number) {
         if (ui != nullptr)
             ui->showModifier(number);
     };

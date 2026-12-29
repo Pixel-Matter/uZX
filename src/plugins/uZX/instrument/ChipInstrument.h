@@ -103,7 +103,7 @@ public:
         ParameterValue<bool>  envelopeOn        {{"envelopeOn",        IDs::envelopeOn,        "On",     "Envelope On/Off", false}};
         ParameterValue<float> envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0.0f, {-48.0f, 48.0f}, "st"}};
         ParameterValue<EnvelopeShape> envelopeShape {{"envelopeShape", IDs::envelopeShape,     "Shape",  "Envelope Shape", EnvelopeShape::Triangle,
-                                                      EnvelopeShape::getShortLabels()}};
+                                                      EnvelopeShape::getLongLabels()}};
         ParameterValue<bool>  envelopeRestart   {{"envelopeRestart",   IDs::envelopeRestart,   "Restart", "Envelope Restart on Note", true}};
 
         ParameterValue<float> ampAttack    {{"ampAttack",   IDs::ampAttack,   "A", "Amp Attack Time",   0.0f,   {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};

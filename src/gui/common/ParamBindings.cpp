@@ -53,7 +53,10 @@ WidgetParamEndpointBinding::WidgetParamEndpointBinding(Component &c, std::unique
     }
     if (MoToolApp::hasMidiControl())
         mouseListener.setRmbCallback([this]() {
-            midiMapping.showMappingMenu();
+            PopupMenu menu;
+            if (onMenu)
+                onMenu(menu);
+            midiMapping.showMappingMenu(std::move(menu));
         });
 }
 

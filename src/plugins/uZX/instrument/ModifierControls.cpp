@@ -47,7 +47,52 @@ void prepare(ComboBox& box, const String& title, const String& tooltip) {
 //==============================================================================
 // ModulatedControls
 //==============================================================================
+void ModulatedControls::add(WidgetParamEndpointBinding& control) {
+    controls_.push_back(&control);
+    control.onMenu = [this, &control](PopupMenu& menu) { addToMenu(menu, control.endpoint().getId()); };
+}
+
+void ModulatedControls::addToMenu(PopupMenu& menu, const String& parameter) const {
+    const auto* target = InstrumentModifiers::findTarget(owner_, parameter);
+    if (target == nullptr)
+        return;
+    const bool hasRoom = InstrumentModifiers::canAddRoute(instrument_);
+    PopupMenu by;
+    for (const auto& modifier : InstrumentModifiers::get(instrument_)) {
+        if (modifier == owner_)
+            continue;
+        const int number = InstrumentModifiers::getNumber(modifier);
+        bool isSent = false;
+        for (const auto& route : InstrumentModifiers::getRoutes(instrument_, number))
+            isSent = isSent || (route.getParent() == owner_ && InstrumentModifiers::getTarget(route) == target);
+        by.addItem(InstrumentModifiers::getName(modifier), isSent || hasRoom, isSent,
+                   [owner = owner_, target, number, isSent, &undo = undo_, show = show_] {
+                       if (! isSent) {
+                           undo.beginNewTransaction("Add Modifier Target");
+                           InstrumentModifiers::addRoute(owner, *target, number, undo);
+                       }
+                       show(number);
+                   });
+    }
+    by.addSeparator();
+    for (const auto& kind : modifierKinds)
+        if (InstrumentModifiers::canAdd(instrument_, kind))
+            by.addItem(kind.is<PlayedValue>() ? String(kind.name) : "New " + String(kind.name), hasRoom, false,
+                       [instrument = instrument_, owner = owner_, target, &kind, &undo = undo_, show = show_] {
+                           const auto added = InstrumentModifiers::add(instrument, kind, undo);
+                           if (! added.isValid())
+                               return;
+                           // One undo step for both
+                           const int number = InstrumentModifiers::getNumber(added);
+                           InstrumentModifiers::addRoute(owner, *target, number, undo);
+                           show(number);
+                       });
+    menu.addSubMenu("Modulate by", by);
+}
+
 void ModulatedControls::update(const ValueTree& instrument, const ValueTree& owner) {
+    instrument_ = instrument;
+    owner_ = owner;
     for (auto* control : controls_)
         control->showDriver(InstrumentModifiers::getDriver(instrument, owner, control->endpoint().getId()));
 }
@@ -71,15 +116,20 @@ void ModifierList::show(const ValueTree& instrument, int chosen) {
         for (const auto& modifier : modifiers_) {
             const auto name = InstrumentModifiers::getName(modifier);
             auto& button = *buttons_.emplace_back(std::make_unique<TextButton>(name));
-            button.setTooltip("Show " + name + " and what it moves");
             button.setWantsKeyboardFocus(false);
             button.onClick = [this, number = InstrumentModifiers::getNumber(modifier)] { onChoose(number); };
             addAndMakeVisible(button);
         }
         resized();
     }
-    for (size_t i = 0; i < buttons_.size(); ++i)
-        buttons_[i]->setToggleState(InstrumentModifiers::getNumber(modifiers_[i]) == chosen, dontSendNotification);
+    for (size_t i = 0; i < buttons_.size(); ++i) {
+        auto& button = *buttons_[i];
+        button.setToggleState(InstrumentModifiers::getNumber(modifiers_[i]) == chosen, dontSendNotification);
+        const bool isUsed = InstrumentModifiers::isUsed(modifiers_[i]);
+        button.setTooltip(isUsed ? "Show " + button.getButtonText() + " and what it moves"
+                                 : button.getButtonText() + " moves nothing yet. Click to send it to a parameter");
+        button.setColour(TextButton::textColourOffId, isUsed ? Colors::Theme::textPrimary : Colors::Theme::textSecondary);
+    }
 }
 
 PopupMenu ModifierList::makeMenu() {
@@ -122,7 +172,7 @@ void ModifierList::resized() {
 /** The controls of a modifier that has settings, in a row. */
 struct ModifierEditor::Settings
 {
-    Settings(ValueTree modifier, UndoManager& undo) {
+    Settings(ValueTree modifier, UndoManager& undo, std::function<void(int)> show) : modulated(undo, std::move(show)) {
         const auto& kind = InstrumentModifiers::getKind(modifier);
         const auto addControls = [&](auto& values) {
             values.referTo(modifier, &undo);
@@ -243,9 +293,9 @@ struct ModifierEditor::Row : Component
     TextButton remove{String::fromUTF8("×")};
 };
 
-ModifierEditor::ModifierEditor(const ValueTree& modifier, UndoManager& undo)
+ModifierEditor::ModifierEditor(const ValueTree& modifier, UndoManager& undo, std::function<void(int)> show)
     : undo_(undo), modifier_(modifier), instrument_(modifier.getParent()),
-      settings_(std::make_unique<Settings>(modifier, undo)) {
+      settings_(std::make_unique<Settings>(modifier, undo, std::move(show))) {
     remove_.setTooltip("Remove this modifier. What it moves goes back to its knobs");
     remove_.setWantsKeyboardFocus(false);
     remove_.onClick = [this] { InstrumentModifiers::remove(modifier_, undo_); };

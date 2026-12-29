@@ -26,8 +26,10 @@ void VoiceControls::resized() {
 }
 
 //==============================================================================
-ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer)
-    : toneGroup("toneGroup", "Tone")
+ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer, UndoManager& undo,
+                                               std::function<void(int)> showModifier)
+    : modulated(undo, std::move(showModifier))
+    , toneGroup("toneGroup", "Tone")
     , noiseGroup("noiseGroup", "Noise")
     , envelopeGroup("envelopeGroup", "Envelope")
     , ampGroup("ampGroup", "Amp")

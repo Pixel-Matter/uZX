@@ -38,7 +38,7 @@ private:
 class ChipOscillatorControls : public Component {
 public:
     /** A value with an automatable parameter is set through it. */
-    explicit ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer);
+    ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer, UndoManager&, std::function<void(int)> showModifier);
 
     /** What else sets the layer's parameters, which the controls show. */
     ModulatedControls modulated;

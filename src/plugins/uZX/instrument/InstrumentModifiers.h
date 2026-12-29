@@ -194,6 +194,9 @@ const RouteTarget* findTarget(const juce::ValueTree& owner, const juce::String& 
 /** What a parameter is called among all of the instrument's. */
 juce::String getTargetName(const juce::ValueTree& owner, const RouteTarget&);
 
+/** Whether it moves anything, or scales what another moves. */
+bool isUsed(const juce::ValueTree& modifier);
+
 bool canAddRoute(const juce::ValueTree& instrument);
 /** Sends a modifier to a parameter, as part of the current undo step, by the amount a new route has. */
 juce::ValueTree addRoute(juce::ValueTree owner, const RouteTarget&, int number, juce::UndoManager&);

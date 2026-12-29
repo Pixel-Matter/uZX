@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "../../../gui/common/LabeledSlider.h"
+#include "../../../gui/common/LookAndFeel.h"
 #include "../../../gui/timeline/ComponentTestHelpers.h"
 #include "../../../models/Ids.h"
 #include "../../../util/TestHelpers.h"
@@ -73,7 +75,8 @@ public:
         juce::UndoManager undo;
         juce::ValueTree lfo = uZX::InstrumentModifiers::add(instrument, uZX::modifierKinds[1], undo);
         juce::ValueTree wheel = uZX::InstrumentModifiers::add(instrument, uZX::modifierKinds[6], undo);
-        uZX::ModifierEditor editor{lfo, undo};
+        int shown = -1;
+        uZX::ModifierEditor editor{lfo, undo, [this](int number) { shown = number; }};
     };
 
     void runTest() override {
@@ -120,6 +123,62 @@ public:
                     expect(list.getLocalBounds().contains(button->getBounds()), button->getButtonText());
             }
             expect(!find(list, "LFO 1")->getBounds().intersects(find(list, "ADSR 6")->getBounds()));
+
+            // One that moves nothing is dim
+            const auto isDim = [&](const String& name) {
+                auto* button = find(list, name);
+                return button->findColour(TextButton::textColourOffId) == Colors::Theme::textSecondary
+                       && button->getTooltip().contains("nothing yet");
+            };
+            expect(isDim("LFO 1") && isDim("Mod Wheel"));
+            auto route = Modifiers::addRoute(instrument, uZX::routeTargets[0], 1, undo);
+            list.show(instrument, 0);
+            expect(!isDim("LFO 1") && isDim("Mod Wheel"));
+            route.setProperty(MoTool::IDs::scaledBy, 2, nullptr);
+            list.show(instrument, 0);
+            expect(!isDim("Mod Wheel"), "it scales the other");
+        }
+
+        beginTest("A knob's menu sends a modifier to it, one there is or a new one, and shows it");
+        {
+            Rig rig;
+            auto& rate = all<LabeledSlider>(rig.editor)[0]->getBinding();
+            /** The items of Modulate by, those that are ticked in brackets. Calls the one that is chosen. */
+            const auto open = [&](const String& chosen = {}) {
+                PopupMenu menu;
+                rate.onMenu(menu);
+                StringArray names;
+                for (PopupMenu::MenuItemIterator items(menu, true); items.next();) {
+                    const auto& item = items.getItem();
+                    if (item.subMenu != nullptr || item.isSeparator)
+                        continue;
+                    names.add(item.isTicked ? "[" + item.text + "]" : item.text);
+                    if (item.text == chosen)
+                        item.action();
+                }
+                TestHelpers::flushMessageQueue();
+                return names.joinIntoString(", ");
+            };
+            expectEquals(open("Mod Wheel"), String("Mod Wheel, New ADSR, New LFO, Velocity, Key, Pressure, Timbre"),
+                         "not the LFO itself");
+            expectEquals(rig.shown, 2);
+            expectEquals((int) Modifiers::getRoutes(rig.instrument, 2).size(), 1);
+            expect(Modifiers::getRoutes(rig.instrument, 2)[0].getParent() == rig.lfo);
+            expect(all<LabeledSlider>(rig.editor)[0] != nullptr
+                   && all<Slider>(rig.editor)[0]->getTooltip().endsWith("Moved by Mod Wheel"));
+            rig.shown = -1;
+            expect(open("Mod Wheel").startsWith("[Mod Wheel]"));
+            expectEquals(rig.shown, 2, "it is shown again");
+            expectEquals((int) Modifiers::getRoutes(rig.instrument, 2).size(), 1, "and sent there once");
+
+            open("New ADSR");
+            expectEquals(rig.shown, 3);
+            expect(Modifiers::getName(Modifiers::find(rig.instrument, 3)) == "ADSR 1"
+                   && Modifiers::getRoutes(rig.instrument, 3).size() == 1);
+            rig.undo.undo();
+            expect(!Modifiers::find(rig.instrument, 3).isValid() && Modifiers::getRoutes(rig.instrument, 3).empty(),
+                   "one undo step");
+            expect(!Modifiers::isUsed(Modifiers::add(rig.instrument, uZX::modifierKinds[0], rig.undo)));
         }
 
         beginTest("A modifier is sent to a parameter, moved to another, scaled and taken off, a step to undo each");
@@ -199,7 +258,7 @@ public:
                 expect(!box->getWantsKeyboardFocus() && box->getTooltip().isNotEmpty());
 
             auto adsr = Modifiers::add(rig.instrument, uZX::modifierKinds[0], rig.undo);
-            uZX::ModifierEditor envelope(adsr, rig.undo);
+            uZX::ModifierEditor envelope(adsr, rig.undo, [](int) {});
             envelope.setSize(uZX::ModifierEditor::getNeededWidth(), 240);
             expectEquals((int) all<Slider>(envelope).size(), 5);
             click(envelope, "One-Shot");
@@ -226,7 +285,7 @@ public:
             click(rig.editor, String::fromUTF8("−"));
             expect(Modifiers::getRoutes(rig.instrument, 1).empty() && rig.rows().isEmpty());
 
-            uZX::ModifierEditor played(rig.wheel, rig.undo);
+            uZX::ModifierEditor played(rig.wheel, rig.undo, [](int) {});
             expect(all<Slider>(played).empty(), "a mod wheel has no settings");
         }
     }

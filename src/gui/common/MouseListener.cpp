@@ -5,7 +5,7 @@
 MouseListenerWithCallback::MouseListenerWithCallback(Component& c)
     : component(c)
 {
-    component.addMouseListener(this, false);
+    component.addMouseListener(this, true);  // a box's text is a child of it
 }
 
 MouseListenerWithCallback::~MouseListenerWithCallback()

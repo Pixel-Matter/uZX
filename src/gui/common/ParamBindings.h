@@ -60,6 +60,9 @@ public:
     ParameterEndpoint& endpoint() noexcept;
     const ParameterEndpoint& endpoint() const noexcept;
 
+    /** Adds to the top of the widget's right-click menu, over the parameter's MIDI mapping. */
+    std::function<void(PopupMenu&)> onMenu;
+
     /** Shows what sets the parameter besides the widget: a knob how far it is moved, a button or a box what has taken
         its value over, in place of that, and takes no clicks then. The tooltip names it. */
     virtual void showDriver(const ParameterDriver&) {}

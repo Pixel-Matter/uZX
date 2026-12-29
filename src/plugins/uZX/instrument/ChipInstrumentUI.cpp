@@ -77,6 +77,7 @@ void ChipInstrumentUI::instrumentChanged(const ValueTree& part) {
 
 void ChipInstrumentUI::handleAsyncUpdate() {
     oscillatorControls->modulated.update(getShownState(), InstrumentLayers::getLayer(getShownState(), shownLayer));
+    updateModifiers();
 }
 
 void ChipInstrumentUI::showForPlayer() {
@@ -92,12 +93,19 @@ void ChipInstrumentUI::showModifier(int number) {
     shownModifier = modifier.isValid() ? number : 0;
     modifierEditor.reset();
     if (modifier.isValid()) {
-        modifierEditor = std::make_unique<ModifierEditor>(modifier, plugin->edit.getUndoManager());
+        modifierEditor = std::make_unique<ModifierEditor>(modifier, plugin->edit.getUndoManager(), getModifierShower());
         addAndMakeVisible(*modifierEditor);
     }
     modifierList.show(getShownState(), shownModifier);
     updateWidth();
     resized();
+}
+
+std::function<void(int)> ChipInstrumentUI::getModifierShower() {
+    return [ui = SafePointer(this)](int number) {
+        if (ui != nullptr)
+            ui->showModifier(number);
+    };
 }
 
 void ChipInstrumentUI::showFrames(bool toShow) {
@@ -147,10 +155,8 @@ void ChipInstrumentUI::update() {
         voiceControls = std::make_unique<VoiceControls>(getInstrumentValues());
         addAndMakeVisible(*voiceControls);
     }
-    oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues());
+    oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues(), undo, getModifierShower());
     addAndMakeVisible(*oscillatorControls, 0);  // at the back: the modifiers' list lies over its free area
-    watched = getShownState();
-    handleAsyncUpdate();
 
     for (size_t i = 0; i < layerButtons.size(); ++i) {
         layerButtons[i].setVisible(i <= addedLayers.size());
@@ -161,7 +167,8 @@ void ChipInstrumentUI::update() {
     frames.show(getShownState(), shownLayer);
     if (! sameInstrument)
         showModifier(0);
-    updateModifiers();
+    watched = getShownState();
+    handleAsyncUpdate();
     resized();
 }
 

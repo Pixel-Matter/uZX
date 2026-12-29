@@ -364,7 +364,7 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 
 **Frames** at the top of the device shows the chosen layer frame by frame, 50 a second, beside its knobs. There you draw [steps](#draw-steps), as in a tracker's sample or ornament.
 
-**Modifiers** has the instrument's LFOs, extra envelopes and what else [moves its parameters](#move-parameters-with-modifiers) while a note sounds. Click one to open it right of the knobs, and again to close it. **+** adds one.
+**Modifiers** has the instrument's LFOs, extra envelopes and what else [moves its parameters](#move-parameters-with-modifiers) while a note sounds. Click one to open it right of the knobs, and again to close it. **+** adds one. The name of one that moves nothing yet is dimmed.
 
 The controllers above still go to the instrument on the channel the notes are played on, and apply to those notes.
 
@@ -463,6 +463,8 @@ To give an instrument a vibrato that the mod wheel brings in:
 3. Drag the **Amount** for a deeper or a shallower bend, and set the **Rate**. **Delay** makes it start later in the note.
 4. Click **+** in **Modifiers** and choose **Mod Wheel**.
 5. Click **LFO 1**, and in **Scaled by** choose **Mod Wheel**. The vibrato is now as deep as the wheel is up.
+
+To start from the parameter instead, right-click its knob, button or box and choose a modifier under **Modulate by**. One that is there already is ticked and opens; a new one is added.
 
 | Modifier | What it gives |
 | --- | --- |
@@ -583,7 +585,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Right-click | A lane of **Frames** | The steps' loop and speed, and clearing them or their release |
 | Drag | The ruler of **Frames** | Move where the test note's key is let go |
 | Wheel | Tracks | Scroll tracks vertically; a sideways swipe scrolls the timeline |
-| Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it |
+| Right-click | Knob, slider, or switch | MIDI mapping: learn a controller, pick a CC, or clear it. In **μZX Instrument** also [**Modulate by**](#move-parameters-with-modifiers) |
 | Click | The tuning or the key, the two boxes at the left end of the transport bar | Pick the project's tuning or key |
 | Click | Automation Read or Write, the two buttons right of the position in the transport bar | Turn reading or writing automation on or off |
 | Double-click | Track name | Rename |

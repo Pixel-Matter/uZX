@@ -22,7 +22,8 @@ public:
     String getMappingDescription() const;
 
     // Menu creation
-    void showMappingMenu();
+    /** Shows a menu with its mapping, if it has a parameter, under what the menu has already. */
+    void showMappingMenu(PopupMenu menu = {});
     static PopupMenu addMidiMappingSubmenusToMenu(PopupMenu& menu);
 
     // Static utility functions for MIDI controller formatting
@@ -35,6 +36,8 @@ private:
     te::AutomatableParameter::Ptr parameter;
 
     void handleMenuResult(int result);
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(MidiParameterMapping)
 };
 
 }  // namespace MoTool

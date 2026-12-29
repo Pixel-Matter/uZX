@@ -31,6 +31,20 @@ public:
 
     WidgetParamEndpointBinding& getBinding() { return binding; }
 
+    // A right click is for the menu; JUCE's buttons take it as any other
+    void mouseDown(const MouseEvent& e) override {
+        if (! e.mods.isPopupMenu())
+            TextButton::mouseDown(e);
+    }
+    void mouseDrag(const MouseEvent& e) override {
+        if (! e.mods.isPopupMenu())
+            TextButton::mouseDrag(e);
+    }
+    void mouseUp(const MouseEvent& e) override {
+        if (! e.mods.isPopupMenu())
+            TextButton::mouseUp(e);
+    }
+
 private:
     void changeListenerCallback(ChangeBroadcaster* /*source*/) override {
         // TODO if mapped button should show different state

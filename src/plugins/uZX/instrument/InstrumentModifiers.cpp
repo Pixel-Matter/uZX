@@ -248,6 +248,15 @@ juce::String getTargetName(const juce::ValueTree& owner, const RouteTarget& targ
     return (of + ": " + target.group).trim() + " " + target.name;
 }
 
+bool isUsed(const juce::ValueTree& modifier) {
+    const int number = getNumber(modifier);
+    for (const auto& owner : getOwners(modifier.getParent()))
+        for (const auto& child : owner)
+            if (isRoute(child) && ((int) child[Ids::modifier] == number || (int) child[Ids::scaledBy] == number))
+                return true;
+    return false;
+}
+
 bool canAddRoute(const juce::ValueTree& instrument) {
     int count = 0;
     for (const auto& owner : getOwners(instrument))

@@ -52,6 +52,8 @@ private:
     void handleAsyncUpdate() override;
     /** Shows a modifier beside the knobs, by its number, or none. Which one is this view's alone. */
     void showModifier(int number);
+    /** showModifier() for a menu's item, which can outlive this. */
+    std::function<void(int)> getModifierShower();
     /** Shows the frames at the right, or none. */
     void showFrames(bool shown);
     /** Makes the device as wide as what it shows. */

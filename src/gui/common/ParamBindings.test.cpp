@@ -4,7 +4,9 @@
 #include "../../controllers/BindedAutoParameter.h"
 #include "../../plugins/uZX/aychip/aychip.h"
 #include "../../util/TestHelpers.h"
+#include "../timeline/ComponentTestHelpers.h"
 #include "ParamBindings.h"
+#include "ToggleButton.h"
 
 
 namespace MoTool::Tests {
@@ -277,6 +279,21 @@ public:
             // Should toggle back
             expect(!value.getStoredValue(), "Parameter false after second click");
             expect(!button.getToggleState(), "Button off after second click");
+        }
+
+        beginTest("ToggleButton - a right click opens its menu and switches nothing");
+        {
+            ValueTree state {"PLUGIN"};
+            ParameterValue<bool> value {{"testParam", "testParam", "On", "A switch", false}};
+            value.referTo(state, nullptr);
+            MoTool::ToggleButton button(value);
+            button.setSize(40, 20);
+            button.setVisible(true);
+            const Mouse mouse {button};
+            mouse.click({20.0f, 10.0f}, ModifierKeys::rightButtonModifier);
+            expect(! value.getStoredValue());
+            mouse.click({20.0f, 10.0f});
+            expect(value.getStoredValue(), "a left one does");
         }
 
         beginTest("ToggleButton - parameter change updates button");

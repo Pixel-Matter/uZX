@@ -12,16 +12,27 @@
 namespace MoTool::uZX {
 
 //==============================================================================
-/** The controls of a layer's parameters or of a modifier's: they show what else sets those. */
+/** The controls of a layer's parameters or of a modifier's: they show what else sets those, and send a modifier to one
+    from its right-click menu. */
 class ModulatedControls
 {
 public:
-    void add(WidgetParamEndpointBinding& control) { controls_.push_back(&control); }
+    /** `show` is to show a modifier, by its number: one that is chosen in a menu, which can outlive the controls. */
+    ModulatedControls(UndoManager& undo, std::function<void(int)> show) : undo_(undo), show_(std::move(show)) {}
+
+    void add(WidgetParamEndpointBinding&);
     /** Follows a change of the instrument, whose parameters the controls set. */
     void update(const ValueTree& instrument, const ValueTree& owner);
 
 private:
+    void addToMenu(PopupMenu&, const String& parameter) const;
+
+    UndoManager& undo_;
+    std::function<void(int)> show_;
+    ValueTree instrument_, owner_;
     std::vector<WidgetParamEndpointBinding*> controls_;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModulatedControls)
 };
 
 //==============================================================================
@@ -62,7 +73,8 @@ private:
 class ModifierEditor : public Component, private ValueTree::Listener, private AsyncUpdater
 {
 public:
-    ModifierEditor(const ValueTree& modifier, UndoManager&);
+    /** `show` is to show a modifier in its place, by its number. */
+    ModifierEditor(const ValueTree& modifier, UndoManager&, std::function<void(int)> show);
     ~ModifierEditor() override;
 
     static constexpr int getNeededWidth() {

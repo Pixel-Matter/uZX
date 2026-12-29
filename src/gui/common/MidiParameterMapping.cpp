@@ -98,10 +98,12 @@ void MidiParameterMapping::mapToMidiCC(int controllerID, int channel) {
     mappings.loadFromEdit();
 }
 
-void MidiParameterMapping::showMappingMenu() {
-    if (!parameter) return;
-
-    PopupMenu menu;
+void MidiParameterMapping::showMappingMenu(PopupMenu menu) {
+    if (!parameter) {
+        if (menu.getNumItems() > 0)
+            menu.showMenuAsync({});
+        return;
+    }
 
     // Check if parameter is currently mapped
     bool isMapped = isParameterMapped();
@@ -123,8 +125,10 @@ void MidiParameterMapping::showMappingMenu() {
     // Add MIDI mapping options directly to the main menu
     addMidiMappingSubmenusToMenu(menu);
 
-    auto result = menu.show();
-    handleMenuResult(result);
+    menu.showMenuAsync({}, [mapping = WeakReference(this)](int result) {
+        if (mapping != nullptr)
+            mapping->handleMenuResult(result);
+    });
 }
 
 void MidiParameterMapping::handleMenuResult(int result) {

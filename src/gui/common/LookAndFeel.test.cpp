@@ -19,6 +19,26 @@ public:
                        "button " + String(height) + " high");
         }
 
+        beginTest("A box's menu has the chosen item over the box only where all of it then fits the screen");
+        if (const auto* display = Desktop::getInstance().getDisplays().getPrimaryDisplay()) {
+            const auto screen = display->userBounds.toNearestInt();
+            ComboBox box;
+            Label label;
+            const auto itemOverBoxAt = [&](int y) {
+                box.setBounds(screen.getX() + 100, y, 60, 20);
+                return lf.getOptionsForComboBoxPopupMenu(box, label).getItemThatMustBeVisible();
+            };
+            for (int id = 1; id <= 8; ++id)
+                box.addItem("Item " + String(id), id);
+            box.setSelectedId(3, dontSendNotification);
+            expectEquals(itemOverBoxAt(screen.getCentreY()), 3);
+            expectEquals(itemOverBoxAt(screen.getBottom() - 60), 0, "no room for the five after it");
+            expectEquals(itemOverBoxAt(screen.getY() + 10), 0, "no room for the two before it");
+            for (int id = 9; id <= 300; ++id)
+                box.addItem("Item " + String(id), id);
+            expectEquals(itemOverBoxAt(screen.getBottom() - 60), 3, "one that scrolls opens at the chosen item");
+        }
+
         beginTest("A thick hairline is centred on its pixel, and 1 wide is drawVerticalLine's");
         {
             const auto columns = [](int width) {

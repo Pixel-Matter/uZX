@@ -301,8 +301,33 @@ float MoLookAndFeel::getComboBoxPopupMenuItemHeight(Label& label) {
 }
 
 PopupMenu::Options MoLookAndFeel::getOptionsForComboBoxPopupMenu(ComboBox& box, Label& label) {
-    return LookAndFeel_V4::getOptionsForComboBoxPopupMenu(box, label)
-        .withStandardItemHeight(getComboBoxPopupMenuItemHeight(label));
+    const auto options = LookAndFeel_V4::getOptionsForComboBoxPopupMenu(box, label)
+                             .withStandardItemHeight(getComboBoxPopupMenuItemHeight(label));
+    const auto* display = Desktop::getInstance().getDisplays().getDisplayForRect(box.getScreenBounds());
+    if (display == nullptr)
+        return options;
+
+    // JUCE puts the chosen item over the box, and cuts off what of the menu is then past the edge of the screen. Such
+    // a menu goes below or above the box instead, unless it is too long for the screen and scrolls anyway.
+    int height = 0, chosenY = 0;
+    for (PopupMenu::MenuItemIterator items(*box.getRootMenu()); items.next();) {
+        const auto& item = items.getItem();
+        int itemWidth = 0, itemHeight = 0;
+        if (item.isSectionHeader)
+            getIdealPopupMenuSectionHeaderSizeWithOptions(item.text, options.getStandardItemHeight(), itemWidth,
+                                                          itemHeight, options);
+        else
+            getIdealPopupMenuItemSizeWithOptions(item.text, item.isSeparator, options.getStandardItemHeight(),
+                                                 itemWidth, itemHeight, options);
+        if (item.itemID == box.getSelectedId())
+            chosenY = height;
+        height += itemHeight;
+    }
+    const int border = getPopupMenuBorderSizeWithOptions(options);
+    const auto screen = display->userBounds.toNearestInt().getVerticalRange();
+    const auto menu = Range<int>::withStartAndLength(box.getScreenY() - chosenY - border, height + 2 * border);
+    const bool scrollsAnyway = menu.getLength() > screen.getLength() - 24;  // what JUCE leaves free
+    return screen.contains(menu) || scrollsAnyway ? options : options.withItemThatMustBeVisible(0);
 }
 
 //==============================================================================

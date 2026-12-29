@@ -286,7 +286,7 @@ public:
             expect(add->isEnabled() && ! remove->isEnabled(), "the first layer stays");
             expect(find("1")->isVisible() && ! find("2")->isVisible());
 
-            params.tonePitch.setStoredValue(5.0f);
+            params.tonePitch.setStoredValue(5);
             click(*add);
             expectEquals((int) Layers::getAdded(own).size(), 1);
             expect(find("2")->isVisible() && find("2")->getToggleState() && ! find("1")->getToggleState(), "the new one is shown");

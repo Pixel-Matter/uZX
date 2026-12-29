@@ -358,7 +358,8 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 
 | Control | What it does |
 | --- | --- |
-| **Pitch** of Tone and Envelope | Moves it up or down from the note, in semitones |
+| **Pitch** of Tone and Envelope | Moves it up or down from the note, in whole semitones |
+| **Detune** of Tone and Envelope | Adds up to 100 cents, a semitone, up or down to its **Pitch** |
 | **Pitch** of Noise | The noise from the lowest, 0, to the highest, 60 semitones up, whatever key is played |
 | **Period** of Noise | Moves the noise from its pitch in steps of the chip's period, 1 to 31: up in number is lower in sound |
 | Shape of Envelope | One of the eight shapes in the table above. The box draws it, and its menu has the names |
@@ -369,6 +370,8 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 - For a drum, turn **Noise** on and give **Pitch** a short **D** with some **Depth**. To have it sound the same on every key, see [Follow the Keys or Not](#follow-the-keys-or-not).
 - For a drum as long on a short note as on a long one, light **One-Shot** of **Amp**. Set its **S** to 0 and its **D** to the drum's length.
 - For a buzzing bass, turn **Envelope** on and set its **Pitch** to -12. For the envelope alone, turn **Tone** off.
+- For a thicker sound, click **+** and give the new layer's tone a **Detune** of a few cents.
+- To have a tone and its envelope beat against each other, set **Detune** of the tone. The chip has few pitches for an envelope, so a small **Detune** of its own can change nothing.
 - The **Pitch** envelope moves the tone and the envelope together, and not the noise.
 - The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
 - The controllers above, sent to the instrument on a note's channel, replace what these controls say, in all of the note's layers. Controller 22 adds to the envelope's **Pitch**.

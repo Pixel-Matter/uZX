@@ -64,8 +64,8 @@ One layer each.
 | In ChipNomad | In the slot | Exact |
 | --- | --- | --- |
 | Tone, noise, envelope on | Oscillators, or their On | Yes |
-| An oscillator's pitch and fine tune | Its Pitch | Yes with linear pitch; else through the period |
-| Envelope by a ratio N:D | An envelope oscillator, Pitch `12 × log2(D / N)`, an octave less for a triangle | Within 1 of the period: see the lock in `instruments.md`'s questions |
+| An oscillator's pitch and fine tune | Its Pitch and Detune | Yes with linear pitch; else through the period |
+| Envelope by a ratio N:D | An envelope oscillator, Pitch and Detune `12 × log2(D / N)`, an octave less for a triangle | Within 1 of the period: see the lock in `instruments.md`'s questions |
 | AY Plus: the envelope's own pitch | The envelope's Pitch, 48 semitones less, 60 for a triangle: ChipNomad writes the tone's period into the envelope as it is, and μZX counts the pitch that sounds | Within 1 |
 | Volume ADSR, modulations | Modifiers with a route each. AHD is an ADSR with One-Shot and no sustain. `uniTri` and `uniSin` are a triangle and a sine with Bipolar off, which the ramps and the exponential shapes have too | Yes, but for two: its random values are drawn anew each time, and an LFO on `hold` stays at its last frame, ours at the end of the wave |
 | Modulation on Pitch, and on one oscillator's pitch | Instrument Pitch, the oscillator's Pitch | Yes |

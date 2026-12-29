@@ -52,7 +52,7 @@ public:
         return getOscillatorsWidth() + spacing + getRightWidth();
     }
     /** The room of the oscillators at the left, a group each. The envelope's shape takes that of two knobs. */
-    static constexpr int getOscillatorsWidth() { return getGroupWidth(4); }
+    static constexpr int getOscillatorsWidth() { return getGroupWidth(5); }
     /** The room under the envelopes, for what moves all the layers. */
     Rectangle<int> getFreeArea() const;
     int getNeededHeight() const { return numRows * getGroupHeight() + (numRows - 1) * spacing; }
@@ -70,9 +70,9 @@ private:
     GroupComponent pitchGroup;
 
     ToggleButton toneOnButton, noiseOnButton, envelopeOnButton;
-    LabeledSlider tonePitchSlider;
+    LabeledSlider tonePitchSlider, toneDetuneSlider;
     LabeledSlider noisePitchSlider, noisePeriodSlider;
-    LabeledSlider envelopePitchSlider;
+    LabeledSlider envelopePitchSlider, envelopeDetuneSlider;
     EnvelopeShapeBox envelopeShapeBox;
     ComboBoxParamEndpointBinding envelopeShapeBinding;
     ToggleButton envelopeRestartButton;

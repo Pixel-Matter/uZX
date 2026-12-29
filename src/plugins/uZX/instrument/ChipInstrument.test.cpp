@@ -146,7 +146,7 @@ public:
             Rig rig;
             NoteDecoder decoder;
             auto& p = rig.fx.oscParams;
-            p.tonePitch.setStoredValue(-24.0f);
+            p.tonePitch.setStoredValue(-24);
             juce::UndoManager undo;
             const auto key = InstrumentModifiers::add(rig.state, modifierKinds[3], undo);
             InstrumentModifiers::addRoute(rig.state, *InstrumentModifiers::findTarget(rig.state, "tonePitch"),
@@ -168,7 +168,7 @@ public:
             NoteDecoder decoder;
             auto& p = rig.fx.oscParams;
             p.envelopeOn.setStoredValue(true);
-            p.envelopePitch.setStoredValue(-12.0f);
+            p.envelopePitch.setStoredValue(-12);
             p.envelopeShape.setStoredValue(EnvelopeShape::Saw);
             rig.play(1, {{0, on(48, 2)}});
             expectEquals(voicesOf(decoder, rig), String("48.0/36.0 TE 30.0 saw restart"));
@@ -180,6 +180,26 @@ public:
             rig.play(1, {{0, MidiMessage::pitchWheel(2, 8192)}, {0, off(48, 2)}, {1, on(50, 2)}});
             rig.play(1);
             expectEquals(voicesOf(decoder, rig), String("50.0/38.0 E 30.0 saw"), "the envelope alone, running on");
+        }
+
+        beginTest("Detune adds cents to an oscillator's semitones, in every layer, and neither knob moves the other");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            juce::UndoManager undo;
+            auto& p = rig.fx.oscParams;
+            p.tonePitch.setStoredValue(7);
+            p.toneDetune.setStoredValue(-100);
+            p.envelopeOn.setStoredValue(true);
+            p.envelopePitch.setStoredValue(-12);
+            p.envelopeDetune.setStoredValue(50);
+            InstrumentLayers::add(rig.state, 0, undo);
+            auto second = InstrumentLayers::getAdded(rig.state)[0];
+            second.setProperty(uZX::IDs::toneDetune, 20, nullptr);
+            second.setProperty(uZX::IDs::envelopeOn, false, nullptr);
+            rig.play(1, {{0, on(60)}});
+            expectEquals(voicesOf(decoder, rig), String("67.2 T 30.0 -; 66.0/48.5 TE 30.0 - restart"));
+            expectEquals(p.tonePitch.getStoredValue(), 7);
         }
 
         beginTest("A note of three layers: a falling tone with noise, a fifth above it, and the envelope an octave up");
@@ -743,7 +763,7 @@ public:
             Rig rig;
             NoteDecoder decoder;
             juce::UndoManager undo;
-            rig.fx.oscParams.tonePitch.setStoredValue(12.0f);
+            rig.fx.oscParams.tonePitch.setStoredValue(12);
             const auto velocity = InstrumentModifiers::add(rig.state, modifierKinds[2], undo);
             for (const auto& target : routeTargets)
                 if (String(target.id) == "tonePitch" || String(target.id) == "noiseOn")

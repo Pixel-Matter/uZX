@@ -95,7 +95,7 @@ public:
         beginTest("A project starts with the device's own; + adds the instrument that is shown once more, and shows that");
         expectEquals(list->getListBoxModel()->getNumRows(), 1);
         expect(! toNotes->isEnabled() && toClip->isEnabled());
-        device.instrument.oscParams.tonePitch.setStoredValue(7.0f);
+        device.instrument.oscParams.tonePitch.setStoredValue(7);
         TestHelpers::flushMessageQueue();
         click(*add);
         click(*add);

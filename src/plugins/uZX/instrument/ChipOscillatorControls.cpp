@@ -38,9 +38,11 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     , noiseOnButton(layer.noiseOn)
     , envelopeOnButton(layer.envelopeOn)
     , tonePitchSlider(layer.tonePitch)
+    , toneDetuneSlider(layer.toneDetune)
     , noisePitchSlider(layer.noisePitch)
     , noisePeriodSlider(layer.noisePeriod)
     , envelopePitchSlider(layer.envelopePitch)
+    , envelopeDetuneSlider(layer.envelopeDetune)
     , envelopeShapeBinding(envelopeShapeBox, makeResolveParamEndpoint(layer.envelopeShape))
     , envelopeRestartButton(layer.envelopeRestart)
     , ampLevelSlider(layer.ampLevel)
@@ -60,8 +62,8 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
 {
     for (auto* component : std::initializer_list<Component*> {
              &toneGroup, &noiseGroup, &envelopeGroup, &toneOnButton, &noiseOnButton, &envelopeOnButton,
-             &tonePitchSlider, &noisePitchSlider, &noisePeriodSlider, &envelopePitchSlider, &envelopeShapeBox,
-             &envelopeRestartButton})
+             &tonePitchSlider, &toneDetuneSlider, &noisePitchSlider, &noisePeriodSlider, &envelopePitchSlider,
+             &envelopeDetuneSlider, &envelopeShapeBox, &envelopeRestartButton})
         addAndMakeVisible(component);
 
     addAndMakeVisible(ampGroup);
@@ -126,10 +128,10 @@ void ChipOscillatorControls::resized() {
         from.removeFromTop(spacing);
         return row;
     };
-    place(nextRow(column), toneGroup, {&toneOnButton, &tonePitchSlider});
+    place(nextRow(column), toneGroup, {&toneOnButton, &tonePitchSlider, &toneDetuneSlider});
     place(nextRow(column), noiseGroup, {&noiseOnButton, &noisePitchSlider, &noisePeriodSlider});
-    place(nextRow(column), envelopeGroup, {&envelopeOnButton, &envelopePitchSlider});
-    auto shape = envelopePitchSlider.getBounds().translated(knobSize + spacing, 0).withWidth(2 * knobSize + spacing);
+    place(nextRow(column), envelopeGroup, {&envelopeOnButton, &envelopePitchSlider, &envelopeDetuneSlider});
+    auto shape = envelopeDetuneSlider.getBounds().translated(knobSize + spacing, 0).withWidth(2 * knobSize + spacing);
     envelopeShapeBox.setBounds(shape.removeFromTop(buttonHeight));
     shape.removeFromTop(spacing / 2);
     envelopeRestartButton.setBounds(shape.removeFromTop(buttonHeight));

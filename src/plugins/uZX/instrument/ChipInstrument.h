@@ -34,11 +34,13 @@ namespace IDs {
     DECLARE_ID(glide)
     DECLARE_ID(toneOn)
     DECLARE_ID(tonePitch)
+    DECLARE_ID(toneDetune)
     DECLARE_ID(noiseOn)
     DECLARE_ID(noisePitch)
     DECLARE_ID(noisePeriod)
     DECLARE_ID(envelopeOn)
     DECLARE_ID(envelopePitch)
+    DECLARE_ID(envelopeDetune)
     DECLARE_ID(envelopeShape)
     DECLARE_ID(envelopeRestart)
     DECLARE_ID(ampAttack)
@@ -88,20 +90,22 @@ public:
          */
         // amp steps, etc
         // pan, adsr, lfo, steps
-        // coarse and fine tune
         // snap to envelope period
-        // unison voices, detune
+        // unison voices
 
         // As they start, a tone that plays the notes as they are: what a project saved before them has
         ParameterValue<bool>  toneOn            {{"toneOn",            IDs::toneOn,            "On",     "Tone On/Off", true}};
-        ParameterValue<float> tonePitch         {{"tonePitch",         IDs::tonePitch,         "Pitch",  "Tone Pitch",  0.0f, {-48.0f, 48.0f}, "st"}};
+        // An oscillator's pitch is two parameters, added up: whole semitones, and cents
+        ParameterValue<int>   tonePitch         {{"tonePitch",         IDs::tonePitch,         "Pitch",  "Tone Pitch",  0, {-48, 48}, "st"}};
+        ParameterValue<int>   toneDetune        {{"toneDetune",        IDs::toneDetune,        "Detune", "Tone Detune", 0, {-100, 100}, "ct"}};
         ParameterValue<bool>  noiseOn           {{"noiseOn",           IDs::noiseOn,           "On",     "Noise On/Off", false}};
         // From the lowest noise up: the chip has five octaves of it
         ParameterValue<float> noisePitch        {{"noisePitch",        IDs::noisePitch,        "Pitch",  "Noise Pitch", NoteTimbre{}.noisePitch, {0.0f, 60.0f}, "st"}};
         // Added to the pitch's period, for sounds made in the chip's steps, as a tracker's are
         ParameterValue<int>   noisePeriod       {{"noisePeriod",       IDs::noisePeriod,       "Period", "Noise Period", 0, {-31, 31}}};
         ParameterValue<bool>  envelopeOn        {{"envelopeOn",        IDs::envelopeOn,        "On",     "Envelope On/Off", false}};
-        ParameterValue<float> envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0.0f, {-48.0f, 48.0f}, "st"}};
+        ParameterValue<int>   envelopePitch     {{"envelopePitch",     IDs::envelopePitch,     "Pitch",  "Envelope Pitch", 0, {-48, 48}, "st"}};
+        ParameterValue<int>   envelopeDetune    {{"envelopeDetune",    IDs::envelopeDetune,    "Detune", "Envelope Detune", 0, {-100, 100}, "ct"}};
         ParameterValue<EnvelopeShape> envelopeShape {{"envelopeShape", IDs::envelopeShape,     "Shape",  "Envelope Shape", EnvelopeShape::Triangle,
                                                       EnvelopeShape::getLongLabels()}};
         ParameterValue<bool>  envelopeRestart   {{"envelopeRestart",   IDs::envelopeRestart,   "Restart", "Envelope Restart on Note", true}};
@@ -125,14 +129,17 @@ public:
         /** Adds the layer to a patch, with the envelopes of its level and its pitch, from the values as they are.
             Returns where the patch has them. */
         InstrumentModifiers::LayerParts addTo(ChipPatch& patch) const {
+            const auto inSemitones = [](const ParameterValue<int>& pitch, const ParameterValue<int>& detune) {
+                return static_cast<float>(pitch.getLiveValue()) + static_cast<float>(detune.getLiveValue()) / 100.0f;
+            };
             const auto layer = patch.addLayer({
                 .tone = {.on = toneOn.getLiveValue(),
-                         .pitch = tonePitch.getLiveValue()},
+                         .pitch = inSemitones(tonePitch, toneDetune)},
                 .noise = {.on = noiseOn.getLiveValue(),
                           .pitch = noisePitch.getLiveValue(),
                           .period = noisePeriod.getLiveValue()},
                 .envelope = {.on = envelopeOn.getLiveValue(),
-                             .pitch = envelopePitch.getLiveValue(),
+                             .pitch = inSemitones(envelopePitch, envelopeDetune),
                              .shape = envelopeShape.getLiveValue(),
                              .restart = envelopeRestart.getLiveValue()},
                 .level = ampLevel.getLiveValue() / 100.0f});
@@ -157,11 +164,13 @@ public:
         void visit(Visitor&& visitor) {
             visitor(toneOn);
             visitor(tonePitch);
+            visitor(toneDetune);
             visitor(noiseOn);
             visitor(noisePitch);
             visitor(noisePeriod);
             visitor(envelopeOn);
             visitor(envelopePitch);
+            visitor(envelopeDetune);
             visitor(envelopeShape);
             visitor(envelopeRestart);
             visitor(ampAttack);

@@ -112,11 +112,13 @@ The last two need a direction. It can be added as an attribute on an oscillator,
 | | Tone | Noise | Envelope |
 | --- | --- | --- | --- |
 | **On** | Yes | Yes | Yes |
-| **Pitch**, semitones | Yes | Yes | Yes |
+| **Pitch**, semitones | Whole | Yes | Whole |
+| **Detune**, cents | Added to its pitch | | Added to its pitch |
 | **Period**, in the chip's steps | Added after the tuning | Added to its pitch's | Added after the tuning |
 | **Shape**, **Restart** | | | The eight shapes; whether a note restarts it |
 
 - **How far a pitch follows the keys is a route, not a parameter.** The tone and the envelope play the key, the noise its own pitch. The key counts octaves from C4 as a modifier, so key ─► Pitch by −12 semitones is a fixed pitch, C4 plus the knob, for a drum's tone and a tracker's absolute step. Key ─► the noise's Pitch by +12 follows the keys in full. Each oscillator had a Key follow of its own at first; it was a second way to say the same.
+- **Pitch and Detune are two parameters, not two knobs of one.** With one value, a Detune past half a semitone would move the Pitch knob to the next. A modifier is sent to Pitch and moves it smoothly, so Detune is no target. The patch has their sum.
 - **Noise has a pitch, and a period added to it.** The pitch counts semitones up from the lowest noise, 0 to 60: `period = 32 × 2^(−pitch / 12)`, rounded and held to 1 to 31. What is sent to its Pitch acts on it, and nothing else. Half a semitone is fine enough to reach each of the 31 periods, so the note wire carries the pitch alone, and the exact period gets through.
 - **Bends and glide move the tone and the envelope**, one of a fixed pitch too: its route reads the key that was struck.
 - **Instrument Pitch** moves all the layers: one vibrato for the tone and the envelope of each. A noise takes none of it.

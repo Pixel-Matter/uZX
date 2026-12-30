@@ -76,6 +76,22 @@ public:
         its notes: JUCE counts the presses of a run together, whatever each is on. */
     void endClickPair();
 
+    /** The Edit menu's commands for the selected notes, each one undo step. A button that is down on a note, here
+        or beside the editor, has the notes, and then they do nothing.
+
+        Duplicate puts the copies right after the notes, a whole number of the grid's steps later: a pattern that
+        ends with a rest shorter than a step keeps its rhythm. Paste puts the first of the clipboard's notes at
+        the playhead, or in playback on the grid's line nearest to it: in the open clip, or where that is not
+        there in the track's clip that is, which becomes the open one. The copies are selected, and the view goes
+        to them by the least that shows them. */
+    bool hasSelectedNotes() const;
+    void duplicateSelectedNotes();
+    void copySelectedNotes();
+    void cutSelectedNotes();
+    /** Whether the clipboard has notes, and a clip is at the playhead that takes them. */
+    bool canPasteNotes() const;
+    void pasteNotes();
+
     void paint(Graphics& g) override;
     void resized() override;
     void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override;
@@ -85,6 +101,7 @@ public:
     void mouseUp(const MouseEvent& e) override;
     void mouseDoubleClick(const MouseEvent& e) override;
     bool keyPressed(const KeyPress& key) override;
+    void modifierKeysChanged(const ModifierKeys& mods) override;
 
 private:
     void viewRangeChanged() override { repaint(); }
@@ -135,10 +152,11 @@ private:
     bool isDraggingNotes() const { return grabbedNote.isValid() && press.isDragging(); }
     /** The part of a note a point on it is on. Its first pixels as it is drawn and its last ones are its
         start and its end, where a drag changes its length, and the rest moves it. A narrow note has its
-        right half for its end, and a start only where there is room beside the part that moves it. */
-    PressedOn getPartAt(const TrackNotes::Note& note, Point<float> position) const;
-    /** The cursor over a point of the editor: the one for a note's start or end there, and else the usual
-        one. */
+        right half for its end, and a start only where there is room beside the part that moves it. With Alt,
+        which copies, all of a note is there to be dragged. */
+    PressedOn getPartAt(const TrackNotes::Note& note, Point<float> position, const ModifierKeys& mods) const;
+    /** The cursor over a point of the editor: the one for a note's start or end there, or with Alt for a copy
+        of the note, and else the usual one. */
     MouseCursor getCursorAt(Point<float> position, const ModifierKeys& mods) const;
     /** The row of a note of the track, as it is in the edit now: of the note the press took hold of, say.
         None for no note, and for one that has gone. */
@@ -148,6 +166,9 @@ private:
     /** What the press on a note asks the selected notes to move by, with the pointer where it is: the
         `wanted` of NoteEdits::moveNotes(). None when no note was grabbed. */
     NoteEdits::NoteMove getDraggedMove() const;
+    /** Whether the drag of a note is of copies, as it is while Alt is held. Heard from each event of the press, and
+        between them from the keys. */
+    void setCopying(const ModifierKeys& mods);
     /** What the press on a note's start or end asks of the selected notes' lengths: the `wanted`, the
         `shortest` and the `edge` of NoteEdits::resizeNotes(). */
     struct NoteResize
@@ -180,6 +201,17 @@ private:
     /** The selected note that starts first, as it is drawn: where the arrow keys take their steps, and the
         note they let be heard. */
     std::optional<TrackNotes::Note> getFirstSelectedNote() const;
+    /** Whether a button that is down has the notes: here, or on one of them beside the editor. */
+    bool isPressed() const { return press.isPressed() || (isPressedBeside != nullptr && isPressedBeside()); }
+    /** Where the clipboard's notes go: a clip of the track at the playhead, and the beat of it there. */
+    struct PastePlace
+    {
+        tracktion::MidiClip::Ptr clip;
+        tracktion::BeatPosition start;
+    };
+    PastePlace getPastePlace() const;
+    void showSelectedNotes();
+
     /** Moves the selected notes as an arrow key says (getArrowNudge), in one undo step, and scrolls the view
         after them. False for any other key, and when no note is selected: the key is not the editor's. */
     bool nudgeSelectedNotes(const KeyPress& key);
@@ -201,6 +233,7 @@ private:
     DragGesture press;
     PressedOn pressedOn = PressedOn::nothing;
     ModifierKeys pressMods;  // as the button went down
+    bool copying = false;    // a drag of a note leaves copies: see setCopying()
     /** The note the press took hold of: one pressed without Shift or Cmd (NotePress::Outcome::held). It is
         selected, with whatever was selected with it, and a click selects it alone. */
     ValueTree grabbedNote;

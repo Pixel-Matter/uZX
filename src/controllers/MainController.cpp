@@ -13,6 +13,7 @@
 #include "../gui/main/AboutDialog.h"
 #include "../gui/main/UpdateDialog.h"
 #include "../gui/timeline/ClipEditorContent.h"
+#include "../gui/timeline/NoteEditorComponent.h"
 #include "../gui/timeline/NoteLanes.h"
 #include "../gui/timeline/PsgClipComponent.h"
 #include "../gui/timeline/TimelineGrid.h"
@@ -573,6 +574,20 @@ void AppController::getCommandInfo(CommandID commandID, ApplicationCommandInfo& 
             result.setActive(edit != nullptr && edit->getUndoManager().canRedo());
             break;
 
+        case MainAppCommands::editCut:
+        case MainAppCommands::editCopy:
+        case MainAppCommands::editDuplicate: {
+            const auto* noteEditor = MoToolApp::getArrangerController().getNoteEditor();
+            result.setActive(noteEditor != nullptr && noteEditor->hasSelectedNotes());
+            break;
+        }
+
+        case MainAppCommands::editPaste: {
+            const auto* noteEditor = MoToolApp::getArrangerController().getNoteEditor();
+            result.setActive(noteEditor != nullptr && noteEditor->canPasteNotes());
+            break;
+        }
+
         // TODO  Theese commands are not being updated on selection change, only transportPlay and transportRecordStop are updated
         // case AppCommands::editDelete:
         //     if (edit_ != nullptr) {
@@ -804,6 +819,26 @@ bool AppController::perform(const InvocationInfo& info) {
 
         case MainAppCommands::editRedo:
             te::AppFunctions::redo();
+            break;
+
+        case MainAppCommands::editCut:
+            if (auto* noteEditor = MoToolApp::getArrangerController().getNoteEditor())
+                noteEditor->cutSelectedNotes();
+            break;
+
+        case MainAppCommands::editCopy:
+            if (auto* noteEditor = MoToolApp::getArrangerController().getNoteEditor())
+                noteEditor->copySelectedNotes();
+            break;
+
+        case MainAppCommands::editPaste:
+            if (auto* noteEditor = MoToolApp::getArrangerController().getNoteEditor())
+                noteEditor->pasteNotes();
+            break;
+
+        case MainAppCommands::editDuplicate:
+            if (auto* noteEditor = MoToolApp::getArrangerController().getNoteEditor())
+                noteEditor->duplicateSelectedNotes();
             break;
 
         case MainAppCommands::editDelete:
@@ -1332,6 +1367,11 @@ void ArrangerController::showEdit() {
     // The window keeps its size: fitted to the new document, made at 0 x 0, it would shrink and move
     window_.setContentOwned(new MainDocumentComponent(*edit_, *editViewState_), false);
     setMainWindowTitle(edit_->editFileRetriever().getFileNameWithoutExtension());
+}
+
+NoteEditorComponent* ArrangerController::getNoteEditor() const {
+    const auto* document = dynamic_cast<const MainDocumentComponent*>(window_.getContentComponent());
+    return document != nullptr ? document->getNoteEditor() : nullptr;
 }
 
 void ArrangerController::zoomToSelection() {

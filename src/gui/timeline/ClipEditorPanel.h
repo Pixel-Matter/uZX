@@ -53,6 +53,9 @@ public:
     /** The editor's own time axis, to read: where its ruler, grid, playhead and scroll bar place time. */
     const ZoomViewState& getZoom() const noexcept { return zoom; }
 
+    /** The notes' editor, for the Edit menu's commands: nullptr while the open clip is no MIDI clip. */
+    NoteEditorComponent* getNoteEditor() const { return noteEditor.get(); }
+
     void paint(Graphics& g) override;
     void resized() override;
     /** Wheel and pinch over the time axis, wherever the content leaves them to the panel, act as on the

@@ -2,6 +2,7 @@
 
 #include "TrackNotes.h"
 
+#include "../../models/InstrumentPalette.h"
 #include "../../models/NoteEdits.h"
 #include "../../models/PsgClip.h"
 #include "../../util/Helpers.h"
@@ -802,6 +803,101 @@ public:
             notes.resizeSelectedNotes(beats(1.0), grid);
             expect(! song.undo.canUndo(), "nothing was written at the clip's end, or with no note selected");
             expectEquals(song.undo.getCurrentTransactionName(), String("Before"), "and no step begun there");
+        }
+
+        beginTest("Copies of the selected notes are selected in their place, in one named step, and are drawn beforehand");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 4.0);
+            const auto a = song.put(*first, 60, 0.0, 1.0), b = song.put(*second, 67, 1.0, 1.0);
+            const auto other = song.put(*first, 72, 2.0, 1.0);
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            notes.toggle(a);
+            notes.toggle(b);
+            // Of each row its key, its beats and whether it is selected: a copy's tree is not its own beforehand
+            const auto describe = [](const std::vector<TrackNotes::Note>& rows) {
+                StringArray lines;
+                for (const auto& row : rows)
+                    lines.add(String(row.key) + (row.selected ? "* " : " ") + String(row.beats.getStart().inBeats(), 3) + "-"
+                              + String(row.beats.getEnd().inBeats(), 3));
+                lines.sort(false);
+                return lines.joinIntoString(", ");
+            };
+
+            // As a move of them would go: the second clip's end stops both after two beats
+            const NoteEdits::NoteMove wanted {beats(3.0), 1};
+            const auto shown = describe(notes.getNotesCopiedBy(wanted));
+            expectEquals(shown, String("60 4.000-5.000, 61* 6.000-7.000, 67 17.000-18.000, 68* 19.000-20.000, 72 6.000-7.000"));
+            expect(! song.undo.canUndo() && notes.getSelectedNotes() == Trees {a, b}, "nothing is written, nor selected");
+            notes.copySelectedNotesBy(wanted);
+            expectEquals(describe(notes.getNotes()), shown, "what was shown");
+            expectEquals(song.undo.getUndoDescription(), String("Copy Notes"));
+            expect(song.undo.undo() && ! song.undo.canUndo(), "one step");
+            expectEquals((int) notes.getNotes().size(), 3);
+
+            // A copy that would lie on its note is none
+            notes.selectOnly(a);
+            const auto before = describe(notes.getNotes());
+            expectEquals(describe(notes.getNotesCopiedBy({beats(-1.0), 0})), before, "it is at its clip's start");
+            notes.copySelectedNotesBy({beats(-1.0), 0});
+            expect(! song.undo.canUndo());
+
+            // Duplicated, each goes as late as is asked, or not at all
+            notes.toggle(b);
+            notes.duplicateSelectedNotes(beats(4.0));
+            expectEquals(describe(notes.getNotes()), String("60 4.000-5.000, 60* 8.000-9.000, 67 17.000-18.000, 72 6.000-7.000"));
+            expectEquals(song.undo.getUndoDescription(), String("Duplicate Notes"));
+            notes.duplicateSelectedNotes(beats(4.0));
+            expectEquals((int) notes.getNotes().size(), 4, "no room for another");
+            expect(song.undo.undo() && ! song.undo.canUndo());
+            juce::ignoreUnused(other);
+        }
+
+        beginTest("Copied or cut notes are pasted from the first one's start, with the instruments they played");
+        {
+            Song song(engine);
+            auto first = song.addClip(4.0, 8.0);
+            auto second = song.addClip(16.0, 8.0);
+            const int slot = InstrumentPalette::add(*song.edit, Tree("SOUND"));
+            InstrumentPalette::setClipInstrument(*first, slot);
+            const auto a = song.put(*first, 60, 3.0, 1.0), b = song.put(*second, 67, 0.0, 1.0);  // beats 7 and 16
+            song.ready();
+            TrackNotes notes(*song.track, song.selection);
+            tracktion::Clipboard::getInstance()->clear();
+            notes.copySelectedNotes();
+            expect(tracktion::Clipboard::getInstance()->isEmpty() && ! notes.canPasteNotes(*second, at(0.0)), "with none selected");
+
+            notes.toggle(a);
+            notes.toggle(b);
+            notes.copySelectedNotes();
+            expect(! song.undo.canUndo(), "a copy writes nothing");
+            notes.deselectAll();
+            notes.copySelectedNotes();
+            expect(notes.canPasteNotes(*second, at(2.0)), "and a copy of nothing leaves what is there");
+            notes.pasteNotes(*second, at(2.0));
+            expectEquals(song.undo.getUndoDescription(), String("Paste Notes"));
+            auto pasted = notes.getSelectedNotes();
+            expectEquals((int) pasted.size(), 1, "the second, nine beats after the first, is past the clip's end");
+            for (const auto& row : notes.getNotes())
+                if (row.selected) {
+                    expect(row.clip == second && row.key == 60);
+                    expectBeats(row.beats, 18.0, 19.0, "at its beat of the clip");
+                    expectEquals(row.instrument, slot, "it had its clip's instrument, and has that one of its own here");
+                }
+            expect(song.undo.undo() && ! song.undo.canUndo());
+
+            notes.selectOnly(b);
+            notes.cutSelectedNotes();
+            expectEquals(song.undo.getUndoDescription(), String("Cut Notes"));
+            expectEquals((int) notes.getNotes().size(), 1);
+            notes.pasteNotes(*first, at(5.0));
+            expectEquals((int) notes.getNotes().size(), 2);
+            pasted = notes.getSelectedNotes();
+            expect(pasted.size() == 1 && pasted[0].getParent() == first->getSequence().state, "in the other clip");
+            expect(song.undo.undo() && song.undo.undo() && ! song.undo.canUndo(), "two steps");
+            tracktion::Clipboard::getInstance()->clear();
         }
 
         beginTest("The rows of a change of velocity not yet made are the rows it leaves, each note changed alone");

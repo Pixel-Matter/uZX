@@ -92,6 +92,26 @@ NoteMove limitMove(const Clips&, const std::vector<juce::ValueTree>& notes, Note
 /** Moves the group by limitMove() of `wanted`, and returns that. */
 NoteMove moveNotes(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove wanted, juce::UndoManager&);
 
+/** Adds copies of the group's notes to the clips they are in, `by` later and higher, and returns their trees, in
+    no order.
+    A copy has all that its note has, and of it the part inside the clip is added, as addNote() adds one: what
+    has none there is left out. So the copies are not stopped as a group. For a drag, which is, `by` is what
+    limitMove() leaves of it. */
+std::vector<juce::ValueTree> copyNotes(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove by,
+                                       juce::UndoManager&);
+
+/** Whether copyNotes() adds a note: for a caller to ask before it begins the undo step of one. */
+bool canCopyNotes(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove by);
+
+/** Adds copies of notes that are in no clip to one, and returns their trees: beat 0 of the notes is `start` in
+    the clip, and a note's colour is the slot of the project's palette that it plays. As much of them as
+    copyNotes() adds. A slot that the clip's project has no instrument in is not kept. */
+std::vector<juce::ValueTree> pasteNotes(tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes,
+                                        tracktion::BeatPosition start, juce::UndoManager&);
+
+/** Whether pasteNotes() adds a note: for a caller to ask before it begins the undo step of one. */
+bool canPasteNotes(const tracktion::MidiClip&, const std::vector<juce::ValueTree>& notes, tracktion::BeatPosition start);
+
 /** The edge of a note that a change of its length moves. The other one stays. */
 enum class NoteEdge
 {

@@ -36,6 +36,10 @@ public:
         editUndo             = 100,
         editRedo,
         editDelete,
+        editCut,
+        editCopy,
+        editPaste,
+        editDuplicate,
 
         // Transport Menu
         transportPlay        = 200,
@@ -103,7 +107,7 @@ public:
             fileOpenRecent5, fileOpenRecent6, fileOpenRecent7, fileOpenRecent8,
             fileClearRecentFiles,
             fileSave, fileSaveAs, fileReveal, fileImportPsg, fileImportAudio, fileQuit, fileRenderVideo, fileProjectInfo,
-            editUndo, editRedo, editDelete,
+            editUndo, editRedo, editCut, editCopy, editPaste, editDuplicate, editDelete,
             transportPlay, transportRecord, transportRecordStop, transportToStart, transportToEnd, transportLoop,
             transportPreservePsgTiming, transportFollow, transportFollowByPage, transportFollowByScroll,
             transportStepBack, transportStepForward, transportFrameBack, transportFrameForward,
@@ -150,7 +154,8 @@ public:
                 return isPlayer;
 
             // the Player can't add tracks or chips back (Open replaces the tune, so it has no Import), records nothing, and hosts no plugins
-            case fileNew: case fileImportPsg: case fileImportAudio: case editDelete:
+            case fileNew: case fileImportPsg: case fileImportAudio:
+            case editCut: case editCopy: case editPaste: case editDuplicate: case editDelete:
             case transportRecord: case transportRecordStop: case transportPreservePsgTiming:
             case addAudioTrack: case addMidiClip:
             case trackRenderToAudio: case trackRenderToPsg: case viewZoomToSelection:
@@ -203,6 +208,10 @@ public:
             menu.addCommandItem(manager, MainAppCommands::editUndo);
             menu.addCommandItem(manager, MainAppCommands::editRedo);
             menu.addSeparator();
+            menu.addCommandItem(manager, MainAppCommands::editCut);
+            menu.addCommandItem(manager, MainAppCommands::editCopy);
+            menu.addCommandItem(manager, MainAppCommands::editPaste);
+            menu.addCommandItem(manager, MainAppCommands::editDuplicate);
             menu.addCommandItem(manager, MainAppCommands::editDelete);
         } else if (menuName == "Transport") {
             menu.addCommandItem(manager, MainAppCommands::transportPlay);
@@ -345,6 +354,26 @@ public:
                #if ! JUCE_MAC
                 result.addDefaultKeypress('y', ModifierKeys::commandModifier);
                #endif
+                break;
+
+            case editCut:
+                result.setInfo("Cut", "Cut the selected notes", "Edit", 0);
+                result.addDefaultKeypress('x', ModifierKeys::commandModifier);
+                break;
+
+            case editCopy:
+                result.setInfo("Copy", "Copy the selected notes", "Edit", 0);
+                result.addDefaultKeypress('c', ModifierKeys::commandModifier);
+                break;
+
+            case editPaste:
+                result.setInfo("Paste", "Paste notes at the playhead", "Edit", 0);
+                result.addDefaultKeypress('v', ModifierKeys::commandModifier);
+                break;
+
+            case editDuplicate:
+                result.setInfo("Duplicate", "Repeat the selected notes right after them", "Edit", 0);
+                result.addDefaultKeypress('d', ModifierKeys::commandModifier);
                 break;
 
             case editDelete:

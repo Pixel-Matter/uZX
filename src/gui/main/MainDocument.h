@@ -31,6 +31,9 @@ public:
 
     ~MainDocumentComponent() override {}
 
+    /** The open MIDI clip's note editor; nullptr while there is none. */
+    NoteEditorComponent* getNoteEditor() const { return editComponent_.getNoteEditor(); }
+
     void resized() override {
         auto r = getLocalBounds();
         transportBar_.setBounds(r.removeFromTop(TransportBar::height));

@@ -34,6 +34,16 @@ bool isInRect(tracktion::TimeRange sounding, int key, tracktion::TimeRange time,
 bool isChange(tracktion::BeatDuration limited) {
     return std::abs(limited.inBeats()) >= NoteEdits::smallestChange.inBeats();
 }
+bool isChange(NoteEdits::NoteMove limited) {
+    return isChange(limited.beats) || limited.keys != 0;
+}
+
+/** What the clipboard has, if that is notes. */
+const std::vector<juce::ValueTree>& getNotesOnClipboard() {
+    static const std::vector<juce::ValueTree> none;
+    const auto* copied = tracktion::Clipboard::getInstance()->getContentWithType<tracktion::Clipboard::MIDIEvents>();
+    return copied != nullptr ? copied->notes : none;
+}
 
 }  // namespace
 
@@ -149,6 +159,18 @@ std::vector<TrackNotes::Note> TrackNotes::getNotesMovedBy(NoteEdits::NoteMove wa
     });
 }
 
+std::vector<TrackNotes::Note> TrackNotes::getNotesCopiedBy(NoteEdits::NoteMove wanted) {
+    auto notes = getNotes();
+    if (! isChange(NoteEdits::limitMove(getClips(), getSelectedNotes(), wanted)))
+        return notes;
+    for (auto& row : notes)
+        row.selected = false;
+    for (auto& row : getNotesMovedBy(wanted))
+        if (row.selected)
+            notes.push_back(std::move(row));
+    return notes;
+}
+
 std::vector<TrackNotes::Note> TrackNotes::getNotesResizedBy(tracktion::BeatDuration wanted,
                                                             tracktion::BeatDuration shortest,
                                                             NoteEdits::NoteEdge edge) {
@@ -188,11 +210,77 @@ void TrackNotes::moveSelectedNotes(NoteEdits::NoteMove wanted) {
     const auto clips = getClips();
     const auto selected = getSelectedNotes();
     const auto limited = NoteEdits::limitMove(clips, selected, wanted);
-    if (! isChange(limited.beats) && limited.keys == 0)
+    if (! isChange(limited))
         return;
     auto& undo = track_->edit.getUndoManager();
     undo.beginNewTransaction("Move Notes");
     NoteEdits::moveNotes(clips, selected, wanted, undo);
+}
+
+void TrackNotes::addCopies(const juce::String& stepName, NoteEdits::NoteMove by) {
+    const auto clips = getClips();
+    const auto selected = getSelectedNotes();
+    if (! NoteEdits::canCopyNotes(clips, selected, by))
+        return;
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction(stepName);
+    selectOnlyThese(NoteEdits::copyNotes(clips, selected, by, undo));
+}
+
+void TrackNotes::copySelectedNotesBy(NoteEdits::NoteMove wanted) {
+    // Copies that would lie on their notes are none
+    if (const auto by = NoteEdits::limitMove(getClips(), getSelectedNotes(), wanted); isChange(by))
+        addCopies("Copy Notes", by);
+}
+
+void TrackNotes::duplicateSelectedNotes(tracktion::BeatDuration later) {
+    addCopies("Duplicate Notes", {later, 0});
+}
+
+void TrackNotes::copySelectedNotes() {
+    // The notes may lie in several clips: they are placed in the project's beats, from the first one's start
+    update();
+    const auto selected = getSelected();
+    std::optional<tracktion::BeatPosition> first;
+    forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
+        if (const auto start = getProjectBeats(clip, note).getStart(); selected.contains(note) && (! first || start < *first))
+            first = start;
+    });
+    if (! first)
+        return;
+    auto copied = std::make_unique<tracktion::Clipboard::MIDIEvents>();
+    forEachNote([&](tracktion::MidiClip& clip, tracktion::MidiNote& note) {
+        if (! selected.contains(note))
+            return;
+        tracktion::MidiNote copy(note.state.createCopy());
+        const auto start = getProjectBeats(clip, note).getStart();
+        copy.setStartAndLength(tracktion::toPosition(start - *first), note.getLengthBeats(), nullptr);
+        copy.setColour(InstrumentPalette::getInstrument(clip, note), nullptr);
+        copied->notes.push_back(copy.state);
+    });
+    tracktion::Clipboard::getInstance()->setContent(std::move(copied));
+}
+
+void TrackNotes::cutSelectedNotes() {
+    const auto selected = getSelectedNotes();
+    if (selected.empty())
+        return;
+    copySelectedNotes();
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Cut Notes");
+    NoteEdits::deleteNotes(getClips(), selected, undo);
+}
+
+bool TrackNotes::canPasteNotes(const tracktion::MidiClip& clip, tracktion::BeatPosition start) const {
+    return NoteEdits::canPasteNotes(clip, getNotesOnClipboard(), start);
+}
+
+void TrackNotes::pasteNotes(tracktion::MidiClip& clip, tracktion::BeatPosition start) {
+    if (! canPasteNotes(clip, start))
+        return;
+    auto& undo = track_->edit.getUndoManager();
+    undo.beginNewTransaction("Paste Notes");
+    selectOnlyThese(NoteEdits::pasteNotes(clip, getNotesOnClipboard(), start, undo));
 }
 
 void TrackNotes::resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
@@ -235,6 +323,17 @@ void TrackNotes::selectOnly(const juce::ValueTree& state) {
         if (note.state == state)
             select({&note});
     });
+}
+
+/** Selects the notes that have one of these trees, and no others. */
+void TrackNotes::selectOnlyThese(const std::vector<juce::ValueTree>& states) {
+    update();
+    juce::Array<tracktion::MidiNote*> notes;
+    forEachNote([&](tracktion::MidiClip&, tracktion::MidiNote& note) {
+        if (std::ranges::find(states, note.state) != states.end())
+            notes.add(&note);
+    });
+    select(notes);
 }
 
 void TrackNotes::toggle(const juce::ValueTree& state) {

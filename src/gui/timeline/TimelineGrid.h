@@ -49,6 +49,9 @@ public:
         time on a line, or a float's noise before it, is in the step that starts there; one before 0 is in
         the first. The steps of a grid differ in length where its lines do, as in a beat of uneven groups. */
     te::TimeRange getVisibleGridStepAt(te::TimePosition time) const;
+    /** The whole steps of the visible grid that a range is on: from the line at or before its start to the one
+        at or after its end. */
+    te::TimeRange getVisibleGridStepsOver(te::TimeRange range) const;
     /** Where a time lands that is dragged along the axis: `grabbed`, such as the start of what the pointer
         took hold of, when the pointer has gone `travel` further. It lands on the visible grid's line nearest
         to where the pointer takes it, and its own place counts as a line: what is off the grid stays there

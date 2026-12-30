@@ -73,6 +73,12 @@ te::TimeRange TimelineGrid::getVisibleGridStepAt(te::TimePosition time) const {
     return {start, ladder.getNextTick(level, start, tempos)};
 }
 
+te::TimeRange TimelineGrid::getVisibleGridStepsOver(te::TimeRange range) const {
+    // A step holds the times before its end: one that ends where the range does is the last
+    const auto beforeEnd = range.getEnd() - te::TimeDuration::fromSeconds(2.0 * onStepTolerance);
+    return {getVisibleGridStepAt(range.getStart()).getStart(), getVisibleGridStepAt(beforeEnd).getEnd()};
+}
+
 te::TimePosition TimelineGrid::snapDragged(te::TimePosition grabbed, te::TimeDuration travel) const {
     const auto taken = grabbed + travel;
     const auto onLine = snapTimeToVisibleGrid(jmax(te::TimePosition(), taken));

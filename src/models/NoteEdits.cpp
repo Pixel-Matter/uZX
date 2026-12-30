@@ -138,6 +138,26 @@ std::optional<PartInClip> getPartInClip(const tracktion::MidiClip& clip, trackti
     return PartInClip {start + before, inside};
 }
 
+/** Adds a copy of a note to the clip, from `start` and on `key`: the part of it inside the clip. No tree where
+    getPartInClip() finds none. */
+juce::ValueTree addCopy(tracktion::MidiClip& clip, const juce::ValueTree& note, tracktion::BeatPosition start,
+                        int key, juce::UndoManager& undoManager) {
+    tracktion::MidiNote copy(note.createCopy());
+    const auto inside = getPartInClip(clip, start, copy.getLengthBeats());
+    if (! inside)
+        return {};
+    copy.setStartAndLength(inside->start, inside->length, nullptr);
+    copy.setNoteNumber(jlimit(lowestKey, highestKey, key), nullptr);
+    if (auto* added = clip.getSequence().addNote(copy, &undoManager))
+        return added->state;
+    return {};
+}
+
+/** Where a note stands that is in no clip, when beat 0 of it is `start`. */
+tracktion::BeatPosition getPastedStart(const tracktion::MidiNote& note, tracktion::BeatPosition start) {
+    return start + tracktion::toDuration(note.getStartBeat());
+}
+
 }  // namespace
 
 SelectedNotes::SelectedNotes(const tracktion::SelectedMidiEvents& selection)
@@ -197,6 +217,53 @@ NoteMove moveNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes
             note->setNoteNumber(note->getNoteNumber() + move.keys, &undoManager);
         }
     return move;
+}
+
+std::vector<juce::ValueTree> copyNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes, NoteMove by,
+                                       juce::UndoManager& undoManager) {
+    // A note that is added moves no other in memory: the pointers hold through the writes
+    std::vector<juce::ValueTree> added;
+    for (const auto& found : findGroup(clips, notes))
+        for (const auto* note : found.notes)
+            if (const auto copy = addCopy(*found.clip, note->state, note->getStartBeat() + by.beats,
+                                          note->getNoteNumber() + by.keys, undoManager);
+                copy.isValid())
+                added.push_back(copy);
+    return added;
+}
+
+bool canCopyNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes, NoteMove by) {
+    for (const auto& found : findGroup(clips, notes))
+        for (const auto* note : found.notes)
+            if (canAddNote(*found.clip, note->getStartBeat() + by.beats, note->getLengthBeats()))
+                return true;
+    return false;
+}
+
+std::vector<juce::ValueTree> pasteNotes(tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes,
+                                        tracktion::BeatPosition start, juce::UndoManager& undoManager) {
+    std::vector<juce::ValueTree> added;
+    for (const auto& state : notes) {
+        const tracktion::MidiNote note(state);
+        const auto copy = addCopy(clip, state, getPastedStart(note, start), note.getNoteNumber(), undoManager);
+        auto* inClip = copy.isValid() ? clip.getSequence().getNoteFor(copy) : nullptr;
+        if (inClip == nullptr)
+            continue;
+        const int slot = note.getColour();
+        InstrumentPalette::setInstrument(clip, *inClip,
+                                         InstrumentPalette::find(clip.edit, slot).isValid() ? slot : InstrumentPalette::ownSlot,
+                                         undoManager);
+        added.push_back(copy);
+    }
+    return added;
+}
+
+bool canPasteNotes(const tracktion::MidiClip& clip, const std::vector<juce::ValueTree>& notes,
+                   tracktion::BeatPosition start) {
+    return std::ranges::any_of(notes, [&](const juce::ValueTree& state) {
+        const tracktion::MidiNote note(state);
+        return canAddNote(clip, getPastedStart(note, start), note.getLengthBeats());
+    });
 }
 
 tracktion::BeatDuration limitResize(const Clips& clips, const std::vector<juce::ValueTree>& notes,

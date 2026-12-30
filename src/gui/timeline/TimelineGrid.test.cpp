@@ -512,6 +512,19 @@ public:
             expectStep(0.13, 0.12, 0.24);
             expectStep(0.4, 0.36, 0.5);
             expectStep(0.5, 0.5, 0.62);
+
+            // The steps a range is on: one that ends on a line, or a float's noise past it, is on none after it
+            view.zoom.zoomToLevel(ZoomViewState::ZoomLevel::beats);
+            const auto expectSteps = [&](double start, double end, double from, double to) {
+                const auto steps = grid.getVisibleGridStepsOver({te::TimePosition::fromSeconds(start), te::TimePosition::fromSeconds(end)});
+                expectWithinAbsoluteError(steps.getStart().inSeconds(), from, 1e-9);
+                expectWithinAbsoluteError(steps.getEnd().inSeconds(), to, 1e-9);
+            };
+            expectSteps(0.5, 1.5, 0.5, 1.5);
+            expectSteps(0.5, 1.5 + 1e-9, 0.5, 1.5);
+            expectSteps(0.6, 1.4, 0.5, 1.5);
+            expectSteps(0.6, 1.6, 0.5, 2.0);
+            expectSteps(0.6, 0.7, 0.5, 1.0);
         }
 
         beginTest("A step of the grid takes a time on by the step that holds it, and back by the step before that one");

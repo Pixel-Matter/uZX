@@ -1,7 +1,9 @@
 #include <JuceHeader.h>
 
+#include "InstrumentPalette.h"
 #include "NoteEdits.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace MoTool::Tests {
@@ -345,6 +347,76 @@ public:
             expectBeats(NoteEdits::resizeNotes(only, {before}, beats(-0.5), grid, song.undo, start), 0.0);
             expectBeats(NoteEdits::resizeNotes(only, {before}, beats(2.0), grid, song.undo, start), 2.0);
             expectNote(clip, before, 62, 3.0, 1.0, "come in");
+        }
+
+        beginTest("Copies of a group are added to its clips, each with all that its note has, as far as they are inside");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            auto second = song.addClip(20.0, 4.0);
+            const NoteEdits::Clips clips {song.clip, second};
+            clip.setMPEMode(true);
+            Trees notes {song.put(60, 1.0, 0.5), song.put(64, 5.0, 2.0), song.put(*second, 67, 0.0, 1.0)};
+            clip.getSequence().getNoteFor(notes[0])->setVelocity(31, nullptr);
+            clip.getSequence().getNoteFor(notes[0])->setColour(5, nullptr);
+            tracktion::MidiExpression::createAndAddExpressionToNote(notes[0], tracktion::IDs::PITCHBEND, at(0.25), 0.5f, nullptr);
+            song.ready();
+
+            song.undo.beginNewTransaction("Copy");
+            auto copies = NoteEdits::copyNotes(clips, notes, {beats(2.0), 1}, song.undo);
+            std::ranges::sort(copies, {}, [](const Tree& copy) { return static_cast<int>(copy[tracktion::IDs::p]); });
+            expectEquals((int) copies.size(), 3);
+            if (copies.size() == 3) {
+                expectNote(clip, copies[0], 61, 3.0, 0.5, "first");
+                expect(copies[0] != notes[0] && copies[0].getNumChildren() == 1, "with its expression, in a tree of its own");
+                expectEquals(clip.getSequence().getNoteFor(copies[0])->getVelocity(), 31);
+                expectEquals(clip.getSequence().getNoteFor(copies[0])->getColour(), 5);
+                expectNote(clip, copies[1], 65, 7.0, 1.0, "second, cut at the clip's end");
+                expectNote(*second, copies[2], 68, 2.0, 1.0, "third, in its own clip");
+            }
+            expectNote(clip, notes[0], 60, 1.0, 0.5, "the note of the first");
+            expectNote(clip, notes[1], 64, 5.0, 2.0, "and of the second");
+            expect(song.undo.undo() && ! song.undo.canUndo());
+            expectEquals(clip.getSequence().getNumNotes() + second->getSequence().getNumNotes(), 3, "one undo takes them all back");
+
+            // What has no part inside is left out, and where that is all of them it is told beforehand
+            expectEquals((int) NoteEdits::copyNotes(clips, notes, {beats(4.0), 0}, song.undo).size(), 1);
+            song.undo.undo();
+            song.ready();
+            expect(NoteEdits::canCopyNotes(clips, notes, {beats(4.0), 0}) && ! NoteEdits::canCopyNotes(clips, notes, {beats(8.0), 0}));
+            expect(NoteEdits::copyNotes(clips, notes, {beats(8.0), 0}, song.undo).empty() && ! song.undo.canUndo());
+            clip.setLoopRangeBeats({at(0.0), at(4.0)});
+            song.ready();
+            expect(! NoteEdits::canCopyNotes({song.clip}, notes, {beats(1.0), 0}), "nor is one added to a looped clip");
+        }
+
+        beginTest("Notes of no clip are pasted from a beat of one, with the instruments its project has");
+        {
+            Song song(engine);
+            auto& clip = *song.clip;
+            const int slot = InstrumentPalette::add(*song.edit, Tree("SOUND"));
+            const auto noteOf = [](int key, double start, double length, int colour) {
+                using namespace tracktion::IDs;
+                return Tree(NOTE, {{p, key}, {tracktion::IDs::b, start}, {l, length}, {v, 100}, {c, colour}});
+            };
+            const Trees notes {noteOf(60, 0.0, 1.0, slot), noteOf(64, 1.5, 4.0, 99), noteOf(67, 6.0, 1.0, 0)};
+            song.ready();
+            song.undo.beginNewTransaction("Paste");
+            const auto pasted = NoteEdits::pasteNotes(clip, notes, at(3.0), song.undo);
+            expectEquals((int) pasted.size(), 2, "the third would start past the clip's end");
+            if (pasted.size() == 2) {
+                expectNote(clip, pasted[0], 60, 3.0, 1.0, "first");
+                expectNote(clip, pasted[1], 64, 4.5, 3.5, "second, cut at the clip's end");
+                const auto instrumentOf = [&](const Tree& note) {
+                    return InstrumentPalette::getInstrument(clip, *clip.getSequence().getNoteFor(note));
+                };
+                expectEquals(instrumentOf(pasted[0]), slot);
+                expectEquals(instrumentOf(pasted[1]), InstrumentPalette::ownSlot, "a slot this project has nothing in");
+            }
+            expect(song.undo.undo() && ! song.undo.canUndo());
+            expectEquals(clip.getSequence().getNumNotes(), 0);
+            expect(NoteEdits::canPasteNotes(clip, notes, at(7.5)) && ! NoteEdits::canPasteNotes(clip, notes, at(8.0))
+                   && ! NoteEdits::canPasteNotes(clip, {}, at(0.0)));
         }
 
         beginTest("Notes are deleted by their trees");

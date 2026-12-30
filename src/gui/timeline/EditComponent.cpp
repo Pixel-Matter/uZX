@@ -118,6 +118,10 @@ EditComponent::~EditComponent() {
     edit.state.removeListener(this);
 }
 
+NoteEditorComponent* EditComponent::getNoteEditor() const {
+    return clipEditor != nullptr ? clipEditor->getNoteEditor() : nullptr;
+}
+
 void EditComponent::changeListenerCallback(ChangeBroadcaster* source) {
     if (source == &editViewState.selectionManager)
         showDevicesOfSelection();

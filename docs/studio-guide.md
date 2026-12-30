@@ -153,7 +153,7 @@ Choose a register parameter in the list to inspect its values against the editor
 
 ### Note Editor
 
-A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity), [given an instrument](#instruments) and [deleted](#delete-notes).
+A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [copied](#copy-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity), [given an instrument](#instruments) and [deleted](#delete-notes).
 
 - **Keys**: the keys left of the note area, one for each lane, with the white keys named. Middle C is `C4`.
 - Right-click the keys or the note area to choose how the keys and the lanes look. The choice is the one under **View → Keys** and **View → Note Lanes**, and the timeline follows it too. See [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
@@ -242,6 +242,36 @@ The arrow keys move the selected notes too, after a press in the note area or th
 - It stays where it is when the selected notes span more keys, or more time, than it shows.
 - While the editor [follows](user-guide.md#follow-the-playhead) the playhead, it scrolls its keys after the notes and leaves the time to the playhead.
 - While you hold a press in the note area or on a bar of the **Velocity** lane, the arrow keys move nothing.
+
+### Copy Notes
+
+To repeat notes right after themselves:
+
+1. [Select](#select-notes) the notes.
+2. Press `Cmd+D`, or choose **Edit → Duplicate**. The copies are selected, so press it again to go on with the pattern.
+
+- The copies start a whole number of grid steps later. A pattern that ends with a rest shorter than a step keeps its rhythm.
+
+To put copies anywhere in the same clip:
+
+1. Select the notes.
+2. Hold `Option` and drag one of them. The notes stay, and the copies are drawn where the drag has them.
+3. Let the button go, with `Option` still down. The copies are selected.
+
+- Without `Option` as you let the button go, the notes are moved instead. You can press or release it at any point of the drag.
+- The copies keep to the grid and to their clips as [moved notes](#move-notes) do. `Esc` gives the drag up.
+
+To put them elsewhere, or in another clip:
+
+1. Select the notes, and press `Cmd+C` to copy them or `Cmd+X` to cut them.
+2. For a clip of another track, double-click that clip to open it.
+3. Click a lane where the notes should start. The playhead moves there.
+4. Press `Cmd+V`. The first of the notes starts at the playhead, each on its own key, and they are selected.
+
+- With no MIDI clip of the open clip's track at the playhead, **Paste** does nothing.
+- During playback the notes go to the grid line nearest to the playhead.
+
+All copies keep the velocities and [instruments](#instruments) of their notes. A copy that would run past its clip's end is cut off there, and one that would start past it is left out. Notes that are there already stay. **Undo** takes back one of these at a time.
 
 ### Resize Notes
 
@@ -565,6 +595,9 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Cmd+I` | Import PSG files, TAYM files or tracker modules: one goes on the selected track, several on new tracks |
 | `Cmd+N` | New project |
 | `Delete` or `Backspace` | Delete the selected notes, clip, track, or device |
+| `Cmd+D` | Repeat the notes selected in the clip editor right after them |
+| `Cmd+C` / `Cmd+X` | Copy / cut the notes selected in the clip editor |
+| `Cmd+V` | Paste the notes at the playhead, in the clip editor |
 | `Left` / `Right` | Move the notes selected in the clip editor one grid step earlier / later |
 | `Up` / `Down` | Move the notes selected in the clip editor one key up / down |
 | `Shift+Left` / `Shift+Right` | Move them one bar earlier / later |
@@ -597,6 +630,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |
 | Double-click | An empty part of a lane inside a MIDI clip, in the clip editor's note area | Add a note there, one grid step long. With `Cmd`, between the grid lines |
 | Drag | A note, in the clip editor | Move the selected notes in time and to other keys. The note you drag sounds at the key it is on |
+| `Option`+drag | A note, in the clip editor | Leave the selected notes where they are, and put copies where the drag ends |
 | Drag | The left or right end of a note, in the clip editor | Make the selected notes longer or shorter, at that end |
 | Double-click | A note, in the clip editor | Delete it |
 | Click | An instrument beside the notes, in the clip editor | Choose it: the device shows it, and new notes get it |

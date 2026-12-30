@@ -1763,6 +1763,164 @@ public:
             undo.clearUndoHistory();
         }
 
+        const auto numNotes = [&] { return (int) notes.getNotes().size(); };
+        const auto startsOfSelected = [&] {
+            StringArray starts;
+            for (const auto& note : notes.getNotes())
+                if (note.selected)
+                    starts.add(String(note.key) + " " + String(note.beats.getStart().inBeats(), 2));
+            return starts.joinIntoString(", ");
+        };
+
+        beginTest("With Alt as the button is let go, a drag of notes leaves them and adds copies where it ends");
+        {
+            const ModifierKeys withAlt {ModifierKeys::leftButtonModifier | ModifierKeys::altModifier};
+            const Point<float> onE4End {157.0f, 96.0f}, away = aBeatOn + aLaneUp;
+            const auto cursorAt = [&](Point<float> point, ModifierKeys mods) {
+                editor.mouseMove(mouseEventFor(editor, point, point, mods));
+                return editor.getMouseCursor();
+            };
+            expect(cursorAt(onE4, ModifierKeys::altModifier) == MouseCursor::CopyingCursor
+                   && cursorAt(onE4End, ModifierKeys::altModifier) == MouseCursor::CopyingCursor, "over all of a note");
+            expect(cursorAt(emptyLane, ModifierKeys::altModifier) == MouseCursor::NormalCursor, "and not over a lane");
+
+            mouse.click(onC4);
+            mouse.click(onE4, withCmd);
+            TestHelpers::flushMessageQueue();
+            mouse.press(onE4, withAlt);
+            mouse.drag(onE4, onE4 + away, withAlt);
+            const auto isDrawnAsCopied = [&] {
+                const auto image = snapshotOf(editor);  // F4's lane is over E4's
+                return image.getPixelAt(120, 96) == light && image.getPixelAt(172, 84) == primary;
+            };
+            expect(isDrawnAsCopied(), "the note where it was, not selected, and a selected copy");
+            expect(! undo.canUndo() && numNotes() == 3 && selected() == Trees {c4, e4}, "dragged, nothing is written");
+            // The key alone tells, with the pointer still
+            editor.modifierKeysChanged(left);
+            expect(! isDrawnAsCopied() && snapshotOf(editor).getPixelAt(172, 84) == primary, "without it a move is drawn");
+            expect(editor.getMouseCursor() == MouseCursor::NormalCursor);
+            editor.modifierKeysChanged(withAlt);
+            expect(isDrawnAsCopied() && editor.getMouseCursor() == MouseCursor::CopyingCursor);
+            mouse.release(onE4, onE4 + away, withAlt);
+            expectEquals(numNotes(), 5);
+            expect(startsOfSelected() == "61 1.00, 65 3.00", "the copies are the selected ones: " + startsOfSelected());
+            expect(startOf(e4) < 2.1 && keyOf(e4) == 64 && startOf(c4) < 0.1, "the notes are where they were");
+            expectEquals(undo.getUndoDescription(), String("Copy Notes"));
+            expect(undo.undo() && ! undo.canUndo() && numNotes() == 3, "one step");
+
+            // What counts is the key as the button is let go
+            mouse.click(onE4);
+            mouse.press(onE4, withAlt);
+            mouse.drag(onE4, onE4 + away, withAlt);
+            mouse.release(onE4, onE4 + away);
+            expectEquals(numNotes(), 3, "let go before the button: a move");
+            expectEquals(startOf(e4), 3.0);
+            expect(undo.undo() && ! undo.canUndo());
+            mouse.press(onE4End, withAlt);
+            mouse.drag(onE4End, onE4End + away, withAlt);
+            mouse.release(onE4End, onE4End + away, withAlt);
+            expect(numNotes() == 4 && lengthOf(e4) < 2.1, "on its end it copies too");
+            expect(undo.undo() && ! undo.canUndo());
+            mouse.press(onE4);
+            mouse.drag(onE4, onE4 + away);
+            mouse.release(onE4, onE4 + away, withAlt);
+            expectEquals(numNotes(), 4, "pressed after the button: copies");
+            expect(undo.undo() && ! undo.canUndo());
+
+            expect(beginsNoStep([&] {
+                mouse.press(onE4, withAlt);
+                mouse.drag(onE4, onE4 + away, withAlt);
+                mouse.drag(onE4, onE4, withAlt);
+                mouse.release(onE4, onE4, withAlt);
+            }), "a copy on its note is none");
+            expect(beginsNoStep([&] {
+                mouse.press(onE4, withAlt);
+                mouse.drag(onE4, onE4 + away, withAlt);
+                expect(editor.keyPressed(esc));
+                mouse.release(onE4, onE4 + away, withAlt);
+            }), "given up by Esc");
+            expect(beginsNoStep([&] { mouse.click(onE4, withAlt); }) && selected() == Trees {e4}, "a click selects");
+            expectEquals(numNotes(), 3);
+            notes.deselectAll();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("Duplicate repeats the selected notes after them, a whole number of the grid's steps later");
+        {
+            expect(! editor.hasSelectedNotes() && beginsNoStep([&] { editor.duplicateSelectedNotes(); }), "none is selected");
+            mouse.click(onC4);
+            mouse.click(onE4, withCmd);
+            expect(editor.hasSelectedNotes());
+            editor.duplicateSelectedNotes();  // they are on beats 0 to 4
+            expectEquals(startsOfSelected(), String("60 4.00, 64 6.00"));
+            expectEquals(undo.getUndoDescription(), String("Duplicate Notes"));
+            expect(undo.undo() && ! undo.canUndo() && numNotes() == 3);
+
+            // A pattern that ends with a rest, and starts off the grid: a beat's step is what it takes
+            const auto brief = put(*verse, 62, 0.2, 0.5);
+            TestHelpers::flushMessageQueue();
+            notes.selectOnly(brief);
+            editor.duplicateSelectedNotes();
+            expectEquals(startsOfSelected(), String("62 1.20"));
+            editor.duplicateSelectedNotes();
+            expectEquals(startsOfSelected(), String("62 2.20"), "and the copy again");
+            expect(undo.undo() && undo.undo() && ! undo.canUndo());
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(brief), nullptr);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+
+            // A button that is down has the notes
+            mouse.click(onC4);
+            mouse.press(onC4);
+            expect(beginsNoStep([&] { editor.duplicateSelectedNotes(); editor.cutSelectedNotes(); editor.pasteNotes(); }));
+            mouse.release(onC4, onC4);
+        }
+
+        beginTest("Copied notes are pasted at the playhead: in the open clip, or in the one that is there");
+        {
+            auto& clipboard = *tracktion::Clipboard::getInstance();
+            clipboard.clear();
+            expect(ClipEditor::show(view, *verse));
+            mouse.click(onC4);
+            mouse.click(onE4, withCmd);
+            transport.setPosition(2_tp);  // beat 4
+            expect(! editor.canPasteNotes(), "nothing is copied yet");
+            expect(beginsNoStep([&] { editor.copySelectedNotes(); }), "a copy writes nothing");
+            expect(editor.canPasteNotes());
+            zoom.setViewY(80.0);
+            editor.pasteNotes();
+            expectEquals(startsOfSelected(), String("60 4.00, 64 6.00"));
+            expectEquals(undo.getUndoDescription(), String("Paste Notes"));
+            expectEquals(zoom.getViewY(), 60.0, "the keys scroll by as little as shows them");
+            zoom.setViewY(52.5);
+            expect(undo.undo() && ! undo.canUndo() && numNotes() == 3);
+
+            transport.setPosition(5_tp);
+            expect(! editor.canPasteNotes() && beginsNoStep([&] { editor.pasteNotes(); }), "no clip is there");
+            transport.setPosition(6_tp);
+            editor.pasteNotes();
+            expectEquals(startsOfSelected(), String("60 12.00, 64 14.00"), "Chorus is");
+            expect(view.clipEditorClip.get() == chorus->itemID, "and is the open clip now");
+            expect(undo.undo() && ! undo.canUndo());
+            expect(ClipEditor::show(view, *verse));
+
+            mouse.click(onE4);
+            editor.cutSelectedNotes();
+            expectEquals(numNotes(), 2);
+            expectEquals(undo.getUndoDescription(), String("Cut Notes"));
+            transport.setPosition(0_tp);
+            editor.pasteNotes();
+            expectEquals(startsOfSelected(), String("64 0.00"));
+            expect(undo.undo() && undo.undo() && ! undo.canUndo());
+            expectEquals(numNotes(), 3);
+            clipboard.clear();
+            transport.setPosition(1_tp);
+            notes.deselectAll();
+            editor.repaint();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
         beginTest("Esc, a lost press and an editor that goes give a drag of notes up: nothing is written");
         {
             const Point<float> onE4End {157.0f, 96.0f};

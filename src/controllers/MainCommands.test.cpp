@@ -29,6 +29,12 @@ public:
 
             expectEquals(studio.commandFor(KeyPress(KeyPress::deleteKey)), (int) MainAppCommands::editDelete);
             expectEquals(studio.commandFor(KeyPress('f')), 0);
+            const std::pair<int, int> edits[] {{'x', MainAppCommands::editCut}, {'c', MainAppCommands::editCopy},
+                                               {'v', MainAppCommands::editPaste}, {'d', MainAppCommands::editDuplicate}};
+            for (const auto& [key, command] : edits) {
+                expectEquals(studio.commandFor(KeyPress(key, ModifierKeys::commandModifier, 0)), command);
+                expectEquals(player.commandFor(KeyPress(key, ModifierKeys::commandModifier, 0)), 0);
+            }
             expectEquals(studio.commandFor(KeyPress('s')), 0);
             expectEquals(studio.commandFor(KeyPress(KeyPress::escapeKey)), 0);
 

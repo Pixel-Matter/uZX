@@ -13,6 +13,7 @@ namespace MoTool {
 
 class ClipEditorDivider;
 class ClipEditorPanel;
+class NoteEditorComponent;
 class PsgLegendComponent;
 class PsgSetInfoComponent;
 class TrackDevicesPanel;
@@ -37,6 +38,9 @@ class EditComponent final : public Component,
 public:
     EditComponent(te::Edit&, EditViewState&, EditComponentOptions opts = {});
     ~EditComponent() override;
+
+    /** The open MIDI clip's note editor (ClipEditorPanel::getNoteEditor); nullptr while there is none. */
+    NoteEditorComponent* getNoteEditor() const;
 
 private:
     void valueTreePropertyChanged(ValueTree&, const Identifier&) override;

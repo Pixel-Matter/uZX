@@ -76,6 +76,10 @@ public:
         now: what a drag shows until it is let go. Nothing is written. */
     std::vector<Note> getNotesMovedBy(NoteEdits::NoteMove wanted);
 
+    /** The same for copySelectedNotesBy(): the notes as they are, none of them selected, and after them the
+        copies, selected. A copy's row has its note's tree, as it has none of its own yet. */
+    std::vector<Note> getNotesCopiedBy(NoteEdits::NoteMove wanted);
+
     /** The same for NoteEdits::resizeNotes() of the selected notes. */
     std::vector<Note> getNotesResizedBy(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
                                         NoteEdits::NoteEdge edge = NoteEdits::NoteEdge::end);
@@ -117,6 +121,23 @@ public:
         step "Move Notes". What the group can't make, and a move of nothing, writes nothing and is no step. */
     void moveSelectedNotes(NoteEdits::NoteMove wanted);
 
+    /** Adds copies of the selected notes where moveSelectedNotes() by `wanted` would take them, as the step "Copy
+        Notes", and selects the copies. None where those would move by nothing. */
+    void copySelectedNotesBy(NoteEdits::NoteMove wanted);
+
+    /** Adds copies of the selected notes, later by `later`, as the step "Duplicate Notes", and selects the
+        copies: as many of them as have a place in their clips, as NoteEdits::copyNotes() says. */
+    void duplicateSelectedNotes(tracktion::BeatDuration later);
+
+    /** The selected notes to the engine's clipboard, with the instruments they play, and from it: into one of the
+        track's clips, the first of them at `start` in the clip's beats, as the step "Paste Notes", which selects
+        them. NoteEdits::pasteNotes() says as much of them as have a place in the clip. Cut also deletes them, as
+        the step "Cut Notes". With no note selected the clipboard keeps what it has. */
+    void copySelectedNotes();
+    void cutSelectedNotes();
+    bool canPasteNotes(const tracktion::MidiClip&, tracktion::BeatPosition start) const;
+    void pasteNotes(tracktion::MidiClip&, tracktion::BeatPosition start);
+
     /** The same for NoteEdits::resizeNotes() of the selected notes, as the step "Resize Notes". */
     void resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
                              NoteEdits::NoteEdge edge = NoteEdits::NoteEdge::end);
@@ -148,6 +169,8 @@ private:
     void update();
     NoteEdits::SelectedNotes getSelected() const;
     void select(const juce::Array<tracktion::MidiNote*>&);
+    void selectOnlyThese(const std::vector<juce::ValueTree>& notes);
+    void addCopies(const juce::String& stepName, NoteEdits::NoteMove by);
 
     template <typename Visit>
     void forEachNote(Visit&&) const;

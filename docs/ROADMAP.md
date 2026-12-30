@@ -90,8 +90,8 @@ Grouped by theme, not ordered.
 
 ### Editors
 
-- [ ] **Cut, Copy and Paste** of clips, in the Edit menu with `Cmd+X`, `Cmd+C` and `Cmd+V`
-- [ ] **MIDI note editor**: copying notes and an instrument per note; adding, moving, resizing and deleting notes, and a velocity lane, are built ([midi-editor.md](design/midi-editor.md))
+- [ ] **Cut, Copy and Paste** of clips, with the Edit menu's commands, which copy notes today
+- [ ] **MIDI note editor**: adding, moving, copying, resizing and deleting notes, an instrument per note and a velocity lane are built ([midi-editor.md](design/midi-editor.md))
 - [ ] **MIDI CC editor**
 - [ ] **Automation editor**
 - [ ] **PSG parameter editor**: full editing of PSG parameters with multi-select and copy/paste

@@ -12,6 +12,7 @@
 
 namespace MoTool {
 
+class NoteEditorComponent;
 class TuningController;
 
 class AppController : public MenuBarModel,
@@ -182,6 +183,10 @@ public:
     void handleClearRecentFiles();
     void handleSaveAs();
     void handleRecord();
+
+    /** The note editor of the clip that is open, which the Edit menu's commands for notes act on; nullptr while
+        no MIDI clip is. */
+    NoteEditorComponent* getNoteEditor() const;
 
 private:
     std::unique_ptr<te::Edit> createOrLoadStartupEdit() override;

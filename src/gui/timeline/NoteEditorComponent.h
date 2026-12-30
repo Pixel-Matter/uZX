@@ -51,6 +51,10 @@ public:
 
     /** Where the keys are now: the axis of the notes' area, at the pitch scroll. */
     MidiPitchAxis getPitchAxis() const;
+    /** Scrolls the keys so that `bottomKey` is at the bottom edge, as far as the keys go (MidiPitchAxis). */
+    void scrollKeysTo(double bottomKey);
+    /** Called when other keys are in view, or more or fewer of them: scrolled, or in another height. */
+    std::function<void()> onShownKeysChange;
     /** Where a note of getTrackNotes() lies here: from its start to its end in time, in its key's lane. */
     Rectangle<float> getNoteBounds(const TrackNotes::Note& note) const;
     /** The notes of the open clip's track, and which of them are selected: what is drawn here. nullptr

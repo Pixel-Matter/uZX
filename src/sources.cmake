@@ -131,6 +131,7 @@ set(GUI_SOURCES
     gui/timeline/SelectionRectangle.cpp
     gui/timeline/ArrowNudge.cpp
     gui/timeline/NotePress.cpp
+    gui/timeline/KeyScrollBar.cpp
     gui/timeline/NoteEditorComponent.cpp
     gui/timeline/VelocityLaneComponent.cpp
     gui/timeline/InstrumentsPanel.cpp

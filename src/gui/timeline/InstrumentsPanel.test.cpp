@@ -84,12 +84,17 @@ public:
         };
         const auto rowOf = [&] { return list->getSelectedRow(); };
 
-        beginTest("It stands at the right of the notes, whose time axis ends where it begins");
+        beginTest("It stands at the right of the notes and their scroll bar, where the time axis ends");
+        const int barWidth = editor.getLookAndFeel().getDefaultScrollbarWidth();
         expect(panel->getBounds() == Rectangle<int>(1000 - InstrumentsPanel::width, 0, InstrumentsPanel::width, 300));
-        expectEquals(findChild<RulerComponent>(editor)->getRight(), panel->getX());
-        expectEquals(notes->getRight(), panel->getX());
-        editor.setSize(60 + ClipEditorPanel::minNotesWidth + InstrumentsPanel::width - 1, 300);
-        expect(panel->getBounds().isEmpty() && notes->getWidth() == editor.getWidth(), "none where the notes would have too little room");
+        expectEquals(findChild<RulerComponent>(editor)->getRight(), panel->getX() - barWidth);
+        expectEquals(notes->getRight(), panel->getX() - barWidth);
+        const int enough = 60 + ClipEditorPanel::minNotesWidth + barWidth + InstrumentsPanel::width;
+        editor.setSize(enough - 1, 300);
+        expect(panel->getBounds().isEmpty() && notes->getWidth() == editor.getWidth() - barWidth,
+               "none where the notes would have too little room");
+        editor.setSize(enough, 300);
+        expectEquals(panel->getWidth(), InstrumentsPanel::width, "a pixel wider, it is there");
         editor.setSize(1000, 300);
 
         beginTest("A project starts with the device's own; + adds the instrument that is shown once more, and shows that");

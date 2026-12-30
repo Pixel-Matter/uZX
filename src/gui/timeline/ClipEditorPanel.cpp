@@ -59,6 +59,7 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
     if (psg == nullptr)
         psgParameters.reset();
     if (midi == nullptr) {
+        keyScrollBar.reset();  // it scrolls the editor
         noteEditor.reset();
         velocityLane.reset();  // it draws the editor's notes
         instruments.reset();
@@ -96,7 +97,9 @@ void ClipEditorPanel::showContentFor(tracktion::Clip& clip) {
                     noteEditor->soundForAMoment(note);
             };
             addAndMakeVisible(*velocityLane);
+            keyScrollBar = std::make_unique<KeyScrollBar>(*noteEditor);
             addAndMakeVisible(*instruments);
+            addAndMakeVisible(*keyScrollBar);
             addContent(*noteEditor);
         }
         noteEditor->setClip(midi);
@@ -181,14 +184,18 @@ void ClipEditorPanel::paint(Graphics& g) {
 ClipEditorPanel::Rows ClipEditorPanel::getRows() const {
     Rows rows;
     auto r = getLocalBounds();
-    if (instruments != nullptr && r.getWidth() >= leftColumnWidth + minNotesWidth + InstrumentsPanel::width)
+    const int barWidth = getLookAndFeel().getDefaultScrollbarWidth();
+    if (instruments != nullptr && r.getWidth() >= leftColumnWidth + minNotesWidth + barWidth + InstrumentsPanel::width)
         rows.instruments = r.removeFromRight(InstrumentsPanel::width);
+    if (keyScrollBar != nullptr)
+        rows.keyScrollBar = r.removeFromRight(barWidth);
     rows.header = r.removeFromTop(headerHeight);
-    rows.scrollBar = r.removeFromBottom(getLookAndFeel().getDefaultScrollbarWidth());
+    rows.scrollBar = r.removeFromBottom(barWidth);
     // The lane under the notes, where it leaves them enough of the room between the two
     if (velocityLane != nullptr && r.getHeight() >= minNotesHeight + VelocityLaneComponent::height)
         rows.lane = r.removeFromBottom(VelocityLaneComponent::height);
     rows.content = r;  // what is left between them
+    rows.keyScrollBar = rows.keyScrollBar.withY(r.getY()).withHeight(r.getHeight());
     return rows;
 }
 
@@ -202,6 +209,8 @@ void ClipEditorPanel::resized() {
         velocityLane->setBounds(rows.lane);
     if (instruments != nullptr)
         instruments->setBounds(rows.instruments);
+    if (keyScrollBar != nullptr)
+        keyScrollBar->setBounds(rows.keyScrollBar);
     timeScrollBar.setBounds(getTimeAxisArea(rows.scrollBar));
     // The line runs down the ruler, the content and the lane under it, and is grabbed anywhere but on the
     // loop strip

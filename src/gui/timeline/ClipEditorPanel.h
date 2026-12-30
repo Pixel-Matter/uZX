@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 
 #include "InstrumentsPanel.h"
+#include "KeyScrollBar.h"
 #include "NoteEditorComponent.h"
 #include "PlayheadComponent.h"
 #include "PsgParamEditorComponent.h"
@@ -20,7 +21,8 @@ namespace MoTool {
 /** Studio's clip editor, between the tracks and Track Devices: a header with a close button and the open
     clip's name, and under it the content for the clip's type: a PSG clip's parameter curves
     (PsgParamEditorWrapper), or a MIDI clip's notes (NoteEditorComponent) with their velocities under them
-    (VelocityLaneComponent) and the project's instruments beside them (InstrumentsPanel). See docs/design/midi-editor.md.
+    (VelocityLaneComponent), and beside them the keys' scroll bar (KeyScrollBar) and the project's instruments
+    (InstrumentsPanel). See docs/design/midi-editor.md.
 
     It is a time view of its own over the edit, with a zoom saved apart from the arrangement's
     (EditViewState::getClipEditorZoomState), a grid, a ruler, a scroll bar and a frame clock. The playhead is the
@@ -82,7 +84,7 @@ private:
     /** Makes the editor's zoom follow playback, or not, as the arrangement's is set to. */
     void copyFollow();
     void applyPendingFit();
-    /** The panel's rows, from the top, each as wide as the panel but for the instruments' column: the one place
+    /** The panel's rows, from the top, each as wide as the panel but for the columns at its right: the one place
         that says how its room is shared. */
     struct Rows
     {
@@ -90,6 +92,7 @@ private:
         Rectangle<int> content;    // what the open clip's type shows
         Rectangle<int> lane;       // under a MIDI clip's notes, their velocities; empty when there is none
         Rectangle<int> scrollBar;  // the time scroll bar, right of the left column
+        Rectangle<int> keyScrollBar;  // at the right of a MIDI clip's notes; the time axis ends where it starts
         Rectangle<int> instruments;  // at the right of them all, beside a MIDI clip's notes; empty when there are none
     };
     Rows getRows() const;
@@ -122,6 +125,7 @@ private:
     std::unique_ptr<InstrumentsPanel> instruments;
     std::unique_ptr<VelocityLaneComponent> velocityLane;
     std::unique_ptr<NoteEditorComponent> noteEditor;
+    std::unique_ptr<KeyScrollBar> keyScrollBar;  // the note editor's, there while it is
 
     // The display's frame clock for this view: in playback its playhead and its scrolling move once per frame
     VBlankAttachment frameClock {this, [this](double timestampSec) { zoom.advanceFrame(timestampSec); }};

@@ -96,6 +96,8 @@ void NoteEditorComponent::setLeftColumnWidth(int width) {
 
 void NoteEditorComponent::resized() {
     centreUnscrolledPitch();
+    if (onShownKeysChange != nullptr)
+        onShownKeysChange();
 }
 
 Rectangle<int> NoteEditorComponent::getKeysArea() const {
@@ -113,6 +115,13 @@ MidiPitchAxis NoteEditorComponent::getPitchAxis() const {
     return {getNotesArea().getHeight(), zoom.getViewY()};
 }
 
+void NoteEditorComponent::scrollKeysTo(double bottomKey) {
+    zoom.setViewY(MidiPitchAxis(getNotesArea().getHeight(), bottomKey).getBottomKey());
+    repaint();
+    if (onShownKeysChange != nullptr)
+        onShownKeysChange();
+}
+
 void NoteEditorComponent::centreUnscrolledPitch() {
     const auto* open = openClip.get();
     const int height = getNotesArea().getHeight();
@@ -124,8 +133,7 @@ void NoteEditorComponent::centreUnscrolledPitch() {
         if (note.clip.get() == open)
             keys = keys.value_or(Range<int>(note.key, note.key)).getUnionWith(note.key);
     const auto shown = keys.value_or(Range<int>(MidiPitchAxis::middleC, MidiPitchAxis::middleC));
-    zoom.setViewY(MidiPitchAxis::centredOn(height, shown.getStart(), shown.getEnd()).getBottomKey());
-    repaint();
+    scrollKeysTo(MidiPitchAxis::centredOn(height, shown.getStart(), shown.getEnd()).getBottomKey());
 }
 
 void NoteEditorComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
@@ -137,8 +145,7 @@ void NoteEditorComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDe
     }
     // As far for a wheel's delta as the time axis goes
     const auto pixels = wheel.deltaY * static_cast<float>(ZoomViewState::wheelPixels);
-    zoom.setViewY(getPitchAxis().scrolledBy(pixels).getBottomKey());
-    repaint();
+    scrollKeysTo(getPitchAxis().scrolledBy(pixels).getBottomKey());
 }
 
 //==============================================================================
@@ -562,13 +569,10 @@ void NoteEditorComponent::showSelectedNotes() {
 /** Scrolling to what was edited */
 
 void NoteEditorComponent::showKeys(int lowestKey, int highestKey) {
-    const auto axis = getPitchAxis();
-    const auto shown = axis.getKeyRange();
+    const auto shown = getPitchAxis().getKeyRange();
     const double scroll = getScrollToShow(shown, {static_cast<double>(lowestKey), static_cast<double>(highestKey + 1)});
-    if (std::abs(scroll) > 0.0) {
-        zoom.setViewY(MidiPitchAxis(axis.getViewHeight(), shown.getStart() + scroll).getBottomKey());
-        repaint();
-    }
+    if (std::abs(scroll) > 0.0)
+        scrollKeysTo(shown.getStart() + scroll);
 }
 
 void NoteEditorComponent::showTime(tracktion::TimeRange time) {

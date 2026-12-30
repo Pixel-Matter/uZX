@@ -119,12 +119,12 @@ The clip editor shows one clip in detail, among the other clips of its track. It
 
 The editor has a ruler, a playhead line and a scroll bar of its own. It can show another part of the tune than the tracks, at another zoom.
 
-1. Point at the editor's ruler, its curve or note area, its **Velocity** lane, or its scroll bar.
+1. Point at the editor's ruler, its curve or note area, its **Velocity** lane, or the scroll bar at its bottom.
 2. Turn the wheel or swipe to scroll. Hold `Cmd` and turn the wheel, or pinch, to zoom around the pointer.
 3. Double-click the clip in the tracks to see the whole clip again.
 
 - Over a MIDI clip's notes, a wheel turned up or down scrolls the keys instead. Swipe sideways there, or hold `Shift`, to scroll the tune.
-- A drag on the upper half of the editor's ruler scrolls and zooms the editor, as on the timeline. Its scroll bar scrolls it.
+- A drag on the upper half of the editor's ruler scrolls and zooms the editor, as on the timeline. The scroll bar at its bottom scrolls it.
 - Neither view moves the other. The zoom keys and **View → Zoom** act on the timeline.
 - Both views show one playhead and one loop. Click the editor's ruler to move the playhead, drag its playhead line to scrub, and set the loop on the ruler's lower half.
 - The editor's ruler has no right-click menu.
@@ -171,7 +171,7 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - While you hold the button on a bar, the lane's left column shows that note's velocity in place of the name.
 - A bar is silent while you hold it. When you let the button go, its note sounds for a moment at the velocity it then has.
 - An editor too short for six keys over the **Velocity** lane shows the notes without it. Make the editor taller to see the lane.
-- Turn the wheel up or down over the keys or the notes to scroll the keys. The keys in view are saved with the project.
+- To scroll the keys, turn the wheel up or down over them or the notes, or drag the scroll bar right of the notes. The keys in view are saved with the project.
 - The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
 - Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
 - A note sounds while you hold the button on it, through the devices of its track (see [Track Devices](#track-devices)). It sounds while the tune is stopped too, and playback goes on beside it.
@@ -613,12 +613,13 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Click | Clip header | Select the clip, leaving the playhead where it is |
 | Double-click | PSG clip or MIDI clip, its header or its body | Select the clip and open it in the clip editor, with the whole clip in view |
 | Drag | The strip above the clip editor | Make the clip editor taller or shorter |
-| Wheel or swipe | Clip editor's ruler, curve area, **Velocity** lane or scroll bar | Scroll the clip editor sideways |
-| Wheel | Clip editor's keys or note area | Scroll the keys up or down |
+| Wheel or swipe | Clip editor's ruler, curve area, **Velocity** lane or bottom scroll bar | Scroll the clip editor sideways |
+| Wheel | Clip editor's keys, note area or the scroll bar beside it | Scroll the keys up or down |
+| Click or drag | Scroll bar right of the clip editor's notes | Scroll the keys up or down |
 | Right-click | Clip editor's keys or note area | How the keys and note lanes look |
 | Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |
-| `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, **Velocity** lane, or scroll bar | Zoom the clip editor around the pointer |
-| Click or drag | Clip editor's ruler or scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
+| `Cmd`+wheel, or pinch | Clip editor's ruler, curve or note area, **Velocity** lane, or bottom scroll bar | Zoom the clip editor around the pointer |
+| Click or drag | Clip editor's ruler or bottom scroll bar | The same as on the timeline's, for the clip editor's view. This ruler has no right-click menu |
 | Drag the playhead line | Upper half of the clip editor's ruler, or its curve area | Pause and scrub |
 | Click | The band of another PSG clip, in the clip editor's curve area | Select that clip and open it, leaving the editor's view as it is |
 | Click | A note, in the clip editor | Select it alone. It sounds while the button is down. A note of another MIDI clip of the track also makes that clip the open one |

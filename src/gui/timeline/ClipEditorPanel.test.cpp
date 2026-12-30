@@ -984,7 +984,9 @@ public:
                 return;
             auto* noteEditor = findChild<NoteEditorComponent>(*notesPanel);
             expect(noteEditor != nullptr, "the notes");
-            constexpr int notesWidth = 1000 - InstrumentsPanel::width;  // the instruments stand beside the notes
+            // The keys' scroll bar and the instruments stand beside the notes
+            const int barWidth = studio.getLookAndFeel().getDefaultScrollbarWidth();
+            const int notesWidth = 1000 - InstrumentsPanel::width - barWidth;
             expect(findDescendant<PsgParamEditorComponent>(*notesPanel) == nullptr && findDescendant<PsgParamEditorWrapper>(*notesPanel) == nullptr,
                    "and no curves, nor their list");
             if (noteEditor == nullptr)
@@ -1104,6 +1106,51 @@ public:
             expect(timeStays(), "over the keys they move nothing");
             expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-6);
             expect(timelineStays());
+
+            beginTest("Beside the notes a scroll bar shows which keys are in view, and scrolls them");
+            {
+                auto* keyBar = findChild<KeyScrollBar>(*notesPanel);
+                expect(keyBar != nullptr);
+                if (keyBar == nullptr)
+                    return;
+                expect(keyBar->getBounds() == Rectangle<int>(notesWidth, noteEditor->getY(), barWidth, noteEditor->getHeight()),
+                       "at their right edge, as tall: " + keyBar->getBounds().toString());
+                expect(notesRuler->getRight() == notesWidth && notesBar->getRight() == notesWidth
+                           && notesZoom.getViewWidthPx() == notesWidth - left0,
+                       "the time axis ends where it starts");
+
+                const auto showsTheKeys = [&](const String& when) {
+                    const auto keys = noteEditor->getPitchAxis().getKeyRange();
+                    expectWithinAbsoluteError(keyBar->getCurrentRangeStart(), 128.0 - keys.getEnd(), 1.0e-6, when);
+                    expectWithinAbsoluteError(keyBar->getCurrentRangeSize(), keys.getLength(), 1.0e-6, when);
+                };
+                expectEquals(keyBar->getMinimumRangeLimit(), 0.0);
+                expectEquals(keyBar->getMaximumRangeLimit(), 128.0);
+                showsTheKeys("all the keys are on it, the highest on top");
+                turn(*noteEditor, onNotes, 0.0f, 0.12f);
+                showsTheKeys("it follows a wheel over the notes");
+                turn(*keyBar, {4.0f, 40.0f}, 0.0f, -0.12f);
+                expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-6, "a wheel over it is one over the keys");
+                showsTheKeys("and moves it");
+
+                keyBar->setCurrentRangeStart(keyBar->getCurrentRangeStart() - 5.0, sendNotificationSync);
+                expectWithinAbsoluteError(notesZoom.getViewY(), centred + 5.0, 1.0e-6, "moved up, it shows higher keys");
+                keyBar->setCurrentRangeStart(0.0, sendNotificationSync);
+                expectWithinAbsoluteError(noteEditor->getPitchAxis().getKeyRange().getEnd(), 128.0, 1.0e-6, "the highest at its top");
+                keyBar->setCurrentRangeStart(128.0, sendNotificationSync);
+                expectWithinAbsoluteError(notesZoom.getViewY(), 0.0, 1.0e-6, "and the lowest at its bottom");
+                expect(timeStays() && timelineStays(), "time stays");
+
+                noteEditor->scrollKeysTo(centred);
+                const int height = view.clipEditorHeight.get();
+                view.clipEditorHeight = height - 24;
+                TestHelpers::flushMessageQueue();
+                showsTheKeys("in a lower panel, two keys fewer");
+                view.clipEditorHeight = height;
+                TestHelpers::flushMessageQueue();
+                showsTheKeys("and in one as tall as before");
+                expectWithinAbsoluteError(notesZoom.getViewY(), centred, 1.0e-6);
+            }
 
             beginTest("The pitch scroll is saved with the edit, is no edit to undo, and comes back with the editor");
             turn(*noteEditor, onNotes, 0.0f, 0.18f);
@@ -1370,7 +1417,8 @@ public:
             expect(openByID(*chorus) == notesPanel, "a PSG clip, in the same panel");
             auto* swapped = findDescendant<PsgParamEditorComponent>(*notesPanel);
             expect(swapped != nullptr && swapped->hasClip(), "which shows the clip's curves");
-            expect(findChild<NoteEditorComponent>(*notesPanel) == nullptr, "and no notes");
+            expect(findChild<NoteEditorComponent>(*notesPanel) == nullptr && findChild<KeyScrollBar>(*notesPanel) == nullptr,
+                   "and no notes, nor the keys' scroll bar");
             expect(findDescendant<ListBox>(*notesPanel) != nullptr, "the parameters' list is back in the left column");
             if (swapped != nullptr) {
                 expectEquals(notesPanel->getLocalArea(swapped, swapped->getLocalBounds()).getX(), view.getTimelineLeft(),

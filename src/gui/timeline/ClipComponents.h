@@ -132,7 +132,13 @@ public:
         return dynamic_cast<te::MidiClip*>(clip.get());
     }
 
+    /** Draws the notes again, with these keys over the clip's height. They are the row's: see TrackBodyComponent. */
+    void updateNotes(Range<int> keys);
+
     void paint(Graphics& g) override;
+
+private:
+    Range<int> keys_;
 };
 
 //==============================================================================

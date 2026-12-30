@@ -318,6 +318,11 @@ MidiClipComponent::MidiClipComponent (EditViewState& evs, TimelineGrid& g, te::C
     : ClipComponent(evs, g, c)
 {}
 
+void MidiClipComponent::updateNotes(Range<int> keys) {
+    keys_ = keys;
+    repaint();
+}
+
 void MidiClipComponent::paint(Graphics& g) {
     ClipComponent::paint(g);
     auto* mc = getMidiClip();
@@ -332,32 +337,15 @@ void MidiClipComponent::paint(Graphics& g) {
 
     auto& notes = mc->getSequence().getNotes();
 
-    if (notes.size() == 0)
+    if (notes.size() == 0 || keys_.isEmpty())
         return;
 
-    // Get vertical scale settings from the track
-    auto track = dynamic_cast<te::AudioTrack*>(mc->getTrack());
-    if (!track) return;
-
-    // Calculate visible range based on track settings
-    const auto visibleProportion = track->getMidiVisibleProportion();  // (maxNote - minNote) / 128.0;
-    const auto verticalOffset = track->getMidiVerticalOffset();        // 1.0 - (maxNote / 128.0)
-    const int visibleRange = roundToInt(visibleProportion * 128.0);
-    const int maxNote = roundToInt((1.0 - verticalOffset) * 128.0);
-    const int minNote = maxNote - visibleRange;
-
-    // Calculate height of one note
-    float noteH = static_cast<float>(r.getHeight()) / visibleRange;
+    const float noteH = static_cast<float>(r.getHeight()) / static_cast<float>(keys_.getLength());
     const auto rangeStartSec = tr.getStart().inSeconds();
     const auto rangeEndSec = tr.getEnd().inSeconds();
     const float left = static_cast<float>(r.getX());
 
     for (auto n : notes) {
-        // Only process notes within the visible vertical range
-        int noteNumber = n->getNoteNumber();
-        if (noteNumber < minNote || noteNumber > maxNote)
-            continue;
-
         // Calculate time range for this note
         auto e = n->getEditEndTime(*mc);
         if (e.inSeconds() < rangeStartSec)
@@ -370,8 +358,7 @@ void MidiClipComponent::paint(Graphics& g) {
         float t1 = (float) timeToX(s) - left;
         float t2 = (float) timeToX(e) - left;
 
-        // Map note position in the visible range (inverted since y=0 is at top)
-        float y1 = (r.getHeight() - (noteNumber - minNote) * noteH);
+        const float y1 = static_cast<float>(keys_.getEnd() - 1 - n->getNoteNumber()) * noteH;
 
         g.setColour(InstrumentPalette::getColour(InstrumentPalette::getInstrument(*mc, *n))
                         .withAlpha(static_cast<float>(n->getVelocity()) / 127.0f));

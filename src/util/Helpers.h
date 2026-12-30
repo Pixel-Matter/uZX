@@ -9,9 +9,6 @@ namespace MoTool::uZX { class AYChipPlugin; }
 
 namespace MoTool::Helpers {
 
-void visitAllMidiClips(te::Edit& edit, std::function<bool (te::MidiClip&)> func);
-void rescaleAllMidiClipsToFit(te::Edit& edit);
-
 te::TimeRange getEffectiveClipsTimeRange(te::Edit& edit);
 
 te::AudioTrack* addAudioTrackAfter(te::Edit& edit, te::Track* track);

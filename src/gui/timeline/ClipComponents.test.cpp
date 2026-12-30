@@ -1,10 +1,14 @@
 #include <JuceHeader.h>
 
+#include "ComponentTestHelpers.h"
 #include "PsgClipComponent.h"
 #include "TimelineGrid.h"
+#include "TrackComponents.h"
 #include "../common/LookAndFeel.h"
+#include "../../models/InstrumentPalette.h"
 #include "../../models/TrackColour.h"
 #include "../../util/Oklch.h"
+#include "../../util/TestHelpers.h"
 #include "../../formats/psg/PsgData.h"
 
 namespace MoTool::Tests {
@@ -302,5 +306,114 @@ public:
 };
 
 static ClipGridTests clipGridTests;
+
+//==============================================================================
+/** The notes of MIDI clips on a track: all in view, on one scale for the row, however they are edited. */
+class MidiClipNotesTests : public juce::UnitTest {
+public:
+    MidiClipNotesTests() : UnitTest("MidiClipNotes", "MoTool") {}
+
+    /** Counts the repaints of a component and of what is in it. */
+    struct RepaintCounter : CachedComponentImage
+    {
+        explicit RepaintCounter(int& c) : count(c) {}
+        void paint(Graphics&) override {}
+        bool invalidateAll() override { return ++count > 0; }
+        bool invalidate(const Rectangle<int>&) override { return ++count > 0; }
+        void releaseResources() override {}
+        int& count;
+    };
+
+    void runTest() override {
+        using namespace tracktion::literals;
+        auto edit = te::Edit::createSingleTrackEdit(*te::Engine::getEngines()[0]);
+        auto& track = *te::getAudioTracks(*edit)[0];
+        auto& undo = edit->getUndoManager();
+        const auto addClip = [&](te::TimeRange range, int key) {
+            auto clip = track.insertMIDIClip("notes", range, nullptr);
+            return clip->getSequence().addNote(key, 0_bp, 1_bd, 127, 0, nullptr);
+        };
+        auto* low = addClip({0_tp, 1_tp}, 60);
+        auto* high = addClip({1_tp, 2_tp}, 64);
+
+        te::SelectionManager selection(edit->engine);
+        EditViewState view(*edit, selection);
+        view.zoom.setViewWidthPx(1000);
+        view.zoom.setRange({0_tp, 2_td});
+        TimelineGrid grid(view);
+        TrackPitchAxis axis(track);
+        TrackBodyComponent body(view, grid, &track, axis);
+        body.setVisible(true);
+        body.setSize(1000, 200);
+        undo.clearUndoHistory();
+        int repaints = 0;
+        body.setCachedComponentImage(new RepaintCounter(repaints));
+        TestHelpers::flushMessageQueue();
+
+        /** The rows a note's colour has in the column 50 px after the start of a clip. */
+        const auto rowsAt = [&](te::TimePosition start) {
+            const auto image = snapshotOf(body);
+            const int x = roundToInt(view.zoom.timeToX(start)) + 50;
+            Range<int> rows;
+            for (int y = 0; y < image.getHeight(); ++y)
+                if (image.getPixelAt(x, y) == InstrumentPalette::getColour(0))
+                    rows = rows.isEmpty() ? Range<int>(y, y + 1) : rows.getUnionWith(Range<int>(y, y + 1));
+            return rows;
+        };
+        const auto expectInView = [&](const String& when) {
+            const auto lowRows = rowsAt(0_tp), highRows = rowsAt(1_tp);
+            expect(! lowRows.isEmpty() && ! highRows.isEmpty(), "both notes are drawn, " + when);
+            expectLessOrEqual(std::abs(lowRows.getLength() - highRows.getLength()), 2, "neither is cut, " + when);
+            expect(highRows.getEnd() <= lowRows.getStart() + 1, "the higher note is above, " + when);
+            const auto clipRows = TrackBodyComponent::getClipBodyRows(view, body.getHeight());
+            expect(clipRows.contains(lowRows) && clipRows.contains(highRows), "inside the clips, " + when);
+        };
+
+        beginTest("The notes of every clip of the track are in view");
+        expectInView("as the row opens");
+        const auto asOpened = snapshotOf(body);
+
+        beginTest("A note moved far up or down stays in view, and the clips are drawn again");
+        for (const int key : {100, 127}) {
+            repaints = 0;
+            undo.beginNewTransaction();
+            high->setNoteNumber(key, &undo);
+            TestHelpers::flushMessageQueue();
+            expectGreaterThan(repaints, 0);
+            expectInView("moved up to " + String(key));
+        }
+        undo.beginNewTransaction();
+        low->setNoteNumber(0, &undo);
+        TestHelpers::flushMessageQueue();
+        expectInView("moved down to 0");
+
+        beginTest("One key is at the same height in every clip");
+        low->setNoteNumber(127, &undo);
+        TestHelpers::flushMessageQueue();
+        expect(rowsAt(0_tp) == rowsAt(1_tp) && ! rowsAt(0_tp).isEmpty());
+
+        beginTest("Undo brings the first view back");
+        while (undo.undo()) {}
+        TestHelpers::flushMessageQueue();
+        expect(! differIn(asOpened, snapshotOf(body), body.getLocalBounds()));
+
+        beginTest("A note added, and another instrument for a clip, are drawn at once");
+        repaints = 0;
+        undo.beginNewTransaction();
+        auto* clip = dynamic_cast<te::MidiClip*>(track.getClips().getFirst());
+        clip->getSequence().addNote(110, 0_bp, 1_bd, 127, 0, &undo);
+        TestHelpers::flushMessageQueue();
+        expectGreaterThan(repaints, 0);
+        const auto clipRows = TrackBodyComponent::getClipBodyRows(view, body.getHeight());
+        expect(clipRows.contains(rowsAt(0_tp)) && clipRows.contains(rowsAt(1_tp)), "inside the clips");
+        expect(rowsAt(0_tp).getStart() < rowsAt(1_tp).getStart(), "the added note is over the other clip's");
+        repaints = 0;
+        InstrumentPalette::setClipInstrument(*clip, 1);
+        TestHelpers::flushMessageQueue();
+        expectGreaterThan(repaints, 0);
+    }
+};
+
+static MidiClipNotesTests midiClipNotesTests;
 
 }  // namespace MoTool::Tests

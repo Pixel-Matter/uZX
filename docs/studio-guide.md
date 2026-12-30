@@ -60,7 +60,7 @@ The timeline contains **tracks** stacked vertically. Each track has a **header**
 
 ### Clips
 
-Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [Read the Notes](user-guide.md#read-the-notes). A MIDI clip shows its notes; **Add → MIDI Clip** makes one (see [Add a MIDI Clip](#add-a-midi-clip)).
+Clips appear in the track body as coloured blocks. PSG clips show the chip's notes or registers, as in the Player: see [Read the Notes](user-guide.md#read-the-notes). The MIDI clips of a track show all their notes, on one scale of pitch. **Add → MIDI Clip** makes one: see [Add a MIDI Clip](#add-a-midi-clip).
 
 Along the top of each clip runs its **header**, in the clip's colour. A selected clip is lighter, header and body, with a ring in a pale tint of its colour around it. It shows the clip's name, then warnings, such as a PSG clip whose fps or chip clock differs from the project's, then details such as the tuning table and key, for example `PT #1  E minor`; a clip with no audible notes shows neither. A `?` after the label means the detection was a close call. A selected PSG clip's header also shows the legend of its colours at the right edge of the view: channels A, B and C, the envelope E and noise N. The Player has no clip headers. When a header is too short for everything, the legend goes first, then the details, then the warnings, and the name is shortened last. In Studio, click the header to select the clip; a click on a header never moves the playhead.
 

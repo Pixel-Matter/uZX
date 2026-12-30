@@ -81,6 +81,8 @@ private:
 
     void buildClips();
     void buildRecordClips();
+    /** Has the row's MIDI clips draw their notes, all on one scale that has every note of them in view. */
+    void updateMidiClips();
 
     EditViewState& editViewState;
     te::Track::Ptr track;
@@ -91,7 +93,8 @@ private:
     OwnedArray<ClipHeader> clipHeaders;
     std::unique_ptr<RecordingClipComponent> recordingClip;
 
-    bool updateClips = false, updatePositions = false, updateRecordClips = false, updateSelection = false;
+    bool updateClips = false, updatePositions = false, updateRecordClips = false, updateSelection = false,
+         updateNotes = false;
 };
 
 

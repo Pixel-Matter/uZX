@@ -312,6 +312,8 @@ void TrackBodyComponent::valueTreePropertyChanged(juce::ValueTree& v, const juce
             markAndUpdate(updatePositions);
         }
     }
+    if (v.hasType(te::IDs::NOTE) || (v.hasType(te::IDs::MIDICLIP) && i == IDs::instrument))
+        markAndUpdate(updateNotes);
 }
 
 void TrackBodyComponent::viewRangeChanged() {
@@ -324,14 +326,22 @@ void TrackBodyComponent::gridChanged() {
     repaint();
 }
 
+static bool hasNotes(const juce::ValueTree& tree) {
+    return tree.hasType(te::IDs::NOTE) || tree.hasType(te::IDs::SEQUENCE);
+}
+
 void TrackBodyComponent::valueTreeChildAdded(juce::ValueTree&, juce::ValueTree& c) {
     if (te::Clip::isClipState(c))
         markAndUpdate(updateClips);
+    else if (hasNotes(c))
+        markAndUpdate(updateNotes);
 }
 
 void TrackBodyComponent::valueTreeChildRemoved(juce::ValueTree&, juce::ValueTree& c, int) {
     if (te::Clip::isClipState(c))
         markAndUpdate(updateClips);
+    else if (hasNotes(c))
+        markAndUpdate(updateNotes);
 }
 
 void TrackBodyComponent::valueTreeChildOrderChanged(juce::ValueTree& v, int a, int b) {
@@ -350,6 +360,8 @@ void TrackBodyComponent::handleAsyncUpdate() {
         buildRecordClips();
     if (compareAndReset(updateSelection))
         repaint();
+    if (compareAndReset(updateNotes))
+        updateMidiClips();
 }
 
 Range<int> TrackBodyComponent::getClipBodyRows(const EditViewState& evs, int height) {
@@ -408,6 +420,22 @@ void TrackBodyComponent::buildClips() {
     }
 
     resized();
+    updateMidiClips();
+}
+
+void TrackBodyComponent::updateMidiClips() {
+    constexpr int margin = 3;  // keys free above and below the notes
+    Range<int> keys;
+    for (auto* cc : clips)
+        if (auto* midi = dynamic_cast<MidiClipComponent*>(cc))
+            for (auto* note : midi->getMidiClip()->getSequence().getNotes()) {
+                const auto key = Range<int>::withStartAndLength(note->getNoteNumber(), 1).expanded(margin);
+                keys = keys.isEmpty() ? key : keys.getUnionWith(key);
+            }
+
+    for (auto* cc : clips)
+        if (auto* midi = dynamic_cast<MidiClipComponent*>(cc))
+            midi->updateNotes(keys);
 }
 
 void TrackBodyComponent::buildRecordClips() {

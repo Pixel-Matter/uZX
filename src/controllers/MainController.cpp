@@ -89,7 +89,6 @@ PopupMenu buildVizOptionsMenu(ApplicationCommandManager& commands, PropertiesFil
 }  // namespace
 
 void prepareOpenedEdit(te::Edit& edit) {
-    rescaleAllMidiClipsToFit(edit);
     migrateTimecodeDisplaySettings(edit);  // a new edit shows bars | beats | frames
     EditFileOps::convertOlderEditFormat(edit);
     EditFileOps::stampEditFormatVersion(edit);

@@ -415,7 +415,6 @@ void PsgClip::loadFrom(uZX::PsgData &data) {
     }
     DBG("PSG clip constructed in " << timeElapsed << "s");
     changed();
-    scaleVerticallyToFit();
 }
 
 TuningDetection detectTuningTogether(const juce::Array<PsgClip*>& clips) {

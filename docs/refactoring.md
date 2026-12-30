@@ -28,10 +28,6 @@ Fix: put the two shared bodies in `BaseController`, make Open, Save and Save As 
 - CC 120 (All Sound Off) does nothing: JUCE's `MPEInstrument` handles only CC 121 and 123.
 - Held notes keep their old pitch after `NotesToPsgMapper::setTuningSystem`, until the next MIDI event.
 
-### 30. Studio: Render to PSG can start with a wrong recording (S)
-
-`renderSelectedTrackToPsgTrack` attaches the `PsgRecorder` to the live mixer before `renderTrackToFile` stops the transport. A live block in between moves the recorder on, and it never goes back, so the start of the export is lost or shifted. Fix: stop the transports first. Also check the file stream's status after the last write, so a full disk is reported.
-
 ### 31. Studio: an automated MIDI plugin follows its curves once a block (S, engine fork)
 
 With fine-grain automation, Tracktion's `PluginNode::process` splits a block and takes each part's start off the MIDI going in. It does not add it back to the MIDI coming out, so notes of the second part on would play up to a block early, and two frames of μZX Instrument in one block would reach MIDI to PSG out of order. `playMidiEffectsInWholeBlocks` in [MidiEffect.h](../src/plugins/uZX/midi_effects/MidiEffect.h) therefore turns fine-grain automation off for our MIDI plugins through `PluginManager::canUseFineGrainAutomation`.

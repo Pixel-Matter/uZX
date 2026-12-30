@@ -580,6 +580,28 @@ struct ScopedTrackUnmute
     const bool wasMuted;
 };
 
+/** Has MIDI to PSG give what it writes to a recorder. The chips it writes to are left out of what is rendered:
+    emulating them would take most of the time, for a sound nobody hears. */
+struct ScopedPsgRecording
+{
+    ScopedPsgRecording(te::AudioTrack& t, uZX::NotesToPsgPlugin& m, PsgRecorder& recorder) : track(t), mixer(m) {
+        leaveOutChips(true);
+        mixer.setRecorder(&recorder);
+    }
+    ~ScopedPsgRecording() {
+        mixer.setRecorder(nullptr);
+        leaveOutChips(false);
+    }
+    void leaveOutChips(bool leftOut) const {
+        for (auto* plugin : track.pluginList)
+            if (auto* chip = dynamic_cast<uZX::AYChipPlugin*>(plugin))
+                chip->setLeftOutOfGraph(leftOut);
+    }
+
+    te::AudioTrack& track;
+    uZX::NotesToPsgPlugin& mixer;
+};
+
 te::Renderer::Parameters makeTrackRenderParameters(te::AudioTrack& track, const File& destination) {
     auto& edit = track.edit;
     auto& dm = edit.engine.getDeviceManager();
@@ -601,13 +623,14 @@ te::Renderer::Parameters makeTrackRenderParameters(te::AudioTrack& track, const 
     return r;
 }
 
-bool renderTrackToFile(te::AudioTrack& track, const te::Renderer::Parameters& parameters, const String& what = "audio") {
+/** Renders a track behind a progress bar. Gives the engine's error, empty when there is none, or nothing if the
+    render was cancelled or the track has no length, which the user is told. */
+std::optional<String> runTrackRender(te::AudioTrack& track, const te::Renderer::Parameters& parameters, const String& what) {
     auto& edit = track.edit;
     auto& ui = edit.engine.getUIBehaviour();
-    const auto samples = te::toSamples(parameters.time.getLength(), parameters.sampleRateForAudio);
-    if (samples <= 0) {
-        ui.showWarningMessage("This track has no audio to render.");
-        return false;
+    if (te::toSamples(parameters.time.getLength(), parameters.sampleRateForAudio) <= 0) {
+        ui.showWarningMessage("This track has no " + what + " to render.");
+        return std::nullopt;
     }
 
     const te::Edit::ScopedRenderStatus renderStatus(edit, true);
@@ -616,16 +639,24 @@ bool renderTrackToFile(te::AudioTrack& track, const te::Renderer::Parameters& pa
     TrackRenderTask task(String("Rendering track \"") + track.getName() + "\" to " + what, parameters);
     ui.runTaskWithProgressBar(task);
     if (task.getOutcome() == TrackRenderTask::Outcome::Incomplete)
-        return false;
+        return std::nullopt;
+    return task.errorMessage;
+}
 
-    if (task.getOutcome() == TrackRenderTask::Outcome::Failed) {
-        ui.showWarningMessage(task.errorMessage);
+bool renderTrackToFile(te::AudioTrack& track, const te::Renderer::Parameters& parameters) {
+    auto& ui = track.edit.engine.getUIBehaviour();
+    const auto error = runTrackRender(track, parameters, "audio");
+    if (!error.has_value())
+        return false;
+    if (error->isNotEmpty()) {
+        ui.showWarningMessage(*error);
         return false;
     }
 
     std::unique_ptr<juce::AudioFormatReader> reader(
-        te::AudioFileUtils::createReaderFor(edit.engine, parameters.destFile));
-    if (reader == nullptr || reader->lengthInSamples < samples) {
+        te::AudioFileUtils::createReaderFor(track.edit.engine, parameters.destFile));
+    if (reader == nullptr
+        || reader->lengthInSamples < te::toSamples(parameters.time.getLength(), parameters.sampleRateForAudio)) {
         ui.showWarningMessage("The render did not produce a complete audio file.");
         return false;
     }
@@ -713,16 +744,21 @@ te::AudioTrack* renderSelectedTrackToPsgTrack(te::Edit& edit, te::SelectionManag
         return nullptr;
     }
 
-    // The track plays as for a render to audio, which runs its plugins offline; the audio is thrown away and
-    // what MIDI to PSG writes on the way is kept
-    const juce::TemporaryFile audio(rendersDir.getChildFile("psg.wav"), juce::TemporaryFile::useHiddenFile);
-    const auto parameters = makeTrackRenderParameters(*track, audio.getFile());
+    // The engine renders the track's MIDI, faster than a sound by its half second of warm-up. Its file is
+    // thrown away: what MIDI to PSG writes on the way is kept
+    const juce::TemporaryFile midi(rendersDir.getChildFile("psg.mid"), juce::TemporaryFile::useHiddenFile);
+    auto parameters = makeTrackRenderParameters(*track, midi.getFile());
+    parameters.createMidiFile = true;
     PsgRecorder recorder(uZX::noteFrameRate);
-    mixer->setRecorder(&recorder);
-    const bool rendered = renderTrackToFile(*track, parameters, "PSG");
-    mixer->setRecorder(nullptr);
-    if (!rendered)
-        return nullptr;
+    {
+        // Held around the recording, so that nothing is played live into it, and the chips are back when
+        // playback gets its graph again
+        const te::Edit::ScopedRenderStatus renderStatus(edit, true);
+        const ScopedPsgRecording recording(*track, *mixer, recorder);
+        // An error is of the MIDI file, that nothing is in it or it can't be written, and it is not wanted
+        if (!runTrackRender(*track, parameters, "PSG").has_value())
+            return nullptr;
+    }
 
     if (!te::containsTrack(edit, *track)) {
         ui.showWarningMessage("The source track was removed during rendering.");
@@ -741,8 +777,9 @@ te::AudioTrack* renderSelectedTrackToPsgTrack(te::Edit& edit, te::SelectionManag
         uZX::PsgFile file(psgFile);
         file.getData() = data;
         FileOutputStream stream(psgFile);
-        if (!stream.openedOk() || !file.writeTo(stream)) {
-            stream.flush();
+        const bool written = stream.openedOk() && file.writeTo(stream);
+        stream.flush();
+        if (!written || stream.getStatus().failed()) {
             psgFile.deleteFile();
             ui.showWarningMessage("Could not save the PSG file.");
             return nullptr;

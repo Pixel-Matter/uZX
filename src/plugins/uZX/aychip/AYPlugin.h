@@ -63,6 +63,11 @@ public:
     bool takesMidiInput() override                      { return true; }
     bool takesAudioInput() override                     { return false; }
     bool producesAudioWhenNoAudioInput() override       { return false; }
+
+    /** Leaves the chip out of the graphs made from now on, for a render that does not need its sound. */
+    void setLeftOutOfGraph(bool leftOut)                { leftOutOfGraph_ = leftOut; }
+    bool isDisabled() override                          { return leftOutOfGraph_; }  // asked when a graph is made
+
     void restorePluginStateFromValueTree (const ValueTree&) override;
     std::unique_ptr<te::Plugin::EditorComponent> createEditor() override;
 
@@ -164,6 +169,7 @@ private:
     //==============================================================================
 
     Colour colour;
+    bool leftOutOfGraph_ = false;
     CriticalSection lock;
 
     // What the current frame's messages set, over the values the chip held when the frame began. The registers

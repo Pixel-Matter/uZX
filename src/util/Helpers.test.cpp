@@ -310,6 +310,8 @@ struct TestUI : tracktion::UIBehaviour
     void showWarningMessage(const String& message) override { warning = message; }
     void showWarningAlert(const String&, const String& message) override { warning = message; }
     void runTaskWithProgressBar(tracktion::ThreadPoolJobWithProgress& job) override {
+        if (onTask)
+            onTask(job);
         if (cancel) {
             auto& task = dynamic_cast<tracktion::Renderer::RenderTask&>(job);
             job.runJob();
@@ -321,6 +323,7 @@ struct TestUI : tracktion::UIBehaviour
         job.signalJobShouldExit();
     }
     String warning;
+    std::function<void(tracktion::ThreadPoolJobWithProgress&)> onTask;  // before the task is run
     bool cancel = false;
     bool canCancel = false;
     bool partialFileWritten = false;
@@ -437,6 +440,11 @@ public:
             registerPlugins(engine);
             source->pluginList.insertPlugin(edit->getPluginCache().createNewPlugin(uZX::NotesToPsgPlugin::xmlTypeName, {}),
                                             0, nullptr);
+            testUI.warning.clear();
+            expect(Helpers::renderSelectedTrackToPsgTrack(*edit, selection) == nullptr, "a track without notes");
+            checkUnchanged(false);
+            expect(testUI.warning.contains("sent nothing to the chip"), testUI.warning);
+
             // A4 for a tenth of a second, in a clip of 0.15 s
             dynamic_cast<tracktion::MidiClip*>(source->getClips()[0])
                 ->getSequence()
@@ -506,9 +514,27 @@ public:
                 chord->editFileRetriever = [chordFile] { return chordFile; };
                 expect(chordFile.create().wasOk());
                 tracktion::SelectionManager chordSelection(engine);
-                chordSelection.selectOnly(tracktion::getAudioTracks(*chord).getFirst());
+                auto* chordTrack = tracktion::getAudioTracks(*chord).getFirst();
+                chordSelection.selectOnly(chordTrack);
                 testUI.warning.clear();
+
+                // The chip is not played for a render that keeps no sound, and is there again after it
+                auto* chip = chordTrack->pluginList.findFirstPluginOfType<uZX::AYChipPlugin>();
+                expect(chip != nullptr);
+                if (chip == nullptr)
+                    return;
+                bool playsChip = true;
+                testUI.onTask = [&](auto& job) {
+                    playsChip = !chip->isDisabled();
+                    job.signalJobShouldExit();
+                };
+                expect(Helpers::renderSelectedTrackToPsgTrack(*chord, chordSelection) == nullptr, "cancelled");
+                expect(!playsChip && !chip->isDisabled());
+                expect(testUI.warning.isEmpty(), testUI.warning);
+                expect(EditFileOps::getRendersDirectory(*chord).findChildFiles(File::findFiles, false).isEmpty());
+                testUI.onTask = nullptr;
                 expect(Helpers::renderSelectedTrackToPsgTrack(*chord, chordSelection) != nullptr, testUI.warning);
+                expect(!chip->isDisabled());
 
                 const auto files = EditFileOps::getRendersDirectory(*chord).findChildFiles(File::findFiles, false, "*.psg");
                 expectEquals(files.size(), 1);

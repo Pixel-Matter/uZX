@@ -122,7 +122,7 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 | Pitch | The pitch wheel of its channel, from the key, or from the key nearest to where it starts if that is over 24 semitones away: ±48 semitones on channels 2 to 16 and ±2 on channel 1, an MPE lower zone's ranges (`notePitchBendRange`) |
 | Tone, noise, envelope on | Controllers 80, 81, 82 on its channel; on from 64 |
 | Its pitch drives the envelope | Controller 85 on its channel; on from 64 |
-| The envelope's pitch, where it is not the voice's | Controllers 22 and 54 on its channel, the coarse and the fine part of 14 bits: 128 steps a semitone from the voice's pitch, 8192 being none |
+| The envelope's pitch, where it is not the voice's | Controllers 22 and 54 on its channel, the coarse and the fine part of 14 bits: 128 steps a semitone from the voice's pitch as its wheel gives it, 8192 being none. The mixer rounds the envelope's pitch to a whole cent, so a tone that bends alone leaves the envelope's period as it is |
 | Envelope shape | Controller 70 on its channel: the eight shapes over 0 to 127, sixteen values each |
 | Noise pitch | Controller 2 on its channel, in half semitones up from the lowest noise: 0 is period 31, 24 values halve the period, 120 is period 1. Controller 60, period 6, until it is sent |
 | Envelope restart | Controller 83 on the channel of a voice that drives the envelope, from 64. Another shape on controller 70 is only a value here; the chip restarts when it gets one, since it cannot sound without a write |

@@ -52,6 +52,7 @@ private:
     int minDefinedNote_;
     int maxDefinedNote_;
 
+    int getNotePeriod(int note) const;
     int midiNoteToPeriodRaw(double midiNote) const;
     int findClosestNoteByPeriod(int period) const;
 };

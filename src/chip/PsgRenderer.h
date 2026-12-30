@@ -69,7 +69,10 @@ PsgPatch renderPsg(const ChipAllocator::Voices& voices, PeriodFor&& periodFor) n
         const auto mode = isTriangle(shape)
             ? PsgPeriodMode::EnvelopeTriangle
             : PsgPeriodMode::Envelope;
-        patch.envelopePeriod = getPeriod(voice->pitch + voice->envelopeOffset, mode);
+        // To a whole cent: the note wire is a little off, which is enough to tip a period that falls halfway
+        // between two, and a step of an envelope's can be a semitone
+        const auto pitch = std::round((voice->pitch + voice->envelopeOffset) * 100.0) / 100.0;
+        patch.envelopePeriod = getPeriod(pitch, mode);
         patch.envelopeShape = static_cast<std::uint16_t>(toRegister(shape));
         patch.retriggerEnvelope = voice->restartEnvelope;
     }

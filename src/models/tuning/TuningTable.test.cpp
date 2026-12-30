@@ -86,6 +86,18 @@ public:
             expectEquals(tuning.midiNoteToPeriod(62), 450);
         }
 
+        beginTest("Between two notes the period is between theirs, and less than a cent from a note it is the note's own");
+        {
+            TuningTable tuning(1773400, std::make_unique<EqualTemperamentTuning>(440.0), 60, {1000, 900, 850}, "Uneven");
+            expectEquals(tuning.midiNoteToPeriod(60.5), 949, "halfway to the ear: the root of 1000 by 900");
+            expectEquals(tuning.midiNoteToPeriod(61.5), 875);
+            expectEquals(tuning.midiNoteToPeriod(60.12), 987, "a detune of 12 cents");
+            expectEquals(tuning.midiNoteToPeriod(60.995), 900);
+            expectEquals(tuning.midiNoteToPeriod(61.005), 900);
+            expectEquals(tuning.midiNoteToPeriod(72.5), 474, "past the table, as in the octave it takes the notes from");
+            expectEquals(tuning.midiNoteToPeriod(60.5, TuningSystem::Envelope), 59, "an envelope's is a 16th of it");
+        }
+
         beginTest("Period to frequency conversion");
         {
             TuningTable tuning(1773400, std::make_unique<EqualTemperamentTuning>(440.0), {

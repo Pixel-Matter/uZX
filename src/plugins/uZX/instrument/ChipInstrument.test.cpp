@@ -2,6 +2,8 @@
 #include "InstrumentLayers.h"
 #include "InstrumentModifiers.h"
 #include "InstrumentSteps.h"
+#include "../notes_to_psg/NotesToPsgMapper.h"
+#include "../../../models/tuning/TuningRegistry.h"
 #include "../../../models/Ids.h"
 
 #include <JuceHeader.h>
@@ -200,6 +202,45 @@ public:
             rig.play(1, {{0, on(60)}});
             expectEquals(voicesOf(decoder, rig), String("67.2 T 30.0 -; 66.0/48.5 TE 30.0 - restart"));
             expectEquals(p.tonePitch.getStoredValue(), 7);
+        }
+
+        beginTest("A tone that is detuned leaves the envelope's period as it was, in every tuning");
+        {
+            for (const auto table : {BuiltinTuningType::EqualTemperament, BuiltinTuningType::Just5Limit, BuiltinTuningType::CustomPT_1_ST}) {
+                const auto tuning = makeBuiltinTuning(BuiltinTuningType(table));
+                for (const auto shape : {EnvelopeShape::Saw, EnvelopeShape::Triangle})
+                    for (const int envelopeDetune : {0, 25}) {
+                        juce::StringArray moved;
+                        int tonesMoved = 0;
+                        for (int key = 36; key <= 72; ++key) {
+                            const auto periodsOf = [&](int toneDetune) {
+                                Rig rig;
+                                NoteDecoder decoder;
+                                auto& p = rig.fx.oscParams;
+                                p.toneDetune.setStoredValue(toneDetune);
+                                p.envelopeOn.setStoredValue(true);
+                                p.envelopeShape.setStoredValue(shape);
+                                p.envelopePitch.setStoredValue(-12);
+                                p.envelopeDetune.setStoredValue(envelopeDetune);
+                                rig.play(1, {{0, on(key)}});
+                                for (const auto& m : rig.takeMessages())
+                                    decoder.decode(m);
+                                const auto params = ChipMixer().mix(decoder.takeFrame(), *tuning);
+                                return std::pair {(int) params[PsgParamType::TonePeriodA].value_or(0),
+                                                  (int) params[PsgParamType::EnvelopePeriod].value_or(0)};
+                            };
+                            const auto plain = periodsOf(0);
+                            for (int detune : {-100, -33, -12, -5, -1, 1, 3, 7, 20, 50}) {
+                                const auto [tone, envelope] = periodsOf(detune);
+                                tonesMoved += tone != plain.first ? 1 : 0;
+                                if (envelope != plain.second)
+                                    moved.add(String(key) + " by " + String(detune) + ": " + String(plain.second) + " to " + String(envelope));
+                            }
+                        }
+                        expectEquals(moved.joinIntoString(", "), String());
+                        expect(tonesMoved > 280, "nearly every tone moved: " + String(tonesMoved) + " of 370");
+                    }
+            }
         }
 
         beginTest("A note of three layers: a falling tone with noise, a fifth above it, and the envelope an octave up");

@@ -68,8 +68,18 @@ TuningType TuningTable::getType() const {
 }
 
 int TuningTable::midiNoteToPeriodRaw(double midiNote) const {
-    int note = static_cast<int>(std::round(midiNote));
+    // Less than a cent away it is the note, with the table's own period: a pitch wheel can miss it by as much
+    const double nearest = std::round(midiNote);
+    if (std::abs(midiNote - nearest) < 0.01)
+        return getNotePeriod(static_cast<int>(nearest));
 
+    const int below = static_cast<int>(std::floor(midiNote));
+    const double lower = getNotePeriod(below), upper = getNotePeriod(below + 1);
+    return static_cast<int>(std::round(lower * std::pow(upper / lower, midiNote - below)));
+}
+
+/** A note's period in the table, or one worked out from the notes it has. */
+int TuningTable::getNotePeriod(int note) const {
     // If exact note is in table, return it
     auto it = periodTable_.find(note);
     if (it != periodTable_.end()) {

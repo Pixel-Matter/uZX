@@ -83,7 +83,7 @@ Everything is under `src/models/tuning/`; each class has an adjacent `*.test.cpp
 - **`ReferenceTuningSystem`** (`TemperamentSystem.h`) maps MIDI notes to frequencies, with an A4 and a tonic. Implementations: `EqualTemperamentTuning`, and `RationalTuning` with its ratio sets `JustIntonation5Limit`, `JustIntonation5LimitT45_64` and `PythagoreanTuning`. Ratios are exact fractions (`Ratios.h`); scales and tonics are in `Scales.h`.
 - **`TuningSystem`** (`TuningSystemBase.h`) maps MIDI notes to chip periods and back, for tone and for envelope (`PeriodMode`), at a chip clock. It owns a reference tuning, used to name notes and measure how far a period is off. Implementations:
   - `AutoTuning` computes each period from the reference frequency and the clock.
-  - `TuningTable` is a fixed period list, as trackers use; it needs no clock to play, only to say what it sounds like.
+  - `TuningTable` is a fixed period list, as trackers use; it needs no clock to play, only to say what it sounds like. A pitch between two notes gets a period between theirs, and one less than a cent from a note gets the note's own.
 
 `TuningRegistry.h` lists the built-in tunings (`BuiltinTuningType`): the four computed presets (12TET, two 5-limit just intonations, Pythagorean) and the tracker tables (ProTracker #0–#3, Ivan Roschin's #4 and its fixed version, the PT 3.3 variants of #0 and #2, Sound Tracker). `makeBuiltinTuning` builds any of them.
 

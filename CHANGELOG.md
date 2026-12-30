@@ -16,6 +16,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
 - **Send to Project** in the Tuning window has the project play the table, A4 and key you set there. See [Send a Tuning to the Project](docs/studio-guide.md#send-a-tuning-to-the-project)
 - Fixed: **MIDI to PSG** showed its own preset while it played the project's tuning
+- Fixed: **MIDI to PSG** played no small bends in a tracker's table, and larger ones in whole semitones
 - Fixed: envelopes were off from the tones in a project's just intonation. In a saved project, pick the tuning again
 - Fixed: a PSG file imported onto a track with **MIDI to PSG** or **μZX Instrument** was silent; it now goes on a new track
 - **μZX Instrument** has **Noise** and **Envelope** beside its **Tone**, each with its own pitch, for drums and buzzing basses. See [Track Devices](docs/studio-guide.md#track-devices)

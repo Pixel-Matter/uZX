@@ -33,7 +33,7 @@ The [Tuning Tables window](user-guide.md#explore-tuning-tables) sets what the tr
 3. Click **Send to Project**. The project's tuning and key change, and every MIDI to PSG with **Project tuning** on plays them.
 
 - Set **Chip clock** in the window to your AY chip's, so that the grid shows the periods the chip will play. Sending doesn't change the clocks of the project's chips.
-- A tracker table plays its own periods, whatever the A4.
+- A tracker table plays its own periods, whatever the A4. A bend or a **Detune** goes smoothly between them.
 - **Edit → Undo** in the main window brings the project's old tuning back.
 
 ## Importing PSG Files

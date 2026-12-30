@@ -4,6 +4,11 @@ namespace MoTool::uZX {
 
 namespace {
 
+/** The semitones a pitch wheel bends the notes of a channel. */
+double bendOfWheel(int wheel, int channel) noexcept {
+    return double(MPEValue::from14BitInt(wheel).asSignedFloat()) * notePitchBendRange(channel);
+}
+
 /** The controllers that turn what a channel was last sent into what a voice is now. */
 void sendControllers(const NoteVoice& before, const NoteVoice& now, int channel, tracktion::MidiMessageArray& out,
                      double time) {
@@ -81,18 +86,23 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
         const auto range = static_cast<float>(notePitchBendRange(channel));
         const bool farFromKey = starts && std::abs(voice.pitch - voice.key) > range / 2;
         const int key = starts ? (farFromKey ? jlimit(0, 127, roundToInt(voice.pitch)) : voice.key) : sent_[slot]->key;
+        const auto bend = jlimit(-range, range, static_cast<float>(voice.pitch - key));
+        const int wheel = MidiMessage::pitchbendToPitchwheelPos(bend, range);
+        // The wheel misses the voice's pitch by up to a cent. An envelope apart from it does not move by that: its
+        // offset is from the pitch the wheel gives
+        auto now = voice;
+        if (now.timbre.drivesEnvelope && !approximatelyEqual(now.envelopeOffset, 0.0))
+            now.envelopeOffset += voice.pitch - (key + bendOfWheel(wheel, channel));
         // A new voice finds the controllers of whichever voice had the channel before, so they are reset
         NoteVoice before{.priority = -1};
         if (starts)
             out.addMidiMessage(MidiMessage::allControllersOff(channel), time, 0);
         else
             before = sent_[slot]->voice;
-        sendControllers(before, voice, channel, out, time);
+        sendControllers(before, now, channel, out, time);
 
-        if (starts || !approximatelyEqual(before.pitch, voice.pitch)) {
-            const auto bend = jlimit(-range, range, static_cast<float>(voice.pitch - key));
-            out.addMidiMessage(MidiMessage::pitchWheel(channel, MidiMessage::pitchbendToPitchwheelPos(bend, range)), time, 0);
-        }
+        if (starts || !approximatelyEqual(before.pitch, voice.pitch))
+            out.addMidiMessage(MidiMessage::pitchWheel(channel, wheel), time, 0);
 
         // At least 1: a note on with velocity 0 is a note off
         if (starts)
@@ -103,7 +113,7 @@ void NoteEncoder::encode(const NoteFrame& frame, tracktion::MidiMessageArray& ou
         else if (!approximatelyEqual(before.level, voice.level))
             out.addMidiMessage(MidiMessage::channelPressureChange(channel, roundToInt(voice.level * 127.0f)), time, 0);
 
-        sent_[slot] = Sent{voice, key};
+        sent_[slot] = Sent{now, key};
         sent_[slot]->voice.priority = jlimit(0, 127, voice.priority);
     }
 }
@@ -208,8 +218,7 @@ bool NoteDecoder::decode(const juce::MidiMessage& m) noexcept {
                 if (voice.channel == channel && !voice.attack)
                     voice.level = static_cast<float>(m.getChannelPressureValue()) / 127.0f;
     } else if (m.isPitchWheel()) {
-        bends_[static_cast<size_t>(channel - 1)] =
-            double(MPEValue::from14BitInt(m.getPitchWheelValue()).asSignedFloat()) * notePitchBendRange(channel);
+        bends_[static_cast<size_t>(channel - 1)] = bendOfWheel(m.getPitchWheelValue(), channel);
     } else if (m.isAllNotesOff() || m.isAllSoundOff()) {
         held_.removeIf([=](const NoteVoice& v) { return v.channel == channel; });
     } else {

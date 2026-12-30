@@ -329,7 +329,7 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - `InstrumentSteps` has where they are stored: a `STEPS` child for each lane, in the tree that has the layer's values.
     - `FramesView` plays the shown layer on a test note with the instrument's own `PatchPlayer`, and draws what it gives. The steps are drawn over it by their number, so those after a loop are not where they are played.
     - A layer ends when steps on its level end at 0, whatever its ADSR does.
-    - Not built, and left to the import of PT3, which can test it against zxtune: a period offset for the tone and the envelope with its controller, the volume law, and the tuning's interpolation. With them behaviour step 3 of `module-import.md` is done.
+    - Not built, and left to the import of PT3, which can test it against zxtune: a period offset for the tone and the envelope with its controller, and the volume law. With them behaviour step 3 of `module-import.md` is done.
     - Not built: ornaments of over 64 steps, one loop for several lanes at once, dragging an ADSR's corners, and Turn into steps.
 7. **Free routing**: done.
     - An ADSR, an LFO, or the velocity, key, pressure, timbre or mod wheel is added to the instrument and sent to any parameter, a modifier's settings and the pitch envelope's depth included. Another modifier can scale each route.

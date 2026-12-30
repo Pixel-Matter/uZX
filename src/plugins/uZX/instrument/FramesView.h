@@ -70,7 +70,7 @@ private:
     {
         size_t lane;
         Point<float> last;           // where the pointer was
-        std::optional<int> painted;  // what a switch's lane is painted with
+        std::optional<int> painted;  // what every frame gets, wherever the pointer is
     };
 
     ValueTree getLayer() const;

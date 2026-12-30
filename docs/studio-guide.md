@@ -489,7 +489,7 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 | **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button, which says **Steps** then. An envelope that comes on restarts, unless **Restart** is unlit |
 | **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
 | **E Shape** | The envelope's shape, in place of the one chosen, drawn as the envelope goes. From the bottom of the lane to its top they are in the order of their [table](#track-devices) |
-| **Pan** | The layer's place, instead of its **Pan** buttons. From the bottom of the lane to its top: any free chip channel, left, centre and right |
+| **Pan** | The layer's place, instead of its **Pan** buttons. From the bottom of the lane to its top: left, centre and right. Click a step on the place it has to set it to **–**, any free chip channel, which shows as an empty frame |
 
 - The bars are what the chip gets from a test note, C4 at full velocity. Pale bars are not heard, as their oscillator is off or the envelope sets the level.
 - The light lines are the steps, where they play. Grey ones are steps that repeat, or the last one that stays.

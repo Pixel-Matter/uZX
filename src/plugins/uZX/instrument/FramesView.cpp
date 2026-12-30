@@ -198,8 +198,8 @@ float FramesView::yOf(size_t lane, float value) const {
     const auto& [target, id, name, min, max] = stepLanes[lane];
     if (min < 0)
         return jlimit(area.getY(), area.getBottom(), area.getCentreY() - value / (float) ranges_[lane] * area.getHeight() * 0.5f);
-    if (kindOf(lane) == LaneKind::Place)  // the middle of its row
-        return area.getBottom() - (value + 0.5f) / (float) (max + 1) * area.getHeight();
+    if (kindOf(lane) == LaneKind::Place)  // the middle of its row, and the lane's bottom for none
+        return area.getBottom() - jmax(0.0f, value - 0.5f) / (float) max * area.getHeight();
     return area.getBottom() - value / (float) max * area.getHeight();
 }
 
@@ -207,10 +207,12 @@ int FramesView::valueAt(size_t lane, float y) const {
     const auto area = getLaneArea(lane).toFloat();
     const auto& [target, id, name, min, max] = stepLanes[lane];
     const float up = (area.getBottom() - y) / area.getHeight();  // 0 at the bottom, 1 at the top
-    const bool isOneOfRows = kindOf(lane) == LaneKind::Choice || kindOf(lane) == LaneKind::Place;
-    const float value = min < 0       ? (up - 0.5f) * 2.0f * (float) ranges_[lane]
-                      : isOneOfRows ? std::floor(up * (float) (max + 1))
-                                    : up * (float) max;
+    const auto kind = kindOf(lane);
+    if (kind == LaneKind::Place)  // no row is for none
+        return jlimit(min + 1, max, min + 1 + (int) std::floor(up * (float) max));
+    const float value = min < 0                    ? (up - 0.5f) * 2.0f * (float) ranges_[lane]
+                      : kind == LaneKind::Choice ? std::floor(up * (float) (max + 1))
+                                                 : up * (float) max;
     return jlimit(min, max, roundToInt(value));
 }
 
@@ -304,8 +306,8 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
         if (kind == LaneKind::Switch)
             return value > 0.0f ? Rectangle<float>(x, (float) area.getY() + 2.0f, width, (float) area.getHeight() - 4.0f) : Rectangle<float>();
         if (kind == LaneKind::Place) {
-            const float height = (float) area.getHeight() / (float) std::size(LayerPanEnum::labels);
-            return {x, yOf(lane, value) - 0.5f * height, width, height};
+            const float height = (float) area.getHeight() / (float) stepLanes[lane].max;
+            return value > 0.0f ? Rectangle<float>(x, yOf(lane, value) - 0.5f * height, width, height) : Rectangle<float>();
         }
         const float from = yOf(lane, 0.0f), to = yOf(lane, value);
         return Rectangle<float>::leftTopRightBottom(x, jmin(from, to), x + width, jmax(from, to));
@@ -419,10 +421,13 @@ void FramesView::mouseDown(const MouseEvent& e) {
     if (e.x < labelWidth)
         return;
     stroke_ = Stroke {*lane, e.position, {}};
-    if (kindOf(*lane) == LaneKind::Switch) {
+    const auto steps = getSteps(*lane);
+    const auto step = InstrumentSteps::stepAt(steps, frame, keyUp_);
+    if (kindOf(*lane) == LaneKind::Place && step.has_value() && steps.values[(size_t) *step] == valueAt(*lane, e.position.y)) {
+        // A press on the place a step has takes it away, and a drag does from the others
+        stroke_->painted = (int) LayerPanEnum::Any;
+    } else if (kindOf(*lane) == LaneKind::Switch) {
         // The press switches its step, and a drag gives the others the same
-        const auto steps = getSteps(*lane);
-        const auto step = InstrumentSteps::stepAt(steps, frame, keyUp_);
         const int value = step.has_value()        ? steps.values[(size_t) *step]
                           : steps.values.empty() ? getValueWithout(*lane)
                                                  : steps.values.back();
@@ -520,7 +525,9 @@ String FramesView::getTooltip() {
     if (at.y < rulerHeight)
         return "Drag to move the release";
     if (const auto lane = laneAt((float) at.y))
-        return kindOf(*lane) == LaneKind::Switch ? "Click or drag to switch steps" : "Drag to draw steps";
+        return kindOf(*lane) == LaneKind::Switch ? "Click or drag to switch steps"
+             : kindOf(*lane) == LaneKind::Place  ? "Drag to draw, click a step to clear it"
+                                                 : "Drag to draw steps";
     return {};
 }
 

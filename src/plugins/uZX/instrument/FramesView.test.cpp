@@ -164,7 +164,7 @@ public:
             expectEquals(textOf(rig.get("envelopeShape")), String("0 7"));
         }
 
-        beginTest("The pan's lane has a row for each place, the lowest for any, and shows where the voice is sent");
+        beginTest("The pan's lane has a row for each place and none for any, and shows where the voice is sent");
         {
             Rig rig;
             const Mouse mouse {rig.view};
@@ -174,11 +174,42 @@ public:
             expectEquals(rig.played("pan", 0, 2), String("2 2"));
             mouse.click(at(rig, "pan", 1, 0.9f));
             expectEquals(textOf(rig.get("pan")), String("2 3"), "from the layer's own place");
-            mouse.dragTo(at(rig, "pan", 2, 0.05f), at(rig, "pan", 3, 0.05f));
-            mouse.click(at(rig, "pan", 4, 0.4f));
-            expectEquals(textOf(rig.get("pan")), String("2 3 0 0 1"));
+            mouse.dragTo(at(rig, "pan", 2, 0.05f), at(rig, "pan", 4, 0.5f));
+            expectEquals(textOf(rig.get("pan")), String("2 3 1 1 2"), "a drag draws at its height, the lowest row is left");
             TestHelpers::flushMessageQueue();
-            expectEquals(rig.played("pan", 0, 6), String("2 3 0 0 1 1"));
+            expectEquals(rig.played("pan", 0, 6), String("2 3 1 1 2 2"));
+        }
+
+        beginTest("A press on the place a step has in the pan's lane sets it to any, and a drag the others");
+        {
+            Rig rig;
+            const Mouse mouse {rig.view};
+            const auto pan = laneOf("pan");
+            const auto isEmpty = [&](int frame) {
+                const auto cell = rig.view.getCell(pan, frame).withTrimmedBottom(2);  // under it the step's line
+                const auto image = rig.view.createComponentSnapshot(cell);
+                for (int y = 0; y < image.getHeight(); ++y)
+                    if (image.getPixelAt(2, y) != Colors::Theme::background)
+                        return false;
+                return true;
+            };
+            expect(isEmpty(1), "any, as a new instrument is, has no bar");
+            rig.set("pan", {.values = {1, 2, 3, 3}});
+            expect(! isEmpty(1));
+            mouse.click(at(rig, "pan", 1, 0.5f));
+            expectEquals(textOf(rig.get("pan")), String("1 0 3 3"));
+            TestHelpers::flushMessageQueue();
+            expectEquals(rig.played("pan", 0, 4), String("1 0 3 3"));
+            expect(isEmpty(1));
+            mouse.click(at(rig, "pan", 1, 0.5f));
+            expectEquals(textOf(rig.get("pan")), String("1 2 3 3"), "and back");
+            mouse.dragTo(at(rig, "pan", 0, 0.1f), at(rig, "pan", 2, 0.9f));
+            expectEquals(textOf(rig.get("pan")), String("0 0 0 3"));
+            mouse.click(at(rig, "pan", 6, 0.9f));
+            expectEquals(textOf(rig.get("pan")), String("0 0 0 3 3 3 3"), "where the last step only stays, one is drawn");
+            rig.undo.undo();
+            rig.undo.undo();
+            expectEquals(textOf(rig.get("pan")), String("1 2 3 3"), "a drag is one undo step");
         }
 
         beginTest("A lane's menu sets its loop, its speed, how it adds up and where it ends");

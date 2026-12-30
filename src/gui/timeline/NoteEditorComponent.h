@@ -23,7 +23,8 @@ namespace MoTool {
     time axis of the grid it is given and a pitch axis of its own, with a column for the keys at their left.
     What each gesture and key does is in docs/design/midi-editor.md, "The editor".
 
-    - The pitch scroll is kept in the zoom's ZoomViewState::getViewY: saved with the edit, and no edit to undo.
+    - The pitch scroll and the height of a key are kept in the zoom's ZoomViewState::getViewY and
+      getUnitHeight: saved with the edit, and no edit to undo.
     - A press is one DragGesture, and what it does is decided where the button goes down, with the keys held
       then. While it is dragged the notes are drawn where the release would put them, and nothing is written;
       the release writes once, as one undo step of TrackNotes.
@@ -52,7 +53,7 @@ public:
     /** Shows the menu of a right click: PopupMenu's own way, unless a test has another. */
     std::function<void(PopupMenu)> showMenu = [](PopupMenu menu) { menu.showMenuAsync({}); };
 
-    /** Where the keys are now: the axis of the notes' area, at the pitch scroll. */
+    /** Where the keys are now: the axis of the notes' area, at the pitch scroll and the height of a key. */
     MidiPitchAxis getPitchAxis() const;
     /** Scrolls the keys so that `bottomKey` is at the bottom edge, as far as the keys go (MidiPitchAxis). */
     void scrollKeysTo(double bottomKey);
@@ -195,6 +196,10 @@ private:
     void strikeKeyAt(Point<float> position);
     /** The lanes as they are drawn, for the notes and the keys beside them. */
     std::optional<LaneView> getLaneView() const;
+    /** The height of a key as it was zoomed to, before the axis rounds it. */
+    double getKeyHeight() const;
+    /** Makes the keys `scale` times as tall, as far as they go, with the pitch at `y` where it is. */
+    void zoomKeysAround(float y, double scale);
     /** The rectangle of the press on a lane, from where it went down to the pointer. */
     Rectangle<float> getDraggedRectangle() const;
     /** What a rectangle of the notes' area holds, as TrackNotes takes it: the time it spans on the zoom, and

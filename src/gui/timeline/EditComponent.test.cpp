@@ -1225,7 +1225,7 @@ private:
         // A note under the playhead's line: the press is the note's, and the tune plays on
         const auto bounds = noteEditor.getNoteBounds(note);
         const auto onNote = inStudio(bounds.getCentre());
-        const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::keyHeight);
+        const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::defaultKeyHeight);
         expect(studio.getComponentAt(onNote) == &noteEditor, "the note takes a press on the line");
         expect(studio.getComponentAt(onLane) == &noteEditor, "and beside the note the lane does");
         // Whether a window can have the keyboard focus here at all: asked before the press that is to give it
@@ -1376,7 +1376,7 @@ private:
 
         const int key = row().key;
         const double length = row().beats.getLength().inBeats();
-        const auto twoLanesUp = grab.translated(0, -2 * MidiPitchAxis::keyHeight);
+        const auto twoLanesUp = grab.translated(0, -2 * MidiPitchAxis::defaultKeyHeight);
         const auto longer = onEnd.translated(50, 0);
         // Pressed and dragged, with the button still down
         const auto dragThroughWindow = [&](Point<int> pressAt, Point<int> dragTo) {

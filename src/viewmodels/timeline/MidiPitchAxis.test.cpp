@@ -13,7 +13,7 @@ public:
     MidiPitchAxisTests() : juce::UnitTest("MidiPitchAxis", "MoTool") {}
 
     void runTest() override {
-        constexpr int keyHeight = MidiPitchAxis::keyHeight;
+        constexpr int keyHeight = MidiPitchAxis::defaultKeyHeight;
         const auto key = [](std::optional<int> k) { return k.value_or(-1000); };
 
         beginTest("128 lanes, a key each, lowest first, named with C4 at key 60");
@@ -49,21 +49,23 @@ public:
         // Heights from none to more than all the keys take, and scrolls on a lane's edge, between two, past both ends
         const int heights[] = {0, 1, 7, 120, 191, 240, 1536, 2000};
         const double scrolls[] = {0.0, 0.4, 59.37, 60.0, 100.0 / 3.0, 127.0, 500.0};
+        const int laneHeights[] = {MidiPitchAxis::minKeyHeight, 7, keyHeight, 19, MidiPitchAxis::maxKeyHeight};
 
-        beginTest("keyAtY(yOfKey(k)) is k, in a view of any height");
+        beginTest("keyAtY(yOfKey(k)) is k, in a view and with lanes of any height");
         for (const int height : heights)
-            for (const double scroll : scrolls) {
-                const MidiPitchAxis axis(height, scroll);
+            for (const double scroll : scrolls) for (const int laneHeight : laneHeights) {
+                const MidiPitchAxis axis(height, scroll, laneHeight);
+                expectEquals(axis.getKeyHeight(), laneHeight);
                 bool topEdges = true, lastRows = true, below = true, whole = true;
                 for (int k = 0; k < MidiPitchAxis::numKeys; ++k) {
                     const float top = axis.yOfKey(k);
                     whole = whole && exactlyEqual(top, std::round(top));
                     topEdges = topEdges && key(axis.keyAtY(top)) == k;
-                    lastRows = lastRows && key(axis.keyAtY(top + keyHeight - 0.5f)) == k;
+                    lastRows = lastRows && key(axis.keyAtY(top + static_cast<float>(laneHeight) - 0.5f)) == k;
                     // The lane's bottom edge is the top of the next key down, and of none under the lowest
-                    below = below && axis.keyAtY(top + keyHeight) == (k > 0 ? std::optional<int>(k - 1) : std::nullopt);
+                    below = below && axis.keyAtY(top + static_cast<float>(laneHeight)) == (k > 0 ? std::optional<int>(k - 1) : std::nullopt);
                 }
-                const auto where = " at height " + String(height) + ", scroll " + String(scroll);
+                const auto where = " at height " + String(height) + ", scroll " + String(scroll) + ", lanes of " + String(laneHeight);
                 expect(whole, "every lane starts on a whole pixel" + where);
                 expect(topEdges, "a lane holds its top edge" + where);
                 expect(lastRows, "a lane holds its last row" + where);
@@ -136,21 +138,21 @@ public:
 
         beginTest("The layout the painters get places each lane where yOfKey() does");
         for (const int height : heights)
-            for (const double scroll : scrolls) {
+            for (const double scroll : scrolls) for (const int laneHeight : laneHeights) {
                 if (height == 0)
                     continue;  // nothing is drawn in it, and its layout spans a pixel
-                const MidiPitchAxis axis(height, scroll);
+                const MidiPitchAxis axis(height, scroll, laneHeight);
                 const auto layout = axis.makeLayout();
-                expectEquals(layout.noteHeight, static_cast<float>(keyHeight));
+                expectEquals(layout.noteHeight, static_cast<float>(laneHeight));
                 expectEquals(layout.height, static_cast<float>(height));
                 bool tops = true, bottoms = true;
                 for (const auto& lane : MidiPitchAxis::getLanes()) {
                     // As the lane painters round them
                     tops = tops && roundToInt(layout.normToY(lane.hi)) == roundToInt(axis.yOfKey(lane.note));
                     bottoms = bottoms
-                              && roundToInt(layout.normToY(lane.lo)) == roundToInt(axis.yOfKey(lane.note)) + keyHeight;
+                              && roundToInt(layout.normToY(lane.lo)) == roundToInt(axis.yOfKey(lane.note)) + laneHeight;
                 }
-                const auto where = " at height " + String(height) + ", scroll " + String(scroll);
+                const auto where = " at height " + String(height) + ", scroll " + String(scroll) + ", lanes of " + String(laneHeight);
                 expect(tops, "a lane's top" + where);
                 expect(bottoms, "a lane's bottom" + where);
             }
@@ -191,6 +193,27 @@ public:
 
             expectEquals(axis.scrolledBy(1.0e6f).yOfKey(127), 0.0f, "no further than the highest key");
             expectEquals(axis.scrolledBy(-1.0e6f).getBottomKey(), 0.0, "nor than the lowest");
+
+            const auto tall = MidiPitchAxis(120, 60.0, 24.0).scrolledBy(24.0f);
+            expectEquals(tall.getBottomKey(), 61.0, "a taller lane takes more pixels");
+            expectEquals(tall.getKeyHeight(), 24);
+        }
+
+        beginTest("Zoomed, the lanes get another height within the limits, and the pitch at the pointer stays");
+        {
+            const MidiPitchAxis axis(240, 52.5);
+            const float middleOfE4 = axis.yOfKey(64) + 6.0f;
+            for (const int laneHeight : laneHeights) {
+                const auto zoomed = axis.zoomedAround(middleOfE4, laneHeight);
+                expectEquals(zoomed.getKeyHeight(), laneHeight);
+                expectWithinAbsoluteError(zoomed.yOfKey(64) + static_cast<float>(laneHeight) * 0.5f, middleOfE4, 1.0f);
+            }
+            expectEquals(axis.zoomedAround(0.0f, 1000.0).getKeyHeight(), MidiPitchAxis::maxKeyHeight);
+            expectEquals(axis.zoomedAround(0.0f, 0.0).getKeyHeight(), MidiPitchAxis::minKeyHeight);
+            expectEquals(axis.zoomedAround(50.0f, 12.4).getBottomKey(), 52.5, "under half a pixel more is the same view");
+            expectEquals(MidiPitchAxis(240, 125.0).zoomedAround(0.0f, 4.0).yOfKey(127), 0.0f, "no further than the highest key");
+            expectEquals(MidiPitchAxis(240, 0.0).zoomedAround(240.0f, 4.0).getBottomKey(), 0.0);
+            expectEquals(MidiPitchAxis(240, 60.0, std::numeric_limits<double>::quiet_NaN()).getKeyHeight(), keyHeight);
         }
     }
 };

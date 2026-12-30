@@ -172,8 +172,10 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - A press in the lane where no bar is does nothing.
 - While you hold the button on a bar, the lane's left column shows that note's velocity in place of the name.
 - A bar is silent while you hold it. When you let the button go, its note sounds for a moment at the velocity it then has.
-- An editor too short for six keys over the **Velocity** lane shows the notes without it. Make the editor taller to see the lane.
-- To scroll the keys, turn the wheel up or down over them or the notes, or drag the scroll bar right of the notes. The keys in view are saved with the project.
+- An editor too short for the **Velocity** lane shows the notes without it. Make the editor taller to see the lane.
+- To scroll the keys, turn the wheel up or down over them or the notes, or drag the scroll bar right of the notes.
+- To make the keys taller or shorter, hold `Option` and turn the wheel over them or the notes. The key under the pointer stays in place.
+- The keys in view and their height are saved with the project.
 - The first MIDI clip opened in a project has its notes in the middle of the keys in view. A clip without notes has middle C there.
 - Opening another clip, or making the editor taller or shorter, keeps the key at the bottom edge.
 - A note sounds while you hold the button on it, through the devices of its track (see [Track Devices](#track-devices)). It sounds while the tune is stopped too, and playback goes on beside it.
@@ -622,6 +624,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Drag | The strip above the clip editor | Make the clip editor taller or shorter |
 | Wheel or swipe | Clip editor's ruler, curve area, **Velocity** lane or bottom scroll bar | Scroll the clip editor sideways |
 | Wheel | Clip editor's keys, note area or the scroll bar beside it | Scroll the keys up or down |
+| `Option`+wheel | Clip editor's keys, note area or the scroll bar beside it | Make the keys taller or shorter |
 | Click or drag | Scroll bar right of the clip editor's notes | Scroll the keys up or down |
 | Right-click | Clip editor's keys or note area | How the keys and note lanes look |
 | Sideways swipe, or `Shift`+wheel | Clip editor's note area | Scroll the clip editor sideways |

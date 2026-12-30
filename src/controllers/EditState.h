@@ -28,6 +28,7 @@ namespace IDs
     DECLARE_ID(viewStartTime)
     DECLARE_ID(viewTimePerPixel)
     DECLARE_ID(viewY)
+    DECLARE_ID(viewUnitHeight)
     DECLARE_ID(followPlayback)
 
     DECLARE_ID(VIEWSTATE)
@@ -95,6 +96,8 @@ public:
     /** How many pixels a view scrolls for a wheel's delta of 1: along time here, and along whatever is
         stacked in a view that scrolls its other axis by the wheel. */
     static constexpr double wheelPixels = 200.0;
+    /** How many times a wheel's delta of 1 doubles what a view zooms by it, as wheelPixels is for its scroll. */
+    static constexpr double wheelDoublings = 5.0;
 
     static constexpr auto MinTimePerPixel = te::TimeDuration::fromSeconds(1.0/200.0/32.0);  // 1/200 is min frame
     static constexpr auto MaxTimePerPixel = te::TimeDuration::fromSeconds(2.0);
@@ -127,6 +130,10 @@ public:
     void setViewY(double y);
     /** Whether one was set, or saved with the edit: a view's tree made new has none. */
     bool hasViewY() const;
+    /** How tall a unit of that axis is drawn, in px, before it is rounded to what can be: a key's lane in the
+        clip editor. 0 until set, for the view's own default. Saved as the place on the axis is. */
+    double getUnitHeight() const;
+    void setUnitHeight(double height);
 
     /** Where the playhead is drawn and the view follows while playing: the transport position,
         minus the audio device's output latency while playing, so it matches what is heard.
@@ -190,6 +197,7 @@ private:
     CachedValue<te::TimePosition> viewStartTime;
     CachedValue<te::TimeDuration> viewTimePerPixel;
     CachedValue<double> viewY;
+    CachedValue<double> viewUnitHeight;
     CachedValue<bool> followPlayback;
     ListenerList<Listener> listeners;
 

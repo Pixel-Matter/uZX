@@ -73,7 +73,7 @@ public:
     static constexpr int fitMargin = 16;
     /** What a MIDI clip's notes keep, at the least, over the lane under them: six keys. Where the lane would
         leave them less, it is not shown. */
-    static constexpr int minNotesHeight = 6 * MidiPitchAxis::keyHeight;
+    static constexpr int minNotesHeight = 6 * MidiPitchAxis::defaultKeyHeight;
     /** What the notes keep of the time axis beside the instruments: where they would leave less, they are not shown. */
     static constexpr int minNotesWidth = 2 * InstrumentsPanel::width;
 

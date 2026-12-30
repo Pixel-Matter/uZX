@@ -112,11 +112,24 @@ DetectedKey NoteEditorComponent::getKey() const {
 /** Pitch */
 
 MidiPitchAxis NoteEditorComponent::getPitchAxis() const {
-    return {getNotesArea().getHeight(), zoom.getViewY()};
+    return {getNotesArea().getHeight(), zoom.getViewY(), getKeyHeight()};
+}
+
+double NoteEditorComponent::getKeyHeight() const {
+    const double zoomed = zoom.getUnitHeight();
+    return zoomed > 0.0 ? zoomed : MidiPitchAxis::defaultKeyHeight;
+}
+
+void NoteEditorComponent::zoomKeysAround(float y, double scale) {
+    // Kept with its part of a pixel, so that small turns of a wheel add up
+    const double height = jlimit<double>(MidiPitchAxis::minKeyHeight, MidiPitchAxis::maxKeyHeight, getKeyHeight() * scale);
+    const auto zoomed = getPitchAxis().zoomedAround(y, height);
+    zoom.setUnitHeight(height);
+    scrollKeysTo(zoomed.getBottomKey());
 }
 
 void NoteEditorComponent::scrollKeysTo(double bottomKey) {
-    zoom.setViewY(MidiPitchAxis(getNotesArea().getHeight(), bottomKey).getBottomKey());
+    zoom.setViewY(MidiPitchAxis(getNotesArea().getHeight(), bottomKey, getKeyHeight()).getBottomKey());
     repaint();
     if (onShownKeysChange != nullptr)
         onShownKeysChange();
@@ -133,7 +146,7 @@ void NoteEditorComponent::centreUnscrolledPitch() {
         if (note.clip.get() == open)
             keys = keys.value_or(Range<int>(note.key, note.key)).getUnionWith(note.key);
     const auto shown = keys.value_or(Range<int>(MidiPitchAxis::middleC, MidiPitchAxis::middleC));
-    scrollKeysTo(MidiPitchAxis::centredOn(height, shown.getStart(), shown.getEnd()).getBottomKey());
+    scrollKeysTo(MidiPitchAxis::centredOn(height, shown.getStart(), shown.getEnd(), getKeyHeight()).getBottomKey());
 }
 
 void NoteEditorComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) {
@@ -141,6 +154,11 @@ void NoteEditorComponent::mouseWheelMove(const MouseEvent& e, const MouseWheelDe
     // or with Shift or Cmd, a wheel is the time axis's there and here: the panel has it
     if (e.mods.isCommandDown() || e.mods.isShiftDown() || std::abs(wheel.deltaX) > std::abs(wheel.deltaY)) {
         Component::mouseWheelMove(e, wheel);
+        return;
+    }
+    // Option copies the notes of a drag, in which a wheel brings other keys under the pointer
+    if (e.mods.isAltDown() && ! isPressed()) {
+        zoomKeysAround(e.position.y, std::exp2(static_cast<double>(wheel.deltaY) * ZoomViewState::wheelDoublings));
         return;
     }
     // As far for a wheel's delta as the time axis goes
@@ -638,10 +656,11 @@ void NoteEditorComponent::valueTreeChildRemoved(ValueTree& parent, ValueTree& ch
 
 Rectangle<float> NoteEditorComponent::getNoteBounds(const TrackNotes::Note& note) const {
     const auto left = static_cast<float>(getNotesArea().getX());
+    const auto axis = getPitchAxis();
     return Rectangle<float>::leftTopRightBottom(left + zoom.timeToX(note.time.getStart()), 0.0f,
                                                 left + zoom.timeToX(note.time.getEnd()), 0.0f)
-        .withY(getPitchAxis().yOfKey(note.key))
-        .withHeight(static_cast<float>(MidiPitchAxis::keyHeight));
+        .withY(axis.yOfKey(note.key))
+        .withHeight(static_cast<float>(axis.getKeyHeight()));
 }
 
 std::vector<TrackNotes::Note> NoteEditorComponent::getShownNotes() const {

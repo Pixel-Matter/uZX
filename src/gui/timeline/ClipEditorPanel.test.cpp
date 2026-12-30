@@ -1214,7 +1214,7 @@ public:
                 auto* above = findChild<RulerComponent>(*notesPanel);
                 auto* trackNotes = noteEditor->getTrackNotes();
                 const auto onNote = noteBounds(*noteEditor).getCentre().roundToInt();
-                const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::keyHeight);  // two keys lower, where no note is
+                const auto onLane = onNote.translated(0, 2 * MidiPitchAxis::defaultKeyHeight);  // two keys lower, where no note is
                 expect(std::abs(onNote.x - (left0 + roundToInt(notesPanel->getZoom().timeToX(middle)))) <= 1,
                        "the line crosses the note");
                 expect(noteEditor->getLocalBounds().contains(onNote) && noteEditor->getLocalBounds().contains(onLane));
@@ -1271,7 +1271,7 @@ public:
                 auto* crossing = findChild<PlayheadComponent>(*notesPanel);
                 auto* trackNotes = noteEditor->getTrackNotes();
                 // Two keys under C3, 3.5 s in
-                const auto onLane = noteBounds(*noteEditor).getCentre().roundToInt().translated(0, 2 * MidiPitchAxis::keyHeight);
+                const auto onLane = noteBounds(*noteEditor).getCentre().roundToInt().translated(0, 2 * MidiPitchAxis::defaultKeyHeight);
                 const auto inPanel = [&](Point<int> inEditor) { return notesPanel->getLocalPoint(noteEditor, inEditor); };
                 const auto pressThroughPanel = [&](Point<int> inEditor, int clicks) {
                     auto* target = notesPanel->getComponentAt(inPanel(inEditor));
@@ -1723,7 +1723,7 @@ public:
                     return;
                 // C3 and its bar, and two keys under C3 an empty lane, over a place of the velocity lane that has no bar
                 const auto onNote = noteBounds(*noteEditor).getCentre();
-                const auto onLane = onNote.translated(0.0f, 2.0f * (float) MidiPitchAxis::keyHeight);
+                const auto onLane = onNote.translated(0.0f, 2.0f * (float) MidiPitchAxis::defaultKeyHeight);
                 const auto onBar = Point<float>((float) left0 + notesPanel->getZoom().timeToX(3_tp) + 2.0f, 20.0f);
                 const auto noBar = Point<float>(onLane.x, 20.0f);
                 expect(velocityLane->barAt(onBar).has_value() && ! velocityLane->barAt(noBar).has_value());
@@ -1929,7 +1929,7 @@ public:
                 const int wanted = view.clipEditorHeight.get();
                 const int around = ClipEditorPanel::headerHeight + studio.getLookAndFeel().getDefaultScrollbarWidth();
                 const int enough = around + ClipEditorPanel::minNotesHeight + VelocityLaneComponent::height;
-                expectEquals(ClipEditorPanel::minNotesHeight, 6 * MidiPitchAxis::keyHeight);
+                expectEquals(ClipEditorPanel::minNotesHeight, 6 * MidiPitchAxis::defaultKeyHeight);
                 expect(EditStackLayout::minEditorHeight < enough && enough < wanted, "the smallest panel is shorter than that");
                 auto* velocityLane = findChild<VelocityLaneComponent>(*notesPanel);
                 auto* crossing = findChild<PlayheadComponent>(*notesPanel);

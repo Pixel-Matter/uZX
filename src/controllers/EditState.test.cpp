@@ -521,6 +521,8 @@ public:
             made.setViewY(0.0);
             expect(made.hasViewY() && fresh.hasProperty(IDs::viewY), "set to what a new view has, it is still set");
             made.setViewY(48.5);
+            expectEquals(made.getUnitHeight(), 0.0, "for the view's own default");
+            made.setUnitHeight(17.25);
             TestHelpers::flushMessageQueue();
             expectEquals(heard.count, 0, "the time range did not change");
             expect(! made.hasSavedView(), "nor is it a scale to keep");
@@ -531,6 +533,7 @@ public:
             ZoomViewState loaded {*edit, ValueTree::fromXml(fresh.toXmlString())};
             expect(loaded.hasViewY(), "read back from a saved tree");
             expectEquals(loaded.getViewY(), 48.5);
+            expectEquals(loaded.getUnitHeight(), 17.25);
         }
 
         beginTest("Zooming past the limits stops at them");

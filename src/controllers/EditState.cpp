@@ -20,7 +20,7 @@ namespace {
 
     // Time per pixel scale for a wheel or keyboard zoom step; positive zooms in
     double zoomStepScale(double factor) {
-        return std::pow(2.0, -factor * 5.0);
+        return std::pow(2.0, -factor * ZoomViewState::wheelDoublings);
     }
 }
 
@@ -34,6 +34,7 @@ ZoomViewState::ZoomViewState(te::Edit& e, ValueTree s)
     if (const auto scale = viewTimePerPixel.get().inSeconds(); ! std::isfinite(scale) || scale <= 0.0)
         viewTimePerPixel.resetToDefault();
     viewY.referTo(state, IDs::viewY, nullptr, 0);
+    viewUnitHeight.referTo(state, IDs::viewUnitHeight, nullptr, 0);
     followPlayback.referTo(state, IDs::followPlayback, nullptr, true);
     edit.getTransport().state.addListener(this);
     edit.getTransport().addListener(this);
@@ -111,6 +112,14 @@ void ZoomViewState::setViewY(double y) {
 
 bool ZoomViewState::hasViewY() const {
     return state.hasProperty(IDs::viewY);
+}
+
+double ZoomViewState::getUnitHeight() const {
+    return viewUnitHeight;
+}
+
+void ZoomViewState::setUnitHeight(double height) {
+    viewUnitHeight = height;
 }
 
 te::TimeDuration ZoomViewState::getViewSpan() const {

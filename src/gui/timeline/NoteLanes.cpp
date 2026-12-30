@@ -209,7 +209,7 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const std::vector<NoteLane
 std::optional<int> getNoteKeyAt(const LaneView& view, const std::vector<NoteLane>& lanes, NoteKeys keys,
                                 Point<float> position) {
     for (const auto& lane : lanes) {
-        const float top = view.layout.normToY(lane.hi), bottom = view.layout.normToY(lane.lo);
+        const float top = std::round(view.layout.normToY(lane.hi)), bottom = std::round(view.layout.normToY(lane.lo));
         if (position.y < top || position.y >= bottom)
             continue;
         if (keys == NoteKeys::piano && position.x >= blackKeyWidth

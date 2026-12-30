@@ -113,7 +113,7 @@ public:
             expectEquals(zoom.getViewY(), 52.5, "C4 to E4, five lanes of twenty: seven and a half under them");
             expectEquals(axis.getBottomKey(), 52.5);
             expectEquals(axis.yOfKey(64), 90.0f, "as far from the top");
-            expectEquals(static_cast<float>(height) - (axis.yOfKey(60) + MidiPitchAxis::keyHeight), 90.0f,
+            expectEquals(static_cast<float>(height) - (axis.yOfKey(60) + MidiPitchAxis::defaultKeyHeight), 90.0f,
                          "as from the bottom");
             expect(! undo.canUndo(), "which is no edit to undo");
 
@@ -386,7 +386,7 @@ public:
             expectEquals(editor.getPitchAxis().yOfKey(127), 0.0f);
             turn({200.0f, 100.0f}, 0.0f, -100.0f);
             expectEquals(zoom.getViewY(), 0.0, "nor than the lowest at the bottom");
-            expectEquals(editor.getPitchAxis().yOfKey(0), static_cast<float>(height - MidiPitchAxis::keyHeight));
+            expectEquals(editor.getPitchAxis().yOfKey(0), static_cast<float>(height - MidiPitchAxis::defaultKeyHeight));
             expect(! undo.canUndo(), "scrolling the keys is no edit to undo");
             TestHelpers::flushMessageQueue();
             expect(! edit->hasChangedSinceSaved(), "nor a change to save by itself");
@@ -399,7 +399,7 @@ public:
             holder.setSize(keysWidth + axisWidth, 1600);
             editor.setBounds(holder.getLocalBounds());
             image = snapshotOf(editor);
-            const int top = 1600 - MidiPitchAxis::numKeys * MidiPitchAxis::keyHeight;  // of the highest key's lane
+            const int top = 1600 - MidiPitchAxis::numKeys * MidiPitchAxis::defaultKeyHeight;  // of the highest key's lane
             expectEquals(editor.getPitchAxis().yOfKey(127), static_cast<float>(top));
             expect(image.getPixelAt(onKeys, top + 6).getBrightness() > 0.75f, "the highest key, a G");
             expect(image.getPixelAt(onKeys, top - 6).getBrightness() < 0.5f, "above it no key");
@@ -2404,6 +2404,87 @@ public:
             notes.deselectAll();
         }
 
+        beginTest("A wheel with Option makes the keys taller or shorter around the pointer");
+        {
+            const auto turn = [&](Point<float> point, float deltaY, int mods = ModifierKeys::altModifier) {
+                editor.mouseWheelMove(mouseEventFor(editor, point, point, ModifierKeys(mods)), wheel(0.0f, deltaY));
+            };
+            const Point<float> overE4 {200.0f, 96.0f};  // the middle of its lane
+            const auto range = zoom.getRange();
+            const int panelsWheels = holder.wheels;
+            const auto shownBefore = std::exchange(editor.onShownKeysChange, nullptr);
+            int numShownChanges = 0;
+            editor.onShownKeysChange = [&] { ++numShownChanges; };
+            edit->resetChangedStatus();
+            turn(overE4, 0.2f);
+            expectEquals(editor.getPitchAxis().getKeyHeight(), 24, "as much as Cmd zooms the time: twice for this turn");
+            expectEquals(editor.getPitchAxis().yOfKey(64), 84.0f, "E4's middle is under the pointer still");
+            expect(editor.getNoteBounds(noteOf(notes, e4)) == Rectangle<float>(110.0f, 84.0f, 50.0f, 24.0f));
+            expect(snapshotOf(editor).getPixelAt(135, 104) == light, "its note is as tall");
+            expectEquals(numShownChanges, 1, "the scroll bar beside it hears of it");
+            for (int i = 0; i < 10; ++i)
+                turn({30.0f, 96.0f}, -0.02f);
+            expectEquals(editor.getPitchAxis().getKeyHeight(), 12, "small turns add up, over the keys too");
+            expectWithinAbsoluteError(zoom.getViewY(), 52.5, 0.1);
+            turn(overE4, 100.0f);
+            expectEquals(editor.getPitchAxis().getKeyHeight(), MidiPitchAxis::maxKeyHeight);
+            const double keys = zoom.getViewY();
+            turn(overE4, 0.1f);
+            expectEquals(zoom.getViewY(), keys, "at the limit nothing moves");
+
+            // Presses find the keys and the lanes where they are now
+            {
+                TestHelpers::LiveNotes live(*track);
+                mouse.click({30.0f, 96.0f});
+                expectEquals(live.take(), String("on 64 ch1 v100, off 64 ch1"));
+                const auto onNote = editor.getNoteBounds(noteOf(notes, e4)).getCentre();
+                mouse.dragTo(onNote, onNote - Point<float>(0.0f, (float) MidiPitchAxis::maxKeyHeight));
+                expectEquals(keyOf(e4), 65, "a lane is a key");
+                expect(undo.undo() && ! undo.canUndo());
+                notes.deselectAll();
+                TestHelpers::flushMessageQueue();
+            }
+
+            turn(overE4, -100.0f);
+            expectEquals(editor.getPitchAxis().getKeyHeight(), MidiPitchAxis::minKeyHeight);
+            turn(overE4, 0.2f, ModifierKeys::altModifier | ModifierKeys::commandModifier);
+            turn(overE4, 0.2f, ModifierKeys::altModifier | ModifierKeys::shiftModifier);
+            expectEquals(holder.wheels, panelsWheels + 2, "with Cmd or Shift as well it is the panel's");
+            expectEquals(editor.getPitchAxis().getKeyHeight(), MidiPitchAxis::minKeyHeight);
+            expect(zoom.getRange() == range, "none of it is the time's");
+            expect(! undo.canUndo());
+
+            // Saved with the editor's zoom, and read back
+            turn(overE4, 0.1f);
+            const int saved = editor.getPitchAxis().getKeyHeight();
+            expect(zoomState.hasProperty(IDs::viewUnitHeight));
+            {
+                NoteEditorComponent other(view, grid);
+                other.setLeftColumnWidth(keysWidth);
+                other.setSize(keysWidth + axisWidth, height);
+                other.setClip(verse.get());
+                expectEquals(other.getPitchAxis().getKeyHeight(), saved);
+            }
+            for (const auto& damaged : {var(0.0), var(-3.0), var("nan"), var("tall")}) {
+                zoomState.setProperty(IDs::viewUnitHeight, damaged, nullptr);
+                expectEquals(editor.getPitchAxis().getKeyHeight(), MidiPitchAxis::defaultKeyHeight, damaged.toString());
+            }
+            zoomState.removeProperty(IDs::viewUnitHeight, nullptr);
+            zoom.setViewY(52.5);
+
+            // Option held for a drag's copies: the wheel scrolls, as in any drag
+            mouse.press(onE4, ModifierKeys::leftButtonModifier | ModifierKeys::altModifier);
+            turn(onE4, 0.12f, ModifierKeys::leftButtonModifier | ModifierKeys::altModifier);
+            expectEquals(editor.getPitchAxis().getKeyHeight(), 12);
+            expectWithinAbsoluteError(zoom.getViewY(), 54.5, 1.0e-6);
+            expect(editor.keyPressed(esc));
+            zoom.setViewY(52.5);
+            editor.onShownKeysChange = shownBefore;
+            notes.deselectAll();
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
         beginTest("A dragged note is heard on the key the drag has it on");
         {
             TestHelpers::LiveNotes live(*track);
@@ -2885,7 +2966,7 @@ public:
         undo.clearUndoHistory();
 
         // A new note is the grid's step long where it is added: a beat on both sides, in the clip's beats
-        const float lane = middleOf(over).y + 3.0f * MidiPitchAxis::keyHeight;  // C#4's
+        const float lane = middleOf(over).y + 3.0f * MidiPitchAxis::defaultKeyHeight;  // C#4's
         mouse.doubleClick({60.0f + 265.0f, lane});  // 5.3 s, in the beat from 5 to 6 s
         expectEquals((int) notes->getNotes().size(), 3);
         expectEquals((int) notes->getSelectedNotes().size(), 1);

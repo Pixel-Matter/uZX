@@ -4,6 +4,7 @@
 #include "ChipInstrument.h"
 #include "InstrumentLayers.h"
 
+#include "../../../gui/common/LookAndFeel.h"
 #include "../../../gui/timeline/ComponentTestHelpers.h"
 #include "../../../util/TestHelpers.h"
 
@@ -66,6 +67,14 @@ public:
             rig.instrument.setProperty(uZX::IDs::tonePitch, 7.0f, nullptr);
             TestHelpers::flushMessageQueue();
             expectEquals(rig.played("pitch", 0, 6), String("12 12 0 0 4 4"), "from the pitch its knob gives");
+        }
+
+        beginTest("Every lane's name fits left of its frames");
+        {
+            Rig rig;
+            for (size_t lane = 0; lane < uZX::stepLanes.size(); ++lane)
+                expectLessOrEqual(GlyphArrangement::getStringWidthInt(Fonts::ui(Fonts::caption), uZX::stepLanes[lane].name),
+                                  rig.view.getCell(lane, 0).getX() - Space::tight, uZX::stepLanes[lane].name);
         }
 
         beginTest("The layer shown is the chosen one, and its envelope and noise move from their own pitch");

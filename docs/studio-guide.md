@@ -442,7 +442,7 @@ To slide from one note of a clip to the next:
 Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst of noise at a note's start.
 
 1. Click **Frames** at the top of **μZX Instrument**. The lanes of the chosen layer open right of its knobs.
-2. Drag across a lane. Each frame you pass gets a step at the pointer's height, and its value is shown beside the lane's name.
+2. Drag across a lane. Each frame you pass gets a step at the pointer's height, and its value is shown in place of the lane's name.
 3. In **Tone**, **Noise** and **Env**, click a frame to turn the oscillator on or off there, or drag to give more frames the same.
 4. Right-click a step and choose **Loop from Here**, then another and choose **Loop to Here**. The steps between them repeat while the key is held.
 5. Draw right of the yellow line, under **Release**, for what plays once the key is let go.

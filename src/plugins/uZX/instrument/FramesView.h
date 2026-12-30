@@ -55,7 +55,7 @@ public:
     std::function<void(PopupMenu)> showMenu = [](PopupMenu menu) { menu.showMenuAsync({}); };
 
 private:
-    static constexpr int labelWidth = 64, frameWidth = 6, rulerHeight = 14, laneGap = 3;
+    static constexpr int labelWidth = 46, frameWidth = 6, rulerHeight = 14, laneGap = 3;
 
     /** A frame as the chip gets it. */
     struct Frame

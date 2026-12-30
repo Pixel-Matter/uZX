@@ -245,18 +245,19 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
     const auto steps = getSteps(lane);
     const bool hovered = hover_.has_value() && hover_->y == (int) lane;
 
+    // The lane's name, or in its place the step under the pointer, or what is played there
     auto label = area.withX(0).withWidth(labelWidth - Space::tight);
-    g.setColour(steps.values.empty() ? Colors::Theme::textSecondary : Colors::Theme::textPrimary);
-    g.drawText(stepLanes[lane].name, label, Justification::centredRight, false);
+    std::optional<float> value;
     if (hovered) {
-        // The step under the pointer, or what is played there
         const auto step = InstrumentSteps::stepAt(steps, hover_->x, keyUp_);
-        const auto value = step.has_value() ? std::optional((float) steps.values[(size_t) *step]) : getPlayed(lane, hover_->x);
-        if (value.has_value() && kind == LaneKind::Choice)
-            drawEnvelopeShape(g, (EnvelopeShapeEnum::Enum) *value, label.removeFromLeft(16).withSizeKeepingCentre(16, 8).toFloat(),
-                              Colors::Theme::textPrimary);
-        else if (value.has_value())
-            g.drawText(describe(lane, *value), label, Justification::centredLeft, false);
+        value = step.has_value() ? std::optional((float) steps.values[(size_t) *step]) : getPlayed(lane, hover_->x);
+    }
+    if (value.has_value() && kind == LaneKind::Choice) {
+        drawEnvelopeShape(g, (EnvelopeShapeEnum::Enum) *value, label.removeFromRight(16).withSizeKeepingCentre(16, 8).toFloat(),
+                          Colors::Theme::textPrimary);
+    } else {
+        g.setColour(value.has_value() || ! steps.values.empty() ? Colors::Theme::textPrimary : Colors::Theme::textSecondary);
+        g.drawText(value.has_value() ? describe(lane, *value) : String(stepLanes[lane].name), label, Justification::centredRight, false);
     }
 
     g.setColour(Colors::Theme::background);

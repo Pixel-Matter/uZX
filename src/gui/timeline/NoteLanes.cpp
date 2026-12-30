@@ -24,11 +24,23 @@ constexpr float laneLabelGap = 3.0f;
     the groups of two and three black keys tell where C is. Black and white are the lanes' dark and other
     rows under `pattern` in `key`: a piano's, or for blocks, a scale's. */
 void paintKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayout& layout, float width,
-               float blackWidth, NoteLanes pattern, const DetectedKey& key, int lineWidth) {
+               float blackWidth, NoteLanes pattern, const DetectedKey& key, int lineWidth,
+               std::optional<int> pressedNote) {
     const auto damage = g.getClipBounds().toFloat();
     const auto isBlack = [&](int note) { return getLaneRow(note, pattern, key) == LaneRow::dark; };
     g.setColour(Colors::Theme::light.withAlpha(0.85f));
     g.fillRect(0.0f, 0.0f, width, layout.height);
+    for (const auto& lane : lanes)
+        if (lane.note == pressedNote && ! isBlack(lane.note)) {
+            // Right of the black keys beside it, to their middles
+            const auto yOf = [&](float edge) { return std::round(layout.normToY(edge)); };
+            const float half = (lane.hi - lane.lo) * 0.5f;
+            const float top = yOf(lane.hi + (isBlack(lane.note + 1) ? half : 0.0f));
+            const float bottom = yOf(lane.lo - (isBlack(lane.note - 1) ? half : 0.0f));
+            g.setColour(Colors::Theme::primary);
+            g.fillRect(0.0f, yOf(lane.hi), width, yOf(lane.lo) - yOf(lane.hi));
+            g.fillRect(blackWidth, top, width - blackWidth, bottom - top);
+        }
     for (const auto& lane : lanes) {
         // Whole pixels, so neighbouring keys neither overlap nor leave seams.
         const float top = std::round(layout.normToY(lane.hi)), bottom = std::round(layout.normToY(lane.lo));
@@ -36,7 +48,7 @@ void paintKeys(Graphics& g, const std::vector<NoteLane>& lanes, const NotesLayou
             continue;
 
         if (isBlack(lane.note)) {
-            g.setColour(Colors::Theme::dark.withAlpha(0.85f));
+            g.setColour(lane.note == pressedNote ? Colors::Theme::primary : Colors::Theme::dark.withAlpha(0.85f));
             g.fillRect(0.0f, top, blackWidth, bottom - top);
             g.setColour(Colors::Theme::dark.withAlpha(0.5f));
             // none past a block
@@ -144,7 +156,7 @@ void paintNoteLanes(Graphics& g, const LaneView& view, const std::vector<NoteLan
 
 void paintNoteKeys(Graphics& g, const LaneView& view, const std::vector<NoteLane>& lanes,
                    const std::optional<DetectedKey>& key, NoteKeys keys, NoteLanes mode, float width,
-                   Colour background) {
+                   Colour background, std::optional<int> pressedNote) {
     const auto& layout = view.layout;
     const auto damage = g.getClipBounds().toFloat();
 
@@ -175,7 +187,7 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const std::vector<NoteLane
     const auto pattern = scaleKey ? NoteLanes::scale : NoteLanes::piano;
     const auto patternKey = scaleKey.value_or(DetectedKey {Scale::Tonic::C});
     paintKeys(g, lanes, layout, width, keys == NoteKeys::piano ? blackKeyWidth : width, pattern, patternKey,
-              view.lineWidth);
+              view.lineWidth, pressedNote);
     // A C's name alone would spill over the keys around it, which show where C is anyway.
     if (layout.noteHeight < minLabelHeight)
         return;
@@ -192,6 +204,20 @@ void paintNoteKeys(Graphics& g, const LaneView& view, const std::vector<NoteLane
         g.drawText(lane.label, Rectangle<float>(0.0f, top, width - keyNameGap, bottom - top),
                    Justification::centredRight, false);
     }
+}
+
+std::optional<int> getNoteKeyAt(const LaneView& view, const std::vector<NoteLane>& lanes, NoteKeys keys,
+                                Point<float> position) {
+    for (const auto& lane : lanes) {
+        const float top = view.layout.normToY(lane.hi), bottom = view.layout.normToY(lane.lo);
+        if (position.y < top || position.y >= bottom)
+            continue;
+        if (keys == NoteKeys::piano && position.x >= blackKeyWidth
+            && getLaneRow(lane.note, NoteLanes::piano, {Scale::Tonic::C}) == LaneRow::dark)
+            return position.y < (top + bottom) * 0.5f ? lane.note + 1 : lane.note - 1;
+        return lane.note;
+    }
+    return std::nullopt;
 }
 
 PopupMenu buildNoteKeysMenu(tracktion::Engine& engine) {

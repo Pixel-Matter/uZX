@@ -156,6 +156,7 @@ Choose a register parameter in the list to inspect its values against the editor
 A MIDI clip opens as its notes over time, each in the lane of its key. Notes can be [added](#add-notes), [selected](#select-notes), [moved](#move-notes), [copied](#copy-notes), [made longer or shorter](#resize-notes), [made louder or quieter](#change-a-notes-velocity), [given an instrument](#instruments) and [deleted](#delete-notes).
 
 - **Keys**: the keys left of the note area, one for each lane, with the white keys named. Middle C is `C4`.
+- Hold a key to hear it with the chosen [instrument](#instruments), at the velocity a new note gets. Drag over the keys to play one after another.
 - Right-click the keys or the note area to choose how the keys and the lanes look. The choice is the one under **View → Keys** and **View → Note Lanes**, and the timeline follows it too. See [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
 - With **Scale** lanes, the lanes and the **Key Blocks** follow the project's key.
 - **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key. It has the colour of its [instrument](#instruments), and blue while it is selected.
@@ -639,6 +640,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Option`+drag | A note, in the clip editor | Leave the selected notes where they are, and put copies where the drag ends |
 | Drag | The left or right end of a note, in the clip editor | Make the selected notes longer or shorter, at that end |
 | Double-click | A note, in the clip editor | Delete it |
+| Click or drag | The keys left of the notes, in the clip editor | Play the keys under the pointer with the chosen instrument, while the button is down |
 | Click | An instrument beside the notes, in the clip editor | Choose it: the device shows it, and new notes get it |
 | Double-click | An instrument beside the notes, in the clip editor | Rename it |
 | Right-click | An instrument beside the notes, in the clip editor | Rename or delete it |

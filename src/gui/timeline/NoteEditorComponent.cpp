@@ -279,8 +279,15 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
         showMenu(buildKeysColumnMenu(editViewState.edit.engine));
         return;
     }
-    // The notes' area has the presses so far: the keys have none
-    if (notes == nullptr || ! NotePress::isForNotes(e.mods) || ! getLanesArea().toFloat().contains(e.position))
+    if (notes == nullptr || ! NotePress::isForNotes(e.mods))
+        return;
+    if (getKeysArea().toFloat().contains(e.position)) {
+        strikeKeyAt(e.position);
+        if (pressedKey)
+            press.mouseDown(e);
+        return;
+    }
+    if (! getLanesArea().toFloat().contains(e.position))
         return;
 
     press.mouseDown(e);
@@ -309,7 +316,10 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
 }
 
 void NoteEditorComponent::mouseDrag(const MouseEvent& e) {
-    if (! press.mouseDrag(e) || (pressedOn != PressedOn::lane && ! grabbedNote.isValid()))
+    const bool isDrag = press.mouseDrag(e);
+    if (press.isPressed() && pressedKey)
+        strikeKeyAt(e.position);
+    if (! isDrag || (pressedOn != PressedOn::lane && ! grabbedNote.isValid()))
         return;
     setCopying(e.mods);
     repaint();  // the rectangle and the notes it would select, or the notes where the drag has them
@@ -327,6 +337,11 @@ void NoteEditorComponent::mouseUp(const MouseEvent& e) {
 }
 
 void NoteEditorComponent::pressEnded(DragGesture::End how) {
+    if (std::exchange(pressedKey, std::nullopt)) {
+        audition.stop();
+        repaint(getKeysArea());
+        return;
+    }
     // What a drag asks of the notes, while the press still says what was grabbed
     const auto move = pressedOn == PressedOn::note ? getDraggedMove() : NoteEdits::NoteMove();
     const auto resize = isPressedOnEdge() ? getDraggedResize() : NoteResize();
@@ -438,6 +453,20 @@ void NoteEditorComponent::sound(const TrackNotes::Note& note, int key) {
     if (auto* instrument = uZX::findInstrument(*track); instrument != nullptr && instrument->getShownSlot() != note.instrument)
         instrument->showSlot(note.instrument);
     audition.play(*track, NoteAudition::getLiveChannel(), key, note.velocity);
+}
+
+void NoteEditorComponent::strikeKeyAt(Point<float> position) {
+    const auto laneView = getLaneView();
+    const auto area = getKeysArea().toFloat();
+    if (! laneView || track == nullptr || ! Range(area.getY(), area.getBottom()).contains(position.y))
+        return;  // past the view, where no key shows
+    const auto key = getNoteKeyAt(*laneView, MidiPitchAxis::getLanes(), getNoteKeys(editViewState.edit.engine),
+                                  position.translated(-area.getX(), 0.0f));
+    if (! key || key == pressedKey)
+        return;  // where there is no key, the last one the pointer was on sounds on
+    pressedKey = key;
+    repaint(getKeysArea());
+    audition.play(*track, NoteAudition::getLiveChannel(), *key, editViewState.clipEditorNewNoteVelocity);
 }
 
 void NoteEditorComponent::soundForAMoment(const TrackNotes::Note& note) {
@@ -656,6 +685,10 @@ void NoteEditorComponent::paintNote(Graphics& g, const TrackNotes::Note& note, b
     }
 }
 
+std::optional<LaneView> NoteEditorComponent::getLaneView() const {
+    return makeLaneView(MidiPitchAxis::getLanes(), getPitchAxis().makeLayout(), editViewState.getLineWidth());
+}
+
 void NoteEditorComponent::paint(Graphics& g) {
     const auto background = getBackground();
     g.fillAll(background);
@@ -665,7 +698,7 @@ void NoteEditorComponent::paint(Graphics& g) {
     const auto axis = getPitchAxis();
     const auto& lanes = MidiPitchAxis::getLanes();
     const int lineWidth = editViewState.getLineWidth();
-    const auto laneView = makeLaneView(lanes, axis.makeLayout(), lineWidth);
+    const auto laneView = getLaneView();
     const auto lanesMode = getNoteLanes(editViewState);
     const auto key = getKey();
 
@@ -678,7 +711,7 @@ void NoteEditorComponent::paint(Graphics& g) {
         laneView && g.reduceClipRegion(keysArea.withTop(jmin(area.getY(), keysArea.getBottom())))) {
         g.setOrigin(keysArea.getX(), 0);
         paintNoteKeys(g, *laneView, lanes, key, getNoteKeys(editViewState.edit.engine), lanesMode,
-                      static_cast<float>(keysArea.getWidth()), background);
+                      static_cast<float>(keysArea.getWidth()), background, pressedKey);
     }
 
     // The notes' area: the grid's lines, the lanes over the finest of them, and the grid's other lines again

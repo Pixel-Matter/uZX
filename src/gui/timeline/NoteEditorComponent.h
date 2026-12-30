@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "DragGesture.h"
+#include "NoteLanes.h"
 #include "TimelineGrid.h"
 #include "../../controllers/EditState.h"
 #include "../../models/tuning/ProjectTuning.h"
@@ -26,8 +27,10 @@ namespace MoTool {
     - A press is one DragGesture, and what it does is decided where the button goes down, with the keys held
       then. While it is dragged the notes are drawn where the release would put them, and nothing is written;
       the release writes once, as one undo step of TrackNotes.
-    - From a press to its end the view is held, and after a press in playback it stays where it is: the second
-      click of a double-click finds what the first did.
+    - A press on a key of the column plays it on the track's instrument, as a keyboard does, and a drag goes
+      over the keys. It is no press of the notes: it holds no view and changes nothing.
+    - From a press on the notes' area to its end the view is held, and after a press in playback it stays
+      where it is: the second click of a double-click finds what the first did.
     - It leaves to its owner the wheel and the pinch that are time's, and every key it has no use for. */
 class NoteEditorComponent : public Component,
                             private ZoomViewState::Listener,
@@ -187,6 +190,11 @@ private:
     /** Lets a note be heard on a key through the track's devices, in place of the one that is heard: until the
         press ends, or until `audition` is told to stop. */
     void sound(const TrackNotes::Note& note, int key);
+    /** Strikes the key of the column at a point, or level with it, in place of the one that is down: with the
+        instrument the device shows, and the velocity of a new note. */
+    void strikeKeyAt(Point<float> position);
+    /** The lanes as they are drawn, for the notes and the keys beside them. */
+    std::optional<LaneView> getLaneView() const;
     /** The rectangle of the press on a lane, from where it went down to the pointer. */
     Rectangle<float> getDraggedRectangle() const;
     /** What a rectangle of the notes' area holds, as TrackNotes takes it: the time it spans on the zoom, and
@@ -237,7 +245,8 @@ private:
     DragGesture press;
     PressedOn pressedOn = PressedOn::nothing;
     ModifierKeys pressMods;  // as the button went down
-    bool copying = false;    // a drag of a note leaves copies: see setCopying()
+    std::optional<int> pressedKey;  // of the column: the press is on the keys, and not on the notes' area
+    bool copying = false;  // a drag of a note leaves copies: see setCopying()
     /** The note the press took hold of: one pressed without Shift or Cmd (NotePress::Outcome::held). It is
         selected, with whatever was selected with it, and a click selects it alone. */
     ValueTree grabbedNote;

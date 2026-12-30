@@ -2256,9 +2256,8 @@ public:
             // Where no note is, nothing is heard
             mouse.click(emptyLane);
             mouse.dragTo({100.0f, 80.0f}, {170.0f, 110.0f});
-            mouse.click({30.0f, 96.0f});
             mouse.click(onE4, rightButton);
-            expectEquals(live.take(), none, "a lane, a rectangle over a note, the keys, the menu's button");
+            expectEquals(live.take(), none, "a lane, a rectangle over a note, the menu's button");
             notes.deselectAll();
 
             // A note that a click adds to the selected ones is heard, and one that it takes out is not
@@ -2321,6 +2320,88 @@ public:
             TestHelpers::flushMessageQueue();
             notes.deselectAll();
             undo.clearUndoHistory();
+        }
+
+        // The keys' column is 20 to 60 across here, a piano's black keys to 42. The lanes' tops: E4 90, D#4 102,
+        // D4 114, C#4 126, C4 138
+        beginTest("A key left of the notes plays while it is held, and changes nothing");
+        {
+            TestHelpers::LiveNotes live(*track);
+            const String none;
+            const Point<float> e4Key {30.0f, 96.0f}, d4Key {30.0f, 120.0f}, cSharp4Key {30.0f, 132.0f}, c4Key {30.0f, 144.0f};
+            const auto playedAt = [&](Point<float> position) {
+                mouse.click(position);
+                return live.take();
+            };
+            mouse.click(onC4);
+            live.take();
+            const auto before = verse->state.createCopy();
+            const auto playhead = transport.getPosition();
+            const auto shownKeys = zoom.getViewY();
+
+            const auto unpressed = editor.createComponentSnapshot(editor.getLocalBounds());
+            const auto colourOf = [&](Point<int> position) {
+                return editor.createComponentSnapshot(editor.getLocalBounds()).getPixelAt(position.x, position.y);
+            };
+            const Point<int> besideE4Name {25, 96};
+            mouse.press(e4Key);
+            expectEquals(live.take(), String("on 64 ch1 v100"), "at the press, as hard as a new note");
+            expect(colourOf(besideE4Name) == Colors::Theme::primary, "the key is lit");
+            expect(colourOf({50, 104}) == Colors::Theme::primary, "to the middle of the black key beside it");
+            expect(colourOf({30, 104}) == unpressed.getPixelAt(30, 104), "which is drawn as it was");
+            mouse.drag(e4Key, e4Key + Point<float>(1.0f, 1.0f));
+            expectEquals(live.take(), none, "held");
+            mouse.drag(e4Key, d4Key);
+            expectEquals(live.take(), String("off 64 ch1, on 62 ch1 v100"), "a drag goes over the keys");
+            expect(colourOf(besideE4Name) == unpressed.getPixelAt(besideE4Name.x, besideE4Name.y));
+            mouse.drag(e4Key, cSharp4Key.withX(200.0f));
+            expectEquals(live.take(), String("off 62 ch1, on 60 ch1 v100"), "level with the keys, off the column: a white one");
+            mouse.drag(e4Key, {30.0f, -500.0f});
+            expectEquals(live.take(), none, "where no key is, the last one sounds on");
+            mouse.release(e4Key, {30.0f, -500.0f});
+            expectEquals(live.take(), String("off 60 ch1"));
+
+            // The key that is seen under the pointer: right of a black key it is a white one
+            expectEquals(playedAt(cSharp4Key), String("on 61 ch1 v100, off 61 ch1"));
+            expectEquals(playedAt({50.0f, 129.0f}), String("on 62 ch1 v100, off 62 ch1"), "the upper half is D4's");
+            expectEquals(playedAt({50.0f, 135.0f}), String("on 60 ch1 v100, off 60 ch1"), "the lower half is C4's");
+            setNoteKeys(engine, NoteKeys::blocks);
+            expectEquals(playedAt({50.0f, 129.0f}), String("on 61 ch1 v100, off 61 ch1"), "a block is as wide as the column");
+            setNoteKeys(engine, NoteKeys::hidden);
+            expectEquals(playedAt(c4Key), none, "no keys, nothing to play");
+            setNoteKeys(engine, NoteKeys::piano);
+
+            view.clipEditorNewNoteVelocity = 73;
+            expectEquals(playedAt(c4Key), String("on 60 ch1 v73, off 60 ch1"));
+            view.clipEditorNewNoteVelocity = NoteEdits::defaultVelocity;
+            mouse.doubleClick(c4Key);
+            expectEquals(live.take(), String("on 60 ch1 v100, off 60 ch1, on 60 ch1 v100, off 60 ch1"));
+
+            mouse.press(c4Key);
+            live.take();
+            expect(editor.keyPressed(esc));
+            expectEquals(live.take(), String("off 60 ch1"), "Esc lets the key go");
+            mouse.drag(c4Key, e4Key);
+            mouse.release(c4Key, e4Key);
+            expectEquals(live.take(), none);
+
+            expect(verse->state.isEquivalentTo(before));
+            expect(! undo.canUndo());
+            expect(selected() == Trees {c4}, "what was selected still is");
+            expectEquals(transport.getPosition().inSeconds(), playhead.inSeconds());
+            expectEquals(zoom.getViewY(), shownKeys);
+
+            // A view taller than the keys has none above the highest: a press there plays nothing, wherever it goes
+            const int allKeys = 128 * 12;
+            editor.setSize(editor.getWidth(), allKeys + 100);
+            mouse.press({30.0f, 50.0f});
+            mouse.drag({30.0f, 50.0f}, {30.0f, 106.0f});
+            mouse.release({30.0f, 50.0f}, {30.0f, 106.0f});
+            expectEquals(live.take(), none);
+            expectEquals(playedAt({30.0f, 106.0f}), String("on 127 ch1 v100, off 127 ch1"));
+            editor.setSize(editor.getWidth(), height);
+            zoom.setViewY(shownKeys);
+            notes.deselectAll();
         }
 
         beginTest("A dragged note is heard on the key the drag has it on");
@@ -2410,7 +2491,6 @@ public:
             expectEquals(afterAMoment(), String("off 55 ch1"), "it ends by itself: no button holds it");
             expect(undo.undo());
             TestHelpers::flushMessageQueue();
-            mouse.doubleClick({30.0f, 200.0f});
             mouse.doubleClick({290.0f, 200.0f});  // between the clips: no note is added
             expectEquals(live.take(), none);
 

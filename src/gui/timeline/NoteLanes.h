@@ -74,9 +74,14 @@ void paintNoteLanes(Graphics&, const LaneView&, const std::vector<NoteLane>& lan
     `key`, the one key of everything the lanes are under (a row's is TrackPitchAxis::getKey()), when there is
     one. The white keys are named on their keys, each C the boldest, or the key's root for blocks by a
     scale. Keys too short to tell apart leave, on `background`, the lanes' octave lines as paintNoteLanes()
-    draws them (none when the lanes are hidden), each C named where its line is. */
+    draws them (none when the lanes are hidden), each C named where its line is. The key of `pressedNote` is lit. */
 void paintNoteKeys(Graphics&, const LaneView&, const std::vector<NoteLane>& lanes,
-                   const std::optional<DetectedKey>& key, NoteKeys, NoteLanes, float width, Colour background);
+                   const std::optional<DetectedKey>& key, NoteKeys, NoteLanes, float width, Colour background,
+                   std::optional<int> pressedNote = {});
+
+/** The note whose key paintNoteKeys() has at a point of the column, or level with one beside it. Right of a piano's
+    black key that is one of the white keys that meet there. None above and below the lanes. */
+std::optional<int> getNoteKeyAt(const LaneView&, const std::vector<NoteLane>& lanes, NoteKeys, Point<float>);
 
 /** The keys' modes, the current one ticked: View > Keys. */
 PopupMenu buildNoteKeysMenu(tracktion::Engine&);

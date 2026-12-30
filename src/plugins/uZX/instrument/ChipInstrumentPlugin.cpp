@@ -96,7 +96,7 @@ void ChipInstrumentPlugin::flushPluginStateToValueTree() {
 
     // TODO delegate
     // instrument.flushStateToValueTree(getUndoManager());
-    Plugin::flushPluginStateToValueTree();  // Add any parameter values that are
+    PluginBase::flushPluginStateToValueTree();  // Add any parameter values that are
                                             // being modified
 }
 

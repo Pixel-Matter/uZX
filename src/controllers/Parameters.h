@@ -599,11 +599,11 @@ public:
 
     void restoreStateFromValueTree(const ValueTree& v) {
         static_cast<Derived*>(this)->visit([&v] (auto& prop) {
-            // Not tracktion::copyPropertiesToCachedValues: it converts with var::operator T, which
-            // leaves out types built from a var, such as EnumChoice.
+            // As the CachedValue reads it itself. A cast from var, as in tracktion::copyPropertiesToCachedValues,
+            // takes a choice for a number, but it is stored as its name.
             auto& cached = prop.getCachedValue();
             if (auto p = v.getPropertyPointer(cached.getPropertyID()))
-                cached = std::decay_t<decltype(cached.get())>(*p);
+                cached = VariantConverter<std::decay_t<decltype(cached.get())>>::fromVar(*p);
             else
                 cached.resetToDefault();
         });

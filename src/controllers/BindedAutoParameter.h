@@ -16,6 +16,9 @@ public:
 
     virtual void updateFromAttachedParamValue() = 0;
 
+    /** Stores a value that was set just now, which otherwise waits for the next message. */
+    virtual void flushToStoredValue() = 0;
+
     /** What the parameter is, from its definition: "Output volume". */
     virtual String getDescription() const = 0;
 };
@@ -113,6 +116,8 @@ public:
         setParameter(stored, dontSendNotification);
     }
 
+    void flushToStoredValue() override { handleUpdateNowIfNeeded(); }
+
     void handleAsyncUpdate() override {
         parameterValue.setStoredValueAs(getCurrentExplicitValue());
     }
@@ -173,6 +178,13 @@ public:
             else
                 p->updateFromAttachedValue();
         }
+    }
+
+    void flushPluginStateToValueTree() override {
+        for (auto* p : getAutomatableParameters())
+            if (auto* bindedParam = dynamic_cast<BindedAutoParameterBase*>(p))
+                bindedParam->flushToStoredValue();
+        tracktion::Plugin::flushPluginStateToValueTree();
     }
 
 };

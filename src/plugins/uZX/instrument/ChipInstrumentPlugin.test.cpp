@@ -1,6 +1,9 @@
 #include <JuceHeader.h>
 
 #include "ChipInstrumentPlugin.h"
+#include "InstrumentLayers.h"
+#include "InstrumentModifiers.h"
+#include "InstrumentSteps.h"
 
 #include "../../../controllers/SoundingNotesTestHelpers.h"
 
@@ -120,6 +123,98 @@ public:
                 song.play();
                 expectEquals(song.playTo(0.26), song.toneOf(a4 + 1), "the clip's note at the pitch its bend gives it");
             }
+        }
+
+        beginTest("Every value of an instrument comes back with the project: its own, its layers', steps, modifiers and palette");
+        {
+            // Every value to another than the one it starts with
+            const auto changeAll = [](auto& params) {
+                int n = 0;
+                params.visit([&](auto& value) {
+                    using Type = std::decay_t<decltype(value.getStoredValue())>;
+                    ++n;
+                    if constexpr (std::is_same_v<Type, bool>)
+                        value.setStoredValue(! value.definition.defaultValue);
+                    else if constexpr (Util::EnumChoiceConcept<Type>)
+                        value.setStoredValue(Type((value.definition.defaultValue.asUnderlying() + 1) % (int) Type::size()));
+                    else
+                        value.setStoredValue(static_cast<Type>(value.definition.valueRange.end * static_cast<Type>(9 - n % 5)
+                                                               / static_cast<Type>(10)));
+                });
+            };
+            const auto textOf = [](auto& params) {
+                juce::StringArray text;
+                params.visit([&](auto& value) {
+                    text.add(value.definition.identifier + "=" + value.definition.valueToText(value.getStoredValue())
+                             + "/" + value.definition.valueToText(value.getLiveValue()));
+                });
+                return text;
+            };
+
+            Song song(engine);
+            auto& undo = song.edit->getUndoManager();
+            auto& own = song.instrument->instrument;
+            const auto fresh = textOf(own.oscParams);
+            changeAll(own.oscParams);
+            own.staticParams.mpe.setStoredValue(false);
+            uZX::InstrumentLayers::add(own.state, 0, undo);
+            const auto number = [](const juce::ValueTree& modifier) { return uZX::InstrumentModifiers::getNumber(modifier); };
+            const auto adsr = uZX::InstrumentModifiers::add(own.state, uZX::modifierKinds[0], undo);
+            const auto lfo = uZX::InstrumentModifiers::add(own.state, uZX::modifierKinds[1], undo);
+            uZX::AdsrValues adsrValues;
+            uZX::LfoValues lfoValues;
+            auto adsrTree = adsr, lfoTree = lfo;
+            adsrValues.referTo(adsrTree, nullptr);
+            lfoValues.referTo(lfoTree, nullptr);
+            changeAll(adsrValues);
+            changeAll(lfoValues);
+            for (const auto& parameter : {"envelopePitch", "envelopeShape", "pitchDepth"})
+                uZX::InstrumentModifiers::addRoute(own.state, *uZX::InstrumentModifiers::findTarget(own.state, parameter), number(lfo), undo)
+                    .setProperty(MoTool::IDs::scaledBy, number(adsr), nullptr);
+            for (const auto& lane : uZX::stepLanes)
+                uZX::InstrumentSteps::set(uZX::InstrumentLayers::getLayer(own.state, 1), lane,
+                                          {.values = {lane.max, 1, 0}, .loopStart = 1, .loopEnd = 2, .framesPerStep = 3, .addUp = true}, &undo);
+            TestHelpers::flushMessageQueue();
+            const auto before = textOf(own.oscParams);
+            for (int i = 0; i < fresh.size(); ++i)
+                expect(before[i] != fresh[i], "changed: " + fresh[i]);
+            song.instrument->addInstrument();
+            const int slot = song.instrument->getShownSlot();
+            expect(slot != InstrumentPalette::ownSlot);
+            changeAll(song.toPsg->staticParams);
+            changeAll(song.ay->staticParams);
+            changeAll(song.ay->dynamicParams);
+            TestHelpers::flushMessageQueue();
+            const auto chip = textOf(song.ay->staticParams).joinIntoString("; ") + textOf(song.ay->dynamicParams).joinIntoString("; ");
+            const auto notes = textOf(song.toPsg->staticParams).joinIntoString("; ");
+
+            song.edit->flushState();
+            Song reopened(engine, song.edit->state.toXmlString());
+            expect(reopened.isWhole());
+            if (! reopened.isWhole())
+                return;
+            expectEquals(textOf(reopened.instrument->instrument.oscParams).joinIntoString("\n"), before.joinIntoString("\n"));
+            expectEquals(reopened.instrument->state.toXmlString(), song.instrument->state.toXmlString(), "and nothing else of it is written anew");
+            expectEquals(InstrumentPalette::find(*reopened.edit, slot).toXmlString(), InstrumentPalette::find(*song.edit, slot).toXmlString());
+            expectEquals(textOf(reopened.ay->staticParams).joinIntoString("; ") + textOf(reopened.ay->dynamicParams).joinIntoString("; "), chip);
+            expectEquals(textOf(reopened.toPsg->staticParams).joinIntoString("; "), notes);
+            for (tracktion::Plugin* plugin : std::initializer_list<tracktion::Plugin*> {reopened.instrument, reopened.toPsg, reopened.ay})
+                plugin->restorePluginStateFromValueTree(plugin->state.createCopy());
+            expectEquals(reopened.instrument->state.toXmlString(), song.instrument->state.toXmlString(), "nor when a preset is loaded");
+            expectEquals(textOf(reopened.ay->staticParams).joinIntoString("; ") + textOf(reopened.ay->dynamicParams).joinIntoString("; "), chip);
+            expectEquals(textOf(reopened.toPsg->staticParams).joinIntoString("; "), notes);
+        }
+
+        beginTest("A knob that was turned just before a save is in the file");
+        {
+            Song song(engine);
+            const auto parameter = song.instrument->getAutomatableParameterByID("envelopePitch");
+            expect(parameter != nullptr);
+            if (parameter == nullptr)
+                return;
+            parameter->setParameter(-24.0f, sendNotification);
+            song.edit->flushState();
+            expectEquals((int) findInstrumentState(song.edit->state)[uZX::IDs::envelopePitch], -24);
         }
 
         beginTest("Changing the way the channels are read in playback silences what sounds, and is an undo step");

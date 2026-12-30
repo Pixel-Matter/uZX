@@ -44,14 +44,14 @@ tracktion::MidiClip::Ptr addMidiClip(EditViewState& view);
 constexpr float dimAlpha = 0.4f;
 
 /** Marks the extent of every clip of `track` on the time axis of `zoom`, which starts at the left edge of
-    `area`: a band and its two edges in the clip's colour, lit for `openClip` and dim for the others. A clip
-    that `isDrawn` says the caller draws nothing in is named in its band.
+    `area`: a band and its two edges in the clip's colour, lit for `openClip` and dim for the others, or the
+    edges alone where not `filled`. A clip that `isDrawn` says the caller draws nothing in is named there.
 
     The clip editor's contents draw this under what they show of the track, so a clip they cannot show is
     still there, at its time. */
 void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState& zoom,
                           const tracktion::ClipTrack& track, const tracktion::Clip* openClip,
-                          const std::function<bool(const tracktion::Clip&)>& isDrawn);
+                          const std::function<bool(const tracktion::Clip&)>& isDrawn, bool filled = true);
 
 }  // namespace ClipEditor
 

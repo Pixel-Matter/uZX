@@ -159,8 +159,8 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 - Right-click the keys or the note area to choose how the keys and the lanes look. The choice is the one under **View → Keys** and **View → Note Lanes**, and the timeline follows it too. See [Note lanes and keys](psg-visualization.md#note-lanes-and-keys).
 - With **Scale** lanes, the lanes and the **Key Blocks** follow the project's key.
 - **Note area**: the notes on the editor's ruler and grid. A note runs from its start to its end, in the lane of its key. It has the colour of its [instrument](#instruments), and blue while it is selected.
-- **The track's other clips**: each clip of the open clip's track has a band in its colour, at its own time. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
-- A clip of another kind has its name in its band.
+- **The track's other clips**: each clip of the open clip's track has a line in its colour where it starts and where it ends. Every MIDI clip's notes are drawn: the open clip's bright, the others' dim.
+- A clip of another kind has its name between its lines.
 - **Velocity**: the lane under the notes has a bar for each note, where the note starts. The higher the note's velocity, the taller its bar.
 - A selected note's bar has the selected notes' colour. The bars of the other clips' notes are dim, as those notes are.
 - While you drag notes or a rectangle in the note area, the bars stay as they were until you let the button go.
@@ -182,16 +182,16 @@ A MIDI clip opens as its notes over time, each in the lane of its key. Notes can
 
 ### Add Notes
 
-1. Double-click an empty part of a lane, inside the band of a MIDI clip. A note appears in that lane, is selected alone, and sounds for a moment.
+1. Double-click an empty part of a lane, inside a MIDI clip. A note appears in that lane, is selected alone, and sounds for a moment.
 
 - The note starts at the grid line at or before the pointer and is one step of the grid long. Zoom the editor in for a finer grid.
 - Hold `Cmd` to start the note at the frame nearest the pointer instead, between the grid lines.
-- A double-click in the band of another MIDI clip of the track adds the note to that clip, which becomes the open one.
+- A double-click inside another MIDI clip of the track adds the note to that clip, which becomes the open one.
 - The note plays the [instrument](#instruments) chosen at the right of the notes.
 - A note that would run past its clip's end is cut off there.
 - A new note has velocity 100. After you [drag a bar](#change-a-notes-velocity) in the **Velocity** lane, new notes get the velocity of the note you dragged.
 - That velocity lasts while the project is open. It is not saved with the project.
-- Nothing is added outside the MIDI clips' bands, or in a looped clip.
+- Nothing is added outside the MIDI clips, or in a looped clip.
 - The first click of the double-click moves the playhead there, as any click on a lane does.
 - **Undo** takes the note away.
 

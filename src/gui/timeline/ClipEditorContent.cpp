@@ -47,7 +47,7 @@ tracktion::MidiClip::Ptr addMidiClip(EditViewState& view) {
 
 void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState& zoom,
                           const tracktion::ClipTrack& track, const tracktion::Clip* openClip,
-                          const std::function<bool(const tracktion::Clip&)>& isDrawn) {
+                          const std::function<bool(const tracktion::Clip&)>& isDrawn, bool filled) {
     const auto paintFrame = [&](const tracktion::Clip& clip) {
         const bool isOpen = &clip == openClip;
         const auto extent = clip.getEditTimeRange();
@@ -61,8 +61,10 @@ void paintTrackClipFrames(Graphics& g, Rectangle<int> area, const ZoomViewState&
 
         // The colour of the clip's header in the tracks
         const auto colour = ClipHeader::getFill(clip.getColour(), isOpen);
-        g.setColour(colour.withAlpha(isOpen ? 0.12f : 0.05f));
-        g.fillRect(band);
+        if (filled) {
+            g.setColour(colour.withAlpha(isOpen ? 0.12f : 0.05f));
+            g.fillRect(band);
+        }
         g.setColour(colour.withAlpha(isOpen ? 1.0f : dimAlpha));
         for (const float edge : {std::floor(start), std::ceil(end) - 1.0f})
             if (edge >= (float) area.getX() && edge < (float) area.getRight())

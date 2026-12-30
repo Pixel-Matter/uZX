@@ -595,13 +595,14 @@ void NoteEditorComponent::paint(Graphics& g) {
         paintTicksOverLanes(g, *laneView, grid, -area.getX(), background);
     }
 
-    // Where each clip of the track lies, and the notes of those that have notes here
+    // Where each clip of the track starts and ends, and the notes of those that have notes here. The lanes'
+    // shades say what a row is: no clip's colour lies over them
     const auto* open = openClip.get();
     const auto noteClips = notes->getClips();
     const auto hasNotesHere = [&](const tracktion::Clip& clip) {
         return std::ranges::any_of(noteClips, [&](const auto& held) { return held.get() == &clip; });
     };
-    ClipEditor::paintTrackClipFrames(g, area, zoom, *track, open, hasNotesHere);
+    ClipEditor::paintTrackClipFrames(g, area, zoom, *track, open, hasNotesHere, false);
     for (const auto& note : getShownNotes())
         paintNote(g, note, note.clip.get() == open);
     if (isDraggingRectangle())

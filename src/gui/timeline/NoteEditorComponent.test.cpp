@@ -249,8 +249,7 @@ public:
             // Rows of one lane, between the grid's lines: in Verse, in the gap, in Chorus and after it
             const auto inVerse = image.getPixelAt(232, 200), inGap = image.getPixelAt(307, 200);
             const auto inChorus = image.getPixelAt(432, 200);
-            expect(inVerse != inGap && inChorus != inGap, "a band over each clip");
-            expect(inVerse != inChorus, "the open clip's is the lit one");
+            expect(inVerse == inGap && inChorus == inGap, "no clip's colour over the lanes");
             expect(image.getPixelAt(60, 200) != image.getPixelAt(62, 200), "an edge where Verse starts");
             expect(image.getPixelAt(259, 200) != image.getPixelAt(257, 200), "and where it ends");
 
@@ -274,8 +273,8 @@ public:
                         most = jmax(most, in.getPixelAt(x, y).getBrightness());
                 return most;
             };
-            expect(withTune.getPixelAt(282, 200) != inGap && withNotes.getPixelAt(282, 200) != inGap,
-                   "the extent of either is marked");
+            expect(withTune.getPixelAt(309, 200) != inGap && withNotes.getPixelAt(309, 200) != inGap,
+                   "the end of either is marked");
             expect(lightest(withTune, nameRows) > lightest(withTune, otherRows) + 0.2f, "the PSG clip has its name");
             expect(lightest(withNotes, nameRows) < lightest(withNotes, otherRows) + 0.1f, "the MIDI clip has none");
             expect(! differIn(withTune, withNotes, Rectangle<int>(0, 0, 260, height)), "nothing else differs");
@@ -507,7 +506,7 @@ public:
             uZX::PsgData data {std::vector<uZX::PsgRegsFrame>(50, tone), {50.0, 1}};
             const auto before = shown();
             tracktion::Clip::Ptr tune = PsgClip::insertTo(*track, data, {{4_tp, 5_tp}, {}}, "Tune");
-            const Rectangle<int> first(262, 180, 46, 40), second(312, 180, 46, 40);
+            const Rectangle<int> first(262, 180, 48, 40), second(312, 180, 48, 40);  // to its end's line
             const auto withTune = shown();
             expect(differIn(before, withTune, first), "a clip added to the track");
             tune->setStart(5_tp, false, true);

@@ -42,13 +42,29 @@ struct EnvelopeOscillator
     bool restart = true;  ///< a note restarts it, or lets it run on
 };
 
-/** Oscillators that share a chip channel, each on or off, and the level they share. */
+/** Which of the chip's channels a layer asks for, by where the chip's layout has it. */
+struct LayerPanEnum
+{
+    enum Enum : std::uint8_t
+    {
+        Any,  ///< any that is free
+        Left,
+        Centre,
+        Right
+    };
+
+    static inline constexpr std::string_view labels[]{"–", "L", "C", "R"};
+    static inline constexpr std::string_view longLabels[]{"Any free channel", "Left channel", "Centre channel", "Right channel"};
+};
+
+/** Oscillators that share a chip channel, each on or off, the level they share and the channel they ask for. */
 struct ChipLayer
 {
     ToneOscillator tone{};
     NoiseOscillator noise{};
     EnvelopeOscillator envelope{};
     float level = 1.0f;  ///< 0..1, scales what is played
+    LayerPanEnum::Enum pan{};
 };
 
 //==============================================================================
@@ -93,6 +109,8 @@ enum class PatchTarget
     LayerPitch,  ///< semitones, for its tone and envelope
     LayerLevel,  ///< each route leaves a share of the level: all of it at the modifier's top, `1 - amount` at its
                  ///< bottom. An amount below 0 is the other way round
+    LayerPan,    ///< steps set it, to the number of a LayerPanEnum. Others move it from there by places, one from the
+                 ///< left to the centre, and from the centre where it is any
     ToneOn,      ///< the last route sets a switch: on where the modifier has the amount's share of its range, or, with an
                  ///< amount below 0, less than that
     TonePitch,
@@ -166,12 +184,12 @@ struct VoiceModeEnum
 struct ChipPatch
 {
     static constexpr std::size_t maxLayers = 4;
-    // Of each layer the ADSRs of its level and its pitch and eight lanes of 64 steps, a route each. And those that
+    // Of each layer the ADSRs of its level and its pitch and nine lanes of 64 steps, a route each. And those that
     // are added to the instrument, with eight routes each
     static constexpr std::size_t maxAddedModifiers = 8, maxAddedRoutes = 8;
-    static constexpr std::size_t maxModifiers = maxLayers * 10 + maxAddedModifiers;
-    static constexpr std::size_t maxRoutes = maxLayers * 10 + maxAddedModifiers * maxAddedRoutes;
-    static constexpr std::size_t maxStepValues = maxLayers * 8 * 64;
+    static constexpr std::size_t maxModifiers = maxLayers * 11 + maxAddedModifiers;
+    static constexpr std::size_t maxRoutes = maxLayers * 11 + maxAddedModifiers * maxAddedRoutes;
+    static constexpr std::size_t maxStepValues = maxLayers * 9 * 64;
 
     /** Returns the layer's number, for its routes. A full patch drops the layer, and then its routes. */
     std::uint8_t addLayer(const ChipLayer& layer) noexcept {

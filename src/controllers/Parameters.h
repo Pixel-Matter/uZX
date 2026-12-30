@@ -365,7 +365,7 @@ struct ParameterDef<E> {
     String toString() const {
         String s = identifier + ": " + description
           + "Choices: " + labels.joinIntoString(", ")
-          + "; Default: " + String(defaultValue.getLabel().data()) + ")";
+          + "; Default: " + String(std::string(defaultValue.getLabel())) + ")";
         return s;
     }
 

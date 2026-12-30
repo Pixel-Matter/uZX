@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "ChipInstrument.h"
+#include "LayerPanButtons.h"
 #include "ModifierControls.h"
 #include "../../../gui/common/BarSlider.h"
 #include "../../../gui/common/EnvelopeShapes.h"
@@ -41,6 +42,8 @@ public:
     /** A value with an automatable parameter is set through it. */
     ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer, UndoManager&, std::function<void(int)> showModifier);
 
+    /** The layer's pan, for the owner to place beside the choice of layers. */
+    LayerPanButtons pan;
     /** What else sets the layer's parameters, which the controls show. */
     ModulatedControls modulated;
 

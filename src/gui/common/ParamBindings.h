@@ -67,10 +67,11 @@ public:
         its value over, in place of that, and takes no clicks then. The tooltip names it. */
     virtual void showDriver(const ParameterDriver&) {}
 
+    /** The tooltip of a widget that has this one, with its driver, if it has one. */
+    static String describe(const String& tooltip, const ParameterDriver&);
+
 protected:
     virtual void refreshFromSource() = 0;
-    /** The tooltip of a widget with a driver, or without one. */
-    String describe(const ParameterDriver&) const;
 
     bool updating { false };
 

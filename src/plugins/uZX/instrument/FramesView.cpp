@@ -13,20 +13,25 @@ namespace {
 
 constexpr double testNote = 60.0;
 
-enum class LaneKind { Level, Movement, Switch, Choice };
+enum class LaneKind { Level, Movement, Switch, Choice, Place };
 
 LaneKind kindOf(size_t lane) {
     const auto& [target, id, name, min, max] = stepLanes[lane];
-    return min < 0 ? LaneKind::Movement : max == 1 ? LaneKind::Switch : max == 7 ? LaneKind::Choice : LaneKind::Level;
+    return min < 0    ? LaneKind::Movement
+           : max == 1 ? LaneKind::Switch
+           : max == 7 ? LaneKind::Choice
+           : max == 3 ? LaneKind::Place
+                      : LaneKind::Level;
 }
 
 /** What a lane needs. The height that is left is shared as these are, but for the switches. */
 int getLeastHeight(LaneKind kind) {
     switch (kind) {
-        case LaneKind::Level: return 40;
-        case LaneKind::Movement: return 40;
+        case LaneKind::Level: return 36;
+        case LaneKind::Movement: return 36;
         case LaneKind::Switch: return 12;
         case LaneKind::Choice: return 24;
+        case LaneKind::Place: return 20;
     }
     jassertfalse;
     return 0;
@@ -123,6 +128,10 @@ void FramesView::play() {
                             timbre.envelope);
                         break;
                     case PatchTarget::EnvelopeShape: set((float) timbre.envelopeShape, timbre.envelope); break;
+                    case PatchTarget::LayerPan:
+                        set(voice.pan ? 1.0f + 2.0f * *voice.pan : (float) LayerPanEnum::Any,
+                            voice.pan && (timbre.tone || timbre.noise || timbre.envelope));
+                        break;
                     default: jassertfalse; break;  // no steps move it
                 }
             }
@@ -189,6 +198,8 @@ float FramesView::yOf(size_t lane, float value) const {
     const auto& [target, id, name, min, max] = stepLanes[lane];
     if (min < 0)
         return jlimit(area.getY(), area.getBottom(), area.getCentreY() - value / (float) ranges_[lane] * area.getHeight() * 0.5f);
+    if (kindOf(lane) == LaneKind::Place)  // the middle of its row
+        return area.getBottom() - (value + 0.5f) / (float) (max + 1) * area.getHeight();
     return area.getBottom() - value / (float) max * area.getHeight();
 }
 
@@ -196,9 +207,10 @@ int FramesView::valueAt(size_t lane, float y) const {
     const auto area = getLaneArea(lane).toFloat();
     const auto& [target, id, name, min, max] = stepLanes[lane];
     const float up = (area.getBottom() - y) / area.getHeight();  // 0 at the bottom, 1 at the top
-    const float value = min < 0                          ? (up - 0.5f) * 2.0f * (float) ranges_[lane]
-                      : kindOf(lane) == LaneKind::Choice ? std::floor(up * (float) (max + 1))
-                                                         : up * (float) max;
+    const bool isOneOfRows = kindOf(lane) == LaneKind::Choice || kindOf(lane) == LaneKind::Place;
+    const float value = min < 0       ? (up - 0.5f) * 2.0f * (float) ranges_[lane]
+                      : isOneOfRows ? std::floor(up * (float) (max + 1))
+                                    : up * (float) max;
     return jlimit(min, max, roundToInt(value));
 }
 
@@ -207,6 +219,7 @@ String FramesView::describe(size_t lane, float value) {
         case LaneKind::Level: return String((int) value);
         case LaneKind::Switch: return value > 0.0f ? "On" : "Off";
         case LaneKind::Choice: return EnvelopeShape::getLongLabels()[(size_t) value].data();
+        case LaneKind::Place: return String::fromUTF8(LayerPanEnum::labels[(size_t) value].data());
         case LaneKind::Movement: break;
     }
     const auto rounded = String(std::abs(value), std::abs(value - std::round(value)) < 0.05f ? 0 : 1);
@@ -290,6 +303,10 @@ void FramesView::paintLane(Graphics& g, size_t lane) const {
     const auto barOf = [&](float value, float x, float width) -> Rectangle<float> {
         if (kind == LaneKind::Switch)
             return value > 0.0f ? Rectangle<float>(x, (float) area.getY() + 2.0f, width, (float) area.getHeight() - 4.0f) : Rectangle<float>();
+        if (kind == LaneKind::Place) {
+            const float height = (float) area.getHeight() / (float) std::size(LayerPanEnum::labels);
+            return {x, yOf(lane, value) - 0.5f * height, width, height};
+        }
         const float from = yOf(lane, 0.0f), to = yOf(lane, value);
         return Rectangle<float>::leftTopRightBottom(x, jmin(from, to), x + width, jmax(from, to));
     };
@@ -436,6 +453,7 @@ int FramesView::getValueWithout(size_t lane) const {
         case PatchTarget::NoiseOn: return layer_.noise.on ? 1 : 0;
         case PatchTarget::EnvelopeOn: return layer_.envelope.on ? 1 : 0;
         case PatchTarget::EnvelopeShape: return static_cast<int>(layer_.envelope.shape);
+        case PatchTarget::LayerPan: return static_cast<int>(layer_.pan);
         default: return 0;
     }
 }

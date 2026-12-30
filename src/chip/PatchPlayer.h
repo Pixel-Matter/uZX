@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <variant>
 
@@ -77,7 +78,7 @@ public:
 
     /** The timbre of a layer's oscillators, for a voice to come to render() with, changed or not. */
     NoteTimbre timbre(std::size_t layer) const noexcept {
-        const auto& [tone, noise, envelope, level] = patch_.layers[layer];
+        const auto& [tone, noise, envelope, level, pan] = patch_.layers[layer];
         return {.tone = tone.on,
                 .noise = noise.on,
                 .envelope = envelope.on,
@@ -107,12 +108,14 @@ public:
         }
     }
 
-    /** Plays a layer's frame on a voice that comes with its played pitch and level, and its timbre. */
+    /** Plays a layer's frame on a voice that comes with its played pitch and level, and its timbre. A pan it comes
+        with is for one voice: the first layer without its own has it. */
     void render(std::size_t layer, NoteVoice& voice) const noexcept {
-        const auto& [tone, noise, envelope, level] = patch_.layers[layer];
+        const auto& [tone, noise, envelope, level, pan] = patch_.layers[layer];
         double pitch = 0.0, tonePitch = tone.pitch, noisePitch = 0.0, envelopePitch = envelope.pitch;
         double period = noise.period;
         voice.level *= level;
+        voice.pan = panOf(layer, voice.pan);
 
         for (std::size_t i = 0; i < patch_.numRoutes; ++i) {
             const auto& route = patch_.routes[i];
@@ -156,6 +159,8 @@ public:
                     voice.timbre.envelopeShape =
                         static_cast<EnvelopeShapeEnum::Enum>(std::clamp(std::lround(added), 0L, 7L));
                     break;
+                case PatchTarget::LayerPan:
+                    break;  // had above
                 case PatchTarget::AdsrAttack:
                 case PatchTarget::AdsrHold:
                 case PatchTarget::AdsrDecay:
@@ -228,6 +233,48 @@ private:
     bool isOn(std::size_t route) const noexcept {
         const auto from = amounts_[route], share = values_[patch_.routes[route].source].share * scaleOf(patch_.routes[route]);
         return from < 0.0f ? share < -from : share >= from;
+    }
+
+    /** Calls `use` with each route to a layer's pan, and whether it sets it: steps do. */
+    template <typename Use>
+    void forEachPanRoute(std::size_t layer, Use&& use) const noexcept {
+        for (std::size_t i = 0; i < patch_.numRoutes; ++i)
+            if (const auto& route = patch_.routes[i]; route.target == PatchTarget::LayerPan && route.owner == layer)
+                use(i, std::holds_alternative<Steps>(patch_.modifiers[route.source]));
+    }
+
+    /** The pan a layer has of its own, before anything moves it. */
+    LayerPanEnum::Enum ownPanOf(std::size_t layer) const noexcept {
+        auto pan = patch_.layers[layer].pan;
+        forEachPanRoute(layer, [&](std::size_t route, bool sets) {
+            if (sets)
+                pan = static_cast<LayerPanEnum::Enum>(
+                    std::clamp(std::lround(values_[patch_.routes[route].source].raw), 0L, 3L));
+        });
+        return pan;
+    }
+
+    /** Where a layer's voice is to be, 0..1 as NoteVoice has it, for a note played at `played`. */
+    std::optional<float> panOf(std::size_t layer, std::optional<float> played) const noexcept {
+        const auto own = ownPanOf(layer);
+        if (own != LayerPanEnum::Any)
+            played = static_cast<float>(own - LayerPanEnum::Left) / 2.0f;
+        else
+            for (std::size_t before = 0; before < layer; ++before)
+                if (ownPanOf(before) == LayerPanEnum::Any)
+                    played.reset();
+
+        bool isMoved = false;
+        double places = 0.0;
+        forEachPanRoute(layer, [&](std::size_t route, bool sets) {
+            if (!sets) {
+                isMoved = true;
+                places += addedBy(patch_.routes[route], amounts_[route]);
+            }
+        });
+        if (!isMoved)
+            return played;
+        return static_cast<float>(std::lround(std::clamp(2.0 * played.value_or(0.5f) + places, 0.0, 2.0))) / 2.0f;
     }
 
     /** What the routes add to a modifier's setting. */

@@ -37,14 +37,17 @@ void sendControllers(const NoteVoice& before, const NoteVoice& now, int channel,
                   noisePitchToController(now.timbre.noisePitch));
     sendIfChanged(NoteCC::Priority, before.priority, jlimit(0, 127, now.priority));
     sendIfChanged(NoteCC::Released, onOff(before.released), onOff(now.released));
-    // ponytail: a voice cannot give its pan up while it sounds; a reset and everything again if one ever does
-    if (panOf(now) >= 0)
+    // Released at once, so the value a host sends again is the released one
+    const auto sendEvent = [&](NoteCC controller) {
+        send(controller, 127);
+        send(controller, 0);
+    };
+    if (now.pan)
         sendIfChanged(NoteCC::Pan, panOf(before), panOf(now));
-    if (now.restartEnvelope) {
-        // Released at once, so the value a host sends again is the released one
-        send(NoteCC::EnvelopeRestart, 127);
-        send(NoteCC::EnvelopeRestart, 0);
-    }
+    else if (before.pan)
+        sendEvent(NoteCC::PanOff);
+    if (now.restartEnvelope)
+        sendEvent(NoteCC::EnvelopeRestart);
 }
 
 }  // namespace
@@ -168,6 +171,10 @@ bool NoteControllers::decode(const juce::MidiMessage& m) noexcept {
             break;
         case NoteCC::Pan:
             chan.pan = static_cast<float>(value) / 127.0f;
+            break;
+        case NoteCC::PanOff:
+            if (on)
+                chan.pan.reset();
             break;
         default:
             return false;

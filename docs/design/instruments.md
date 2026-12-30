@@ -217,7 +217,8 @@ It would also tie the player to the engine, and `src/chip/` is to run on hardwar
 
 | Parameter | Rule |
 | --- | --- |
-| Pitch, Period, Pan, a modifier's settings | Added to the parameter's own value |
+| Pitch, Period, a modifier's settings | Added to the parameter's own value |
+| Pan | Added to it in whole places, but for steps, which take its place |
 | Level | Each takes its share, and an amount below 0 takes it at the modifier's top in place of its bottom |
 | On | The last route sets it: on where the modifier has the amount's share of its range or more, and with an amount below 0 where it has less. Without a route, the parameter's own value |
 | Shape | The last route sets it, by its number |
@@ -242,7 +243,7 @@ A modifier may read another, by a route to its settings and by that route's scal
 
 **Velocity and pressure set the level without a route too**, as `chip-patch.md` has it, and as modifiers they come on top. An instrument that is as loud however it is struck needs a switch for that law, which is not built.
 
-**Sizes**: 4 layers, 48 modifiers, 104 routes, 2048 step values: all that four layers can have, with 64 steps in each of eight lanes, and eight modifiers with 64 routes that are added to them. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
+**Sizes**: 4 layers, 52 modifiers, 108 routes, 2304 step values: all that four layers can have, with 64 steps in each of nine lanes, and eight modifiers with 64 routes that are added to them. From the corpus: a sample has up to 64 steps and eight lanes, an ornament up to 244 steps, and 22 of 2841 have over 64.
 
 ## Mono, Legato, glide
 
@@ -323,9 +324,10 @@ Refactor first, then change behaviour. Each behaviour step leaves something to p
     - Of one note the first layer is the best to the mixer. Of two notes the newer goes first with all of its layers.
     - `NoteFrame` holds the fifteen voices the wire carries, and a full one drops the worst.
     - In the device the layers are numbers at its top, and the controls are those of the chosen one. The boxes come with the lanes, in step 6 or 7.
-    - Not built: a layer's Pan and Priority, and a mark on an oscillator that lost the chip's noise or envelope.
+    - A layer's Pan is any, left, centre or right. Controller 10 on the note's channel does not move a layer that has one, so that two layers can keep two sides: it is for the first layer without.
+    - Not built: a layer's Priority, and a mark on an oscillator that lost the chip's noise or envelope.
 6. **Steps and the frames view**: done.
-    - Each layer has a lane of steps for its level, its pitch, the three switches, the pitches of the noise and the envelope, and the envelope's shape. They are the layer's own: a step is routed to one target, at full amount.
+    - Each layer has a lane of steps for its level, its pitch, the three switches, the pitches of the noise and the envelope, the envelope's shape, and its pan. They are the layer's own: a step is routed to one target, at full amount.
     - `InstrumentSteps` has where they are stored: a `STEPS` child for each lane, in the tree that has the layer's values.
     - `FramesView` plays the shown layer on a test note with the instrument's own `PatchPlayer`, and draws what it gives. The steps are drawn over it by their number, so those after a loop are not where they are played.
     - A layer ends when steps on its level end at 0, whatever its ADSR does.

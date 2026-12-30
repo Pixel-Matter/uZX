@@ -74,7 +74,7 @@ private:
 
     // The layers are chosen by number. Which one is shown is this view's alone
     std::array<TextButton, ChipPatch::maxLayers> layerButtons;
-    Rectangle<int> layersCaption;
+    Rectangle<int> layersCaption, panCaption;
     TextButton addLayerButton {"+"}, removeLayerButton {String::fromUTF8("−")};
     std::vector<ValueTree> addedLayers;  // of the instrument that is shown: InstrumentLayers::getAdded
     size_t shownLayer = 0;

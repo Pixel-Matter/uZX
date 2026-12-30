@@ -379,10 +379,12 @@ The box beside it sets whether the instrument's notes sound together or [one at 
 An instrument has up to four **Layers**, and a note plays all of them, each on a chip channel of its own. A new instrument has one.
 
 - Click a layer's number to show its controls. **+** adds a copy of the layer that is shown, moved by the same modifiers, and **−** removes it. The first layer stays.
+- **Pan** is the place of the chip channel the layer plays on: **L**, **C** or **R** in the AY chip's **Layout**. With **–**, as in a new instrument, it plays on any that is free.
 - For a fifth over every note, click **+** and set **Pitch** of the new layer's tone to 7.
+- For a bass drum on both sides, choose **L** in **Pan**, click **+**, and choose **R** for the new layer. The centre stays free.
 - The modifiers are the instrument's, and each can move any of the layers. Everything else is the layer's own, its **Level** included.
 - A layer with no oscillator on takes no chip channel. Neither does one whose **Amp** envelope has ended, or whose **Level** [steps](#draw-steps) have ended at 0.
-- The chip has three channels, so a note of three layers is all of it. When there are too few, the newest note's layers play first, and of one note the first layer.
+- The chip has three channels, so a note of three layers is all of it. When there are too few, the newest note's layers play first, and of one note the first layer. So it is with two layers on one place.
 
 **Tone**, **Noise** and **Envelope** share their layer's one chip channel, each with an **On** button. A new instrument is a tone alone.
 
@@ -405,6 +407,7 @@ An instrument has up to four **Layers**, and a note plays all of them, each on a
 - The **Pitch** envelope moves the tone and the envelope together, and not the noise.
 - The chip has one noise and one envelope. When several notes or layers use them, the one with the highest priority sets them for all.
 - The controllers above, sent to the instrument on a note's channel, replace what these controls say, in all of the note's layers. Controller 22 adds to the envelope's **Pitch**.
+- Controller 10, the pan, leaves a layer that has a **Pan** where it is. It places the first of the layers on **–**.
 
 **Frames** at the top of the device shows the chosen layer frame by frame, 50 a second, beside its knobs. There you draw [steps](#draw-steps), as in a tracker's sample or ornament.
 
@@ -484,6 +487,7 @@ Steps set a layer's value frame by frame: a drum's level, an arpeggio, a burst o
 | **Tone**, **Noise**, **Env** | The oscillator on or off, in place of its **On** button, which says **Steps** then. An envelope that comes on restarts, unless **Restart** is unlit |
 | **N Pitch**, **E Pitch** | Semitones up or down from the **Pitch** of the noise or the envelope |
 | **E Shape** | The envelope's shape, in place of the one chosen, drawn as the envelope goes. From the bottom of the lane to its top they are in the order of their [table](#track-devices) |
+| **Pan** | The layer's place, instead of its **Pan** buttons. From the bottom of the lane to its top: any free chip channel, left, centre and right |
 
 - The bars are what the chip gets from a test note, C4 at full velocity. Pale bars are not heard, as their oscillator is off or the envelope sets the level.
 - The light lines are the steps, where they play. Grey ones are steps that repeat, or the last one that stays.
@@ -521,11 +525,12 @@ To start from the parameter instead, right-click its knob, button or box and cho
 
 A parameter moves from where its knob is, by the **Amount** times what the modifier gives. A violet arc on the knob shows from where to where, for its modifiers and its [steps](#draw-steps) together.
 
-Three kinds of target work in their own way:
+Four kinds of target work in their own way:
 
 - **Level** is only ever lowered. At 50%, half of it is gone when the modifier is at its lowest, and none at its highest. Below 0% it is the other way round.
 - **On** of an oscillator is set by the modifier in place of the button, which says **Mod** then. At 50% the oscillator is on while the modifier is in the upper half of its range, and at −50% while it is in the lower.
 - **Shape** is chosen by the modifier from the eight, in the order of their [table](#track-devices). At 7 the modifier's highest is the last of them.
+- **Pan** is moved by whole places, from **C** if it is on **–**. A square LFO at 1 swings a layer on **C** right and left. The buttons of the places it reaches have a violet border.
 
 More about modifiers:
 

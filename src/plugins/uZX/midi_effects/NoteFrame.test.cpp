@@ -357,6 +357,16 @@ public:
             next.add(plain);
             next.add(buzz);
             expectEquals(controls(trip(next)), String("1000 14 30.0 7 0.0; 0011 10 7.5 3 1.0"));
+
+            const auto withPan = [&](std::optional<float> pan) {
+                plain.pan = pan;
+                NoteFrame panned;
+                panned.add(plain);
+                panned.add(buzz);
+                return controls(trip(panned));
+            };
+            expectEquals(withPan({}), String("1000 14 30.0 7 -; 0011 10 7.5 3 1.0"), "a pan is given up, and only its voice's");
+            expectEquals(withPan(0.0f), String("1000 14 30.0 7 0.0; 0011 10 7.5 3 1.0"), "and taken again");
         }
 
         beginTest("An envelope's offset from its voice makes the trip, and moves while the voice sounds");

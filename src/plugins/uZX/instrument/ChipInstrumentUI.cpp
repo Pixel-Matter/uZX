@@ -157,6 +157,7 @@ void ChipInstrumentUI::update() {
     }
     oscillatorControls = std::make_unique<ChipOscillatorControls>(getLayerValues(), undo, getModifierShower());
     addAndMakeVisible(*oscillatorControls, 0);  // at the back: the modifiers' list lies over its free area
+    addAndMakeVisible(oscillatorControls->pan);
 
     for (size_t i = 0; i < layerButtons.size(); ++i) {
         layerButtons[i].setVisible(i <= addedLayers.size());
@@ -202,6 +203,7 @@ void ChipInstrumentUI::paint(Graphics& g) {
     g.setFont(Fonts::ui(Fonts::body));
     g.setColour(Colors::Theme::textPrimary);
     g.drawText("Layers", layersCaption, Justification::centredLeft, false);
+    g.drawText("Pan", panCaption, Justification::centredLeft, false);
 }
 
 void ChipInstrumentUI::resized() {
@@ -214,25 +216,33 @@ void ChipInstrumentUI::resized() {
         modifierEditor->setBounds(area.removeFromRight(ModifierEditor::getNeededWidth()));
         area.removeFromRight(marginX);
     }
-    // The instrument and how its notes go together, and under them its layers, over the controls of the one shown
+    // The instrument and how its notes go together, and under them its layers, over the controls of the one shown.
+    // Without the voices, all in one row
+    constexpr int captionWidth = 40, panCaptionWidth = 26, step = choiceHeight + 1;
+    const int panWidth = LayerPanButtons::getNeededWidth(choiceHeight);
+    const int layersWidth = captionWidth + ((int) layerButtons.size() + 2) * step + Space::tight + Space::related
+                            + panCaptionWidth + panWidth;
+    const int secondColumn = area.getX() + ChipOscillatorControls::getOscillatorsWidth() + Space::related;
     auto top = area.removeFromTop(choiceHeight);
-    choice.setBounds(top.removeFromLeft(ChipOscillatorControls::getOscillatorsWidth()));
-    top.removeFromLeft(Space::related);
     if (voiceControls != nullptr) {
-        voiceControls->setBounds(top.removeFromLeft(VoiceControls::getNeededWidth()));
+        choice.setBounds(top.withRight(secondColumn - Space::related));
+        voiceControls->setBounds(top.withLeft(secondColumn).withWidth(VoiceControls::getNeededWidth()));
         area.removeFromTop(marginY);
         top = area.removeFromTop(choiceHeight);
+        framesButton.setBounds(top.removeFromRight(50));
+    } else {
+        choice.setBounds(top.removeFromLeft(top.getWidth() - layersWidth - Space::related));
+        top.removeFromLeft(Space::related);
     }
-    framesButton.setBounds(top.removeFromRight(50));
-    layersCaption = top.removeFromLeft(40);
-    for (auto& button : layerButtons) {
-        button.setBounds(top.removeFromLeft(choiceHeight));
-        top.removeFromLeft(1);
-    }
+    layersCaption = top.removeFromLeft(captionWidth);
+    for (auto& button : layerButtons)
+        button.setBounds(top.removeFromLeft(step).withWidth(choiceHeight));
     top.removeFromLeft(Space::tight);
-    addLayerButton.setBounds(top.removeFromLeft(choiceHeight));
-    top.removeFromLeft(1);
-    removeLayerButton.setBounds(top.removeFromLeft(choiceHeight));
+    for (auto* button : {&addLayerButton, &removeLayerButton})
+        button->setBounds(top.removeFromLeft(step).withWidth(choiceHeight));
+    top.setLeft(jmax(top.getX() + Space::related, secondColumn));
+    panCaption = top.removeFromLeft(panCaptionWidth);
+    oscillatorControls->pan.setBounds(top.removeFromLeft(panWidth));
     area.removeFromTop(marginY);
     oscillatorControls->setBounds(area);
     modifierList.setBounds(oscillatorControls->getFreeArea() + area.getPosition());

@@ -1,6 +1,6 @@
 # Chip patches: modifiers on a voice
 
-> **Status: partly implemented.** `ChipPatch` and `PatchPlayer` are in `src/chip/`: ADSRs, LFOs, steps and what is played, such as the velocity, routed to any parameter of up to four layers of tone, noise and envelope oscillators, and of each other. μZX Instrument plays its notes through them, and its device edits the routes. The period offset, pan and chip effects are not built; [What the code has today](#what-the-code-has-today) and [Order of work](#order-of-work) say which is which. Settled: a patch is modifiers and the routes that take them to a voice's parameters, and one player evaluates it for instruments and chip effects alike. Below, a **line** is a modifier with one route. The rest is a recommendation, and [Open questions](#open-questions) lists what still needs an answer.
+> **Status: partly implemented.** `ChipPatch` and `PatchPlayer` are in `src/chip/`: ADSRs, LFOs, steps and what is played, such as the velocity, routed to any parameter of up to four layers of tone, noise and envelope oscillators, and of each other. μZX Instrument plays its notes through them, and its device edits the routes. The period offset and chip effects are not built; [What the code has today](#what-the-code-has-today) and [Order of work](#order-of-work) say which is which. Settled: a patch is modifiers and the routes that take them to a voice's parameters, and one player evaluates it for instruments and chip effects alike. Below, a **line** is a modifier with one route. The rest is a recommendation, and [Open questions](#open-questions) lists what still needs an answer.
 
 How a chip instrument and a chip effect say what they do to a voice, frame by frame. This is the **Modifiers system** of [ROADMAP.md](../ROADMAP.md). It builds on [midi-ay-pipeline.md](midi-ay-pipeline.md), where a stage's logic takes a frame and gives a frame. It gives `ChipPatch` of [module-import.md](module-import.md) its shape, and a patch is what a palette slot of [midi-editor.md](midi-editor.md) holds. Code it touches: `src/chip/`, `src/plugins/uZX/instrument/`, `src/plugins/uZX/midi_effects/`.
 
@@ -89,7 +89,7 @@ An ADSR's times and an LFO's rate are in seconds and Hz, as the knobs show them.
 
 ### Targets
 
-Each target has a unit and one rule for combining its lines. Period offset and Pan are planned; the others are built, and so are a modifier's own settings, which are added to.
+Each target has a unit and one rule for combining its lines. Period offset is planned; the others are built, and so are a modifier's own settings, which are added to.
 
 | Target | Unit | How its lines combine |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ Each target has a unit and one rule for combining its lines. Period offset and P
 | Noise pitch | Semitones, 0 to 60 from the lowest noise | Added to the note's |
 | Envelope pitch | Semitones | Added to the envelope's own |
 | Noise period | The chip's steps | Added to the pitch's period |
-| Pan | 0 to 1 | Added to the note's pan, or to the centre when it asks for no place |
+| Pan | Places: any, left, centre, right | Steps set it, and may set it to any. The others are added to it in places, from the centre where it is any, and the sum is rounded to one of the three. A layer's own pan is before the note's, which only the first layer on any has: two layers can keep two sides |
 | Tone, Noise, Envelope | Switch | The last line sets it; on from the amount's share of the modifier's range. The envelope's drives the chip's envelope too, and restarts it when it comes on |
 | Envelope shape | The eight of `EnvelopeShape` | The last line sets it |
 

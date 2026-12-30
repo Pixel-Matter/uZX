@@ -175,6 +175,14 @@ int main() {
         frame = frameOf({panned});
         voices = allocator.allocate(frame);
         expectChannels(voices, {-1, -1, 60}, "pan moves held voice");
+        frame = frameOf({voice(1, 60), voice(2, 62)});
+        voices = allocator.allocate(frame);
+        expectChannels(voices, {62, -1, 60}, "a voice that gives its pan up stays where it is");
+        auto other = voice(2, 62);
+        other.pan = 1.0f;
+        frame = frameOf({voice(1, 60), other});
+        voices = allocator.allocate(frame);
+        expectChannels(voices, {60, -1, 62}, "until another asks for that channel");
         frame = NoteFrame{};
         voices = allocator.allocate(frame);
         expectChannels(voices, {-1, -1, -1}, "silence");

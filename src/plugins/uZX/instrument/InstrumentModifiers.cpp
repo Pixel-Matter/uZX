@@ -10,12 +10,13 @@
 namespace MoTool::uZX {
 
 // clang-format off
-const std::array<RouteTarget, 30> routeTargets {{
+const std::array<RouteTarget, 31> routeTargets {{
     {RouteOwner::Instrument, PatchTarget::InstrumentPitch, "instrumentPitch", "", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
     {RouteOwner::Instrument, PatchTarget::InstrumentLevel, "instrumentLevel", "", "Level", "%", -100.0f, 100.0f, 1.0f, 50.0f},
 
     {RouteOwner::Layer, PatchTarget::LayerPitch, "pitch", "", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
     {RouteOwner::Layer, PatchTarget::LayerLevel, "level", "", "Level", "%", -100.0f, 100.0f, 1.0f, 50.0f},
+    {RouteOwner::Layer, PatchTarget::LayerPan, "pan", "", "Pan", "", -2.0f, 2.0f, 0.01f, 1.0f},
     {RouteOwner::Layer, PatchTarget::ToneOn, "toneOn", "Tone", "On", "%", -100.0f, 100.0f, 1.0f, 50.0f},
     {RouteOwner::Layer, PatchTarget::TonePitch, "tonePitch", "Tone", "Pitch", "st", -48.0f, 48.0f, 0.01f, 1.0f},
     {RouteOwner::Layer, PatchTarget::NoiseOn, "noiseOn", "Noise", "On", "%", -100.0f, 100.0f, 1.0f, 50.0f},
@@ -89,10 +90,11 @@ juce::String withoutAmp(const juce::String& parameter) {
     return parameter == "ampLevel" ? "level" : parameter;
 }
 
-/** Whether what is sent to a parameter takes the place of its value: a switch's or a choice's. */
-bool isTakenOver(PatchTarget target) {
+/** Whether what is sent to a parameter takes the place of its value: a switch's or a choice's. A pan is a choice that
+    modifiers move, and only steps take its place. */
+bool isTakenOver(PatchTarget target, bool bySteps) {
     return target == PatchTarget::ToneOn || target == PatchTarget::NoiseOn || target == PatchTarget::EnvelopeOn
-           || target == PatchTarget::EnvelopeShape;
+           || target == PatchTarget::EnvelopeShape || (target == PatchTarget::LayerPan && bySteps);
 }
 
 juce::Range<float> multiply(juce::Range<float> range, float by) {
@@ -294,10 +296,10 @@ ParameterDriver getDriver(const juce::ValueTree& instrument,
     };
 
     ParameterDriver driver;
-    const auto add = [&](const juce::String& name, const juce::String& word, PatchTarget target, juce::Range<float> by) {
-        if (isTakenOver(target)) {
+    const auto add = [&](const juce::String& name, bool isSteps, PatchTarget target, juce::Range<float> by) {
+        if (isTakenOver(target, isSteps)) {
             driver.names = juce::StringArray(name);  // the last one has the say
-            driver.takenOverBy = word;
+            driver.takenOverBy = isSteps ? "Steps" : "Mod";
             return;
         }
         driver.names.addIfNotAlreadyThere(name);
@@ -319,7 +321,7 @@ ParameterDriver getDriver(const juce::ValueTree& instrument,
         auto range = juce::Range<float>::findMinAndMax(values.data(), (int) values.size());
         if (isLevel)
             range = multiply(juce::Range<float>((float) lane.min, (float) lane.max).constrainRange(range), 1.0f / (float) lane.max);
-        add("the steps in Frames", "Steps", lane.target, range);
+        add("the steps in Frames", true, lane.target, range);
     }
     for (const auto& of : getOwners(instrument))
         for (const auto& route : of) {
@@ -336,7 +338,7 @@ ParameterDriver getDriver(const juce::ValueTree& instrument,
                 by = by.getUnionWith(0.0f);
             if (isLevel)
                 by = {1.0f - std::abs(amount) / 100.0f, 1.0f};
-            add(getName(modifier), "Mod", target->target, by);
+            add(getName(modifier), false, target->target, by);
         }
     return driver;
 }

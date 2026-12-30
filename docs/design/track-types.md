@@ -190,7 +190,7 @@ The answer for the mute:
 
 The note wire already carries both per voice: controller 86 is a voice's priority, and controller 10 its pan. `ChipAllocator` already ranks by priority, gives a voice with a pan the chip channel that sounds nearest to it, and gives a waiting voice a channel when one frees. See [The chip mixer](midi-ay-pipeline.md#the-chip-mixer). Nothing in the mixer changes.
 
-What is missing is a value per track. Today μZX Instrument gives every note it is played as MPE one priority, 64, until controller 86 sets another. With MPE off, and for a clip that plays straight into MIDI to PSG, a voice's priority is the number of its MIDI channel. So the notes of every track rank alike, and none has a pan.
+What is missing is a value per track. Today μZX Instrument gives every note it is played as MPE one priority, 64, until controller 86 sets another. With MPE off, and for a clip that plays straight into MIDI to PSG, a voice's priority is the number of its MIDI channel. So the notes of every track rank alike. A pan is each layer's of an instrument, not the track's.
 
 - **μZX Instrument gets a priority and a pan.** It gives them to every voice it sends, unless a controller on the note's channel set another. They are the track's: one instrument, one track. [module-import.md](module-import.md#order-of-work) already asks for a priority on the instrument.
 - **A pan is left, centre or right.** The chip's **Layout** says which of A, B and C sounds there. The instrument's panel reads the Layout of its PSG track's chip and names the chip channel beside each pan. What the instrument sends stays a pan, so it stays in the note domain. Two tracks on one pan: the better voice plays and the other is silent.
@@ -331,7 +331,7 @@ One more remark of the owner's is for later and apart from the renders. The colo
 | Seeing a message's id or the flag | Nothing. `MidiLoggerEffect` prints a message's channel, time and description | Read |
 | An instrument's stream | `NoteEncoder`: channels 2 to 16, from channel 2 in every instance, fifteen voices | Read |
 | The mixer's voices | `NoteDecoder`, `NoteFrame`, `ChipAllocator`: a voice is a channel and a key. A frame holds sixteen | Read |
-| Priority and pan | Controllers 86 and 10 on the note wire. `ChipAllocator` ranks, places and gives a channel back. μZX Instrument has no parameter for either | Read; the allocator's tests hold it |
+| Priority and pan | Controllers 86 and 10 on the note wire. `ChipAllocator` ranks, places and gives a channel back. μZX Instrument has a pan for each layer, and no parameter for the priority | Read; the allocator's tests hold it |
 | The mixer's chip | `findChipAfter` in `NotesToPsgPlugin.cpp`: the first AY chip after it in its own list. On a folder that holds both, it finds the chip | Read; not measured |
 | Several streams into one mixer | `MultitrackMidiPreview` in the Tuning window: one track, four clips on MIDI channels 1 to 4, no instrument | In use |
 | Mute and solo of nested tracks | `AudioTrack::isMuted`, `AudioTrack::isSolo`, `FolderTrack::isSolo`, `TrackMutingNode`. A track's mute raises the all-notes-off flag at every `PluginNode` of the track, and a playhead jump at every `PluginNode` | Read; not measured |

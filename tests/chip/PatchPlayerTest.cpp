@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <iostream>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <vector>
@@ -603,6 +605,58 @@ int main() {
         }
         check(gives(Adsr{.sustain = 1.0f, .oneShot = true}, {1, 0, 0}), "without a time it is one frame");
         check(gives(Adsr{.decay = 0.04f, .sustain = 0.0f, .release = 1.0f, .oneShot = true}, {0.5, 0, 0}), "at 0 it has no release");
+    }
+
+    // Where the layers are, frame by frame: `-` any, or L, C, R
+    {
+        using Pan = LayerPanEnum;
+        const auto pansOf = [](const ChipPatch& patch, int frames, std::optional<float> played = {}, double key = keyCentre) {
+            PatchPlayer player;
+            player.noteOn(patch, frameRate);
+            std::string pans;
+            for (int i = 0; i < frames; ++i) {
+                if (i > 0)
+                    pans += ' ';
+                player.nextFrame({.key = key});
+                for (std::size_t layer = 0; layer < patch.numLayers; ++layer) {
+                    NoteVoice voice{.pan = played};
+                    player.render(layer, voice);
+                    pans += !voice.pan ? '-' : *voice.pan < 0.25f ? 'L' : *voice.pan > 0.75f ? 'R' : 'C';
+                }
+            }
+            return pans;
+        };
+        const auto layersAt = [](std::initializer_list<Pan::Enum> pans) {
+            ChipPatch patch;
+            for (const auto pan : pans)
+                patch.addLayer({.pan = pan});
+            return patch;
+        };
+        const auto movedBy = [](ChipPatch patch, const PatchModifier& modifier, float amount = 1.0f) {
+            patch.addRoute({.source = patch.addModifier(modifier), .target = PatchTarget::LayerPan, .amount = amount});
+            return patch;
+        };
+
+        const auto bassDrum = layersAt({Pan::Left, Pan::Right});
+        check(pansOf(bassDrum, 1) == "LR" && pansOf(bassDrum, 1, 0.5f) == "LR", "a layer's own pan is not the note's to move");
+        check(pansOf(layersAt({Pan::Any, Pan::Centre}), 1) == "-C", "any stays any");
+        check(pansOf(layersAt({Pan::Left, Pan::Any, Pan::Any}), 1, 1.0f) == "LR-", "the note's is for the first layer without");
+
+        const auto square = Lfo{.rate = 25.0f, .shape = LfoShapeEnum::Square};
+        check(pansOf(movedBy(layersAt({Pan::Centre, Pan::Left}), square), 3) == "RL LL RL", "an LFO moves its layer to and fro");
+        check(pansOf(movedBy(layersAt({Pan::Any}), square), 2) == "R L", "any is moved from the centre");
+        check(pansOf(movedBy(layersAt({Pan::Any}), square), 2, 0.0f) == "C L", "or from where the note is, and not past the side");
+        check(pansOf(movedBy(layersAt({Pan::Centre}), square, 0.4f), 2) == "C C", "by whole places");
+        const auto byKey = movedBy(layersAt({Pan::Centre}), PlayedValue::Key);
+        check(pansOf(byKey, 1, {}, 48.0) == "L" && pansOf(byKey, 1, {}, 60.0) == "C" && pansOf(byKey, 1, {}, 72.0) == "R",
+              "low keys left, high ones right");
+
+        auto stepped = layersAt({Pan::Right, Pan::Any});
+        const int places[]{Pan::Left, Pan::Any, Pan::Centre};
+        stepped.addRoute({.source = stepped.addSteps(places, {}), .target = PatchTarget::LayerPan});
+        check(pansOf(stepped, 4) == "L- -- C- C-", "steps say where, in place of the layer's own");
+        check(pansOf(stepped, 3, 1.0f) == "LR R- CR", "and may leave it to the note");
+        check(pansOf(movedBy(stepped, square), 3) == "C- L- R-", "and others move it from there");
     }
 
     {

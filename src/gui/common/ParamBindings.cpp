@@ -78,11 +78,10 @@ const ParameterEndpoint& WidgetParamEndpointBinding::endpoint() const noexcept {
     return *ownedEndpoint;
 }
 
-String WidgetParamEndpointBinding::describe(const ParameterDriver& driver) const {
-    const auto description = endpoint().getDescription();
+String WidgetParamEndpointBinding::describe(const String& tooltip, const ParameterDriver& driver) {
     if (driver.names.isEmpty())
-        return description;
-    return description + (driver.takenOverBy.isNotEmpty() ? "\nSet by " : "\nMoved by ") + driver.names.joinIntoString(", ");
+        return tooltip;
+    return tooltip + (driver.takenOverBy.isNotEmpty() ? "\nSet by " : "\nMoved by ") + driver.names.joinIntoString(", ");
 }
 
 void WidgetParamEndpointBinding::storedValueChanged(ParameterEndpoint&, float) {
@@ -137,7 +136,7 @@ void SliderParamEndpointBinding::configureWidget() {
 }
 
 void SliderParamEndpointBinding::showDriver(const ParameterDriver& driver) {
-    slider.setTooltip(describe(driver));
+    slider.setTooltip(describe(endpoint().getDescription(), driver));
     MoLookAndFeel::setMovedRange(slider, driver.factor, driver.added);
 }
 
@@ -201,7 +200,7 @@ void ComboBoxParamEndpointBinding::configureWidgetHandlers() {
 
 void ComboBoxParamEndpointBinding::showDriver(const ParameterDriver& driver) {
     takenOverBy = driver.takenOverBy;
-    comboBox.setTooltip(describe(driver));
+    comboBox.setTooltip(describe(endpoint().getDescription(), driver));
     comboBox.setEnabled(takenOverBy.isEmpty());
     MoLookAndFeel::setTakenOver(comboBox, takenOverBy.isNotEmpty());
     refreshFromSource();
@@ -321,7 +320,7 @@ void ToggleParamEndpointBinding::configureWidgetHandlers() {
 
 void ToggleParamEndpointBinding::showDriver(const ParameterDriver& driver) {
     const bool isTaken = driver.takenOverBy.isNotEmpty();
-    button.setTooltip(describe(driver));
+    button.setTooltip(describe(endpoint().getDescription(), driver));
     button.setButtonText(isTaken ? driver.takenOverBy : buttonLabel);
     button.setEnabled(! isTaken);
     MoLookAndFeel::setTakenOver(button, isTaken);

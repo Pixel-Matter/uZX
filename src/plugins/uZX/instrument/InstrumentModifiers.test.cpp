@@ -78,7 +78,7 @@ public:
                         names.addIfNotAlreadyThere(Modifiers::getTargetName(owner, target));
                         ++added;
                     }
-            expectEquals((int) added, 2 + 2 * 21 + 7);
+            expectEquals((int) added, 2 + 2 * 22 + 7);
             expectEquals(names.size(), (int) added);
             expect(names.contains("All Layers: Pitch") && names.contains("1: Pitch") && names.contains("2: Tone Pitch")
                        && names.contains("2: Pitch Env Depth") && names.contains("LFO 1: Rate"),
@@ -242,6 +242,11 @@ public:
             expectEquals(drive(layer, "toneOn"), String("Mod: Mod Wheel"), "as in the patch, where it is after the steps");
             addTo(lfo, "rate", wheel);
             expectEquals(drive(lfo, "rate"), String("Mod Wheel 100.0..104.0"));
+
+            addTo(layer, "pan", key);
+            expectEquals(drive(layer, "pan"), String("Key 95.0..105.6"), "a pan is moved");
+            draw("pan", {1, 3});
+            expectEquals(drive(layer, "pan"), String("Steps: the steps in Frames+Key"), "and only steps take its place");
             expect(Modifiers::findTarget(layer, "ampLevel") == &targetOf("level")
                    && Modifiers::findTarget(lfo, "rate") == &targetOf("rate")
                    && Modifiers::findTarget(layer, "ampOneShot") == nullptr);

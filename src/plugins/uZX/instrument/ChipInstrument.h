@@ -14,6 +14,7 @@
 namespace MoTool::uZX {
 
 using VoiceMode = Util::EnumChoice<VoiceModeEnum>;
+using LayerPan = Util::EnumChoice<LayerPanEnum>;
 
 }  // namespace MoTool::uZX
 
@@ -21,6 +22,10 @@ namespace juce {
 
 template <>
 struct VariantConverter<MoTool::uZX::VoiceMode> : public MoTool::Util::EnumVariantConverter<MoTool::uZX::VoiceMode>
+{
+};
+template <>
+struct VariantConverter<MoTool::uZX::LayerPan> : public MoTool::Util::EnumVariantConverter<MoTool::uZX::LayerPan>
 {
 };
 
@@ -58,6 +63,7 @@ namespace IDs {
     DECLARE_ID(pitchRelease)
     DECLARE_ID(pitchOneShot)
     DECLARE_ID(pitchDepth)
+    DECLARE_ID(pan)
     DECLARE_ID(mpe)
     DECLARE_ID(shownInstrument)
     DECLARE_ID(framesShown)
@@ -89,7 +95,6 @@ public:
          * TODO: Parameters to implement
          */
         // amp steps, etc
-        // pan, adsr, lfo, steps
         // snap to envelope period
         // unison voices
 
@@ -125,6 +130,8 @@ public:
         ParameterValue<float> pitchRelease {{"pitchRelease",IDs::pitchRelease,"R", "Pitch Release Time", 0.0f,  {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
         ParameterValue<bool>  pitchOneShot {{"pitchOneShot",IDs::pitchOneShot,"One-Shot", "Pitch One-Shot", false}};
         ParameterValue<float> pitchDepth   {{"pitchDepth",  IDs::pitchDepth,  "Depth", "Pitch Depth",    0.0f,  {-48.0f, 48.0f}, "st"}};
+        ParameterValue<LayerPan> pan       {{"pan",         IDs::pan,         "Pan", "Chip channel of the layer", LayerPan::Any,
+                                             LayerPan::getLabels()}};
 
         /** Adds the layer to a patch, with the envelopes of its level and its pitch, from the values as they are.
             Returns where the patch has them. */
@@ -142,7 +149,8 @@ public:
                              .pitch = inSemitones(envelopePitch, envelopeDetune),
                              .shape = envelopeShape.getLiveValue(),
                              .restart = envelopeRestart.getLiveValue()},
-                .level = ampLevel.getLiveValue() / 100.0f});
+                .level = ampLevel.getLiveValue() / 100.0f,
+                .pan = pan.getLiveValue()});
             const auto amp = patch.addModifier(Adsr {ampAttack.getLiveValue(), ampDecay.getLiveValue(),
                                                      ampSustain.getLiveValue() / 100.0f, ampRelease.getLiveValue(),
                                                      ampHold.getLiveValue(), ampOneShot.getLiveValue()});
@@ -188,6 +196,7 @@ public:
             visitor(pitchRelease);
             visitor(pitchOneShot);
             visitor(pitchDepth);
+            visitor(pan);
         }
     };
 

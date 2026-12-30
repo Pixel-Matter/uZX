@@ -19,7 +19,7 @@ struct StepLane
 };
 
 /** The lanes of a layer, in the order they are shown. */
-inline constexpr std::array<StepLane, 8> stepLanes {{
+inline constexpr std::array<StepLane, 9> stepLanes {{
     {PatchTarget::LayerLevel, "level", "Level", 0, Steps::fullLevel},
     {PatchTarget::LayerPitch, "pitch", "Pitch", -48, 48},
     {PatchTarget::ToneOn, "toneOn", "Tone", 0, 1},
@@ -28,6 +28,7 @@ inline constexpr std::array<StepLane, 8> stepLanes {{
     {PatchTarget::EnvelopeOn, "envelopeOn", "Env", 0, 1},
     {PatchTarget::EnvelopePitch, "envelopePitch", "E Pitch", -48, 48},
     {PatchTarget::EnvelopeShape, "envelopeShape", "E Shape", 0, 7},
+    {PatchTarget::LayerPan, "pan", "Pan", 0, 3},
 }};
 
 /** The steps of one lane. */

@@ -28,7 +28,7 @@ public:
     struct Rig
     {
         Rig() {
-            view.setSize(uZX::FramesView::getNeededWidth(), 260);
+            view.setSize(uZX::FramesView::getNeededWidth(), uZX::FramesView::getNeededHeight());
             view.show(instrument, 0);
         }
         void set(const String& lane, const uZX::LaneSteps& steps) {
@@ -162,6 +162,23 @@ public:
             expectEquals(textOf(rig.get("toneOn")), String("1 0"), "from what the layer's own switch says");
             mouse.click(at(rig, "envelopeShape", 1, 0.99f));
             expectEquals(textOf(rig.get("envelopeShape")), String("0 7"));
+        }
+
+        beginTest("The pan's lane has a row for each place, the lowest for any, and shows where the voice is sent");
+        {
+            Rig rig;
+            const Mouse mouse {rig.view};
+            expectEquals(rig.played("pan", 0, 2), String("0 0"), "any, as a new instrument is");
+            rig.instrument.setProperty(uZX::IDs::pan, "Centre", nullptr);
+            TestHelpers::flushMessageQueue();
+            expectEquals(rig.played("pan", 0, 2), String("2 2"));
+            mouse.click(at(rig, "pan", 1, 0.9f));
+            expectEquals(textOf(rig.get("pan")), String("2 3"), "from the layer's own place");
+            mouse.dragTo(at(rig, "pan", 2, 0.05f), at(rig, "pan", 3, 0.05f));
+            mouse.click(at(rig, "pan", 4, 0.4f));
+            expectEquals(textOf(rig.get("pan")), String("2 3 0 0 1"));
+            TestHelpers::flushMessageQueue();
+            expectEquals(rig.played("pan", 0, 6), String("2 3 0 0 1 1"));
         }
 
         beginTest("A lane's menu sets its loop, its speed, how it adds up and where it ends");

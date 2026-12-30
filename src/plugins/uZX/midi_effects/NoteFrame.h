@@ -42,6 +42,7 @@ enum class NoteCC
     EnvelopeDriver = 85,   ///< a switch
     Priority = 86,
     Released = 87,         ///< a switch: the key was let go, and the voice sounds on
+    PanOff = 89,           ///< an event, from 64: the voice has no Pan any more
 };
 
 /** A controller's value for the step `value` of `steps`, and the step a controller's value means. */

@@ -128,7 +128,7 @@ The channel a voice has in a frame is not the channel it is sent on. It says, wi
 | Envelope restart | Controller 83 on the channel of a voice that drives the envelope, from 64. Another shape on controller 70 is only a value here; the chip restarts when it gets one, since it cannot sound without a write |
 | Priority | Controller 86 on its channel, 0 to 127; the channel's number until it is sent. The instrument sends it with every voice |
 | Its key let go | Controller 87 on its channel; on from 64. The voice sounds on until its note off, and a reader has it in front of the held voices |
-| Pan | Controller 10 on its channel, 0 left to 127 right; no place asked for until it is sent |
+| Pan | Controller 10 on its channel, 0 left to 127 right; no place asked for until it is sent. Controller 89, from 64, takes it back: the voice keeps the chip channel it has until one that asks for it comes |
 
 | A fresh channel | Controller 121, reset all controllers: tone on, noise and envelope off, the envelope at the voice's pitch, no pan, the channel's own priority, no key let go, the wheel in the middle |
 

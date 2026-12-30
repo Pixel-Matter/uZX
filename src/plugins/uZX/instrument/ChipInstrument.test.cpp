@@ -339,6 +339,78 @@ public:
             expectEquals((int) rig.fx.soundFor(1).patch.numStepValues, 12);
         }
 
+        // The pans of the voices the instrument sends, the first layer's last: `-` any, or L, C, R
+        const auto pansOf = [](NoteDecoder& decoder, Rig& rig) {
+            for (const auto& m : rig.takeMessages())
+                decoder.decode(m);
+            String pans;
+            for (const auto& v : decoder.takeFrame())
+                pans << (! v.pan ? "-" : *v.pan < 0.25f ? "L" : *v.pan > 0.75f ? "R" : "C");
+            return pans;
+        };
+        const auto panOf = [](Rig& rig, size_t layer, LayerPan pan) {
+            InstrumentLayers::getLayer(rig.state, layer).setProperty(uZX::IDs::pan, juce::VariantConverter<LayerPan>::toVar(pan), nullptr);
+        };
+
+        beginTest("A bass drum of two layers, one left and one right, sounds on both sides whatever pan its channel is sent");
+        {
+            Rig rig;
+            juce::UndoManager undo;
+            NoteDecoder decoder;
+            InstrumentLayers::add(rig.state, 0, undo);
+            panOf(rig, 0, LayerPan::Left);
+            panOf(rig, 1, LayerPan::Right);
+            rig.play(1, {{0, on(36, 3)}});
+            const auto sent = rig.sent;
+            juce::StringArray pans;
+            for (const auto& [sample, message] : sent)
+                if (message.isControllerOfType(10))
+                    pans.add(String(message.getChannel()) + ": " + String(message.getControllerValue()));
+            expectEquals(pans.joinIntoString(", "), String("2: 127, 3: 0"), "each voice has the controller on its own channel");
+            for (const auto& m : rig.takeMessages())
+                decoder.decode(m);
+            const auto params = ChipMixer().mix(decoder.takeFrame(), *makeBuiltinTuning(BuiltinTuningType(BuiltinTuningType::EqualTemperament)));
+            const auto volume = [&](PsgParamType type) { return (int) params[type].value_or(0); };
+            expect(volume(PsgParamType::VolumeA) > 0 && volume(PsgParamType::VolumeC) > 0, "channels A and C at once");
+            expectEquals(volume(PsgParamType::VolumeB), 0, "and the centre is left to others");
+
+            for (const int pan : {64, 0, 127}) {
+                rig.play(1, {{0, MidiMessage::controllerEvent(3, 10, pan)}});
+                expectEquals(pansOf(decoder, rig), String("RL"));
+            }
+        }
+
+        beginTest("The pan a note's channel is sent is for the first layer without one, and a layer can give its own up");
+        {
+            Rig rig;
+            juce::UndoManager undo;
+            NoteDecoder decoder;
+            InstrumentLayers::add(rig.state, 0, undo);
+            InstrumentLayers::add(rig.state, 0, undo);
+            panOf(rig, 0, LayerPan::Centre);
+            const auto rightThenAny = LaneSteps {.values = {LayerPan::Right, LayerPan::Any}};
+            InstrumentSteps::set(InstrumentLayers::getLayer(rig.state, 2), laneOf("pan"), rightThenAny, nullptr);
+            rig.play(1, {{0, on(60, 3)}});
+            expectEquals(pansOf(decoder, rig), String("R-C"));
+            rig.play(1);
+            expectEquals(pansOf(decoder, rig), String("--C"), "while the note sounds");
+            rig.play(1, {{0, MidiMessage::controllerEvent(3, 10, 0)}});
+            expectEquals(pansOf(decoder, rig), String("-LC"));
+        }
+
+        beginTest("An LFO on a layer's pan sends its voice to and fro");
+        {
+            Rig rig;
+            NoteDecoder decoder;
+            addLfo(rig, "pan", 1.0f).setProperty(uZX::IDs::shape, "Square", nullptr);
+            juce::StringArray pans;
+            for (int i = 0; i < 6; ++i) {
+                rig.play(1, i == 0 ? std::vector<std::pair<int, MidiMessage>> {{0, on(60)}} : std::vector<std::pair<int, MidiMessage>> {});
+                pans.add(pansOf(decoder, rig));
+            }
+            expectEquals(pans.joinIntoString(" "), String("R R L L R R"));
+        }
+
         beginTest("A lane's steps are kept as they are set, held to what they can be, and a change is undone");
         {
             juce::ValueTree layer("instrument");

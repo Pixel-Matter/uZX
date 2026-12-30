@@ -323,6 +323,73 @@ public:
             expect(find("4")->isVisible(), "an undo is shown");
         }
 
+        beginTest("A layer's pan has a button for each place: a modifier marks those it moves to, and steps take their place");
+        {
+            namespace Modifiers = uZX::InstrumentModifiers;
+            Song song(engine);
+            Strip studio(song), player(song, false);
+            auto* item = findItem(studio.panel, song.instrument);
+            expect(item != nullptr);
+            if (item == nullptr)
+                return;
+            auto& own = song.instrument->state;
+            auto& undo = song.edit->getUndoManager();
+            const auto buttonsIn = [](Component& in) { return findDescendant<uZX::LayerPanButtons>(in); };
+            // `[L]` is lit, `*L` marked as moved
+            const auto show = [&] {
+                String text;
+                for (auto* child : buttonsIn(*item)->getChildren())
+                    if (auto* button = dynamic_cast<Button*>(child); button != nullptr && button->isVisible())
+                        text << (button->getToggleState() ? "[" + button->getButtonText() + "]"
+                                                          : (button->getProperties()["takenOver"] ? "*" : "") + button->getButtonText());
+                return text;
+            };
+            const auto press = [&](const String& text) {
+                Array<Button*> found;
+                collectButtons(*item, text, found);
+                expect(! found.isEmpty(), text);
+                if (! found.isEmpty())
+                    click(*found[0]);
+            };
+            const auto any = String::fromUTF8("–");
+            expectEquals(show(), "[" + any + "]LCR");
+            press("L");
+            expectEquals(show(), any + "[L]CR");
+            expectEquals(own[uZX::IDs::pan].toString(), String("Left"));
+            press("+");
+            press("R");
+            press("1");
+            expectEquals(show(), any + "[L]CR", "each layer has its own");
+            press(any);
+            expectEquals(show(), "[" + any + "]LCR");
+
+            const auto lfo = Modifiers::add(own, uZX::modifierKinds[1], undo);
+            Modifiers::addRoute(own, *Modifiers::findTarget(own, "pan"), Modifiers::getNumber(lfo), undo);
+            TestHelpers::flushMessageQueue();
+            expectEquals(show(), "[" + any + "]*L*C*R", "any is moved from the centre");
+            press("L");
+            expectEquals(show(), any + "[L]*CR", "and the buttons still say from where");
+            expect(dynamic_cast<Button*>(buttonsIn(*item)->getChildComponent(2))->getTooltip() == "Centre channel\nMoved by LFO 1");
+
+            uZX::InstrumentSteps::set(own, uZX::stepLanes.back(), {.values = {1, 3}}, &undo);
+            TestHelpers::flushMessageQueue();
+            expectEquals(show(), String("*Steps"));
+            uZX::InstrumentSteps::set(own, uZX::stepLanes.back(), {}, &undo);
+            TestHelpers::flushMessageQueue();
+            expectEquals(show(), any + "[L]*CR");
+
+            // Beside the other controls of its row, in the Player's narrow one too
+            for (auto* in : {item, findItem(player.panel, song.instrument)}) {
+                auto* buttons = in != nullptr ? buttonsIn(*in) : nullptr;
+                expect(buttons != nullptr && buttons->getParentComponent()->getLocalBounds().contains(buttons->getBounds()));
+                if (buttons == nullptr)
+                    continue;
+                for (auto* other : buttons->getParentComponent()->getChildren())
+                    expect(other == buttons || ! other->isVisible() || ! other->getBounds().intersects(buttons->getBounds()),
+                           other->getName());
+            }
+        }
+
         beginTest("Frames opens beside the knobs and makes the device wider; it stays open with the project, and the Player has none");
         {
             Song song(engine);

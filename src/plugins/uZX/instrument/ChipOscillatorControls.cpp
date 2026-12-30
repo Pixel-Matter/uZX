@@ -27,7 +27,8 @@ void VoiceControls::resized() {
 //==============================================================================
 ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& layer, UndoManager& undo,
                                                std::function<void(int)> showModifier)
-    : modulated(undo, std::move(showModifier))
+    : pan(layer.pan)
+    , modulated(undo, std::move(showModifier))
     , toneGroup("toneGroup", "Tone")
     , noiseGroup("noiseGroup", "Noise")
     , envelopeGroup("envelopeGroup", "Envelope")
@@ -92,6 +93,7 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     for (auto* button : {&toneOnButton, &noiseOnButton, &envelopeOnButton})
         modulated.add(button->getBinding());
     modulated.add(envelopeShapeBinding);
+    modulated.add(pan.getBinding());
     envelopeShapeBox.addIcons();
 }
 

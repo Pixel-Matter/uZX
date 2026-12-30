@@ -17,6 +17,8 @@ public:
 
     void initialize() override;
 
+    /** What the window opens on. Set before initialize(). */
+    ProjectTuning openingTuning;
     /** Takes the window's tuning to the project. Set before initialize(); without it the window offers no sending. */
     std::function<void(const ProjectTuning&)> sendToProject;
 

@@ -48,7 +48,7 @@ void TuningController::setEdit(std::unique_ptr<te::Edit> edit, bool /*savePrev*/
 }
 
 void TuningController::showEdit() {
-    viewModel_ = std::make_unique<TuningViewModel>(*edit_);
+    viewModel_ = std::make_unique<TuningViewModel>(*edit_, openingTuning);
     tuningPlayer_ = std::make_unique<TuningPlayer>(*viewModel_);
 
     window_.setContentOwned(new TuningPreviewComponent(*viewModel_, *tuningPlayer_, sendToProject), true);

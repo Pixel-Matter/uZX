@@ -256,7 +256,8 @@ public:
         ParameterValue<EnvIntervalChoice> envInterval {{IDs::envelopeMode.toString(),  IDs::envelopeMode,  "Modulation mode",  "Modulation interval",       EnvIntervalChoice(ModulationEnum::Unison), EnvIntervalChoice::getLongLabels()}};
     };
 
-    TuningViewModel(te::Edit& ed)
+    /** Starts on the given tuning and key, at the clock its table is made for. */
+    explicit TuningViewModel(te::Edit& ed, const ProjectTuning& shown = {})
         : transientState(IDs::TUNINGVIEWSTATE)
         , edit(ed)
         , undoManager(edit.getUndoManager())
@@ -264,12 +265,17 @@ public:
         , currentScale(Scale::ScaleType::IonianOrMajor)
                                                                  // no undo for this control
     {
-        // Set up Value listeners for bidirectional sync
         selectedParams.referTo(transientState, &undoManager);
-        selectedParams.addListener(this);
-        currentScale = Scale(selectedParams.scaleType.getStoredValue());
+        selectedParams.tuningTable.setStoredValue(shown.table);
+        recreateTuningSystem();  // sets the A4 and the key the table comes with, so the given ones go after it
+        selectedParams.a4Frequency.setStoredValue(shown.a4Frequency);
+        selectedParams.tonic.setStoredValue(shown.tonic);
+        selectedParams.scaleType.setStoredValue(shown.scale);
+        currentScale = Scale(shown.scale);
+        rebuildTuningSystem();
 
-        recreateTuningSystem();
+        // Set up Value listeners for bidirectional sync. Not before: told of the table, one sets its A4 and key again
+        selectedParams.addListener(this);
     }
 
     ~TuningViewModel() override {

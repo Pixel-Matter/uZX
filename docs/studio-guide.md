@@ -28,9 +28,10 @@ Same controls as the Player's [Transport Bar](user-guide.md#transport-bar), plus
 
 The [Tuning Tables window](user-guide.md#explore-tuning-tables) sets what the transport bar's boxes do, and the A4 too. Its grid marks with a green square the tones an envelope is exactly in tune with.
 
-1. Choose **Settings → Tuning Tables...** (`Cmd+Shift+T`) and click a table.
-2. Set its root, its scale and **Concert A frequency**, and click cells to hear the notes.
-3. Click **Send to Project**. The project's tuning and key change, and every MIDI to PSG with **Project tuning** on plays them.
+1. Choose **Settings → Tuning Tables...** (`Cmd+Shift+T`). The window opens on the project's tuning and key.
+2. Click a table, if you want another.
+3. Set its root, its scale and **Concert A frequency**, and click cells to hear the notes.
+4. Click **Send to Project**. The project's tuning and key change, and every MIDI to PSG with **Project tuning** on plays them.
 
 - Set **Chip clock** in the window to your AY chip's, so that the grid shows the periods the chip will play. Sending doesn't change the clocks of the project's chips.
 - A tracker table plays its own periods, whatever the A4. A bend or a **Detune** goes smoothly between them.

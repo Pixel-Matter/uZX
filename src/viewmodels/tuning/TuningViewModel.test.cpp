@@ -368,6 +368,26 @@ public:
             expectEquals(kept.a4Frequency, 880.0);
         }
 
+        beginTest("The window opens on the project's tuning, with its A4 and key and not the table's own");
+        {
+            for (int i = 0; i < static_cast<int>(BuiltinTuningType::size()); ++i) {
+                const ProjectTuning project {BuiltinTuningType(i), 432.0, Scale::Tonic::G, Scale::ScaleType::Dorian};
+                const String what(project.table.getLabel().data());
+                TuningViewModel vm(*edit, project);
+                TestHelpers::flushMessageQueue();  // what the parameters tell comes late, and changes none of it
+                expect(vm.selectedParams.tuningTable.getStoredValue() == project.table, what);
+                const auto shown = vm.getProjectTuning();
+                expect(shown.table == project.table, what);
+                expectEquals(shown.a4Frequency, project.a4Frequency, what);
+                expect(shown.tonic == project.tonic && shown.scale == project.scale, what);
+                expect(vm.getCurrentScale().getType() == project.scale, what);
+                const auto played = project.makeTuningSystem(vm.selectedParams.clockFrequencyMhz.getStoredValue() * MHz);
+                for (int note = 24; note < 108; ++note)
+                    expectEquals(vm.getTuningSystem()->midiNoteToPeriod(note), played->midiNoteToPeriod(note),
+                                 what + ", note " + String(note));
+            }
+        }
+
         beginTest("Default export filename generation");
         {
             TuningViewModel viewModel(*edit);

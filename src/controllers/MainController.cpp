@@ -1045,6 +1045,8 @@ void AppController::openTuningWindow() {
     } else {
         tuningController_ = std::make_unique<TuningController>(getEngine());
         if (MoToolApp::getTarget() != MoToolApp::Target::uZXPlayer) {  // its tunes have tunings of their own
+            if (auto* edit = MoToolApp::getArrangerController().getEdit())
+                tuningController_->openingTuning = Helpers::getProjectTuning(*edit);
             tuningController_->sendToProject = [](const ProjectTuning& tuning) {
                 if (auto* edit = MoToolApp::getArrangerController().getEdit()) {
                     edit->getUndoManager().beginNewTransaction();

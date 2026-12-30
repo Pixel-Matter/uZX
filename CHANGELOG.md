@@ -15,7 +15,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - The note editor has a **Velocity** lane under the notes: drag a note's bar to make the selected notes louder or quieter
 - Track Devices are always shown at the bottom of the window, and show the track of a selected clip or of selected notes too
 - **Add → MIDI Clip** adds an empty MIDI clip to the selected track, with the devices that play it, and opens it
-- **Send to Project** in the Tuning window has the project play the table, A4 and key you set there. See [Send a Tuning to the Project](docs/studio-guide.md#send-a-tuning-to-the-project)
+- The Tuning window opens on the project's tuning, and **Send to Project** has the project play the table, A4 and key you set there. See [Send a Tuning to the Project](docs/studio-guide.md#send-a-tuning-to-the-project)
 - Fixed: **MIDI to PSG** showed its own preset while it played the project's tuning
 - Fixed: **MIDI to PSG** played no small bends in a tracker's table, and larger ones in whole semitones
 - Fixed: envelopes were off from the tones in a project's just intonation. In a saved project, pick the tuning again

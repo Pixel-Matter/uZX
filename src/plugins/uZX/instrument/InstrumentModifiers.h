@@ -59,7 +59,7 @@ struct AdsrValues : ParamsBase<AdsrValues>
     ParameterValue<float> sustain{{"sustain", IDs::sustain, "S", "Sustain Level", 0.0f, {0.0f, 100.0f}, "%"}};
     ParameterValue<float> release{{"release", IDs::release, "R", "Release Time", 0.0f, {0.0f, 6.0f, 0.02f, 0.5f}, "s"}};
     ParameterValue<bool> oneShot{
-        {"oneShot", IDs::oneShot, "One-Shot", "Play the envelope to its end, however long the key is held", false}};
+        {"oneShot", IDs::oneShot, "One-Shot", "Play the envelope to its end", false}};
 
     template <typename Visitor>
     void visit(Visitor&& visitor) {
@@ -83,14 +83,13 @@ struct LfoValues : ParamsBase<LfoValues>
         {"trigger",
          IDs::trigger,
          "Trigger",
-         "Note: each note starts the wave. Free: it runs on from note to note. Once: one cycle, then nothing. Hold: "
-         "one cycle, then its last value",
+         "What starts the wave",
          LfoTrigger::Note,
          LfoTrigger::getLabels()}};
     ParameterValue<bool> bipolar{{"bipolar",
                                   IDs::bipolar,
                                   "Bipolar",
-                                  "The wave goes below 0 too, from -1 to 1. Unlit, it goes from 0 to 1",
+                                  "The wave goes below 0 too",
                                   true}};
 
     template <typename Visitor>

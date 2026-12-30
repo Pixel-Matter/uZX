@@ -64,7 +64,7 @@ MasterLevelMeter::MasterLevelMeter(tracktion::Edit& edit)
 {
     setInterceptsMouseClicks(true, false);
     setTitle("Output level");
-    setTooltip("Output level. The last LED stays red once the output has clipped: click to clear");
+    setTooltip("Output level: click to clear the clip light");
     startTimerHz(LedMeter::levelRefreshHz);
 }
 

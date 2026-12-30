@@ -256,7 +256,7 @@ TuningPreviewComponent::TuningPreviewComponent(TuningViewModel& vm, TuningPlayer
     setupExportButton();
     if (sendToProject != nullptr) {
         sendButton.setButtonText("Send to Project");
-        sendButton.setTooltip("Have the project play this table, with this A4, root and scale");
+        sendButton.setTooltip("Have the project play this tuning");
         MoLookAndFeel::setLargeText(sendButton);
         sendButton.onClick = [this, sendToProject] { sendToProject(viewModel.getProjectTuning()); };
         addAndMakeVisible(sendButton);

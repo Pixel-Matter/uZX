@@ -133,8 +133,7 @@ public:
             expect(button->getParentComponent() == bar, "in the instrument's title bar");
             expect(button->isVisible() && ! button->getBounds().isEmpty());
             expectEquals(findMpeButtons(studio.panel).size(), 1);
-            expect(button->getTooltip().contains("MPE") && button->getTooltip().contains("Off:"),
-                   "a tooltip for both ways: " + button->getTooltip());
+            expect(button->getTooltip().contains("MPE"), button->getTooltip());
 
             for (tracktion::Plugin* other : {static_cast<tracktion::Plugin*>(song.toPsg), static_cast<tracktion::Plugin*>(song.ay)}) {
                 auto* otherItem = findItem(studio.panel, other);

@@ -499,11 +499,9 @@ String FramesView::getTooltip() {
     if (stroke_.has_value())
         return {};
     if (at.y < rulerHeight)
-        return "Frames of a test note, 50 a second. Drag to move the yellow line, where its key is let go";
+        return "Drag to move the release";
     if (const auto lane = laneAt((float) at.y))
-        return String(kindOf(*lane) == LaneKind::Switch ? "Click or drag to switch it step by step."
-                                                        : "Drag to draw steps.")
-               + " Right of the yellow line they are for the release. Right-click for their loop and speed";
+        return kindOf(*lane) == LaneKind::Switch ? "Click or drag to switch steps" : "Drag to draw steps";
     return {};
 }
 

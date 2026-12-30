@@ -15,17 +15,17 @@ InstrumentsPanel::InstrumentsPanel(tracktion::Edit& e) : edit(e) {
     for (auto* c : std::initializer_list<Component*> {&list, &addButton, &toNotes, &toClip})
         c->setWantsKeyboardFocus(false);
 
-    addButton.setTooltip("Add a copy of the chosen instrument to the project");
+    addButton.setTooltip("Add a copy of the chosen instrument");
     addButton.onClick = [this] {
         if (auto* device = getDevice())
             device->addInstrument();
     };
-    toNotes.setTooltip("Have the selected notes play the chosen instrument");
+    toNotes.setTooltip("Give the selected notes the chosen instrument");
     toNotes.onClick = [this] {
         if (auto* device = getDevice(); device != nullptr && trackNotes != nullptr)
             trackNotes->setSelectedInstruments(device->getShownSlot());
     };
-    toClip.setTooltip("Have the clip's notes that have no instrument of their own play the chosen one");
+    toClip.setTooltip("Give the clip the chosen instrument");
     toClip.onClick = [this] {
         if (auto* device = getDevice(); device != nullptr && openClip.get() != nullptr)
             InstrumentPalette::setClipInstrument(*openClip.get(), device->getShownSlot());

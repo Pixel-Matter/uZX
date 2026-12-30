@@ -60,7 +60,7 @@ public:
         ParameterValue<int>     baseMidiChannel {{"midiBase",    IDs::midiBase,    "MIDI",          "PSG output channels",
                                                   1, {1, 16 - 3, 1}}};
         ParameterValue<bool>    useProjectTuning {{"useProjectTuning", IDs::useProjectTuning, "Project tuning",
-                                                   "Play in the project's tuning and key, not the preset below", true}};
+                                                   "Play in the project's tuning and key", true}};
         ParameterValue<TunType> tuningTable     {{"tuningTable", IDs::tuningTable, "Tuning preset", "Selected tuning table",
                                                   TunType::EqualTemperament, TunType::getLabels()}};
 

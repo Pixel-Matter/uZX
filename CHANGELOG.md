@@ -42,6 +42,7 @@ All notable changes to μZX are documented here. μZX currently supports AY-3-89
 - Fixed: a PSG parameter's curve stopped at its last change, and a parameter set only once had none
 
 ### Interface
+- Hover texts are shorter, and long ones wrap
 - Fixed: a right click on a switch in Track Devices flipped it
 - Fixed: a knob's value and its tooltip covered each other
 - Fixed: the menu of a box near the bottom of the screen was cut off after a few items

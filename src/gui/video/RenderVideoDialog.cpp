@@ -127,8 +127,7 @@ public:
         for (auto* button : {&cancelButton, &renderButton})
             MoLookAndFeel::setLargeText(*button);
         normalizeButton.setToggleState(settings.normalize, juce::dontSendNotification);
-        normalizeButton.setTooltip("Scales the sound so its loudest peak is 1 dB below full scale: "
-                                   "a tune of several chips doesn't clip, and a quiet one comes up");
+        normalizeButton.setTooltip("Scales the loudest peak to 1 dB below full scale");
         normalizeButton.onClick = [this] { settings.normalize = normalizeButton.getToggleState(); };
 
         for (auto height : Video::Settings::renderHeights)

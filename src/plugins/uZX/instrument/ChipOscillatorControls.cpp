@@ -9,11 +9,10 @@ VoiceControls::VoiceControls(ChipInstrumentFx::OscParameters& instrument)
     : modeBinding(modeBox, makeResolveParamEndpoint(instrument.voiceMode))
     , glideBinding(glideBar, makeResolveParamEndpoint(instrument.glide))
 {
-    modeBox.setTooltip("Poly: notes sound side by side. Mono: a note ends the one before it. Legato: a note struck while "
-                       "another key is held goes on with that one's sound");
+    modeBox.setTooltip("How many notes play at once");
     modeBox.setWantsKeyboardFocus(false);  // the keys stay with playback and the commands (docs/ux.md)
     glideBar.caption = "Glide ";
-    glideBar.setTooltip("In Mono and Legato, the time the pitch takes from the note before to the new one");
+    glideBar.setTooltip("Time to slide from note to note");
     addAndMakeVisible(modeBox);
     addAndMakeVisible(glideBar);
 }
@@ -83,7 +82,7 @@ ChipOscillatorControls::ChipOscillatorControls(ChipInstrumentFx::LayerValues& la
     addAndMakeVisible(pitchSustainSlider);
     addAndMakeVisible(pitchReleaseSlider);
     for (auto* button : {&ampOneShotButton, &pitchOneShotButton}) {
-        button->setTooltip("Play the envelope to its end, however long the key is held");
+        button->setTooltip("Play the envelope to its end");
         addAndMakeVisible(button);
     }
 

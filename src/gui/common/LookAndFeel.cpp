@@ -542,7 +542,7 @@ int MoLookAndFeel::getSliderThumbRadius(Slider& slider) {
 }
 
 TextLayout MoLookAndFeel::layoutTooltipText(TypefaceMetricsKind metrics, const String& text, Colour colour) noexcept {
-    const int maxToolTipWidth = 600;
+    const int maxToolTipWidth = 280;  // about 45 characters a line: a wider text is hard to read
 
     AttributedString s;
     s.setJustification(Justification::left);

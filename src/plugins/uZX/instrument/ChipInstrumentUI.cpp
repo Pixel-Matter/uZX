@@ -18,7 +18,7 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
     jassert(pluginPtr != nullptr);
     mpeButton.setSize(30, 12);
 
-    choice.setTooltip("The instrument the knobs set, which new notes get and notes played by hand play");
+    choice.setTooltip("The instrument to edit and play");
     choice.setWantsKeyboardFocus(false);
     choice.onChange = [this] { instrumentPlugin()->showSlot(choice.getSelectedId() - 1); };
     addAndMakeVisible(choice);
@@ -28,19 +28,19 @@ ChipInstrumentUI::ChipInstrumentUI(tracktion::Plugin::Ptr pluginPtr)
         layerButtons[i].setTooltip("Show layer " + String(i + 1));
         layerButtons[i].onClick = [this, i] { showLayer(i); };
     }
-    addLayerButton.setTooltip("Add a copy of this layer, which plays on a chip channel of its own");
+    addLayerButton.setTooltip("Add a copy of this layer");
     addLayerButton.onClick = [this] {
         const auto last = addedLayers.size() + 1;
         InstrumentLayers::add(getShownState(), shownLayer, plugin->edit.getUndoManager());
         showLayer(last);
     };
-    removeLayerButton.setTooltip("Remove this layer. The first one stays");
+    removeLayerButton.setTooltip("Remove this layer");
     removeLayerButton.onClick = [this] {
         const auto removed = addedLayers[shownLayer - 1];
         InstrumentLayers::remove(removed, plugin->edit.getUndoManager());
         showLayer(shownLayer - 1);
     };
-    framesButton.setTooltip("Show the layer frame by frame, as the chip gets it");
+    framesButton.setTooltip("Show the layer frame by frame");
     framesButton.onClick = [this] {
         const bool toShow = ! frames.isVisible();
         plugin->state.setProperty(IDs::framesShown, toShow, nullptr);  // how it is looked at, so no undo step

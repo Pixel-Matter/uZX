@@ -26,6 +26,12 @@ In the Player window at any size; nothing below gets hidden or squeezed out. Viz
 - The master volume knob and the master level meter
 - The file name, in the window title
 
+## Hover texts
+
+- Say what the control is for, in up to about 45 characters: "Drag to draw steps". Not how it works, its exceptions or what else it can do: those are the guide's.
+- Leave out what is on screen already, such as a label beside the control.
+- A text that must be longer wraps: `MoLookAndFeel::layoutTooltipText` does it, 280 px wide.
+
 ## Keyboard and timeline zoom
 
 Use a Bitwig-like scheme as the reference for new editing, tool and grid shortcuts, rather than mixing defaults from several editors. This is a direction, not full Bitwig compatibility: existing shortcuts are not all migrated. Reserve plain digits for tools and Cmd/Ctrl+1…9 for zoom; only the first four zoom commands are assigned. Marker navigation should be sequential when implemented. `X` for previous zoom is an intentional exception inspired by Live. The implemented bindings live in [Keyboard and Mouse](user-guide.md#keyboard-and-mouse).

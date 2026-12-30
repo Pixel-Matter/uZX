@@ -16,7 +16,7 @@ struct AmountSlider : BarSlider
 {
     AmountSlider() {
         setTitle("Amount");
-        setTooltip("How far the parameter is moved. Double-click for the amount it started with");
+        setTooltip("How far the parameter is moved");
     }
 
     void setTarget(const RouteTarget& target) {
@@ -102,7 +102,7 @@ void ModulatedControls::update(const ValueTree& instrument, const ValueTree& own
 //==============================================================================
 ModifierList::ModifierList(UndoManager& undo) : undo_(undo) {
     addAndMakeVisible(group_);
-    add_.setTooltip("Add a modifier, to send to any parameter");
+    add_.setTooltip("Add a modifier");
     add_.setWantsKeyboardFocus(false);
     add_.onClick = [this] { showMenu(makeMenu()); };
     addAndMakeVisible(add_);
@@ -126,8 +126,7 @@ void ModifierList::show(const ValueTree& instrument, int chosen) {
         auto& button = *buttons_[i];
         button.setToggleState(InstrumentModifiers::getNumber(modifiers_[i]) == chosen, dontSendNotification);
         const bool isUsed = InstrumentModifiers::isUsed(modifiers_[i]);
-        button.setTooltip(isUsed ? "Show " + button.getButtonText() + " and what it moves"
-                                 : button.getButtonText() + " moves nothing yet. Click to send it to a parameter");
+        button.setTooltip(isUsed ? "Show " + button.getButtonText() : button.getButtonText() + " moves nothing yet");
         button.setColour(TextButton::textColourOffId, isUsed ? Colors::Theme::textPrimary : Colors::Theme::textSecondary);
     }
 }
@@ -248,7 +247,7 @@ struct ModifierEditor::Row : Component
 
         prepare(scale,
                 "Scaled by",
-                "Another modifier that scales this amount, such as a mod wheel that brings a vibrato in");
+                "Another modifier that scales this amount");
         scale.addItem(String::fromUTF8("–"), 1);
         for (const auto& other : InstrumentModifiers::get(editor.instrument_))
             if (other != editor.modifier_)
@@ -296,7 +295,7 @@ struct ModifierEditor::Row : Component
 ModifierEditor::ModifierEditor(const ValueTree& modifier, UndoManager& undo, std::function<void(int)> show)
     : undo_(undo), modifier_(modifier), instrument_(modifier.getParent()),
       settings_(std::make_unique<Settings>(modifier, undo, show)) {
-    remove_.setTooltip("Remove this modifier. What it moves goes back to its knobs");
+    remove_.setTooltip("Remove this modifier");
     remove_.onClick = [this] { InstrumentModifiers::remove(modifier_, undo_); };
     close_.setTooltip("Close");
     close_.onClick = [show] { show(0); };

@@ -245,7 +245,7 @@ TransportBar::TransportBar(EditViewState& evs, TransportBarOptions opts)
     struct { Label& value; Label* unit; const char* what; const char* tip; } tips[] = {
         { tuningLabel_, nullptr, "Project tuning", "" },  // updateTuningLabels() has its tooltip
         { keyLabel_, nullptr, "Project key",
-          "The project's key; a just intonation is built on its tonic: click to pick another" },
+          "The project's key: click to pick another" },
         { bpmControl_, &bpmUnitLabel_, "Tempo", "Tempo in beats per minute: click to type another" },
         { fpsLabel_, &fpsUnitLabel_, "Frame rate", "Frames per second: click to pick another rate" },
         { fpbControl_, &fpbUnitLabel_, "Frames per beat", "Frames per beat: click to type another, from 4 to 150" },
@@ -538,7 +538,7 @@ void TransportBar::updateTuningLabels() {
     tuningLabel_.setText(tuning.getLabel(), dontSendNotification);
     tuningLabel_.setTooltip("The project's tuning"
                             + (tuning.usesA4() ? ", A4 at " + String(tuning.a4Frequency, 1) + " Hz" : String())
-                            + ", which MIDI to PSG plays unless it has its own preset: click to pick another");
+                            + ": click to pick another");
     keyLabel_.setText(tuning.getKeyName(), dontSendNotification);
     resized();  // the two are as wide as their text
 }

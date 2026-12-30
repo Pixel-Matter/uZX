@@ -104,6 +104,17 @@ public:
             knob.setLookAndFeel(nullptr);
         }
 
+        beginTest("A long hover text wraps, and a short one is as wide as its text");
+        {
+            MoLookAndFeel laf;
+            const auto sizeOf = [&laf](const String& text) { return laf.getTooltipBounds(text, {}, {2000, 1000}); };
+            const auto oneLine = sizeOf("Drag to draw steps");
+            const auto wrapped = sizeOf(String::repeatedString("Words that go on. ", 10));
+            expectLessThan(oneLine.getWidth(), 150);
+            expectLessOrEqual(wrapped.getWidth(), 300);
+            expectGreaterThan(wrapped.getHeight(), 2 * oneLine.getHeight());
+        }
+
         beginTest("Text sized by its control snaps down to the type scale");
         {
             expectEquals(Fonts::fit(59.0f), Fonts::title);

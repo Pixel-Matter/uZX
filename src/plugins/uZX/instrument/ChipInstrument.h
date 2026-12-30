@@ -244,8 +244,7 @@ public:
             undo step where the state has an undo manager, and ends the notes that sound. Its label and its
             description are the MPE button's text and tooltip in the device's title bar (ChipInstrumentUI). */
         ParameterValue<bool> mpe {{"mpe", IDs::mpe, "MPE",
-                                   "Read MIDI as MPE: a note each on channels 2 to 16, with its own pitch bend. "
-                                   "Off: every channel is an ordinary one",
+                                   "Read MIDI as MPE: a pitch bend for each note",
                                    true}};
 
         template<typename Visitor>

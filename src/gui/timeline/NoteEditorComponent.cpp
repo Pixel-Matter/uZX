@@ -25,10 +25,10 @@ Colour getBackground() {
     return Colors::Timeline::lane(false);
 }
 
-/** How much of a note's right end is for making it longer or shorter, in px. A note narrower than two of
+/** How much of a note is for making it longer or shorter at each edge, in px. A note narrower than two of
     them has its right half for that and its left half for moving it, so both can be done to any note that
-    is two pixels wide. */
-constexpr float endZone = 6.0f;
+    is two pixels wide. Its left edge gets what is over in a wider one. */
+constexpr float edgeZone = 6.0f;
 
 /** How far a view goes along an axis, at the least, to show a range of it: 0 where it shows it all. And 0
     for a range longer than the view, which no scroll shows: the view stays where it is. */
@@ -183,15 +183,21 @@ NoteEditorComponent::NoteRange NoteEditorComponent::getNoteRange(Rectangle<float
             axis.keyAtY(rectangle.getY()).value_or(NoteEdits::highestKey)};
 }
 
-bool NoteEditorComponent::isOnEndOf(const TrackNotes::Note& note, Point<float> position) const {
+NoteEditorComponent::PressedOn NoteEditorComponent::getPartAt(const TrackNotes::Note& note,
+                                                              Point<float> position) const {
     const auto bounds = getDrawnBounds(note);
-    return position.x >= bounds.getRight() - jmin(endZone, bounds.getWidth() / 2.0f);
+    if (position.x >= bounds.getRight() - jmin(edgeZone, bounds.getWidth() / 2.0f))
+        return PressedOn::noteEnd;
+    // What moves the note is as wide as an edge before the start gets any
+    const float startZone = jlimit(0.0f, edgeZone, bounds.getWidth() - 2.0f * edgeZone);
+    return position.x < bounds.getX() + startZone ? PressedOn::noteStart : PressedOn::note;
 }
 
 MouseCursor NoteEditorComponent::getCursorAt(Point<float> position, const ModifierKeys& mods) const {
-    // With Shift or Cmd a press changes what is selected, on a note's end as anywhere on it
+    // With Shift or Cmd a press changes what is selected, on a note's edges as anywhere on it
     const auto note = NotePress::addsToSelection(mods) ? std::nullopt : noteAt(position);
-    return note && isOnEndOf(*note, position) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor;
+    return note && getPartAt(*note, position) != PressedOn::note ? MouseCursor::LeftRightResizeCursor
+                                                                 : MouseCursor::NormalCursor;
 }
 
 std::optional<TrackNotes::Note> NoteEditorComponent::getNote(const ValueTree& state) const {
@@ -222,13 +228,14 @@ NoteEditorComponent::NoteResize NoteEditorComponent::getDraggedResize() const {
     const auto grabbed = getNote(grabbedNote);
     if (! grabbed)
         return {};
-    // The grabbed note's end goes with the pointer onto the grid's lines: its own end, also where its clip
+    // The grabbed note's edge goes with the pointer onto the grid's lines: its own edge, also where its clip
     // hides it. No note of the group gets shorter than the grid's step where the grabbed one starts
     const auto& tempos = editViewState.edit.tempoSequence;
-    const auto end = grabbed->beats.getEnd();
-    const auto landed = grid.snapDragged(tempos.toTime(end), getDraggedTime());
+    const auto edge = pressedOn == PressedOn::noteStart ? NoteEdits::NoteEdge::start : NoteEdits::NoteEdge::end;
+    const auto from = edge == NoteEdits::NoteEdge::start ? grabbed->beats.getStart() : grabbed->beats.getEnd();
+    const auto landed = grid.snapDragged(tempos.toTime(from), getDraggedTime());
     const auto step = grid.getVisibleGridStepAt(tempos.toTime(grabbed->beats.getStart()));
-    return {tempos.toBeats(landed) - end, tempos.toBeats(step.getEnd()) - tempos.toBeats(step.getStart())};
+    return {tempos.toBeats(landed) - from, tempos.toBeats(step.getEnd()) - tempos.toBeats(step.getStart()), edge};
 }
 
 void NoteEditorComponent::mouseMove(const MouseEvent& e) {
@@ -251,7 +258,7 @@ void NoteEditorComponent::mouseDown(const MouseEvent& e) {
     pressMods = e.mods;
     zoom.beginDrag();  // playback does not scroll the notes away under the pointer: see pressEnded()
     const auto note = noteAt(e.position);
-    pressedOn = ! note ? PressedOn::lane : isOnEndOf(*note, e.position) ? PressedOn::noteEnd : PressedOn::note;
+    pressedOn = note ? getPartAt(*note, e.position) : PressedOn::lane;
     // A double-click is two clicks on one thing. JUCE counts a press that comes soon after another and near
     // it, whatever the two are on, and counts no further than four: so the pairs are kept here
     const auto on = note ? note->state : ValueTree();
@@ -289,7 +296,7 @@ void NoteEditorComponent::mouseUp(const MouseEvent& e) {
 void NoteEditorComponent::pressEnded(DragGesture::End how) {
     // What a drag asks of the notes, while the press still says what was grabbed
     const auto move = pressedOn == PressedOn::note ? getDraggedMove() : NoteEdits::NoteMove();
-    const auto resize = pressedOn == PressedOn::noteEnd ? getDraggedResize() : NoteResize();
+    const auto resize = isPressedOnEdge() ? getDraggedResize() : NoteResize();
     const auto on = std::exchange(pressedOn, PressedOn::nothing);
     const auto grabbed = std::exchange(grabbedNote, ValueTree());
     if (how != DragGesture::End::click)
@@ -306,7 +313,7 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
     if (notes == nullptr || how == DragGesture::End::cancel)
         return;  // given up: the selection is as it was, and so are the notes
 
-    if (on == PressedOn::note || on == PressedOn::noteEnd) {
+    if (on == PressedOn::note || on == PressedOn::noteStart || on == PressedOn::noteEnd) {
         if (! grabbed.isValid())
             return;  // with Shift or Cmd: the press changed what is selected
         if (how == DragGesture::End::click) {
@@ -317,7 +324,7 @@ void NoteEditorComponent::pressEnded(DragGesture::End how) {
         if (on == PressedOn::note)
             notes->moveSelectedNotes(move);
         else
-            notes->resizeSelectedNotes(resize.wanted, resize.shortest);
+            notes->resizeSelectedNotes(resize.wanted, resize.shortest, resize.edge);
     } else if (on == PressedOn::lane && how == DragGesture::End::commit) {
         const auto range = getNoteRange(getDraggedRectangle());
         notes->selectInRect(range.time, range.lowestKey, range.highestKey, NotePress::addsToSelection(pressMods));
@@ -521,9 +528,9 @@ std::vector<TrackNotes::Note> NoteEditorComponent::getShownNotes() const {
     }
     if (isDraggingNotes() && pressedOn == PressedOn::note)
         return notes->getNotesMovedBy(getDraggedMove());
-    if (isDraggingNotes() && pressedOn == PressedOn::noteEnd) {
+    if (isDraggingNotes() && isPressedOnEdge()) {
         const auto resize = getDraggedResize();
-        return notes->getNotesResizedBy(resize.wanted, resize.shortest);
+        return notes->getNotesResizedBy(resize.wanted, resize.shortest, resize.edge);
     }
     return notes->getNotes();
 }

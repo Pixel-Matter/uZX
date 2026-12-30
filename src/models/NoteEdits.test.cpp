@@ -315,6 +315,38 @@ public:
             expectBeats(NoteEdits::resizeNotes(only, {notes[0]}, beats(-100.0), beats(-5.0), song.undo), tick - 2.5);
         }
 
+        beginTest("A resize from the start keeps the ends, the shortest note's length and the first start in the clip");
+        {
+            constexpr auto start = NoteEdits::NoteEdge::start;
+            Song song(engine);
+            auto& clip = *song.clip;
+            const NoteEdits::Clips only {song.clip};
+            song.setOffset(2.0);  // the clip is its content's beats 2 to 10
+            const Trees notes {song.put(60, 3.0, 0.5), song.put(64, 3.5, 1.0), song.put(67, 5.0, 2.0)};
+            song.ready();
+            expectBeats(NoteEdits::limitResize(only, notes, beats(1.0), grid, start), 0.25);
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(1.0), grid, song.undo, start), 0.25,
+                        "as far as the shortest goes");
+            expectNote(clip, notes[0], 60, 3.25, 0.25, "shortest, a grid step now");
+            expectNote(clip, notes[1], 64, 3.75, 0.75, "second, its end kept");
+            expectNote(clip, notes[2], 67, 5.25, 1.75, "third");
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(0.1), grid, song.undo, start), 0.0, "no shorter than that");
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(0.1), beats(1.0), song.undo, start), 0.0,
+                        "nor is a note that is under the step already");
+
+            expectBeats(NoteEdits::resizeNotes(only, notes, beats(-100.0), grid, song.undo, start), -1.25,
+                        "as far as the first start goes");
+            expectNote(clip, notes[0], 60, 2.0, 1.5, "first, starting with the clip");
+            expectNote(clip, notes[2], 67, 4.0, 3.0, "third");
+
+            // One that starts before its clip can come in, and goes no further out
+            const auto before = song.put(62, 1.0, 3.0);
+            song.ready();
+            expectBeats(NoteEdits::resizeNotes(only, {before}, beats(-0.5), grid, song.undo, start), 0.0);
+            expectBeats(NoteEdits::resizeNotes(only, {before}, beats(2.0), grid, song.undo, start), 2.0);
+            expectNote(clip, before, 62, 3.0, 1.0, "come in");
+        }
+
         beginTest("Notes are deleted by their trees");
         {
             Song song(engine);

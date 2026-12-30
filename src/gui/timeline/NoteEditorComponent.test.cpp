@@ -635,7 +635,8 @@ public:
             TestHelpers::flushMessageQueue();
             mouse.click({159.0f, 96.0f});
             expect(selected() == Trees {next}, "the first pixel of the note that follows");
-            expect(cursorAt({159.0f, 96.0f}) == MouseCursor::NormalCursor, "where a drag moves it");
+            expect(cursorAt({164.0f, 96.0f}) == MouseCursor::LeftRightResizeCursor
+                   && cursorAt({165.0f, 96.0f}) == MouseCursor::NormalCursor, "its first 6 are its start");
             mouse.click({158.0f, 96.0f});
             expect(selected() == Trees {e4});
 
@@ -1686,6 +1687,76 @@ public:
             expectWithinAbsoluteError(lengthOf(offGrid), 1.7, 1.0e-9, "0.64 of a beat on: its end is on the line at beat 6");
             expectWithinAbsoluteError(startOf(offGrid), 4.3, 1.0e-9, "from where it starts");
             expectWithinAbsoluteError(lengthOf(c4), 1.7, 1.0e-9, "and the other is as much longer, its end off the lines");
+            expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(offGrid), nullptr);
+            TestHelpers::flushMessageQueue();
+            undo.clearUndoHistory();
+        }
+
+        beginTest("A drag on a note's start moves the starts of the selected notes, and their ends stay");
+        {
+            // The first 6 px of a note are its start: E4 is drawn from 110 to 160 px, D4 here from 160 to 210
+            const auto d4 = put(*verse, 62, 4.0, 2.0);
+            const auto narrow = put(*verse, 62, 7.0, 0.64);  // from 235 to 251 px: 4 px are left for its start
+            TestHelpers::flushMessageQueue();
+            const Point<float> onE4Start {113.0f, 96.0f};
+            const auto cursorAt = [&](Point<float> point, ModifierKeys mods = {}) {
+                editor.mouseMove(mouseEventFor(editor, point, point, mods));
+                return editor.getMouseCursor();
+            };
+            const MouseCursor resizing {MouseCursor::LeftRightResizeCursor}, usual {MouseCursor::NormalCursor};
+            expect(cursorAt({110.0f, 96.0f}) == resizing && cursorAt({115.0f, 96.0f}) == resizing, "6 px of it");
+            expect(cursorAt({116.0f, 96.0f}) == usual && cursorAt({109.0f, 96.0f}) == usual, "and not beside them");
+            expect(cursorAt(onE4Start, withCmd) == usual, "with Cmd a press there selects");
+            expect(cursorAt({238.0f, 120.0f}) == resizing && cursorAt({239.0f, 120.0f}) == usual
+                   && cursorAt({244.0f, 120.0f}) == usual && cursorAt({245.0f, 120.0f}) == resizing,
+                   "a narrow note keeps 6 px to be moved by");
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(narrow), nullptr);
+            TestHelpers::flushMessageQueue();
+
+            mouse.click({185.0f, 120.0f});
+            mouse.click(onE4, withCmd);
+            TestHelpers::flushMessageQueue();
+            mouse.press(onE4Start);
+            expect(selected() == Trees {e4, d4}, "a press on a selected note's start keeps the others selected");
+            mouse.drag(onE4Start, onE4Start + aBeatOn);
+            expect(! undo.canUndo() && startOf(e4) < 2.1, "dragged, nothing is written");
+            const auto dragged = snapshotOf(editor);
+            expect(dragged.getPixelAt(122, 96) != primary && dragged.getPixelAt(147, 96) == primary,
+                   "the grabbed note is drawn from a beat later, to where it ends");
+            expect(dragged.getPixelAt(172, 120) != primary && dragged.getPixelAt(197, 120) == primary, "and so is the other");
+            mouse.release(onE4Start, onE4Start + aBeatOn);
+            expectEquals(startOf(e4), 3.0, "let go, every selected note starts a beat later");
+            expectEquals(lengthOf(e4), 1.0, "and ends where it did");
+            expectEquals(startOf(d4), 5.0);
+            expectEquals(lengthOf(d4), 1.0);
+            expectEquals(keyOf(e4), 64, "a pointer that leaves the lane changes no key");
+            expectEquals(undo.getUndoDescription(), String("Resize Notes"));
+            expect(undo.undo() && ! undo.canUndo());
+            expectEquals(startOf(e4), 2.0, "one step brings the starts back");
+            expectEquals(lengthOf(d4), 2.0);
+
+            // E4 alone, three beats each way: to a step of the grid, and to the start of its clip
+            mouse.click(onE4);
+            mouse.dragTo(onE4Start, onE4Start + Point<float>(75.0f, 0.0f));
+            expectEquals(startOf(e4), 3.0);
+            expectEquals(lengthOf(e4), 1.0, "the grid's step");
+            expect(undo.undo() && ! undo.canUndo());
+            mouse.dragTo(onE4Start, onE4Start + Point<float>(-75.0f, 0.0f));
+            expectEquals(startOf(e4), 0.0, "the clip's start");
+            expectEquals(lengthOf(e4), 4.0);
+            expect(undo.undo() && ! undo.canUndo());
+            notes.deselectAll();
+            verse->getSequence().removeNote(*verse->getSequence().getNoteFor(d4), nullptr);
+
+            // A start between the grid's lines goes to one, as an end does: D4 from beat 4.3, at 167.5 px
+            const auto offGrid = put(*verse, 62, 4.3, 2.0);
+            TestHelpers::flushMessageQueue();
+            const Point<float> onOffGridStart {170.0f, 120.0f};
+            mouse.dragTo(onOffGridStart, onOffGridStart + Point<float>(16.0f, 0.0f));
+            expectWithinAbsoluteError(startOf(offGrid), 5.0, 1.0e-9, "0.64 of a beat on, the nearest line is beat 5");
+            expectWithinAbsoluteError(lengthOf(offGrid), 1.3, 1.0e-9, "its end stays off the lines");
             expect(undo.undo() && ! undo.canUndo());
             notes.deselectAll();
             verse->getSequence().removeNote(*verse->getSequence().getNoteFor(offGrid), nullptr);

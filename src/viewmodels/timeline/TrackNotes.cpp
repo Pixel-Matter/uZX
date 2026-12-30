@@ -150,9 +150,14 @@ std::vector<TrackNotes::Note> TrackNotes::getNotesMovedBy(NoteEdits::NoteMove wa
 }
 
 std::vector<TrackNotes::Note> TrackNotes::getNotesResizedBy(tracktion::BeatDuration wanted,
-                                                            tracktion::BeatDuration shortest) {
-    const auto change = NoteEdits::limitResize(getClips(), getSelectedNotes(), wanted, shortest);
-    return makeNotes([&](Note& row) { row.beats = {row.beats.getStart(), row.beats.getLength() + change}; });
+                                                            tracktion::BeatDuration shortest,
+                                                            NoteEdits::NoteEdge edge) {
+    const auto change = NoteEdits::limitResize(getClips(), getSelectedNotes(), wanted, shortest, edge);
+    return makeNotes([&](Note& row) {
+        row.beats = edge == NoteEdits::NoteEdge::start
+                        ? tracktion::BeatRange(row.beats.getStart() + change, row.beats.getLength() - change)
+                        : tracktion::BeatRange(row.beats.getStart(), row.beats.getLength() + change);
+    });
 }
 
 std::vector<TrackNotes::Note> TrackNotes::getNotesWithVelocityChangedBy(int change) {
@@ -190,14 +195,15 @@ void TrackNotes::moveSelectedNotes(NoteEdits::NoteMove wanted) {
     NoteEdits::moveNotes(clips, selected, wanted, undo);
 }
 
-void TrackNotes::resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest) {
+void TrackNotes::resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
+                                     NoteEdits::NoteEdge edge) {
     const auto clips = getClips();
     const auto selected = getSelectedNotes();
-    if (! isChange(NoteEdits::limitResize(clips, selected, wanted, shortest)))
+    if (! isChange(NoteEdits::limitResize(clips, selected, wanted, shortest, edge)))
         return;
     auto& undo = track_->edit.getUndoManager();
     undo.beginNewTransaction("Resize Notes");
-    NoteEdits::resizeNotes(clips, selected, wanted, shortest, undo);
+    NoteEdits::resizeNotes(clips, selected, wanted, shortest, undo, edge);
 }
 
 void TrackNotes::changeSelectedVelocities(int change) {

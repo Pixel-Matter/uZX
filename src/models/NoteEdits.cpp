@@ -90,20 +90,27 @@ NoteMove limitGroupMove(const Group& group, NoteMove wanted) {
 }
 
 tracktion::BeatDuration limitGroupResize(const Group& group, tracktion::BeatDuration wanted,
-                                         tracktion::BeatDuration shortest) {
+                                         tracktion::BeatDuration shortest, NoteEdge edge) {
     using Note = tracktion::MidiNote;
     const double endless = std::numeric_limits<double>::infinity();
-    const auto shortestLeft = std::max(finite(shortest), shortestNote);
+    const double shortestLeft = std::max(finite(shortest), shortestNote).inBeats();
     // Two members for each clip, as a change of length moves two things: the notes' lengths, which stay
-    // `shortestLeft` or more, and their ends, which stay in the clip
+    // `shortestLeft` or more, and the edges, which stay in the clip. A start that goes later takes from the
+    // length: that one is counted down
     std::vector<GroupMember> members;
     for (const auto& [clip, notes] : group) {
         if (! canPlaceNotes(*clip))
             return {};
         const double shortestNow = std::ranges::min(notes, {}, &Note::getLengthBeats)->getLengthBeats().inBeats();
-        const double latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat().inBeats();
-        members.push_back({{shortestNow, shortestNow}, {shortestLeft.inBeats(), endless}});
-        members.push_back({{latest, latest}, {-endless, getClipBeats(*clip).getEnd().inBeats()}});
+        if (edge == NoteEdge::start) {
+            const double earliest = std::ranges::min(notes, {}, &Note::getStartBeat)->getStartBeat().inBeats();
+            members.push_back({{-shortestNow, -shortestNow}, {-endless, -shortestLeft}});
+            members.push_back({{earliest, earliest}, {getClipBeats(*clip).getStart().inBeats(), endless}});
+        } else {
+            const double latest = std::ranges::max(notes, {}, &Note::getEndBeat)->getEndBeat().inBeats();
+            members.push_back({{shortestNow, shortestNow}, {shortestLeft, endless}});
+            members.push_back({{latest, latest}, {-endless, getClipBeats(*clip).getEnd().inBeats()}});
+        }
     }
     return limitBeats(members, wanted);
 }
@@ -193,18 +200,21 @@ NoteMove moveNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes
 }
 
 tracktion::BeatDuration limitResize(const Clips& clips, const std::vector<juce::ValueTree>& notes,
-                                    tracktion::BeatDuration wanted, tracktion::BeatDuration shortest) {
-    return limitGroupResize(findGroup(clips, notes), wanted, shortest);
+                                    tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
+                                    NoteEdge edge) {
+    return limitGroupResize(findGroup(clips, notes), wanted, shortest, edge);
 }
 
 tracktion::BeatDuration resizeNotes(const Clips& clips, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
-                                    juce::UndoManager& undoManager) {
+                                    juce::UndoManager& undoManager, NoteEdge edge) {
     const auto group = findGroup(clips, notes);
-    const auto change = limitGroupResize(group, wanted, shortest);
+    const auto change = limitGroupResize(group, wanted, shortest, edge);
+    const auto later = edge == NoteEdge::start ? change : tracktion::BeatDuration();
+    const auto longer = edge == NoteEdge::start ? -change : change;
     for (const auto& found : group)
         for (auto* note : found.notes)
-            note->setStartAndLength(note->getStartBeat(), note->getLengthBeats() + change, &undoManager);
+            note->setStartAndLength(note->getStartBeat() + later, note->getLengthBeats() + longer, &undoManager);
     return change;
 }
 

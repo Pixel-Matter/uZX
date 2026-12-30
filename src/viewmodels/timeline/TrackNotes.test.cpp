@@ -686,6 +686,18 @@ public:
             expectSameRows(resized, notes.getNotes(), "after the resize");
             song.undo.undo();
 
+            // From the start: one that its clip cuts there gets shorter at its hidden start first
+            notes.selectOnly(overStart);
+            constexpr auto start = NoteEdits::NoteEdge::start;
+            const auto fromStart = notes.getNotesResizedBy(beats(0.25), grid, start);
+            expectBeats(rowOf(fromStart, overStart).beats, 3.75, 4.5, "its end stays");
+            expectTime(rowOf(fromStart, overStart).time, song.time(4.0, 4.5), "cut at the clip's start as before");
+            expectSameRows(notes.getNotesResizedBy(beats(-1.0), grid, start), notes.getNotes(), "no earlier than now");
+            notes.resizeSelectedNotes(beats(0.25), grid, start);
+            expectSameRows(fromStart, notes.getNotes(), "after the resize from the start");
+            expectEquals(song.undo.getUndoDescription(), String("Resize Notes"));
+            song.undo.undo();
+
             // Notes that are outside their clip come back in, and their rows grow to the whole note
             notes.selectOnly(overEnd);
             notes.toggle(overStart);

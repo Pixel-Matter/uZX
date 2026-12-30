@@ -127,15 +127,18 @@ private:
         nothing,
         lane,
         note,
+        noteStart,
         noteEnd
     };
     bool isDraggingRectangle() const { return pressedOn == PressedOn::lane && press.isDragging(); }
-    /** Whether the press took hold of a note and has become a drag: of the selected notes, or of their ends. */
+    /** Whether the press took hold of a note and has become a drag: of the selected notes, or of an edge of them. */
     bool isDraggingNotes() const { return grabbedNote.isValid() && press.isDragging(); }
-    /** Whether a point on a note is on its end, where a drag changes its length: the last pixels of the note
-        as it is drawn, and no more than its right half. */
-    bool isOnEndOf(const TrackNotes::Note& note, Point<float> position) const;
-    /** The cursor over a point of the editor: the one for a note's end there, and else the usual one. */
+    /** The part of a note a point on it is on. Its first pixels as it is drawn and its last ones are its
+        start and its end, where a drag changes its length, and the rest moves it. A narrow note has its
+        right half for its end, and a start only where there is room beside the part that moves it. */
+    PressedOn getPartAt(const TrackNotes::Note& note, Point<float> position) const;
+    /** The cursor over a point of the editor: the one for a note's start or end there, and else the usual
+        one. */
     MouseCursor getCursorAt(Point<float> position, const ModifierKeys& mods) const;
     /** The row of a note of the track, as it is in the edit now: of the note the press took hold of, say.
         None for no note, and for one that has gone. */
@@ -145,12 +148,14 @@ private:
     /** What the press on a note asks the selected notes to move by, with the pointer where it is: the
         `wanted` of NoteEdits::moveNotes(). None when no note was grabbed. */
     NoteEdits::NoteMove getDraggedMove() const;
-    /** What the press on a note's end asks of the selected notes' lengths: the `wanted` and the `shortest`
-        of NoteEdits::resizeNotes(). */
+    /** What the press on a note's start or end asks of the selected notes' lengths: the `wanted`, the
+        `shortest` and the `edge` of NoteEdits::resizeNotes(). */
     struct NoteResize
     {
         tracktion::BeatDuration wanted, shortest;
+        NoteEdits::NoteEdge edge = NoteEdits::NoteEdge::end;
     };
+    bool isPressedOnEdge() const { return pressedOn == PressedOn::noteStart || pressedOn == PressedOn::noteEnd; }
     NoteResize getDraggedResize() const;
     /** Adds a note where a lane was double-clicked, if a clip is there that takes one. */
     void addNoteAt(Point<float> position, const ModifierKeys& mods);

@@ -77,7 +77,8 @@ public:
     std::vector<Note> getNotesMovedBy(NoteEdits::NoteMove wanted);
 
     /** The same for NoteEdits::resizeNotes() of the selected notes. */
-    std::vector<Note> getNotesResizedBy(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
+    std::vector<Note> getNotesResizedBy(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
+                                        NoteEdits::NoteEdge edge = NoteEdits::NoteEdge::end);
 
     /** The same for NoteEdits::changeVelocities() of the selected notes by `change` units: each has
         NoteEdits::changedVelocity() of its own. */
@@ -117,7 +118,8 @@ public:
     void moveSelectedNotes(NoteEdits::NoteMove wanted);
 
     /** The same for NoteEdits::resizeNotes() of the selected notes, as the step "Resize Notes". */
-    void resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
+    void resizeSelectedNotes(tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
+                             NoteEdits::NoteEdge edge = NoteEdits::NoteEdge::end);
 
     /** The same for NoteEdits::changeVelocities() of the selected notes by `change` units, as the step
         "Change Velocity": no step where no note gets another velocity, as when each is at its limit. */

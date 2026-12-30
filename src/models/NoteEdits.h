@@ -92,18 +92,25 @@ NoteMove limitMove(const Clips&, const std::vector<juce::ValueTree>& notes, Note
 /** Moves the group by limitMove() of `wanted`, and returns that. */
 NoteMove moveNotes(const Clips&, const std::vector<juce::ValueTree>& notes, NoteMove wanted, juce::UndoManager&);
 
-/** The part of `wanted`, a change of length, that the group can make: its shortest note stays `shortest`
-    long, as the editor's grid step, and at least shortestNote; in each clip the note that ends last stops at
-    the clip's end. A group with a note shorter than `shortest` already is not made shorter. No change where
-    limitMove() gives no move. */
-tracktion::BeatDuration limitResize(const Clips&, const std::vector<juce::ValueTree>& notes,
-                                    tracktion::BeatDuration wanted, tracktion::BeatDuration shortest);
+/** The edge of a note that a change of its length moves. The other one stays. */
+enum class NoteEdge
+{
+    start,
+    end
+};
 
-/** Makes the group's notes longer by limitResize() of `wanted`, or shorter when it is negative, their starts
-    kept, and returns that. */
+/** The part of `wanted` that the group's edges can move by, later or with a negative one earlier: its
+    shortest note stays `shortest` long, as the editor's grid step, and at least shortestNote; in each clip
+    the note that ends last stops at the clip's end, and the one that starts first at its start. A group with
+    a note shorter than `shortest` already is not made shorter. No change where limitMove() gives no move. */
+tracktion::BeatDuration limitResize(const Clips&, const std::vector<juce::ValueTree>& notes,
+                                    tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
+                                    NoteEdge edge = NoteEdge::end);
+
+/** Moves that edge of the group's notes by limitResize() of `wanted`, and returns that. */
 tracktion::BeatDuration resizeNotes(const Clips&, const std::vector<juce::ValueTree>& notes,
                                     tracktion::BeatDuration wanted, tracktion::BeatDuration shortest,
-                                    juce::UndoManager&);
+                                    juce::UndoManager&, NoteEdge edge = NoteEdge::end);
 
 /** A velocity after a change of `change` units, louder or with a negative one quieter: as far as
     lowestVelocity or highestVelocity and no further. The one rule of a change of velocity, for the notes

@@ -245,15 +245,15 @@ The arrow keys move the selected notes too, after a press in the note area or th
 
 ### Resize Notes
 
-1. Point at the right end of a note. The cursor turns into a double arrow.
-2. Drag the end right to make the note longer, or left to make it shorter. All the selected notes change by as much, and each keeps its start.
+1. Point at the left or right end of a note. The cursor turns into a double arrow.
+2. Drag the end to make the note longer or shorter. The same end of every selected note moves as far, and their other ends stay.
 3. Let the button go.
 
 - The end you drag goes to the grid line nearest to where you take it.
 - No note gets shorter than one step of the grid. A selection with a note that short already can only get longer.
-- The selected notes change as one. They stop getting longer where the last of them to end in a clip reaches that clip's end.
-- A note's end is its last 6 pixels. On a note narrower than 12 pixels it is the note's right half: zoom in to grab it.
-- A note that was not selected is selected alone when you press its end, and changes alone.
+- The selected notes change as one. They stop getting longer where one of them reaches its clip's start or end.
+- Each end is 6 pixels wide. A note narrower than 18 pixels has less on the left, and one narrower than 12 has only its right half: zoom in to grab the left end.
+- A note that was not selected is selected alone when you press an end of it, and changes alone.
 - Press `Esc` before you let the button go to leave the lengths as they were.
 - **Undo** puts back the lengths of one drag.
 - A selection with a note of a looped clip can't be resized.
@@ -571,7 +571,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | `Shift+Up` / `Shift+Down` | Move them one octave up / down |
 | `Cmd+T` | Add track |
 | `Cmd+,` | **Audio Settings...**, with the MIDI ports |
-| `Esc` | Also closes the Plugins window. While a rectangle, notes, a note's end or a **Velocity** bar are dragged in the clip editor, gives the drag up |
+| `Esc` | Also closes the Plugins window. While a rectangle, notes, an end of a note or a **Velocity** bar are dragged in the clip editor, gives the drag up |
 
 ### Mouse and trackpad
 
@@ -597,7 +597,7 @@ The zoom keys, `Z` among them, act on the timeline, not on the clip editor.
 | Drag | An empty part of a lane, in the clip editor's note area | Select the notes in the rectangle. With `Shift` or `Cmd`, add them to the selected ones |
 | Double-click | An empty part of a lane inside a MIDI clip, in the clip editor's note area | Add a note there, one grid step long. With `Cmd`, between the grid lines |
 | Drag | A note, in the clip editor | Move the selected notes in time and to other keys. The note you drag sounds at the key it is on |
-| Drag | The right end of a note, in the clip editor | Make the selected notes longer or shorter |
+| Drag | The left or right end of a note, in the clip editor | Make the selected notes longer or shorter, at that end |
 | Double-click | A note, in the clip editor | Delete it |
 | Click | An instrument beside the notes, in the clip editor | Choose it: the device shows it, and new notes get it |
 | Double-click | An instrument beside the notes, in the clip editor | Rename it |
